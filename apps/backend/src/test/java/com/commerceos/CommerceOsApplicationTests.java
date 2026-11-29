@@ -1,6 +1,7 @@
 package com.commerceos;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -13,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.core.ApplicationModules;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -25,6 +27,7 @@ import org.testcontainers.utility.MountableFile;
 
 @SpringBootTest
 @Testcontainers
+@ActiveProfiles("test")
 class CommerceOsApplicationTests {
 
     private static final String BOOTSTRAP_PW = "TestBootPw_9aX4mQ2p";
@@ -78,12 +81,32 @@ class CommerceOsApplicationTests {
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.components").doesNotExist());
 
-        mockMvc.perform(get("/api/v1/unimplemented")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/actuator/health/liveness"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+
+        mockMvc.perform(get("/actuator/health/readiness"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+
+        mockMvc.perform(get("/api/v1/unimplemented"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+
+        mockMvc.perform(get("/v3/api-docs").with(user("probe")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 
     @Test
     void modulithBoundaryVerificationPasses() {
-        ApplicationModules.of(CommerceOsApplication.class).verify();
+        ApplicationModules modules = ApplicationModules.of(CommerceOsApplication.class);
+        modules.forEach(m -> System.out.println("DISCOVERED MODULE: " + m.getIdentifier()));
+        modules.verify();
     }
 
     static Path resolveBootstrapScript() {

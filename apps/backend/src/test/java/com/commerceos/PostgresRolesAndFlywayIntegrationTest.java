@@ -114,9 +114,25 @@ class PostgresRolesAndFlywayIntegrationTest {
 
     @Test
     @Order(2)
-    void flywayFoundationMigrationAppliesCleanlyAsMigrationOwnerAndRepeatsIdempotently()
+    void flywayFoundationAndV002UpgradesApplyCleanlyAsMigrationOwnerAndRepeatIdempotently()
             throws Exception {
-        Flyway flyway = Flyway.configure()
+        Flyway v001Only = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("001")
+                .cleanDisabled(true)
+                .baselineOnMigrate(false)
+                .validateOnMigrate(true)
+                .load();
+
+        MigrateResult v001Run = v001Only.migrate();
+        assertThat(v001Run.migrationsExecuted).isEqualTo(1);
+        assertThat(v001Run.targetSchemaVersion).isEqualTo("001");
+        v001Only.validate();
+        assertThat(v001Only.info().applied()).hasSize(1);
+        assertThat(v001Only.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
+
+        Flyway fullMigrate = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), MIGRATION_USER, MIGRATION_PW)
                 .locations("classpath:db/migration")
                 .cleanDisabled(true)
@@ -124,16 +140,17 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .validateOnMigrate(true)
                 .load();
 
-        MigrateResult firstRun = flyway.migrate();
-        assertThat(firstRun.migrationsExecuted).isEqualTo(1);
-        assertThat(firstRun.targetSchemaVersion).isEqualTo("001");
+        MigrateResult upgradeRun = fullMigrate.migrate();
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(1);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("002");
 
-        flyway.validate();
+        fullMigrate.validate();
 
-        MigrateResult secondRun = flyway.migrate();
-        assertThat(secondRun.migrationsExecuted).isZero();
-        assertThat(flyway.info().applied()).hasSize(1);
-        assertThat(flyway.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
+        MigrateResult repeatRun = fullMigrate.migrate();
+        assertThat(repeatRun.migrationsExecuted).isZero();
+        assertThat(fullMigrate.info().applied()).hasSize(2);
+        assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
+        assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
@@ -233,6 +250,90 @@ class PostgresRolesAndFlywayIntegrationTest {
                 runAsLookupOwnerInTx(migConn, migStmt, "DROP FUNCTION IF EXISTS public.phase1b_disposable_fn()");
                 migStmt.execute("DROP TABLE IF EXISTS public.phase1b_disposable_probe");
             }
+        }
+    }
+
+    @Test
+    @Order(5)
+    void v002AuditAndOutboxTablesEnforceAppendOnlyAuditAndLeastPrivilegeGrants() throws Exception {
+        String[] v002Tables = {
+            "public.audit_logs",
+            "public.platform_audit_logs",
+            "public.outbox_events",
+            "public.platform_outbox_events"
+        };
+        String[] privileges = {"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"};
+
+        try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
+            for (String table : v002Tables) {
+                for (String priv : privileges) {
+                    assertThat(queryBoolean(
+                                    migConn,
+                                    "SELECT has_table_privilege('public', ?, ?)",
+                                    table,
+                                    priv))
+                            .as("PUBLIC must not hold %s on %s", priv, table)
+                            .isFalse();
+                }
+            }
+        }
+
+        try (Connection appConn = connect(RUNTIME_USER, RUNTIME_PW);
+                Statement st = appConn.createStatement()) {
+            // Audit tables permit SELECT and INSERT, strictly denying UPDATE, DELETE, TRUNCATE, DDL.
+            st.execute(
+                    "INSERT INTO public.audit_logs (id, tenant_id, actor_id, actor_type, action, resource, result, safe_diff, occurred_at) "
+                            + "VALUES ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', 'usr-1', 'MERCHANT_USER', 'TEST', 'res', 'SUCCESS', '{}'::jsonb, now())");
+            assertThat(queryInt(appConn, "SELECT count(*) FROM public.audit_logs WHERE actor_id = ?", "usr-1"))
+                    .isEqualTo(1);
+            assertSqlDenied(
+                    appConn,
+                    "UPDATE public.audit_logs SET action = 'TAMPERED' WHERE id = '11111111-1111-1111-1111-111111111111'");
+            assertSqlDenied(
+                    appConn,
+                    "DELETE FROM public.audit_logs WHERE id = '11111111-1111-1111-1111-111111111111'");
+            assertSqlDenied(appConn, "TRUNCATE TABLE public.audit_logs");
+            assertSqlDenied(appConn, "ALTER TABLE public.audit_logs ADD COLUMN extra text");
+            assertSqlDenied(
+                    appConn,
+                    "INSERT INTO public.audit_logs (id, tenant_id, actor_id, actor_type, action, resource, result, safe_diff, occurred_at) "
+                            + "VALUES ('11111111-1111-1111-1111-111111111112', NULL, 'usr-1', 'MERCHANT_USER', 'TEST', 'res', 'SUCCESS', '{}'::jsonb, now())");
+
+            st.execute(
+                    "INSERT INTO public.platform_audit_logs (id, actor_id, actor_type, action, resource, result, safe_diff, occurred_at) "
+                            + "VALUES ('11111111-1111-1111-1111-111111111113', 'plat-1', 'PLATFORM_USER', 'TEST', 'res', 'SUCCESS', '{}'::jsonb, now())");
+            assertThat(queryInt(
+                            appConn,
+                            "SELECT count(*) FROM public.platform_audit_logs WHERE actor_id = ?",
+                            "plat-1"))
+                    .isEqualTo(1);
+            assertSqlDenied(
+                    appConn,
+                    "UPDATE public.platform_audit_logs SET action = 'TAMPERED' WHERE id = '11111111-1111-1111-1111-111111111113'");
+            assertSqlDenied(appConn, "DELETE FROM public.platform_audit_logs");
+            assertSqlDenied(appConn, "TRUNCATE TABLE public.platform_audit_logs");
+
+            // Outbox tables permit SELECT, INSERT, UPDATE, strictly denying DELETE, TRUNCATE, DDL.
+            st.execute(
+                    "INSERT INTO public.outbox_events (id, tenant_id, event_id, aggregate_type, aggregate_id, type, safe_payload, created_at, available_at, state) "
+                            + "VALUES ('33333333-3333-3333-3333-333333333331', '22222222-2222-2222-2222-222222222222', '44444444-4444-4444-4444-444444444441', 'Order', 'ord-1', 'test.evt', '{}'::jsonb, now(), now(), 'PENDING')");
+            st.execute(
+                    "UPDATE public.outbox_events SET state = 'PUBLISHED' WHERE id = '33333333-3333-3333-3333-333333333331'");
+            assertSqlDenied(appConn, "DELETE FROM public.outbox_events");
+            assertSqlDenied(appConn, "TRUNCATE TABLE public.outbox_events");
+            assertSqlDenied(appConn, "ALTER TABLE public.outbox_events ADD COLUMN extra text");
+            assertSqlDenied(
+                    appConn,
+                    "INSERT INTO public.outbox_events (id, tenant_id, event_id, aggregate_type, aggregate_id, type, safe_payload, created_at, available_at, state) "
+                            + "VALUES ('33333333-3333-3333-3333-333333333332', NULL, '44444444-4444-4444-4444-444444444442', 'Order', 'ord-1', 'test.evt', '{}'::jsonb, now(), now(), 'PENDING')");
+
+            st.execute(
+                    "INSERT INTO public.platform_outbox_events (id, event_id, aggregate_type, aggregate_id, type, safe_payload, created_at, available_at, state) "
+                            + "VALUES ('33333333-3333-3333-3333-333333333333', '44444444-4444-4444-4444-444444444443', 'Tenant', 'ten-1', 'test.plat', '{}'::jsonb, now(), now(), 'PENDING')");
+            st.execute(
+                    "UPDATE public.platform_outbox_events SET state = 'PUBLISHED' WHERE id = '33333333-3333-3333-3333-333333333333'");
+            assertSqlDenied(appConn, "DELETE FROM public.platform_outbox_events");
+            assertSqlDenied(appConn, "TRUNCATE TABLE public.platform_outbox_events");
         }
     }
 

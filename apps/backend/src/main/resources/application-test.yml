@@ -1,0 +1,5 @@
+commerceos:
+  execution:
+    mode: api
+  worker:
+    scheduling-enabled: false

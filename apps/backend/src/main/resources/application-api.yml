@@ -1,0 +1,9 @@
+spring:
+  main:
+    web-application-type: servlet
+
+commerceos:
+  execution:
+    mode: api
+  worker:
+    scheduling-enabled: false

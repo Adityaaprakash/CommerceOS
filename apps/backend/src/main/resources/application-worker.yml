@@ -1,0 +1,20 @@
+spring:
+  main:
+    web-application-type: none
+
+commerceos:
+  execution:
+    mode: worker
+  worker:
+    scheduling-enabled: true
+    outbox-poll-delay-ms: ${COMMERCEOS_OUTBOX_POLL_DELAY_MS:5000}
+    outbox-batch-size: ${COMMERCEOS_OUTBOX_BATCH_SIZE:25}
+    outbox-lease-seconds: ${COMMERCEOS_OUTBOX_LEASE_SECONDS:30}
+    outbox-base-retry-seconds: ${COMMERCEOS_OUTBOX_BASE_RETRY_SECONDS:5}
+    outbox-max-retry-seconds: ${COMMERCEOS_OUTBOX_MAX_RETRY_SECONDS:300}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

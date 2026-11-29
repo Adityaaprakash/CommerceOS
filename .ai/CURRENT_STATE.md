@@ -1,20 +1,20 @@
 # CommerceOS — Current State
 
-Last updated: 2026-11-29 | Baseline: Phase 0 (`8041256`) + Phase 1A (`1b06d9b`) + Phase 1B Infrastructure, DB Roles & Flyway | Maintainer: Adityaaprakash
+Last updated: 2026-11-29 | Baseline: Phase 0 (`8041256`) + Phase 1A (`1b06d9b`) + Phase 1B (`c674b5b`) + Phase 1C Shared Kernel, DAG, Audit & Outbox | Maintainer: Adityaaprakash
 
 ## 1. Status Summary
 | Item | Current evidence |
 |---|---|
 | Product concept | Domain-neutral, white-label, multi-tenant CommerceOS SaaS; Kitroom (fictional jersey store) as reference config |
 | Phase 0 documentation | **Owner-approved v0.2 baseline**: all 13 `.ai/` documents present (`11` core specs + `ARCHITECTURE_DECISIONS.md` `ADR-001..016` + `PHASE_0_SIGNOFF.md`) |
-| Architecture & UX review | `C-01..C-06`, `H-01..H-07`, `M-01..M-07` remediated; 11-module DAG cycle-free on paper; `border-strong` `#85858E` WCAG contrast verified (`>=3.33:1` across 7 backgrounds); zero secrets or machine paths in repo files |
+| Architecture & UX review | `C-01..C-06`, `H-01..H-07`, `M-01..M-07` remediated; 11-module DAG cycle-free in code (`ApplicationModules.verify()` + ArchUnit `1.5.1`); `border-strong` `#85858E` WCAG contrast verified (`>=3.33:1` across 7 backgrounds); zero secrets or machine paths in repo files |
 | Local Workstation Env | Verified `2026-11-29`: **Eclipse Temurin JDK `21.0.13.1` LTS** installed & configured (`User JAVA_HOME` + `User PATH`, plus MSI `Machine PATH` entry; JDK 17/22/25 preserved); **Maven `3.9.16`**, **Node `v22.18.0`**, **npm `10.9.3`**, **pnpm `11.28.6`**, **Git `2.49.0.windows.1`**, **Docker Desktop `4.99.0` / Engine `29.9.3` / Compose `v5.7.0`** |
 | Docker Smoke Test | Verified `2026-11-29`: `docker desktop start --timeout 90` succeeded, `docker info` returned `OSType=linux Driver=overlayfs`, `docker run --rm hello-world` pulled `hello-world:latest` and passed (`Hello from Docker!`). *Limitation:* daemon exited when runner job closed (`task-204`); start Docker Desktop from Windows UI before Phase 1A/1B |
-| Git Repository | `main` synchronized with `origin/main` (`https://github.com/Adityaaprakash/CommerceOS.git`), Phase 1A `1b06d9b` -> Phase 1B checkpoint (`feat: implement phase 1b infrastructure and database foundation`) |
-| Backend / frontend code | **Phase 1A (`1b06d9b`) + Phase 1B config/tests**: fail-closed base `application.yml` (`open-in-view=false`, `ddl-auto=validate`, UTC JDBC/Hibernate, `flyway.enabled=false` default) + `application-local.yml` (`.env` import, `migration_owner` Flyway, `app_runtime` runtime datasource) |
+| Git Repository | `main` synchronized with `origin/main` (`https://github.com/Adityaaprakash/CommerceOS.git`), Phase 1B `c674b5b` (`c674b5b1eb0e655a0aed329370e0a45224d2fbef`), Phase 1C staged for checkpoint |
+| Backend / frontend code | **Phase 1C complete**: 12 Spring Modulith modules (`shared` + 11 domain modules enforcing acyclic DAG + ArchUnit `1.5.1`), `Money` INR-only integer-paise value object (`HALF_UP`, checked math, negative deltas allowed with `requireNonNegative`), UTC `Clock`, RFC 9457 `GlobalProblemExceptionHandler`, `ExecutionProfileGuard` (`api`/`worker`/`local`/`test` separation), `JdbcAuditRecorder`, `TransactionalOutboxPublisher` + `OutboxCoordinator` (at-least-once `FOR UPDATE SKIP LOCKED`, leases, `claim_token` DB fencing, backoff, dead-letter) + `WorkerOutboxScheduler` (`OutboxScope.PLATFORM` only), `FailClosedEntitlementChecker` (`2B` seed / `10D` billing / `10E` enforcement), `OutboxNotificationPublisher`, non-prod `LoggingEmailProviderAdapter` (`delivered = false`), `StoragePort` contract |
 | Local Infrastructure (`compose.yaml`) | **Phase 1B complete (`commerceos`)**: `postgres:16.15-alpine` (`sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139`, `127.0.0.1:5432`), `redis:7.4.12-alpine` (`sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe`, `127.0.0.1:6379` auth/128mb/`allkeys-lru`), `pgsty/silo:RELEASE.2026-11-12T00-00-00Z` (`sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329`, `GNU AGPLv3`, `127.0.0.1:9000/9001`, private `commerceos-quarantine` & `commerceos-media`; separate from pending prod S3 vendor `R-07`), optional `media-scan` `clamav/clamav:1.5.5-debian13-slim` (`sha256:85f35b3eee903dbd96c5ca250c5aa13d230d97987c0f876f7d46f001f9414239`, verified & intentionally stopped: `OOMKilled=false`, `ExitCode=137`) |
-| Database / migrations | PostgreSQL role architecture (`commerceos_admin` bootstrap -> `migration_owner`, `app_runtime`, `NOLOGIN rls_lookup_owner`) + Flyway `V001__foundation.sql` default-privilege lockdown verified (`0` business tables; `90` domain tables remain Phase `1C–7E`) |
-| Unexecuted / Open Gates | Merchant interviews, India CA/legal GST/DPDP review, Razorpay/Shiprocket approvals, prod infra, runtime RLS enforcement & adversarial isolation tests (`2B–2D`), Phase `1C` kernel/SPIs, `1D` CI, and WCAG implementation audit remain **NOT COMPLETED** |
+| Database / migrations | PostgreSQL role separation (`commerceos_admin`, `migration_owner`, `app_runtime`, `NOLOGIN rls_lookup_owner`) + Flyway `V001__foundation.sql` + `V002__shared_audit_outbox.sql` (`audit_logs` & `platform_audit_logs` `SELECT`/`INSERT` append-only; `outbox_events` & `platform_outbox_events` `SELECT`/`INSERT`/`UPDATE`; `PUBLIC` revoked; zero `event_publication` table; `90` business tables & tenant `FORCE RLS` remain Phase `2A–7E`) |
+| Unexecuted / Open Gates | Merchant interviews, India CA/legal GST/DPDP review, Razorpay/Shiprocket approvals, prod infra & email/S3 adapters (`R-07`), Phase `1D` CI/OpenAPI codegen, auth/MFA (`2A`), runtime `FORCE RLS` enforcement & adversarial isolation tests (`2B–2D`), tenant outbox auto-polling (`2B+`), and business tables (`3A–7E`) remain **NOT COMPLETED** |
 
 ## 2. Approved Architecture Baseline (`ADR-001` – `ADR-016`)
 - **Backend (`ADR-001`, `ADR-008`, `ADR-014`):** Modular monolith with **11 cohesive modules + `shared`** (`identity`, `tenancy`, `catalog`, `inventory`, `customers`, `orders`, `payments`, `fulfilment`, `checkout`, `storefront`, `platformops`), Java 21 LTS, explicit Java mappers (no MapStruct/Lombok), Spring Boot `4.2.0` (`Spring Modulith 2.2.0`, `springdoc-openapi 3.2.1`, `Flyway 12.11.0`, `Hibernate 7.4.15.Final`, `Jackson 3.1.8`) verified in Phase 1A (`3.5.x` fallback only via ADR if future external SDKs prove incompatible), and production `/actuator/**` ingress restricted to internal network (`show-details: never` in base config).
@@ -42,22 +42,24 @@ Last updated: 2026-11-29 | Baseline: Phase 0 (`8041256`) + Phase 1A (`1b06d9b`) 
 | R-10 | Fictional Kitroom artwork/club assets only | IP / Legal | Before any public demo |
 | R-11 | Restart IDE for JDK 21 env pickup, keep Docker Desktop running via Start Menu, push initial GitHub checkpoint | Local Pre-1A | **Resolved for Phase 1A**: Phase 0 committed/pushed (`8041256`), JDK `21.0.13.1` & Docker Engine `29.9.3` active |
 
-## 5. GitHub Checkpoints & Phase 1C Prerequisites
+## 5. GitHub Checkpoints & Phase 1D Prerequisites
 **Phase 0 Baseline Commit:** Verified at `8041256` on `origin/main`.
 **Phase 1A Checkpoint Commit:** Verified at `1b06d9b` (`1b06d9be120a11c9793422a8fc51b0af41b91cb8`) on `origin/main`.
-**Phase 1B Checkpoint Status:** Verified and checkpointed on branch `main` (`feat: implement phase 1b infrastructure and database foundation`).
-**Exact Prerequisites to Begin Phase 1C:**
-1. Confirm `main` and `origin/main` match at the Phase 1B checkpoint commit (`https://github.com/Adityaaprakash/CommerceOS.git`).
-2. Begin **Phase 1C** per `DEVELOPMENT_ROADMAP.md`: implement `shared` kernel (`Money`, `Clock`, RFC 9457, `AuditRecorder`, `EntitlementChecker`, `NotificationPublisher`, `StoragePort`), enforce the 11-module Spring Modulith/ArchUnit DAG, add `audit_logs`, `platform_audit_logs`, `outbox_events`, dev log `EmailProviderPort`, and configure `api` vs `worker` profiles.
+**Phase 1B Checkpoint Commit:** Verified at `c674b5b` (`c674b5b1eb0e655a0aed329370e0a45224d2fbef`) on `origin/main`.
+**Phase 1C Checkpoint Status:** Verified and checkpointed on branch `main` (`feat: implement phase 1c shared kernel and transactional outbox`).
+**Exact Prerequisites to Begin Phase 1D:**
+1. Confirm `main` and `origin/main` match at the Phase 1C checkpoint commit (`https://github.com/Adityaaprakash/CommerceOS.git`).
+2. Begin **Phase 1D** per `DEVELOPMENT_ROADMAP.md`: add GitHub Actions CI/CD workflows, automated Spotless/Checkstyle/ESLint/Prettier/Testcontainers gates, OpenAPI -> `packages/api-client` drift detection, `gitleaks`, SCA/SBOM, and Trivy scans.
 
 ## 6. Phase Status Tracker
 | Range | Status |
 |---|---|
 | Phase 0 (`0A–0C`, Audit, Closure & Env Setup) | **Complete & Pushed (`8041256`)** |
 | Phase `1A` (Monorepo & Application Foundation) | **Complete & Pushed (`1b06d9b`)** |
-| Phase `1B` (Infra, DB Roles & Flyway) | **Complete (Verified & Checkpointed on `main`)** |
-| `1C` (Shared Kernel, DAG & Outbox/Audit/Email SPI) | Next |
-| `1D–2D` (Milestone I CI, Identity, Tenancy, Isolation Gate) | Not started |
+| Phase `1B` (Infra, DB Roles & Flyway) | **Complete & Pushed (`c674b5b`)** |
+| `1C` (Shared Kernel, DAG & Outbox/Audit/Email SPI) | **Complete (Verified & Checkpointed on `main`)** |
+| `1D` (CI/CD & OpenAPI Client Codegen) | Next |
+| `2A–2D` (Identity, Tenancy & Isolation Gate) | Not started |
 | `3A–7E` (Milestone II) | Not started |
 | `8A–9G` (Milestone III) | Not started |
 | `10P` (Milestone IV Assisted Pilot) | Not started |
@@ -139,5 +141,32 @@ Unresolved risks / blockers: Open commercial/legal/infra/security gates R-01..R-
 Next phase and prerequisites: Verify pushed Phase 1B checkpoint commit on origin/main -> begin Phase 1C (shared kernel, 11-module DAG, outbox/audit/email SPI).
 ```
 
+```text
+Date: 2026-11-29
+Phase / feature IDs: Phase 1C — Shared Kernel, Module DAG, Audit & Transactional Outbox
+Branch / commit / PR: main (built atop Phase 1B commit c674b5b1eb0e655a0aed329370e0a45224d2fbef; commit: "feat: implement phase 1c shared kernel and transactional outbox")
+Status: COMPLETE (Verified & Checkpointed on main)
+Implemented:
+  - Enforced 12 Spring Modulith @ApplicationModule descriptors (shared + 11 acyclic business modules: identity, tenancy, catalog, inventory, customers, orders, payments, fulfilment, checkout, storefront, platformops) with explicit @NamedInterface exports in shared (`money`, `error`, `audit`, `entitlement`, `outbox`, `notification`, `storage`) and ArchUnit 1.5.1 verification (cycle freedom, shared isolation, shared.internal encapsulation, web/repository boundary).
+  - Implemented `Money` immutable minor-unit value object (`long` integer paise, INR-only in v1 per BR-MONEY-01 rejecting unsupported/differently scaled ISO currencies, checked `Math.*Exact`, controlled `BigDecimal` `HALF_UP` conversion, explicit negative delta support vs `requireNonNegative`), UTC `Clock` injection (`ClockConfig`), and RFC 9457 `GlobalProblemExceptionHandler` + fail-closed `SecurityConfig` (`shared.internal.web`, suppressing stack traces/SQL/secrets).
+  - Configured fail-closed execution mode separation via `ExecutionProfileGuard` (`BeanFactoryPostProcessor`, `Ordered.HIGHEST_PRECEDENCE`), `application-api.yml`, `application-worker.yml`, `application-local.yml`, and `application-test.yml`, ensuring OpenAPI (`/v3/api-docs`) remains disabled by default outside opt-in `local` usage and `worker` boots headless without Tomcat or servlet security.
+  - Added Flyway `V002__shared_audit_outbox.sql` creating `audit_logs`, `platform_audit_logs` (append-only `SELECT`/`INSERT` for `app_runtime`), `outbox_events`, and `platform_outbox_events` (`SELECT`/`INSERT`/`UPDATE` for `app_runtime`) with `PUBLIC` revoked, `tenant_id NOT NULL` prepared for Phase 2B `tenants` FK + `FORCE ROW LEVEL SECURITY`, and zero `event_publication` table.
+  - Implemented `platformops.internal.*` adapters: `JdbcAuditRecorder`, word-token/regex defense-in-depth `SafeMetadataSanitizer` preserving legitimate commerce delivery keys while requiring restricted caller contracts, `TransactionalOutboxPublisher` (`Propagation.MANDATORY`), `OutboxCoordinator` (at-least-once `FOR UPDATE SKIP LOCKED` atomic claims, `claim_token` DB lease fencing, lock-free handler execution, expired lease recovery, bounded exponential retry backoff, dead-letter transitions — requiring idempotent consumers & provider reconciliation in Phases 6C/7B/7D), `WorkerOutboxScheduler` (`@Profile("worker")`, strictly restricted to `OutboxScope.PLATFORM` until Phase 2B tenant RLS contexts), `FailClosedEntitlementChecker` (`2B` seed / `10D` billing / `10E` enforcement), `OutboxNotificationPublisher`, and non-prod `LoggingEmailProviderAdapter` (`local & !prod`, `test & !prod`, `delivered = false`).
+  - Added comprehensive verification suites: `ModuleArchitectureTests`, `MoneyAndClockTests`, `ProblemDetailWebTests`, `ExecutionProfileAndSpiTests`, `AuditAndOutboxIntegrationTest`, plus updates to `CommerceOsApplicationTests` and `PostgresRolesAndFlywayIntegrationTest` (V001->V002 upgrade & role/privilege denial).
+Commands actually executed:
+  - docker compose config --quiet && docker compose ps -> exit 0 (`commerceos-postgres`, `commerceos-redis`, `commerceos-minio` healthy)
+  - apps/backend\.\mvnw.cmd clean verify -> BUILD SUCCESS, Tests run: 27, Failures: 0, Errors: 0, Skipped: 0 (8 test suites)
+  - apps/backend\.\mvnw.cmd dependency:tree -> exit 0 (Modulith 2.2.0 + ArchUnit 1.5.1 + Springdoc 3.2.1; zero modulith-events/Kafka/AMQP starters)
+  - java -jar apps/backend/target/commerceos-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active=local -> V002 applied onto live Compose DB, /actuator/health UP; --spring.profiles.active=worker -> headless startup succeeded; `event_publication` table count = 0
+  - pnpm install --frozen-lockfile && pnpm format:check && pnpm peers check && pnpm typecheck && pnpm lint && pnpm test && pnpm build -> all exit 0 (6 workspace packages, 8 Vitest tests passed)
+  - Isolated clean-environment verification (160 staged repo files without .env/node_modules/target/.next, disposable CSPRNG .env removed afterward): `docker compose config --quiet`, `pnpm install --frozen-lockfile`, `peers check`, `format:check`, `typecheck`, `lint`, `test` (8/8), `build`, and `.\mvnw.cmd clean verify` (27/27) -> all exit 0
+Decisions / ADRs:
+  - Explicitly restricted `Money` to `INR` in v1 (`BR-MONEY-01`) so differently scaled ISO currencies (e.g. `JPY`, `KWD`, `USD`) fail loudly rather than silently scaling by `10^2`.
+  - Scoped `WorkerOutboxScheduler` strictly to `OutboxScope.PLATFORM` in Phase 1C; `outbox_events` auto-polling and PostgreSQL `FORCE ROW LEVEL SECURITY` / `tenants` FKs await Phase 2B `TenantTransactionContext`.
+  - Documented explicitly that `claim_token` fencing protects DB state transitions under at-least-once delivery semantics rather than guaranteeing exactly-once external side effects.
+Unresolved risks / blockers: Open commercial/legal/infra/security gates R-01..R-05, R-07..R-10 remain pending; full tenant RLS isolation (`2B–2D`), Phase 1D CI/OpenAPI codegen, Phase 2A Auth/MFA, billing/entitlements (`10D`/`10E`), production email/S3 adapters (`R-07`), and business tables (`3A–7E`) remain unimplemented.
+Next phase and prerequisites: Verify pushed Phase 1C checkpoint commit on origin/main -> begin Phase 1D (CI/CD pipeline, Spotless/Checkstyle/gitleaks/Trivy gates, and OpenAPI client generation).
+```
+
 ## 8. Release Evidence
-No production release artifacts or deployments exist. Phase 1B Compose stack, role-privilege separation, and Flyway `V001__foundation.sql` pass local Testcontainers and Compose verification; shared kernel (`1C`), CI (`1D`), RLS isolation (`2B–2D`), Assisted Pilot (`10P`), and Commercial v1 (`11E`) release gates remain open.
+No production release artifacts or deployments exist. Phase 1C shared kernel, 12-module Modulith/ArchUnit DAG, V002 append-only audit & transactional outbox schema, execution profile guard, and SPI foundations pass unit, Testcontainers PostgreSQL 16.15, and local Compose smoke checks; CI (`1D`), RLS isolation (`2B–2D`), Assisted Pilot (`10P`), and Commercial v1 (`11E`) release gates remain open.

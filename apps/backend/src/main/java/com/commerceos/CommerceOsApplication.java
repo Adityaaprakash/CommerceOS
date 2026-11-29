@@ -4,7 +4,9 @@ import java.time.ZoneOffset;
 import java.util.TimeZone;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.modulith.Modulithic;
 
+@Modulithic(systemName = "CommerceOS", sharedModules = "shared")
 @SpringBootApplication
 public class CommerceOsApplication {
 

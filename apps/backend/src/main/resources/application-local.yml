@@ -18,6 +18,10 @@ spring:
       password: ${COMMERCEOS_REDIS_PASSWORD:}
 
 commerceos:
+  execution:
+    mode: api
+  worker:
+    scheduling-enabled: false
   storage:
     endpoint: ${COMMERCEOS_S3_ENDPOINT:http://127.0.0.1:9000}
     region: ${COMMERCEOS_S3_REGION:ap-south-1}
