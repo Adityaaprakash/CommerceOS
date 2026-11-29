@@ -44,10 +44,9 @@ public class LoggingEmailProviderAdapter implements EmailProviderPort {
         String messageId = "dev-noop-" + UUID.randomUUID();
         String safeTemplate = SafeMetadataSanitizer.sanitizeSummary(request.templateKey(), 80);
         String maskedRecipient = maskRecipient(request.recipientRef());
-        String safeCorrelation =
-                request.correlationId() == null
-                        ? "none"
-                        : SafeMetadataSanitizer.sanitizeSummary(request.correlationId(), 64);
+        String safeCorrelation = request.correlationId() == null
+                ? "none"
+                : SafeMetadataSanitizer.sanitizeSummary(request.correlationId(), 64);
 
         log.info(
                 "Dev email dispatch simulated (not delivered): provider={} messageId={} templateKey={} recipient={} variableCount={} correlationId={}",

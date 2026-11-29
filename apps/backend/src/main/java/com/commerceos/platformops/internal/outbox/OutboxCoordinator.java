@@ -59,9 +59,8 @@ public class OutboxCoordinator {
             @Value("${commerceos.worker.outbox-base-retry-seconds:5}") long baseRetrySeconds,
             @Value("${commerceos.worker.outbox-max-retry-seconds:300}") long maxRetrySeconds) {
         this.jdbcClient = Objects.requireNonNull(jdbcClient, "jdbcClient must not be null");
-        this.requiresNewTx =
-                new TransactionTemplate(
-                        Objects.requireNonNull(transactionManager, "transactionManager must not be null"));
+        this.requiresNewTx = new TransactionTemplate(
+                Objects.requireNonNull(transactionManager, "transactionManager must not be null"));
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.handlers = handlers == null ? List.of() : List.copyOf(handlers);
@@ -88,8 +87,7 @@ public class OutboxCoordinator {
         return processOnce(scope, workerId, defaultBatchSize, defaultLeaseDuration);
     }
 
-    public int processOnce(
-            OutboxScope scope, String workerId, int batchSize, Duration leaseDuration) {
+    public int processOnce(OutboxScope scope, String workerId, int batchSize, Duration leaseDuration) {
         List<OutboxClaim> claimed = claimBatch(scope, workerId, batchSize, leaseDuration);
         for (OutboxClaim claim : claimed) {
             dispatchOutsideTransaction(claim);
@@ -101,8 +99,7 @@ public class OutboxCoordinator {
      * Recovers expired leases and atomically claims up to {@code batchSize} eligible rows using
      * {@code FOR UPDATE SKIP LOCKED}, returning released claims with unique fencing tokens.
      */
-    public List<OutboxClaim> claimBatch(
-            OutboxScope scope, String workerId, int batchSize, Duration leaseDuration) {
+    public List<OutboxClaim> claimBatch(OutboxScope scope, String workerId, int batchSize, Duration leaseDuration) {
         Objects.requireNonNull(scope, "scope must not be null");
         if (workerId == null || workerId.isBlank()) {
             throw new IllegalArgumentException("workerId must not be blank");
@@ -121,34 +118,31 @@ public class OutboxCoordinator {
         OffsetDateTime leaseUntilUtc = OffsetDateTime.ofInstant(now.plus(leaseDuration), ZoneOffset.UTC);
         String safeWorkerId = SafeMetadataSanitizer.sanitizeSummary(workerId, 128);
 
-        return requiresNewTx.execute(
-                status -> {
-                    recoverExpiredLeasesInTx(table, nowUtc);
-                    return jdbcClient
-                            .sql(table.claimBatchSql())
-                            .param("now", nowUtc)
-                            .param("batchSize", batchSize)
-                            .param("workerId", safeWorkerId)
-                            .param("leaseUntil", leaseUntilUtc)
-                            .query(
-                                    (rs, rowNum) ->
-                                            new OutboxClaim(
-                                                    rs.getObject("id", UUID.class),
-                                                    scope,
-                                                    rs.getObject("tenant_id", UUID.class),
-                                                    rs.getObject("event_id", UUID.class),
-                                                    rs.getString("aggregate_type"),
-                                                    rs.getString("aggregate_id"),
-                                                    rs.getLong("aggregate_version"),
-                                                    rs.getString("type"),
-                                                    rs.getInt("schema_version"),
-                                                    rs.getString("safe_payload_json"),
-                                                    rs.getInt("attempts"),
-                                                    rs.getInt("max_attempts"),
-                                                    rs.getObject("claim_token", UUID.class),
-                                                    rs.getObject("lease_until", OffsetDateTime.class).toInstant()))
-                            .list();
-                });
+        return requiresNewTx.execute(status -> {
+            recoverExpiredLeasesInTx(table, nowUtc);
+            return jdbcClient
+                    .sql(table.claimBatchSql())
+                    .param("now", nowUtc)
+                    .param("batchSize", batchSize)
+                    .param("workerId", safeWorkerId)
+                    .param("leaseUntil", leaseUntilUtc)
+                    .query((rs, rowNum) -> new OutboxClaim(
+                            rs.getObject("id", UUID.class),
+                            scope,
+                            rs.getObject("tenant_id", UUID.class),
+                            rs.getObject("event_id", UUID.class),
+                            rs.getString("aggregate_type"),
+                            rs.getString("aggregate_id"),
+                            rs.getLong("aggregate_version"),
+                            rs.getString("type"),
+                            rs.getInt("schema_version"),
+                            rs.getString("safe_payload_json"),
+                            rs.getInt("attempts"),
+                            rs.getInt("max_attempts"),
+                            rs.getObject("claim_token", UUID.class),
+                            rs.getObject("lease_until", OffsetDateTime.class).toInstant()))
+                    .list();
+        });
     }
 
     /**
@@ -170,15 +164,12 @@ public class OutboxCoordinator {
         OutboxTable table = OutboxTable.forScope(claim.scope());
         OffsetDateTime nowUtc = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
-        Integer updated =
-                requiresNewTx.execute(
-                        status ->
-                                jdbcClient
-                                        .sql(table.completePublishedSql())
-                                        .param("id", claim.id())
-                                        .param("claimToken", claim.claimToken())
-                                        .param("now", nowUtc)
-                                        .update());
+        Integer updated = requiresNewTx.execute(status -> jdbcClient
+                .sql(table.completePublishedSql())
+                .param("id", claim.id())
+                .param("claimToken", claim.claimToken())
+                .param("now", nowUtc)
+                .update());
 
         boolean applied = updated != null && updated == 1;
         if (!applied) {
@@ -196,8 +187,7 @@ public class OutboxCoordinator {
      * Records handler failure using fencing token protection, scheduling exponential retry backoff
      * or transitioning to DEAD_LETTER when terminal or max attempts are exhausted.
      */
-    public boolean recordFailure(
-            OutboxClaim claim, String errorCode, String errorSummary, boolean terminal) {
+    public boolean recordFailure(OutboxClaim claim, String errorCode, String errorSummary, boolean terminal) {
         Objects.requireNonNull(claim, "claim must not be null");
         OutboxTable table = OutboxTable.forScope(claim.scope());
         Instant now = clock.instant();
@@ -209,28 +199,26 @@ public class OutboxCoordinator {
         OffsetDateTime nextAvailableAt =
                 OffsetDateTime.ofInstant(now.plusSeconds(computeBackoffSeconds(claim.attempts())), ZoneOffset.UTC);
 
-        Integer updated =
-                requiresNewTx.execute(
-                        status -> {
-                            if (moveToDeadLetter) {
-                                return jdbcClient
-                                        .sql(table.recordDeadLetterSql())
-                                        .param("id", claim.id())
-                                        .param("claimToken", claim.claimToken())
-                                        .param("now", nowUtc)
-                                        .param("errorCode", safeCode)
-                                        .param("errorSummary", safeSummary)
-                                        .update();
-                            }
-                            return jdbcClient
-                                    .sql(table.recordRetryFailureSql())
-                                    .param("id", claim.id())
-                                    .param("claimToken", claim.claimToken())
-                                    .param("nextAvailableAt", nextAvailableAt)
-                                    .param("errorCode", safeCode)
-                                    .param("errorSummary", safeSummary)
-                                    .update();
-                        });
+        Integer updated = requiresNewTx.execute(status -> {
+            if (moveToDeadLetter) {
+                return jdbcClient
+                        .sql(table.recordDeadLetterSql())
+                        .param("id", claim.id())
+                        .param("claimToken", claim.claimToken())
+                        .param("now", nowUtc)
+                        .param("errorCode", safeCode)
+                        .param("errorSummary", safeSummary)
+                        .update();
+            }
+            return jdbcClient
+                    .sql(table.recordRetryFailureSql())
+                    .param("id", claim.id())
+                    .param("claimToken", claim.claimToken())
+                    .param("nextAvailableAt", nextAvailableAt)
+                    .param("errorCode", safeCode)
+                    .param("errorSummary", safeSummary)
+                    .update();
+        });
 
         boolean applied = updated != null && updated == 1;
         if (!applied) {
@@ -257,8 +245,14 @@ public class OutboxCoordinator {
     }
 
     private int recoverExpiredLeasesInTx(OutboxTable table, OffsetDateTime nowUtc) {
-        int deadLettered = jdbcClient.sql(table.recoverExpiredDeadLetterSql()).param("now", nowUtc).update();
-        int retried = jdbcClient.sql(table.recoverExpiredRetryableSql()).param("now", nowUtc).update();
+        int deadLettered = jdbcClient
+                .sql(table.recoverExpiredDeadLetterSql())
+                .param("now", nowUtc)
+                .update();
+        int retried = jdbcClient
+                .sql(table.recoverExpiredRetryableSql())
+                .param("now", nowUtc)
+                .update();
         return deadLettered + retried;
     }
 
@@ -268,9 +262,7 @@ public class OutboxCoordinator {
                     handlers.stream().filter(handler -> handler.supports(claim)).toList();
             if (matchingHandlers.isEmpty()) {
                 throw new OutboxHandlingException(
-                        "NO_OUTBOX_HANDLER",
-                        "No handler registered for event type " + claim.eventType(),
-                        false);
+                        "NO_OUTBOX_HANDLER", "No handler registered for event type " + claim.eventType(), false);
             }
             for (OutboxEventHandler handler : matchingHandlers) {
                 handler.handle(claim);

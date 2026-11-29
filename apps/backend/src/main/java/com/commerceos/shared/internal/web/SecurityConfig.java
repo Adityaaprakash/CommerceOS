@@ -26,36 +26,23 @@ public class SecurityConfig {
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver,
             @Value("${springdoc.api-docs.enabled:false}") boolean openApiEnabled)
             throws Exception {
-        return http
-                .httpBasic(AbstractHttpConfigurer::disable)
+        return http.httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
-                .sessionManagement(
-                        session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(
-                        ex ->
-                                ex.authenticationEntryPoint(
-                                                (req, res, authEx) ->
-                                                        exceptionResolver.resolveException(
-                                                                req, res, null, authEx))
-                                        .accessDeniedHandler(
-                                                (req, res, deniedEx) ->
-                                                        exceptionResolver.resolveException(
-                                                                req, res, null, deniedEx)))
-                .authorizeHttpRequests(
-                        auth -> {
-                            auth.requestMatchers("/actuator/health", "/actuator/health/**")
-                                    .permitAll();
-                            if (openApiEnabled) {
-                                auth.requestMatchers(
-                                                "/v3/api-docs",
-                                                "/v3/api-docs/**",
-                                                "/swagger-ui.html",
-                                                "/swagger-ui/**")
-                                        .permitAll();
-                            }
-                            auth.anyRequest().denyAll();
-                        })
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(ex -> ex.authenticationEntryPoint(
+                                (req, res, authEx) -> exceptionResolver.resolveException(req, res, null, authEx))
+                        .accessDeniedHandler(
+                                (req, res, deniedEx) -> exceptionResolver.resolveException(req, res, null, deniedEx)))
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers("/actuator/health", "/actuator/health/**")
+                            .permitAll();
+                    if (openApiEnabled) {
+                        auth.requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**")
+                                .permitAll();
+                    }
+                    auth.anyRequest().denyAll();
+                })
                 .build();
     }
 

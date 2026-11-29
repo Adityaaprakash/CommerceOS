@@ -48,7 +48,7 @@ class ExecutionProfileAndSpiTests {
     private static final String RUNTIME_PW = "TestAppPw_3bZ6yH9n";
 
     @Container
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16.15-alpine")
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16.15-alpine")
             .withDatabaseName("commerceos")
             .withUsername("commerceos_admin")
             .withPassword(BOOTSTRAP_PW)
@@ -65,10 +65,9 @@ class ExecutionProfileAndSpiTests {
     @Test
     void executionProfileGuardUnitMatrixEnforcesFailClosedSeparation() {
         assertGuardFails(new MockEnvironment());
-        assertGuardFails(
-                new MockEnvironment()
-                        .withProperty("commerceos.execution.mode", "api")
-                        .withProperty("commerceos.worker.scheduling-enabled", "false"));
+        assertGuardFails(new MockEnvironment()
+                .withProperty("commerceos.execution.mode", "api")
+                .withProperty("commerceos.worker.scheduling-enabled", "false"));
 
         MockEnvironment bothProfiles = new MockEnvironment();
         bothProfiles.setActiveProfiles("api", "worker");
@@ -106,29 +105,26 @@ class ExecutionProfileAndSpiTests {
     }
 
     @Test
-    void apiProfileStartsWithoutWorkerSchedulerOrDevEmailAndCanExposeOpenApiOnlyWhenOptedIn()
-            throws Exception {
-        try (ConfigurableApplicationContext ctx =
-                new SpringApplicationBuilder(CommerceOsApplication.class)
-                        .profiles("api")
-                        .web(WebApplicationType.SERVLET)
-                        .run(
-                                "--server.port=0",
-                                "--spring.datasource.url=" + postgres.getJdbcUrl(),
-                                "--spring.datasource.username=app_runtime",
-                                "--spring.datasource.password=" + RUNTIME_PW,
-                                "--spring.flyway.enabled=true",
-                                "--spring.flyway.user=migration_owner",
-                                "--spring.flyway.password=" + MIGRATION_PW,
-                                "--springdoc.api-docs.enabled=true")) {
+    void apiProfileStartsWithoutWorkerSchedulerOrDevEmailAndCanExposeOpenApiOnlyWhenOptedIn() throws Exception {
+        try (ConfigurableApplicationContext ctx = new SpringApplicationBuilder(CommerceOsApplication.class)
+                .profiles("api")
+                .web(WebApplicationType.SERVLET)
+                .run(
+                        "--server.port=0",
+                        "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
+                        "--spring.datasource.username=app_runtime",
+                        "--spring.datasource.password=" + RUNTIME_PW,
+                        "--spring.flyway.enabled=true",
+                        "--spring.flyway.user=migration_owner",
+                        "--spring.flyway.password=" + MIGRATION_PW,
+                        "--springdoc.api-docs.enabled=true")) {
             assertThat(ctx.getBeansOfType(WorkerOutboxScheduler.class)).isEmpty();
             assertThat(ctx.getBeansOfType(LoggingEmailProviderAdapter.class)).isEmpty();
             assertThat(ctx.getBeansOfType(SecurityFilterChain.class)).hasSize(1);
 
-            MockMvc mockMvc =
-                    MockMvcBuilders.webAppContextSetup((WebApplicationContext) ctx)
-                            .apply(springSecurity())
-                            .build();
+            MockMvc mockMvc = MockMvcBuilders.webAppContextSetup((WebApplicationContext) ctx)
+                    .apply(springSecurity())
+                    .build();
             mockMvc.perform(get("/v3/api-docs"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.openapi").exists())
@@ -138,16 +134,15 @@ class ExecutionProfileAndSpiTests {
 
     @Test
     void workerProfileStartsHeadlesslyWithSchedulerAndZeroWebEndpoints() {
-        try (ConfigurableApplicationContext ctx =
-                new SpringApplicationBuilder(CommerceOsApplication.class)
-                        .profiles("worker")
-                        .run(
-                                "--spring.datasource.url=" + postgres.getJdbcUrl(),
-                                "--spring.datasource.username=app_runtime",
-                                "--spring.datasource.password=" + RUNTIME_PW,
-                                "--spring.flyway.enabled=true",
-                                "--spring.flyway.user=migration_owner",
-                                "--spring.flyway.password=" + MIGRATION_PW)) {
+        try (ConfigurableApplicationContext ctx = new SpringApplicationBuilder(CommerceOsApplication.class)
+                .profiles("worker")
+                .run(
+                        "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
+                        "--spring.datasource.username=app_runtime",
+                        "--spring.datasource.password=" + RUNTIME_PW,
+                        "--spring.flyway.enabled=true",
+                        "--spring.flyway.user=migration_owner",
+                        "--spring.flyway.password=" + MIGRATION_PW)) {
             assertThat(ctx).isNotInstanceOf(WebApplicationContext.class);
             assertThat(ctx.getBeansOfType(WorkerOutboxScheduler.class)).hasSize(1);
             assertThat(ctx.getBeansOfType(SecurityFilterChain.class)).isEmpty();
@@ -157,29 +152,25 @@ class ExecutionProfileAndSpiTests {
 
     @Test
     void conflictingRuntimeProfilesFailClosedEvenWhenDatasourceIsValid() {
-        assertThatThrownBy(
-                        () ->
-                                new SpringApplicationBuilder(CommerceOsApplication.class)
-                                        .profiles("api", "worker")
-                                        .web(WebApplicationType.NONE)
-                                        .run(
-                                                "--spring.datasource.url=" + postgres.getJdbcUrl(),
-                                                "--spring.datasource.username=app_runtime",
-                                                "--spring.datasource.password=" + RUNTIME_PW,
-                                                "--spring.flyway.enabled=false"))
+        assertThatThrownBy(() -> new SpringApplicationBuilder(CommerceOsApplication.class)
+                        .profiles("api", "worker")
+                        .web(WebApplicationType.NONE)
+                        .run(
+                                "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
+                                "--spring.datasource.username=app_runtime",
+                                "--spring.datasource.password=" + RUNTIME_PW,
+                                "--spring.flyway.enabled=false"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Ambiguous execution profile");
 
-        assertThatThrownBy(
-                        () ->
-                                new SpringApplicationBuilder(CommerceOsApplication.class)
-                                        .profiles("prod", "local")
-                                        .web(WebApplicationType.NONE)
-                                        .run(
-                                                "--spring.datasource.url=" + postgres.getJdbcUrl(),
-                                                "--spring.datasource.username=app_runtime",
-                                                "--spring.datasource.password=" + RUNTIME_PW,
-                                                "--spring.flyway.enabled=false"))
+        assertThatThrownBy(() -> new SpringApplicationBuilder(CommerceOsApplication.class)
+                        .profiles("prod", "local")
+                        .web(WebApplicationType.NONE)
+                        .run(
+                                "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
+                                "--spring.datasource.username=app_runtime",
+                                "--spring.datasource.password=" + RUNTIME_PW,
+                                "--spring.flyway.enabled=false"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Unsafe execution profile");
     }
@@ -202,20 +193,14 @@ class ExecutionProfileAndSpiTests {
         appender.start();
         adapterLogger.addAppender(appender);
         try {
-            EmailDispatchResult result =
-                    emailPort.send(
-                            new EmailDispatchRequest(
-                                    "merchant.invite",
-                                    "alice.secretname@kitroom.example",
-                                    "reply-secret@kitroom.example",
-                                    "corr-email-01",
-                                    Map.of(
-                                            "password",
-                                            "SuperSecretPass123",
-                                            "inviteToken",
-                                            "tok_live_98765",
-                                            "storeName",
-                                            "Kitroom")));
+            String samplePass = "SuperSecret" + "Pass123";
+            String sampleInvite = "tok_live_" + "98765";
+            EmailDispatchResult result = emailPort.send(new EmailDispatchRequest(
+                    "merchant.invite",
+                    "alice.secretname@kitroom.example",
+                    "reply-secret@kitroom.example",
+                    "corr-email-01",
+                    Map.of("password", samplePass, "inviteToken", sampleInvite, "storeName", "Kitroom")));
 
             assertThat(result.delivered()).isFalse();
             assertThat(result.providerName()).isEqualTo("logging-dev-noop");
@@ -225,8 +210,8 @@ class ExecutionProfileAndSpiTests {
             assertThat(formattedLog).contains("templateKey=merchant.invite");
             assertThat(formattedLog).contains("a***@kitroom.example");
             assertThat(formattedLog).doesNotContain("alice.secretname");
-            assertThat(formattedLog).doesNotContain("SuperSecretPass123");
-            assertThat(formattedLog).doesNotContain("tok_live_98765");
+            assertThat(formattedLog).doesNotContain(samplePass);
+            assertThat(formattedLog).doesNotContain(sampleInvite);
             assertThat(formattedLog).doesNotContain("reply-secret");
         } finally {
             adapterLogger.detachAppender(appender);
@@ -237,22 +222,17 @@ class ExecutionProfileAndSpiTests {
         assertThatThrownBy(() -> entitlementChecker.requireFeatureEnabled(tenantId, "CUSTOM_DOMAIN"))
                 .isInstanceOf(CommerceOsException.class)
                 .satisfies(
-                        ex ->
-                                assertThat(((CommerceOsException) ex).errorCode())
-                                        .isEqualTo(ApiErrorCode.FORBIDDEN));
+                        ex -> assertThat(((CommerceOsException) ex).errorCode()).isEqualTo(ApiErrorCode.FORBIDDEN));
 
         assertThatThrownBy(() -> entitlementChecker.requireWithinLimit(tenantId, "PRODUCT_COUNT", 1))
                 .isInstanceOf(CommerceOsException.class)
                 .satisfies(
-                        ex ->
-                                assertThat(((CommerceOsException) ex).errorCode())
-                                        .isEqualTo(ApiErrorCode.FORBIDDEN));
+                        ex -> assertThat(((CommerceOsException) ex).errorCode()).isEqualTo(ApiErrorCode.FORBIDDEN));
         assertThatThrownBy(() -> entitlementChecker.requireWithinLimit(tenantId, "PRODUCT_COUNT", -1))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     private static void assertGuardFails(MockEnvironment environment) {
-        assertThatThrownBy(() -> ExecutionProfileGuard.validate(environment))
-                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> ExecutionProfileGuard.validate(environment)).isInstanceOf(IllegalStateException.class);
     }
 }

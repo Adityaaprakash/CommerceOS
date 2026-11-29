@@ -21,7 +21,11 @@ COPY apps/storefront/ apps/storefront/
 RUN pnpm --filter @commerceos/storefront build
 
 FROM node:22.18.0-alpine AS runtime
-RUN addgroup -g 1001 -S nodejs && adduser -S nextjs -u 1001 -G nodejs
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn* \
+    && addgroup -g 1001 -S nodejs \
+    && adduser -S nextjs -u 1001 -G nodejs
 WORKDIR /app
 
 ENV NODE_ENV=production

@@ -7,9 +7,7 @@ import com.commerceos.shared.outbox.OutboxScope;
  * Prevents any string interpolation of dynamic table identifiers.
  */
 enum OutboxTable {
-    PLATFORM(
-            OutboxScope.PLATFORM,
-            """
+    PLATFORM(OutboxScope.PLATFORM, """
             INSERT INTO public.platform_outbox_events (
                 id, event_id, aggregate_type, aggregate_id, aggregate_version,
                 type, schema_version, safe_payload, created_at, available_at,
@@ -19,8 +17,7 @@ enum OutboxTable {
                 :eventType, :schemaVersion, CAST(:safePayload AS jsonb), :createdAt, :availableAt,
                 'PENDING', 0, :maxAttempts
             )
-            """,
-            """
+            """, """
             WITH expired_dead_letter AS (
                 SELECT id
                 FROM public.platform_outbox_events
@@ -39,8 +36,7 @@ enum OutboxTable {
                 last_error_summary = 'Outbox claim lease expired at max attempts'
             FROM expired_dead_letter ed
             WHERE e.id = ed.id
-            """,
-            """
+            """, """
             WITH expired_retryable AS (
                 SELECT id
                 FROM public.platform_outbox_events
@@ -59,8 +55,7 @@ enum OutboxTable {
                 last_error_summary = 'Outbox worker lease expired before completion'
             FROM expired_retryable er
             WHERE e.id = er.id
-            """,
-            """
+            """, """
             WITH candidates AS (
                 SELECT id
                 FROM public.platform_outbox_events
@@ -92,8 +87,7 @@ enum OutboxTable {
                 e.max_attempts,
                 e.claim_token,
                 e.lease_until
-            """,
-            """
+            """, """
             UPDATE public.platform_outbox_events
             SET state = 'PUBLISHED',
                 published_at = :now,
@@ -105,8 +99,7 @@ enum OutboxTable {
             WHERE id = :id
               AND state = 'PROCESSING'
               AND claim_token = :claimToken
-            """,
-            """
+            """, """
             UPDATE public.platform_outbox_events
             SET state = 'FAILED',
                 available_at = :nextAvailableAt,
@@ -118,8 +111,7 @@ enum OutboxTable {
             WHERE id = :id
               AND state = 'PROCESSING'
               AND claim_token = :claimToken
-            """,
-            """
+            """, """
             UPDATE public.platform_outbox_events
             SET state = 'DEAD_LETTER',
                 dead_lettered_at = :now,
@@ -132,9 +124,7 @@ enum OutboxTable {
               AND state = 'PROCESSING'
               AND claim_token = :claimToken
             """),
-    TENANT(
-            OutboxScope.TENANT,
-            """
+    TENANT(OutboxScope.TENANT, """
             INSERT INTO public.outbox_events (
                 id, tenant_id, event_id, aggregate_type, aggregate_id, aggregate_version,
                 type, schema_version, safe_payload, created_at, available_at,
@@ -144,8 +134,7 @@ enum OutboxTable {
                 :eventType, :schemaVersion, CAST(:safePayload AS jsonb), :createdAt, :availableAt,
                 'PENDING', 0, :maxAttempts
             )
-            """,
-            """
+            """, """
             WITH expired_dead_letter AS (
                 SELECT id
                 FROM public.outbox_events
@@ -164,8 +153,7 @@ enum OutboxTable {
                 last_error_summary = 'Outbox claim lease expired at max attempts'
             FROM expired_dead_letter ed
             WHERE e.id = ed.id
-            """,
-            """
+            """, """
             WITH expired_retryable AS (
                 SELECT id
                 FROM public.outbox_events
@@ -184,8 +172,7 @@ enum OutboxTable {
                 last_error_summary = 'Outbox worker lease expired before completion'
             FROM expired_retryable er
             WHERE e.id = er.id
-            """,
-            """
+            """, """
             WITH candidates AS (
                 SELECT id
                 FROM public.outbox_events
@@ -217,8 +204,7 @@ enum OutboxTable {
                 e.max_attempts,
                 e.claim_token,
                 e.lease_until
-            """,
-            """
+            """, """
             UPDATE public.outbox_events
             SET state = 'PUBLISHED',
                 published_at = :now,
@@ -230,8 +216,7 @@ enum OutboxTable {
             WHERE id = :id
               AND state = 'PROCESSING'
               AND claim_token = :claimToken
-            """,
-            """
+            """, """
             UPDATE public.outbox_events
             SET state = 'FAILED',
                 available_at = :nextAvailableAt,
@@ -243,8 +228,7 @@ enum OutboxTable {
             WHERE id = :id
               AND state = 'PROCESSING'
               AND claim_token = :claimToken
-            """,
-            """
+            """, """
             UPDATE public.outbox_events
             SET state = 'DEAD_LETTER',
                 dead_lettered_at = :now,

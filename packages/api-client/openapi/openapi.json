@@ -1,0 +1,16 @@
+{
+  "components": {},
+  "info": {
+    "description": "Domain-neutral multi-tenant CommerceOS API contract baseline (local/restricted access only)",
+    "title": "CommerceOS Platform API",
+    "version": "v1"
+  },
+  "openapi": "3.1.0",
+  "paths": {},
+  "servers": [
+    {
+      "description": "Same-origin CommerceOS API proxy",
+      "url": "/"
+    }
+  ]
+}

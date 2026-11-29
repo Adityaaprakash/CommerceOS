@@ -10,8 +10,7 @@ import java.util.Optional;
  */
 public interface StoragePort {
 
-    PresignedUrl createPresignedUpload(
-            StoredObjectRef objectRef, String contentType, long maxBytes, Duration ttl);
+    PresignedUrl createPresignedUpload(StoredObjectRef objectRef, String contentType, long maxBytes, Duration ttl);
 
     PresignedUrl createPresignedDownload(StoredObjectRef objectRef, Duration ttl);
 
@@ -21,6 +20,5 @@ public interface StoragePort {
 
     record PresignedUrl(String url, Instant expiresAt) {}
 
-    record StorageObjectMetadata(
-            StoredObjectRef objectRef, long contentLength, String contentType, String etag) {}
+    record StorageObjectMetadata(StoredObjectRef objectRef, long contentLength, String contentType, String etag) {}
 }

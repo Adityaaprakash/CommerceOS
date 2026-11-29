@@ -127,15 +127,22 @@ cd apps/backend
 
 _Production Execution & Migration Model:_ Base `application.yml` sets `spring.flyway.enabled` to `${COMMERCEOS_FLYWAY_ENABLED:false}` and supplies no default datasource URL or credentials, while `ExecutionProfileGuard` rejects unprofiled starts, conflicting `api`+`worker`, or `prod`+`local`/`test`. Runtime `api` instances run servlet web endpoints with scheduling disabled; `worker` instances boot headlessly (`web-application-type: none`) with scheduling enabled and zero HTTP listeners; schema migrations execute via isolated `migration_owner` deployment jobs.
 
-### 6. Verification & Regression Commands
+### 6. Verification, Formatting, OpenAPI & Security Commands
 
 ```powershell
-# Backend tests (Testcontainers bootstrapped PG 16.15 + Flyway + role privileges + Modulith)
+# Backend quality gates (Spotless + Checkstyle + Testcontainers PG 16.15 + Modulith + CycloneDX SBOM)
 cd apps/backend
-.\mvnw.cmd clean verify
+.\mvnw.cmd -B -ntp spotless:check
+.\mvnw.cmd -B -ntp checkstyle:check
+.\mvnw.cmd -B -ntp clean verify
 cd ../..
 
-# Frontend & workspace suite
+# Auto-format Java & backend config when needed
+cd apps/backend
+.\mvnw.cmd -B -ntp spotless:apply
+cd ../..
+
+# Frontend & workspace suite (pinned pnpm 11 via packageManager)
 pnpm install --frozen-lockfile
 pnpm format:check
 pnpm peers check
@@ -143,7 +150,27 @@ pnpm typecheck
 pnpm lint
 pnpm test
 pnpm build
+
+# OpenAPI schema -> packages/api-client TypeScript codegen & drift check
+pnpm openapi:generate
+pnpm openapi:check
+
+# Supply-chain & workspace audit (0 High/Critical expected)
+pnpm audit --audit-level=high
 ```
+
+#### Pre-PR Developer Checklist
+
+1. Run `.\mvnw.cmd -B -ntp spotless:apply` (if Java/YAML changed) and verify `.\mvnw.cmd -B -ntp clean verify`.
+2. Regenerate `packages/api-client` (`pnpm openapi:generate`) whenever backend HTTP contracts change, then run `pnpm format` and `pnpm openapi:check`.
+3. Confirm `pnpm format:check && pnpm peers check && pnpm typecheck && pnpm lint && pnpm test && pnpm build` pass cleanly and never commit `.env` or secret material.
+
+#### CI/CD & Container Security Gates (`.github/workflows/ci.yml`)
+
+- **Jobs (`ubuntu-24.04`, `permissions: contents: read`, SHA-pinned actions):** `workflow-hygiene` (`actionlint v1.7.12`, `gitleaks v8.30.1`), `backend` (Spotless, Checkstyle, `clean verify`, CycloneDX SBOM), `frontend` (Prettier, peers, typecheck, ESLint, Vitest, Next.js build, `pnpm audit --audit-level=high`, CycloneDX SBOM), `openapi-contract` (`pnpm openapi:check`), and `security-supply-chain` (Trivy `v0.76.2` config/fs/SBOM/container image scans + image SBOM artifacts).
+- **Local Docker Security & Lint Checks (when Docker is running):**
+  - `docker compose config --quiet`
+  - Gitleaks (`zricethezav/gitleaks:v8.30.1`), Actionlint (`rhysd/actionlint:1.7.12`), and Trivy (`ghcr.io/aquasecurity/trivy:0.76.2`, see [docs/security/vulnerability-policy.md](docs/security/vulnerability-policy.md)).
 
 ### 7. Safe Shutdown, Restart & Troubleshooting
 
@@ -169,5 +196,5 @@ docker compose --profile media-scan stop clamav
 
 ## Current Implementation Scope
 
-- **Completed through Phase 1C**: Phase 1A monorepo foundation + Phase 1B Docker Compose/PostgreSQL role separation/`V001__foundation.sql` + Phase 1C `shared` kernel (`Money` INR-only integer paise with checked math & `HALF_UP`, UTC `Clock`, RFC 9457 `ProblemDetail`), 12-module Spring Modulith/ArchUnit DAG, `V002__shared_audit_outbox.sql` (`audit_logs`, `platform_audit_logs`, `outbox_events`, `platform_outbox_events`), append-only `JdbcAuditRecorder`, at-least-once `FOR UPDATE SKIP LOCKED` transactional outbox + lease fencing + backoff + dead-letter (`TransactionalOutboxPublisher`, `OutboxCoordinator`, platform-scoped `WorkerOutboxScheduler`), `FailClosedEntitlementChecker` (`2B` seed / `10D` billing / `10E` enforcement), `OutboxNotificationPublisher`, non-prod `LoggingEmailProviderAdapter` (`delivered = false`), `StoragePort`, and `api`/`worker` fail-closed execution profiles.
-- **Not Yet Implemented (Phase 1D+)**: GitHub Actions CI & OpenAPI TypeScript client generation (`1D`), identity/auth/MFA (`2A`), tenant `FORCE RLS` policies, `tenants` FK constraints, & `SECURITY DEFINER` lookups (`2B–2D`), tenant-scoped worker outbox polling (`2B+`), SaaS billing & entitlement enforcement (`10D–10E`), production email/S3 adapters (`R-07`), and business domain tables (`3A+`). Note: outbox `claim_token` fencing provides at-least-once delivery with DB lease protection, requiring idempotent consumers and provider-level reconciliation in Phases 6C/7B/7D.
+- **Completed through Phase 1D (Local Gates Verified)**: Phase 1A monorepo foundation + Phase 1B Docker Compose/PostgreSQL role separation/`V001__foundation.sql` + Phase 1C `shared` kernel (`Money` INR-only integer paise with checked math & `HALF_UP`, UTC `Clock`, RFC 9457 `ProblemDetail`), 12-module Spring Modulith/ArchUnit DAG, `V002__shared_audit_outbox.sql`, append-only `JdbcAuditRecorder`, at-least-once `FOR UPDATE SKIP LOCKED` transactional outbox + lease fencing (`TransactionalOutboxPublisher`, `OutboxCoordinator`, platform-scoped `WorkerOutboxScheduler`), `FailClosedEntitlementChecker`, `OutboxNotificationPublisher`, `LoggingEmailProviderAdapter`, `StoragePort`, `api`/`worker` fail-closed profiles + **Phase 1D** automated CI/CD & engineering quality gates: Spotless (`3.12.0` / `palantir-java-format:2.103.0`), Checkstyle (`14.4.0`), OpenAPI schema -> `@hey-api/openapi-ts` TypeScript client codegen & SHA256 sync check, `actionlint`, `gitleaks`, hardened non-root Alpine Dockerfiles (`UID 1001`), Trivy (`v0.76.2`) config/fs/SBOM/image scanning, CycloneDX SBOM generation, `pnpm audit --audit-level=high` remediation (`js-yaml@4.3.2`), and [docs/security/vulnerability-policy.md](docs/security/vulnerability-policy.md).
+- **Not Yet Implemented (Phase 2A+)**: Identity/auth/MFA (`2A`), tenant `FORCE RLS` policies, `tenants` FK constraints, & `SECURITY DEFINER` lookups (`2B–2D`), tenant-scoped worker outbox polling (`2B+`), SaaS billing & entitlement enforcement (`10D–10E`), production email/S3 adapters (`R-07`), and business domain tables (`3A+`). Note: outbox `claim_token` fencing provides at-least-once delivery with DB lease protection, requiring idempotent consumers and provider-level reconciliation in Phases 6C/7B/7D.

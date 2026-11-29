@@ -45,8 +45,7 @@ public class TransactionalOutboxPublisher implements OutboxPublisher {
         Instant now = clock.instant();
         OffsetDateTime createdAt = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
         OffsetDateTime availableAt =
-                OffsetDateTime.ofInstant(
-                        event.availableAt() != null ? event.availableAt() : now, ZoneOffset.UTC);
+                OffsetDateTime.ofInstant(event.availableAt() != null ? event.availableAt() : now, ZoneOffset.UTC);
 
         jdbcClient
                 .sql(OutboxTable.TENANT.insertSql())
@@ -75,8 +74,7 @@ public class TransactionalOutboxPublisher implements OutboxPublisher {
         Instant now = clock.instant();
         OffsetDateTime createdAt = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
         OffsetDateTime availableAt =
-                OffsetDateTime.ofInstant(
-                        event.availableAt() != null ? event.availableAt() : now, ZoneOffset.UTC);
+                OffsetDateTime.ofInstant(event.availableAt() != null ? event.availableAt() : now, ZoneOffset.UTC);
 
         jdbcClient
                 .sql(OutboxTable.PLATFORM.insertSql())

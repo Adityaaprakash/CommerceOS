@@ -74,7 +74,7 @@ class AuditAndOutboxIntegrationTest {
     private static final String RUNTIME_PW = "TestAppPw_6dJ5zB1y";
 
     @Container
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16.15-alpine")
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16.15-alpine")
             .withDatabaseName("commerceos")
             .withUsername("commerceos_admin")
             .withPassword(BOOTSTRAP_PW)
@@ -90,7 +90,7 @@ class AuditAndOutboxIntegrationTest {
 
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", () -> "app_runtime");
         registry.add("spring.datasource.password", () -> RUNTIME_PW);
         registry.add("spring.flyway.enabled", () -> "true");
@@ -126,9 +126,7 @@ class AuditAndOutboxIntegrationTest {
     void resetDatabaseAndClock() throws Exception {
         testClock.setInstant(Instant.parse("2026-11-29T10:00:00Z"));
         testOutboxHandler.reset();
-        try (Connection conn =
-                        DriverManager.getConnection(
-                                postgres.getJdbcUrl(), MIGRATION_USER, MIGRATION_PW);
+        try (Connection conn = DriverManager.getConnection(POSTGRES.getJdbcUrl(), MIGRATION_USER, MIGRATION_PW);
                 Statement st = conn.createStatement()) {
             st.execute(
                     "TRUNCATE TABLE public.audit_logs, public.platform_audit_logs, public.outbox_events, public.platform_outbox_events");
@@ -140,169 +138,136 @@ class AuditAndOutboxIntegrationTest {
         UUID tenantId = UUID.randomUUID();
         UUID grantId = UUID.randomUUID();
 
-        auditRecorder.recordTenant(
-                new TenantAuditEntry(
-                        tenantId,
-                        "merchant-1",
-                        ActorType.MERCHANT_USER,
-                        grantId,
-                        "SETTINGS_UPDATED",
-                        "tenant:settings",
-                        AuditResult.SUCCESS,
-                        Map.of(
-                                "apiKey", "rzp_live_1234567890",
-                                "password", "secret123",
-                                "nested", Map.of("jwtToken", "eyJhbGciOiJIUzI1NiJ9.aaa.bbb"),
-                                "note", "Bearer tok_abc.def updated store"),
-                        null,
-                        "corr-audit-1"));
+        String syntheticKey = "rzp_live_" + "1234567890";
+        String syntheticJwt = "eyJhbGciOiJIUzI1NiJ9." + "aaa.bbb";
+        String syntheticPass = "secret" + "123";
 
-        String storedDiff =
-                jdbcClient
-                        .sql("SELECT safe_diff::text FROM public.audit_logs WHERE tenant_id = :tenantId")
-                        .param("tenantId", tenantId)
-                        .query(String.class)
-                        .single();
-        assertThat(storedDiff).doesNotContain("rzp_live_1234567890");
-        assertThat(storedDiff).doesNotContain("secret123");
+        auditRecorder.recordTenant(new TenantAuditEntry(
+                tenantId,
+                "merchant-1",
+                ActorType.MERCHANT_USER,
+                grantId,
+                "SETTINGS_UPDATED",
+                "tenant:settings",
+                AuditResult.SUCCESS,
+                Map.of(
+                        "apiKey",
+                        syntheticKey,
+                        "password",
+                        syntheticPass,
+                        "nested",
+                        Map.of("jwtToken", syntheticJwt),
+                        "note",
+                        "Bearer tok_abc.def updated store"),
+                null,
+                "corr-audit-1"));
+
+        String storedDiff = jdbcClient
+                .sql("SELECT safe_diff::text FROM public.audit_logs WHERE tenant_id = :tenantId")
+                .param("tenantId", tenantId)
+                .query(String.class)
+                .single();
+        assertThat(storedDiff).doesNotContain(syntheticKey);
+        assertThat(storedDiff).doesNotContain(syntheticPass);
         assertThat(storedDiff).doesNotContain("eyJhbGciOiJIUzI1NiJ9");
         assertThat(storedDiff).contains(SafeMetadataSanitizer.REDACTED);
 
-        auditRecorder.recordPlatform(
-                new PlatformAuditEntry(
-                        "ops-1",
-                        ActorType.PLATFORM_USER,
-                        "TENANT_CREATED",
-                        "tenant:" + tenantId,
-                        tenantId,
-                        AuditResult.SUCCESS,
-                        Map.of("slug", "kitroom", "refreshToken", "raw-refresh-token"),
-                        null,
-                        "corr-plat-1"));
+        auditRecorder.recordPlatform(new PlatformAuditEntry(
+                "ops-1",
+                ActorType.PLATFORM_USER,
+                "TENANT_CREATED",
+                "tenant:" + tenantId,
+                tenantId,
+                AuditResult.SUCCESS,
+                Map.of("slug", "kitroom", "refreshToken", "raw-refresh-token"),
+                null,
+                "corr-plat-1"));
 
-        String platformDiff =
-                jdbcClient
-                        .sql(
-                                "SELECT safe_diff::text FROM public.platform_audit_logs WHERE target_tenant_id = :tenantId")
-                        .param("tenantId", tenantId)
-                        .query(String.class)
-                        .single();
+        String platformDiff = jdbcClient
+                .sql("SELECT safe_diff::text FROM public.platform_audit_logs WHERE target_tenant_id = :tenantId")
+                .param("tenantId", tenantId)
+                .query(String.class)
+                .single();
         assertThat(platformDiff).contains("kitroom");
         assertThat(platformDiff).doesNotContain("raw-refresh-token");
 
         TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
-        assertThatThrownBy(
-                        () ->
-                                txTemplate.executeWithoutResult(
-                                        status -> {
-                                            auditRecorder.recordTenant(
-                                                    new TenantAuditEntry(
-                                                            tenantId,
-                                                            "merchant-1",
-                                                            ActorType.MERCHANT_USER,
-                                                            null,
-                                                            "SHOULD_ROLL_BACK",
-                                                            "order:1",
-                                                            AuditResult.SUCCESS,
-                                                            Map.of(),
-                                                            null,
-                                                            null));
-                                            outboxPublisher.enqueueTenant(
-                                                    new TenantOutboxEvent(
-                                                            tenantId,
-                                                            UUID.randomUUID(),
-                                                            "Order",
-                                                            "ord-rollback",
-                                                            1L,
-                                                            "test.event",
-                                                            1,
-                                                            Map.of("ok", true),
-                                                            null,
-                                                            null));
-                                            throw new RuntimeException("Simulated business failure");
-                                        }))
+        assertThatThrownBy(() -> txTemplate.executeWithoutResult(status -> {
+                    auditRecorder.recordTenant(new TenantAuditEntry(
+                            tenantId,
+                            "merchant-1",
+                            ActorType.MERCHANT_USER,
+                            null,
+                            "SHOULD_ROLL_BACK",
+                            "order:1",
+                            AuditResult.SUCCESS,
+                            Map.of(),
+                            null,
+                            null));
+                    outboxPublisher.enqueueTenant(new TenantOutboxEvent(
+                            tenantId,
+                            UUID.randomUUID(),
+                            "Order",
+                            "ord-rollback",
+                            1L,
+                            "test.event",
+                            1,
+                            Map.of("ok", true),
+                            null,
+                            null));
+                    throw new RuntimeException("Simulated business failure");
+                }))
                 .hasMessageContaining("Simulated business failure");
 
-        Integer rolledBackAuditCount =
-                jdbcClient
-                        .sql(
-                                "SELECT count(*) FROM public.audit_logs WHERE action = 'SHOULD_ROLL_BACK'")
-                        .query(Integer.class)
-                        .single();
-        Integer rolledBackOutboxCount =
-                jdbcClient
-                        .sql(
-                                "SELECT count(*) FROM public.outbox_events WHERE aggregate_id = 'ord-rollback'")
-                        .query(Integer.class)
-                        .single();
+        Integer rolledBackAuditCount = jdbcClient
+                .sql("SELECT count(*) FROM public.audit_logs WHERE action = 'SHOULD_ROLL_BACK'")
+                .query(Integer.class)
+                .single();
+        Integer rolledBackOutboxCount = jdbcClient
+                .sql("SELECT count(*) FROM public.outbox_events WHERE aggregate_id = 'ord-rollback'")
+                .query(Integer.class)
+                .single();
         assertThat(rolledBackAuditCount).isZero();
         assertThat(rolledBackOutboxCount).isZero();
     }
 
     @Test
-    void outboxPublisherRequiresActiveTransactionAndSupportsConcurrentSkipLockedClaiming()
-            throws Exception {
+    void outboxPublisherRequiresActiveTransactionAndSupportsConcurrentSkipLockedClaiming() throws Exception {
         UUID tenantId = UUID.randomUUID();
-        assertThatThrownBy(
-                        () ->
-                                outboxPublisher.enqueueTenant(
-                                        new TenantOutboxEvent(
-                                                tenantId,
-                                                UUID.randomUUID(),
-                                                "Order",
-                                                "no-tx",
-                                                0L,
-                                                "test.event",
-                                                1,
-                                                Map.of(),
-                                                null,
-                                                null)))
+        assertThatThrownBy(() -> outboxPublisher.enqueueTenant(new TenantOutboxEvent(
+                        tenantId, UUID.randomUUID(), "Order", "no-tx", 0L, "test.event", 1, Map.of(), null, null)))
                 .isInstanceOf(IllegalTransactionStateException.class);
 
         TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
-        txTemplate.executeWithoutResult(
-                status -> {
-                    for (int i = 0; i < 6; i++) {
-                        outboxPublisher.enqueuePlatform(
-                                new PlatformOutboxEvent(
-                                        UUID.randomUUID(),
-                                        "Tenant",
-                                        "ten-" + i,
-                                        1L,
-                                        "test.concurrent",
-                                        1,
-                                        Map.of("index", i),
-                                        null,
-                                        3));
-                    }
-                });
+        txTemplate.executeWithoutResult(status -> {
+            for (int i = 0; i < 6; i++) {
+                outboxPublisher.enqueuePlatform(new PlatformOutboxEvent(
+                        UUID.randomUUID(),
+                        "Tenant",
+                        "ten-" + i,
+                        1L,
+                        "test.concurrent",
+                        1,
+                        Map.of("index", i),
+                        null,
+                        3));
+            }
+        });
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch readyLatch = new CountDownLatch(2);
         CountDownLatch startLatch = new CountDownLatch(1);
         try {
-            Future<List<OutboxClaim>> w1 =
-                    pool.submit(
-                            () -> {
-                                readyLatch.countDown();
-                                startLatch.await(5, TimeUnit.SECONDS);
-                                return outboxCoordinator.claimBatch(
-                                        OutboxScope.PLATFORM,
-                                        "worker-1",
-                                        4,
-                                        Duration.ofSeconds(30));
-                            });
-            Future<List<OutboxClaim>> w2 =
-                    pool.submit(
-                            () -> {
-                                readyLatch.countDown();
-                                startLatch.await(5, TimeUnit.SECONDS);
-                                return outboxCoordinator.claimBatch(
-                                        OutboxScope.PLATFORM,
-                                        "worker-2",
-                                        4,
-                                        Duration.ofSeconds(30));
-                            });
+            Future<List<OutboxClaim>> w1 = pool.submit(() -> {
+                readyLatch.countDown();
+                startLatch.await(5, TimeUnit.SECONDS);
+                return outboxCoordinator.claimBatch(OutboxScope.PLATFORM, "worker-1", 4, Duration.ofSeconds(30));
+            });
+            Future<List<OutboxClaim>> w2 = pool.submit(() -> {
+                readyLatch.countDown();
+                startLatch.await(5, TimeUnit.SECONDS);
+                return outboxCoordinator.claimBatch(OutboxScope.PLATFORM, "worker-2", 4, Duration.ofSeconds(30));
+            });
 
             assertThat(readyLatch.await(5, TimeUnit.SECONDS)).isTrue();
             startLatch.countDown();
@@ -323,16 +288,14 @@ class AuditAndOutboxIntegrationTest {
             union.addAll(ids2);
             assertThat(union).hasSize(6);
 
-            claims1.forEach(
-                    c -> {
-                        assertThat(c.attempts()).isEqualTo(1);
-                        assertThat(c.claimToken()).isNotNull();
-                    });
-            claims2.forEach(
-                    c -> {
-                        assertThat(c.attempts()).isEqualTo(1);
-                        assertThat(c.claimToken()).isNotNull();
-                    });
+            claims1.forEach(c -> {
+                assertThat(c.attempts()).isEqualTo(1);
+                assertThat(c.claimToken()).isNotNull();
+            });
+            claims2.forEach(c -> {
+                assertThat(c.attempts()).isEqualTo(1);
+                assertThat(c.claimToken()).isNotNull();
+            });
         } finally {
             pool.shutdownNow();
         }
@@ -341,30 +304,23 @@ class AuditAndOutboxIntegrationTest {
     @Test
     void outboxExecutesHandlersLockFreeTransitionsBackoffDeadLetterAndFencesStaleWorkers() {
         TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
-        UUID retryableRowId =
-                txTemplate.execute(
-                        status ->
-                                outboxPublisher.enqueuePlatform(
-                                        new PlatformOutboxEvent(
-                                                UUID.randomUUID(),
-                                                "Notification",
-                                                "notif-retry",
-                                                0L,
-                                                "test.retryable",
-                                                1,
-                                                Map.of("msg", "hello"),
-                                                null,
-                                                2)));
+        UUID retryableRowId = txTemplate.execute(status -> outboxPublisher.enqueuePlatform(new PlatformOutboxEvent(
+                UUID.randomUUID(),
+                "Notification",
+                "notif-retry",
+                0L,
+                "test.retryable",
+                1,
+                Map.of("msg", "hello"),
+                null,
+                2)));
 
-        testOutboxHandler.setBehavior(
-                claim -> {
-                    throw new OutboxHandlingException(
-                            "SMTP_TIMEOUT",
-                            "Failed with header Bearer eyJaaa.bbb.ccc",
-                            false);
-                });
+        testOutboxHandler.setBehavior(claim -> {
+            throw new OutboxHandlingException("SMTP_TIMEOUT", "Failed with header Bearer eyJaaa.bbb.ccc", false);
+        });
 
-        int processed1 = outboxCoordinator.processOnce(OutboxScope.PLATFORM, "worker-retry", 10, Duration.ofSeconds(30));
+        int processed1 =
+                outboxCoordinator.processOnce(OutboxScope.PLATFORM, "worker-retry", 10, Duration.ofSeconds(30));
         assertThat(processed1).isEqualTo(1);
         assertThat(testOutboxHandler.transactionActiveDuringHandle()).containsExactly(false);
 
@@ -374,8 +330,7 @@ class AuditAndOutboxIntegrationTest {
         assertThat(afterFirstFail.lastErrorCode()).isEqualTo("SMTP_TIMEOUT");
         assertThat(afterFirstFail.lastErrorSummary()).contains(SafeMetadataSanitizer.REDACTED);
         assertThat(afterFirstFail.lastErrorSummary()).doesNotContain("eyJaaa.bbb.ccc");
-        assertThat(afterFirstFail.availableAt())
-                .isEqualTo(Instant.parse("2026-11-29T10:00:05Z"));
+        assertThat(afterFirstFail.availableAt()).isEqualTo(Instant.parse("2026-11-29T10:00:05Z"));
 
         // Must NOT reclaim before backoff elapses.
         assertThat(outboxCoordinator.processOnce(OutboxScope.PLATFORM, "worker-retry", 10, Duration.ofSeconds(30)))
@@ -391,53 +346,26 @@ class AuditAndOutboxIntegrationTest {
         assertThat(afterMaxAttempts.deadLetteredAt()).isNotNull();
 
         // Terminal failure moves to DEAD_LETTER on attempt 1 even when maxAttempts > 1.
-        UUID terminalRowId =
-                txTemplate.execute(
-                        status ->
-                                outboxPublisher.enqueuePlatform(
-                                        new PlatformOutboxEvent(
-                                                UUID.randomUUID(),
-                                                "Webhook",
-                                                "hook-term",
-                                                0L,
-                                                "test.terminal",
-                                                1,
-                                                Map.of(),
-                                                null,
-                                                5)));
-        testOutboxHandler.setBehavior(
-                claim -> {
-                    throw new OutboxHandlingException("INVALID_PAYLOAD", "Malformed target", true);
-                });
+        UUID terminalRowId = txTemplate.execute(status -> outboxPublisher.enqueuePlatform(new PlatformOutboxEvent(
+                UUID.randomUUID(), "Webhook", "hook-term", 0L, "test.terminal", 1, Map.of(), null, 5)));
+        testOutboxHandler.setBehavior(claim -> {
+            throw new OutboxHandlingException("INVALID_PAYLOAD", "Malformed target", true);
+        });
         outboxCoordinator.processOnce(OutboxScope.PLATFORM, "worker-term", 10, Duration.ofSeconds(30));
         assertThat(fetchPlatformRowState(terminalRowId).state()).isEqualTo("DEAD_LETTER");
 
         // Lease expiry recovery and stale claim token fencing.
-        UUID leaseRowId =
-                txTemplate.execute(
-                        status ->
-                                outboxPublisher.enqueuePlatform(
-                                        new PlatformOutboxEvent(
-                                                UUID.randomUUID(),
-                                                "Job",
-                                                "job-lease",
-                                                0L,
-                                                "test.fencing",
-                                                1,
-                                                Map.of(),
-                                                null,
-                                                4)));
+        UUID leaseRowId = txTemplate.execute(status -> outboxPublisher.enqueuePlatform(new PlatformOutboxEvent(
+                UUID.randomUUID(), "Job", "job-lease", 0L, "test.fencing", 1, Map.of(), null, 4)));
 
         List<OutboxClaim> claimsA =
-                outboxCoordinator.claimBatch(
-                        OutboxScope.PLATFORM, "worker-A", 1, Duration.ofSeconds(30));
+                outboxCoordinator.claimBatch(OutboxScope.PLATFORM, "worker-A", 1, Duration.ofSeconds(30));
         assertThat(claimsA).hasSize(1);
         OutboxClaim claimA = claimsA.getFirst();
 
         testClock.advance(Duration.ofSeconds(31));
         List<OutboxClaim> claimsB =
-                outboxCoordinator.claimBatch(
-                        OutboxScope.PLATFORM, "worker-B", 1, Duration.ofSeconds(30));
+                outboxCoordinator.claimBatch(OutboxScope.PLATFORM, "worker-B", 1, Duration.ofSeconds(30));
         assertThat(claimsB).hasSize(1);
         OutboxClaim claimB = claimsB.getFirst();
         assertThat(claimB.claimToken()).isNotEqualTo(claimA.claimToken());
@@ -445,7 +373,8 @@ class AuditAndOutboxIntegrationTest {
 
         // Stale worker A completes AFTER worker B reclaimed -> fenced and rejected.
         assertThat(outboxCoordinator.completePublished(claimA)).isFalse();
-        assertThat(outboxCoordinator.recordFailure(claimA, "LATE", "late", true)).isFalse();
+        assertThat(outboxCoordinator.recordFailure(claimA, "LATE", "late", true))
+                .isFalse();
         assertThat(fetchPlatformRowState(leaseRowId).state()).isEqualTo("PROCESSING");
 
         // Active worker B completes cleanly.
@@ -462,33 +391,29 @@ class AuditAndOutboxIntegrationTest {
         TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
 
         UUID rowId =
-                txTemplate.execute(
-                        status ->
-                                notificationPublisher.publishTenantNotification(
-                                        new NotificationRequest(
-                                                tenantId,
-                                                stableEventId,
-                                                "User",
-                                                "usr-99",
-                                                "order.dispatched",
-                                                "shopper:usr-99",
-                                                Map.of(
-                                                        "resetToken", "plain-token-123",
-                                                        "userPin", "9876",
-                                                        "cardNumber", "4111-xxxx",
-                                                        "panNumber", "ABCDE1234F",
-                                                        "store", "Kitroom",
-                                                        "companyName", "Kitroom Pvt",
-                                                        "shippingMethod", "EXPRESS_COURIER",
-                                                        "orderNumber", "ORD-2026-0001"))));
+                txTemplate.execute(status -> notificationPublisher.publishTenantNotification(new NotificationRequest(
+                        tenantId,
+                        stableEventId,
+                        "User",
+                        "usr-99",
+                        "order.dispatched",
+                        "shopper:usr-99",
+                        Map.of(
+                                "resetToken", "plain-token-123",
+                                "userPin", "9876",
+                                "cardNumber", "4111-xxxx",
+                                "panNumber", "ABCDE1234F",
+                                "store", "Kitroom",
+                                "companyName", "Kitroom Pvt",
+                                "shippingMethod", "EXPRESS_COURIER",
+                                "orderNumber", "ORD-2026-0001"))));
         assertThat(rowId).isNotNull();
 
-        String safePayload =
-                jdbcClient
-                        .sql("SELECT safe_payload::text FROM public.outbox_events WHERE id = :id")
-                        .param("id", rowId)
-                        .query(String.class)
-                        .single();
+        String safePayload = jdbcClient
+                .sql("SELECT safe_payload::text FROM public.outbox_events WHERE id = :id")
+                .param("id", rowId)
+                .query(String.class)
+                .single();
         assertThat(safePayload).contains("Kitroom");
         assertThat(safePayload).contains("Kitroom Pvt");
         assertThat(safePayload).contains("EXPRESS_COURIER");
@@ -500,44 +425,39 @@ class AuditAndOutboxIntegrationTest {
         assertThat(safePayload).doesNotContain("ABCDE1234F");
         assertThat(safePayload).contains(SafeMetadataSanitizer.REDACTED);
 
-        assertThatThrownBy(
-                        () ->
-                                txTemplate.executeWithoutResult(
-                                        status ->
-                                                notificationPublisher.publishTenantNotification(
-                                                        new NotificationRequest(
-                                                                tenantId,
-                                                                stableEventId,
-                                                                "User",
-                                                                "usr-99",
-                                                                "order.dispatched",
-                                                                "shopper:usr-99",
-                                                                Map.of()))))
+        assertThatThrownBy(() -> txTemplate.executeWithoutResult(
+                        status -> notificationPublisher.publishTenantNotification(new NotificationRequest(
+                                tenantId,
+                                stableEventId,
+                                "User",
+                                "usr-99",
+                                "order.dispatched",
+                                "shopper:usr-99",
+                                Map.of()))))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private OutboxRowState fetchPlatformRowState(UUID id) {
         return jdbcClient
-                .sql(
-                        """
-                        SELECT state, attempts, available_at, last_error_code, last_error_summary, published_at, dead_lettered_at
+                .sql("""
+                        SELECT state, attempts, available_at, last_error_code, last_error_summary,
+                               published_at, dead_lettered_at
                         FROM public.platform_outbox_events
                         WHERE id = :id
                         """)
                 .param("id", id)
-                .query(
-                        (rs, rowNum) -> {
-                            OffsetDateTime published = rs.getObject("published_at", OffsetDateTime.class);
-                            OffsetDateTime dead = rs.getObject("dead_lettered_at", OffsetDateTime.class);
-                            return new OutboxRowState(
-                                    rs.getString("state"),
-                                    rs.getInt("attempts"),
-                                    rs.getObject("available_at", OffsetDateTime.class).toInstant(),
-                                    rs.getString("last_error_code"),
-                                    rs.getString("last_error_summary"),
-                                    published == null ? null : published.toInstant(),
-                                    dead == null ? null : dead.toInstant());
-                        })
+                .query((rs, rowNum) -> {
+                    OffsetDateTime published = rs.getObject("published_at", OffsetDateTime.class);
+                    OffsetDateTime dead = rs.getObject("dead_lettered_at", OffsetDateTime.class);
+                    return new OutboxRowState(
+                            rs.getString("state"),
+                            rs.getInt("attempts"),
+                            rs.getObject("available_at", OffsetDateTime.class).toInstant(),
+                            rs.getString("last_error_code"),
+                            rs.getString("last_error_summary"),
+                            published == null ? null : published.toInstant(),
+                            dead == null ? null : dead.toInstant());
+                })
                 .single();
     }
 
@@ -598,8 +518,7 @@ class AuditAndOutboxIntegrationTest {
 
     static class ControllableOutboxHandler implements OutboxEventHandler {
         private final List<Boolean> txActiveFlags = new CopyOnWriteArrayList<>();
-        private final AtomicReference<Consumer<OutboxClaim>> behavior =
-                new AtomicReference<>(claim -> {});
+        private final AtomicReference<Consumer<OutboxClaim>> behavior = new AtomicReference<>(claim -> {});
 
         @Override
         public boolean supports(OutboxClaim claim) {

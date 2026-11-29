@@ -1,7 +1,9 @@
 /**
  * OpenAPI TypeScript client boundary.
- * Generated endpoint clients and DTOs are wired here starting in Phase 1C/1D.
+ * Generated endpoint types and contracts are re-exported from `./generated`.
  */
+
+export type { ClientOptions as OpenApiClientOptions } from "./generated";
 
 export interface MinorMoney {
   readonly amountMinor: number;

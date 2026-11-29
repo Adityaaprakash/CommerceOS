@@ -9,8 +9,7 @@ import org.springframework.http.HttpStatus;
 public enum ApiErrorCode {
     BAD_REQUEST(HttpStatus.BAD_REQUEST, "Bad request", "bad-request"),
     MALFORMED_REQUEST(HttpStatus.BAD_REQUEST, "Malformed request body", "malformed-request"),
-    AUTHENTICATION_REQUIRED(
-            HttpStatus.UNAUTHORIZED, "Authentication required", "authentication-required"),
+    AUTHENTICATION_REQUIRED(HttpStatus.UNAUTHORIZED, "Authentication required", "authentication-required"),
     FORBIDDEN(HttpStatus.FORBIDDEN, "Access denied", "forbidden"),
     NOT_FOUND(HttpStatus.NOT_FOUND, "Resource not found", "not-found"),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "Method not allowed", "method-not-allowed"),

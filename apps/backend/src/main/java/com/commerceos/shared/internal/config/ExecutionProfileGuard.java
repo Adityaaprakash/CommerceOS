@@ -34,56 +34,56 @@ public class ExecutionProfileGuard implements BeanFactoryPostProcessor, Environm
     }
 
     @Override
-    public void postProcessBeanFactory(ConfigurableListableBeanFactory beanFactory)
-            throws BeansException {
+    public void postProcessBeanFactory(ConfigurableListableBeanFactory beanFactory) throws BeansException {
         validate(this.environment);
     }
 
     public static void validate(Environment environment) {
         Objects.requireNonNull(environment, "environment must not be null");
-        Set<String> activeProfiles =
-                Arrays.stream(environment.getActiveProfiles())
-                        .map(String::trim)
-                        .filter(p -> !p.isEmpty())
-                        .collect(Collectors.toSet());
+        Set<String> activeProfiles = Arrays.stream(environment.getActiveProfiles())
+                .map(String::trim)
+                .filter(p -> !p.isEmpty())
+                .collect(Collectors.toSet());
 
+        validateProfileCombinations(activeProfiles);
+        validateModeProperties(activeProfiles, environment);
+    }
+
+    private static void validateProfileCombinations(Set<String> activeProfiles) {
         if (activeProfiles.contains("api") && activeProfiles.contains("worker")) {
             throw new IllegalStateException(
                     "Ambiguous execution profile: 'api' and 'worker' profiles cannot both be active");
         }
-        if (activeProfiles.contains("prod")
-                && (activeProfiles.contains("local") || activeProfiles.contains("test"))) {
-            throw new IllegalStateException(
-                    "Unsafe execution profile: 'local' or 'test' cannot be active with 'prod'");
+        if (activeProfiles.contains("prod") && (activeProfiles.contains("local") || activeProfiles.contains("test"))) {
+            throw new IllegalStateException("Unsafe execution profile: 'local' or 'test' cannot be active with 'prod'");
         }
-
-        boolean hasExecutionProfile =
-                activeProfiles.contains("api")
-                        || activeProfiles.contains("worker")
-                        || activeProfiles.contains("local")
-                        || activeProfiles.contains("test");
+        boolean hasExecutionProfile = activeProfiles.stream()
+                .anyMatch(profile -> "api".equals(profile)
+                        || "worker".equals(profile)
+                        || "local".equals(profile)
+                        || "test".equals(profile));
         if (!hasExecutionProfile) {
             throw new IllegalStateException(
                     "Ambiguous execution profile: specify 'api' or 'worker' (or 'local'/'test' in non-production)");
         }
+    }
 
+    private static void validateModeProperties(Set<String> activeProfiles, Environment environment) {
         String configuredMode = environment.getProperty("commerceos.execution.mode", "");
         boolean schedulingEnabled =
-                Boolean.parseBoolean(
-                        environment.getProperty("commerceos.worker.scheduling-enabled", "false"));
+                Boolean.parseBoolean(environment.getProperty("commerceos.worker.scheduling-enabled", "false"));
 
         if (activeProfiles.contains("worker")) {
-            String webType =
-                    environment.getProperty("spring.main.web-application-type", "servlet");
+            String webType = environment.getProperty("spring.main.web-application-type", "servlet");
             if (!"worker".equals(configuredMode) || !schedulingEnabled || !"none".equalsIgnoreCase(webType)) {
                 throw new IllegalStateException(
                         "Worker profile misconfigured: worker execution must disable web endpoints and enable worker scheduling cleanly");
             }
-        } else {
-            if (!"api".equals(configuredMode) || schedulingEnabled) {
-                throw new IllegalStateException(
-                        "API/non-worker profile misconfigured: background worker scheduling must remain disabled outside 'worker' profile");
-            }
+            return;
+        }
+        if (!"api".equals(configuredMode) || schedulingEnabled) {
+            throw new IllegalStateException(
+                    "API/non-worker profile misconfigured: background worker scheduling must remain disabled outside 'worker' profile");
         }
     }
 }

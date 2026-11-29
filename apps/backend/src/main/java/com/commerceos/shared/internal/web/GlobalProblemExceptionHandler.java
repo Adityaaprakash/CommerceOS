@@ -38,68 +38,44 @@ public class GlobalProblemExceptionHandler {
     private static final Pattern SAFE_CORRELATION_ID = Pattern.compile("^[A-Za-z0-9._-]{8,64}$");
 
     @ExceptionHandler(CommerceOsException.class)
-    ResponseEntity<ProblemDetail> handleCommerceOsException(
-            CommerceOsException ex, HttpServletRequest request) {
+    ResponseEntity<ProblemDetail> handleCommerceOsException(CommerceOsException ex, HttpServletRequest request) {
         return buildResponse(
-                ex.errorCode(),
-                SafeMetadataSanitizer.sanitizeSummary(ex.safeDetail(), 500),
-                ex.violations(),
-                request);
+                ex.errorCode(), SafeMetadataSanitizer.sanitizeSummary(ex.safeDetail(), 500), ex.violations(), request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ProblemDetail> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpServletRequest request) {
-        List<FieldViolation> violations =
-                ex.getBindingResult().getFieldErrors().stream()
-                        .map(
-                                fe ->
-                                        new FieldViolation(
-                                                "/" + fe.getField().replace('.', '/'),
-                                                SafeMetadataSanitizer.sanitizeSummary(
-                                                        fe.getDefaultMessage() == null
-                                                                ? "Invalid value"
-                                                                : fe.getDefaultMessage(),
-                                                        200),
-                                                "FIELD_INVALID"))
-                        .toList();
-        return buildResponse(
-                ApiErrorCode.VALIDATION_FAILED, "Request validation failed.", violations, request);
+        List<FieldViolation> violations = ex.getBindingResult().getFieldErrors().stream()
+                .map(fe -> new FieldViolation(
+                        "/" + fe.getField().replace('.', '/'),
+                        SafeMetadataSanitizer.sanitizeSummary(
+                                fe.getDefaultMessage() == null ? "Invalid value" : fe.getDefaultMessage(), 200),
+                        "FIELD_INVALID"))
+                .toList();
+        return buildResponse(ApiErrorCode.VALIDATION_FAILED, "Request validation failed.", violations, request);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
     ResponseEntity<ProblemDetail> handleConstraintViolation(
             ConstraintViolationException ex, HttpServletRequest request) {
-        List<FieldViolation> violations =
-                ex.getConstraintViolations().stream()
-                        .map(
-                                cv ->
-                                        new FieldViolation(
-                                                "/"
-                                                        + cv.getPropertyPath()
-                                                                .toString()
-                                                                .replace('.', '/'),
-                                                SafeMetadataSanitizer.sanitizeSummary(
-                                                        cv.getMessage(), 200),
-                                                "CONSTRAINT_VIOLATION"))
-                        .toList();
-        return buildResponse(
-                ApiErrorCode.VALIDATION_FAILED, "Constraint validation failed.", violations, request);
+        List<FieldViolation> violations = ex.getConstraintViolations().stream()
+                .map(cv -> new FieldViolation(
+                        "/" + cv.getPropertyPath().toString().replace('.', '/'),
+                        SafeMetadataSanitizer.sanitizeSummary(cv.getMessage(), 200),
+                        "CONSTRAINT_VIOLATION"))
+                .toList();
+        return buildResponse(ApiErrorCode.VALIDATION_FAILED, "Constraint validation failed.", violations, request);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    ResponseEntity<ProblemDetail> handleUnreadableBody(
-            HttpMessageNotReadableException ex, HttpServletRequest request) {
+    ResponseEntity<ProblemDetail> handleUnreadableBody(HttpMessageNotReadableException ex, HttpServletRequest request) {
         return buildResponse(
-                ApiErrorCode.MALFORMED_REQUEST,
-                "Request payload is malformed or unreadable.",
-                List.of(),
-                request);
+                ApiErrorCode.MALFORMED_REQUEST, "Request payload is malformed or unreadable.", List.of(), request);
     }
 
     @ExceptionHandler(AuthenticationException.class)
-    ResponseEntity<ProblemDetail> handleAuthentication(
-            AuthenticationException ex, HttpServletRequest request) {
+    ResponseEntity<ProblemDetail> handleAuthentication(AuthenticationException ex, HttpServletRequest request) {
         return buildResponse(
                 ApiErrorCode.AUTHENTICATION_REQUIRED,
                 "Authentication is required to access this resource.",
@@ -108,49 +84,32 @@ public class GlobalProblemExceptionHandler {
     }
 
     @ExceptionHandler(AccessDeniedException.class)
-    ResponseEntity<ProblemDetail> handleAccessDenied(
-            AccessDeniedException ex, HttpServletRequest request) {
+    ResponseEntity<ProblemDetail> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
         return buildResponse(
-                ApiErrorCode.FORBIDDEN,
-                "You do not have permission to access this resource.",
-                List.of(),
-                request);
+                ApiErrorCode.FORBIDDEN, "You do not have permission to access this resource.", List.of(), request);
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
-    ResponseEntity<ProblemDetail> handleNotFound(
-            NoResourceFoundException ex, HttpServletRequest request) {
-        return buildResponse(
-                ApiErrorCode.NOT_FOUND, "The requested resource was not found.", List.of(), request);
+    ResponseEntity<ProblemDetail> handleNotFound(NoResourceFoundException ex, HttpServletRequest request) {
+        return buildResponse(ApiErrorCode.NOT_FOUND, "The requested resource was not found.", List.of(), request);
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     ResponseEntity<ProblemDetail> handleMethodNotSupported(
             HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
         return buildResponse(
-                ApiErrorCode.METHOD_NOT_ALLOWED,
-                "HTTP method is not supported for this endpoint.",
-                List.of(),
-                request);
+                ApiErrorCode.METHOD_NOT_ALLOWED, "HTTP method is not supported for this endpoint.", List.of(), request);
     }
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ProblemDetail> handleUnexpected(Exception ex, HttpServletRequest request) {
         String traceId = resolveTraceId(request);
         log.error("Unhandled request failure [traceId={}, path={}]", traceId, request.getRequestURI(), ex);
-        return buildResponse(
-                ApiErrorCode.INTERNAL_ERROR,
-                "An unexpected error occurred.",
-                List.of(),
-                request,
-                traceId);
+        return buildResponse(ApiErrorCode.INTERNAL_ERROR, "An unexpected error occurred.", List.of(), request, traceId);
     }
 
     private ResponseEntity<ProblemDetail> buildResponse(
-            ApiErrorCode errorCode,
-            String detail,
-            List<FieldViolation> violations,
-            HttpServletRequest request) {
+            ApiErrorCode errorCode, String detail, List<FieldViolation> violations, HttpServletRequest request) {
         return buildResponse(errorCode, detail, violations, request, resolveTraceId(request));
     }
 
@@ -181,7 +140,8 @@ public class GlobalProblemExceptionHandler {
         if (correlationHeader == null) {
             correlationHeader = request.getHeader("X-Request-Id");
         }
-        if (correlationHeader != null && SAFE_CORRELATION_ID.matcher(correlationHeader).matches()) {
+        if (correlationHeader != null
+                && SAFE_CORRELATION_ID.matcher(correlationHeader).matches()) {
             return correlationHeader;
         }
         return UUID.randomUUID().toString();

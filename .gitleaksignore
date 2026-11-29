@@ -1,0 +1,4 @@
+# Verified historical synthetic test literals from Phase 1C (commit 138c45cf67135534bae4475c98342411e92a0d55).
+# These are non-functional dummy strings used solely to unit-test SafeMetadataSanitizer redaction.
+138c45cf67135534bae4475c98342411e92a0d55:apps/backend/src/test/java/com/commerceos/AuditAndOutboxIntegrationTest.java:generic-api-key:153
+138c45cf67135534bae4475c98342411e92a0d55:apps/backend/src/test/java/com/commerceos/AuditAndOutboxIntegrationTest.java:generic-api-key:155

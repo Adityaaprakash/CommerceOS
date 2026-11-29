@@ -48,3 +48,5 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+  show-actuator: false
+  writer-with-order-by-keys: true

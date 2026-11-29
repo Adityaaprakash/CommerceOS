@@ -35,7 +35,7 @@ class CommerceOsApplicationTests {
     private static final String RUNTIME_PW = "TestAppPw_4wR9zT6b";
 
     @Container
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16.15-alpine")
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16.15-alpine")
             .withDatabaseName("commerceos")
             .withUsername("commerceos_admin")
             .withPassword(BOOTSTRAP_PW)
@@ -51,7 +51,7 @@ class CommerceOsApplicationTests {
 
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", () -> "app_runtime");
         registry.add("spring.datasource.password", () -> RUNTIME_PW);
         registry.add("spring.flyway.enabled", () -> "true");
@@ -104,9 +104,7 @@ class CommerceOsApplicationTests {
 
     @Test
     void modulithBoundaryVerificationPasses() {
-        ApplicationModules modules = ApplicationModules.of(CommerceOsApplication.class);
-        modules.forEach(m -> System.out.println("DISCOVERED MODULE: " + m.getIdentifier()));
-        modules.verify();
+        ApplicationModules.of(CommerceOsApplication.class).verify();
     }
 
     static Path resolveBootstrapScript() {

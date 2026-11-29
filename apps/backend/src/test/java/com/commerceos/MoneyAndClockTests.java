@@ -10,8 +10,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 
 class MoneyAndClockTests {
 
@@ -72,21 +70,15 @@ class MoneyAndClockTests {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("INR only");
 
-        assertThatThrownBy(() -> Money.ofMinor(100L, "IN"))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> Money.ofMinor(100L, "USD1"))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> Money.ofMinor(100L, null))
-                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> Money.ofMinor(100L, "IN")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Money.ofMinor(100L, "USD1")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Money.ofMinor(100L, null)).isInstanceOf(NullPointerException.class);
 
-        assertThatThrownBy(() -> Money.inr(Long.MAX_VALUE).plus(Money.inr(1L)))
-                .isInstanceOf(ArithmeticException.class);
+        assertThatThrownBy(() -> Money.inr(Long.MAX_VALUE).plus(Money.inr(1L))).isInstanceOf(ArithmeticException.class);
         assertThatThrownBy(() -> Money.inr(Long.MIN_VALUE).minus(Money.inr(1L)))
                 .isInstanceOf(ArithmeticException.class);
-        assertThatThrownBy(() -> Money.inr(Long.MAX_VALUE / 2 + 10L).times(2L))
-                .isInstanceOf(ArithmeticException.class);
-        assertThatThrownBy(() -> Money.inr(Long.MIN_VALUE).negate())
-                .isInstanceOf(ArithmeticException.class);
+        assertThatThrownBy(() -> Money.inr(Long.MAX_VALUE / 2 + 10L).times(2L)).isInstanceOf(ArithmeticException.class);
+        assertThatThrownBy(() -> Money.inr(Long.MIN_VALUE).negate()).isInstanceOf(ArithmeticException.class);
         assertThatThrownBy(() -> Money.fromMajor(new BigDecimal("99999999999999999999"), "INR"))
                 .isInstanceOf(ArithmeticException.class);
     }

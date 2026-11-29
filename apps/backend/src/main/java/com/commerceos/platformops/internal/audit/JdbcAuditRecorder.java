@@ -41,13 +41,11 @@ public class JdbcAuditRecorder implements AuditRecorder {
         Objects.requireNonNull(entry, "entry must not be null");
         Objects.requireNonNull(entry.tenantId(), "tenantId must not be null for tenant audit log");
 
-        OffsetDateTime occurredAt =
-                OffsetDateTime.ofInstant(
-                        entry.occurredAt() != null ? entry.occurredAt() : clock.instant(), ZoneOffset.UTC);
+        OffsetDateTime occurredAt = OffsetDateTime.ofInstant(
+                entry.occurredAt() != null ? entry.occurredAt() : clock.instant(), ZoneOffset.UTC);
 
         jdbcClient
-                .sql(
-                        """
+                .sql("""
                         INSERT INTO public.audit_logs (
                             id,
                             tenant_id,
@@ -93,13 +91,11 @@ public class JdbcAuditRecorder implements AuditRecorder {
     public void recordPlatform(PlatformAuditEntry entry) {
         Objects.requireNonNull(entry, "entry must not be null");
 
-        OffsetDateTime occurredAt =
-                OffsetDateTime.ofInstant(
-                        entry.occurredAt() != null ? entry.occurredAt() : clock.instant(), ZoneOffset.UTC);
+        OffsetDateTime occurredAt = OffsetDateTime.ofInstant(
+                entry.occurredAt() != null ? entry.occurredAt() : clock.instant(), ZoneOffset.UTC);
 
         jdbcClient
-                .sql(
-                        """
+                .sql("""
                         INSERT INTO public.platform_audit_logs (
                             id,
                             actor_id,

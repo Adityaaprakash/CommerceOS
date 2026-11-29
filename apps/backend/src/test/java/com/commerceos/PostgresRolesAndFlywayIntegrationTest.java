@@ -34,7 +34,7 @@ class PostgresRolesAndFlywayIntegrationTest {
     private static final String LOOKUP_USER = "rls_lookup_owner";
 
     @Container
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16.15-alpine")
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16.15-alpine")
             .withDatabaseName("commerceos")
             .withUsername(BOOTSTRAP_USER)
             .withPassword(BOOTSTRAP_PW)
@@ -84,40 +84,36 @@ class PostgresRolesAndFlywayIntegrationTest {
                     "SELECT r.rolname FROM pg_namespace n JOIN pg_roles r ON r.oid = n.nspowner WHERE n.nspname = 'public'");
             assertThat(publicOwner).isEqualTo(MIGRATION_USER);
 
-            assertThat(queryBoolean(
-                            adminConn,
-                            "SELECT has_schema_privilege('public', 'public', 'CREATE')"))
+            assertThat(queryBoolean(adminConn, "SELECT has_schema_privilege('public', 'public', 'CREATE')"))
+                    .isFalse();
+            assertThat(queryBoolean(adminConn, "SELECT has_schema_privilege('public', 'public', 'USAGE')"))
+                    .isFalse();
+            assertThat(queryBoolean(adminConn, "SELECT has_database_privilege('public', current_database(), 'TEMP')"))
                     .isFalse();
             assertThat(queryBoolean(
-                            adminConn,
-                            "SELECT has_schema_privilege('public', 'public', 'USAGE')"))
-                    .isFalse();
-            assertThat(queryBoolean(
-                            adminConn,
-                            "SELECT has_database_privilege('public', current_database(), 'TEMP')"))
-                    .isFalse();
-            assertThat(queryBoolean(
-                            adminConn,
-                            "SELECT has_database_privilege('app_runtime', current_database(), 'TEMP')"))
+                            adminConn, "SELECT has_database_privilege('app_runtime', current_database(), 'TEMP')"))
                     .isFalse();
         }
 
         // Direct login as NOLOGIN rls_lookup_owner must fail.
-        assertThatThrownBy(() -> connect(LOOKUP_USER, "any-password"))
-                .isInstanceOf(SQLException.class);
+        assertThatThrownBy(() -> connect(LOOKUP_USER, "any-password")).isInstanceOf(SQLException.class);
 
         // Re-running bootstrap script directly must remain idempotent.
-        ExecResult rerun = postgres.execInContainer(
-                "sh", "-c", "POSTGRES_USER=" + BOOTSTRAP_USER + " POSTGRES_DB=commerceos /docker-entrypoint-initdb.d/01-init-roles.sh");
-        assertThat(rerun.getExitCode()).as("bootstrap rerun stderr: %s", rerun.getStderr()).isZero();
+        ExecResult rerun = POSTGRES.execInContainer(
+                "sh",
+                "-c",
+                "POSTGRES_USER=" + BOOTSTRAP_USER
+                        + " POSTGRES_DB=commerceos /docker-entrypoint-initdb.d/01-init-roles.sh");
+        assertThat(rerun.getExitCode())
+                .as("bootstrap rerun stderr: %s", rerun.getStderr())
+                .isZero();
     }
 
     @Test
     @Order(2)
-    void flywayFoundationAndV002UpgradesApplyCleanlyAsMigrationOwnerAndRepeatIdempotently()
-            throws Exception {
+    void flywayFoundationAndV002UpgradesApplyCleanlyAsMigrationOwnerAndRepeatIdempotently() throws Exception {
         Flyway v001Only = Flyway.configure()
-                .dataSource(postgres.getJdbcUrl(), MIGRATION_USER, MIGRATION_PW)
+                .dataSource(POSTGRES.getJdbcUrl(), MIGRATION_USER, MIGRATION_PW)
                 .locations("classpath:db/migration")
                 .target("001")
                 .cleanDisabled(true)
@@ -133,7 +129,7 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(v001Only.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
 
         Flyway fullMigrate = Flyway.configure()
-                .dataSource(postgres.getJdbcUrl(), MIGRATION_USER, MIGRATION_PW)
+                .dataSource(POSTGRES.getJdbcUrl(), MIGRATION_USER, MIGRATION_PW)
                 .locations("classpath:db/migration")
                 .cleanDisabled(true)
                 .baselineOnMigrate(false)
@@ -197,8 +193,7 @@ class PostgresRolesAndFlywayIntegrationTest {
     void disposableFixtureProvesDefaultPrivilegesDenyPublicAndRequireExplicitGrants() throws Exception {
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW);
                 Statement migStmt = migConn.createStatement()) {
-            migStmt.execute(
-                    "CREATE TABLE public.phase1b_disposable_probe (id int PRIMARY KEY, label text NOT NULL)");
+            migStmt.execute("CREATE TABLE public.phase1b_disposable_probe (id int PRIMARY KEY, label text NOT NULL)");
             migStmt.execute("INSERT INTO public.phase1b_disposable_probe(id, label) VALUES (1, 'ok')");
 
             try {
@@ -210,13 +205,11 @@ class PostgresRolesAndFlywayIntegrationTest {
                 migStmt.execute("GRANT SELECT ON public.phase1b_disposable_probe TO app_runtime");
 
                 try (Connection appConn = connect(RUNTIME_USER, RUNTIME_PW)) {
-                    String label = queryString(
-                            appConn, "SELECT label FROM public.phase1b_disposable_probe WHERE id = 1");
+                    String label =
+                            queryString(appConn, "SELECT label FROM public.phase1b_disposable_probe WHERE id = 1");
                     assertThat(label).isEqualTo("ok");
-                    assertSqlDenied(
-                            appConn, "INSERT INTO public.phase1b_disposable_probe(id, label) VALUES (2, 'no')");
-                    assertSqlDenied(
-                            appConn, "ALTER TABLE public.phase1b_disposable_probe ADD COLUMN extra text");
+                    assertSqlDenied(appConn, "INSERT INTO public.phase1b_disposable_probe(id, label) VALUES (2, 'no')");
+                    assertSqlDenied(appConn, "ALTER TABLE public.phase1b_disposable_probe ADD COLUMN extra text");
                     assertSqlDenied(appConn, "DROP TABLE public.phase1b_disposable_probe");
                 }
 
@@ -239,9 +232,7 @@ class PostgresRolesAndFlywayIntegrationTest {
                     assertSqlDenied(appConn, "SELECT public.phase1b_disposable_fn()");
                 }
                 runAsLookupOwnerInTx(
-                        migConn,
-                        migStmt,
-                        "GRANT EXECUTE ON FUNCTION public.phase1b_disposable_fn() TO app_runtime");
+                        migConn, migStmt, "GRANT EXECUTE ON FUNCTION public.phase1b_disposable_fn() TO app_runtime");
                 try (Connection appConn = connect(RUNTIME_USER, RUNTIME_PW)) {
                     assertThat(queryString(appConn, "SELECT public.phase1b_disposable_fn()"))
                             .isEqualTo("probe");
@@ -257,21 +248,14 @@ class PostgresRolesAndFlywayIntegrationTest {
     @Order(5)
     void v002AuditAndOutboxTablesEnforceAppendOnlyAuditAndLeastPrivilegeGrants() throws Exception {
         String[] v002Tables = {
-            "public.audit_logs",
-            "public.platform_audit_logs",
-            "public.outbox_events",
-            "public.platform_outbox_events"
+            "public.audit_logs", "public.platform_audit_logs", "public.outbox_events", "public.platform_outbox_events"
         };
         String[] privileges = {"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"};
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             for (String table : v002Tables) {
                 for (String priv : privileges) {
-                    assertThat(queryBoolean(
-                                    migConn,
-                                    "SELECT has_table_privilege('public', ?, ?)",
-                                    table,
-                                    priv))
+                    assertThat(queryBoolean(migConn, "SELECT has_table_privilege('public', ?, ?)", table, priv))
                             .as("PUBLIC must not hold %s on %s", priv, table)
                             .isFalse();
                 }
@@ -289,9 +273,7 @@ class PostgresRolesAndFlywayIntegrationTest {
             assertSqlDenied(
                     appConn,
                     "UPDATE public.audit_logs SET action = 'TAMPERED' WHERE id = '11111111-1111-1111-1111-111111111111'");
-            assertSqlDenied(
-                    appConn,
-                    "DELETE FROM public.audit_logs WHERE id = '11111111-1111-1111-1111-111111111111'");
+            assertSqlDenied(appConn, "DELETE FROM public.audit_logs WHERE id = '11111111-1111-1111-1111-111111111111'");
             assertSqlDenied(appConn, "TRUNCATE TABLE public.audit_logs");
             assertSqlDenied(appConn, "ALTER TABLE public.audit_logs ADD COLUMN extra text");
             assertSqlDenied(
@@ -303,9 +285,7 @@ class PostgresRolesAndFlywayIntegrationTest {
                     "INSERT INTO public.platform_audit_logs (id, actor_id, actor_type, action, resource, result, safe_diff, occurred_at) "
                             + "VALUES ('11111111-1111-1111-1111-111111111113', 'plat-1', 'PLATFORM_USER', 'TEST', 'res', 'SUCCESS', '{}'::jsonb, now())");
             assertThat(queryInt(
-                            appConn,
-                            "SELECT count(*) FROM public.platform_audit_logs WHERE actor_id = ?",
-                            "plat-1"))
+                            appConn, "SELECT count(*) FROM public.platform_audit_logs WHERE actor_id = ?", "plat-1"))
                     .isEqualTo(1);
             assertSqlDenied(
                     appConn,
@@ -337,8 +317,7 @@ class PostgresRolesAndFlywayIntegrationTest {
         }
     }
 
-    private static void runAsLookupOwnerInTx(Connection migConn, Statement migStmt, String sql)
-            throws SQLException {
+    private static void runAsLookupOwnerInTx(Connection migConn, Statement migStmt, String sql) throws SQLException {
         migConn.setAutoCommit(false);
         try {
             migStmt.execute("SET LOCAL ROLE " + LOOKUP_USER);
@@ -354,15 +333,16 @@ class PostgresRolesAndFlywayIntegrationTest {
     }
 
     private static Connection connect(String user, String password) throws SQLException {
-        return DriverManager.getConnection(postgres.getJdbcUrl(), user, password);
+        return DriverManager.getConnection(POSTGRES.getJdbcUrl(), user, password);
     }
 
     private static void assertSqlDenied(Connection conn, String sql) {
         assertThatThrownBy(() -> {
-            try (Statement st = conn.createStatement()) {
-                st.execute(sql);
-            }
-        }).isInstanceOf(SQLException.class);
+                    try (Statement st = conn.createStatement()) {
+                        st.execute(sql);
+                    }
+                })
+                .isInstanceOf(SQLException.class);
     }
 
     private static boolean tableExists(Connection conn, String tableName) throws SQLException {
@@ -399,8 +379,7 @@ class PostgresRolesAndFlywayIntegrationTest {
         }
     }
 
-    private static boolean queryBoolean(Connection conn, String sql, String... params)
-            throws SQLException {
+    private static boolean queryBoolean(Connection conn, String sql, String... params) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             for (int i = 0; i < params.length; i++) {
                 ps.setString(i + 1, params[i]);

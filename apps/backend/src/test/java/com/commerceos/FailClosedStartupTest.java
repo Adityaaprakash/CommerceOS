@@ -12,10 +12,7 @@ class FailClosedStartupTest {
     void defaultProfileFailsClosedWhenDatasourceCredentialsAreAbsent() {
         assertThatThrownBy(() -> new SpringApplicationBuilder(CommerceOsApplication.class)
                         .web(WebApplicationType.NONE)
-                        .properties(
-                                "COMMERCEOS_DB_URL=",
-                                "COMMERCEOS_DB_USERNAME=",
-                                "COMMERCEOS_DB_PASSWORD=")
+                        .properties("COMMERCEOS_DB_URL=", "COMMERCEOS_DB_USERNAME=", "COMMERCEOS_DB_PASSWORD=")
                         .run())
                 .isInstanceOf(Exception.class);
     }

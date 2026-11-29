@@ -1,0 +1,13 @@
+title = "CommerceOS Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Exclude generated dependency caches and compiled build output only"
+paths = [
+  '''(^|/)node_modules(/|$)''',
+  '''(^|/)apps/backend/target(/|$)''',
+  '''(^|/)apps/storefront/\.next(/|$)''',
+  '''(^|/)dist(/|$)'''
+]

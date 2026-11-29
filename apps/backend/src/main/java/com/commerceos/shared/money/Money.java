@@ -24,8 +24,7 @@ public record Money(long amountMinor, String currency) implements Comparable<Mon
             throw new IllegalArgumentException("currency must be a 3-letter ISO-4217 code");
         }
         if (!INR.equals(normalized)) {
-            throw new IllegalArgumentException(
-                    "Unsupported currency in v1 (INR only): " + normalized);
+            throw new IllegalArgumentException("Unsupported currency in v1 (INR only): " + normalized);
         }
         currency = normalized;
     }

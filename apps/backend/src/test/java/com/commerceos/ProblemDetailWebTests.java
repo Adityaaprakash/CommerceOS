@@ -32,39 +32,36 @@ class ProblemDetailWebTests {
 
     @BeforeEach
     void setUp() {
-        this.mockMvc =
-                MockMvcBuilders.standaloneSetup(new ProbeController())
-                        .setControllerAdvice(new GlobalProblemExceptionHandler())
-                        .build();
+        this.mockMvc = MockMvcBuilders.standaloneSetup(new ProbeController())
+                .setControllerAdvice(new GlobalProblemExceptionHandler())
+                .build();
     }
 
     @Test
     void validationFailureRendersRfc9457JsonPointersWithoutEchoingSecrets() throws Exception {
-        String payload =
-                """
+        String payload = """
                 {"email":"","secretToken":"super-secret-value-123"}
                 """;
 
-        mockMvc.perform(
-                        post("/test/validate")
-                                .header("X-Correlation-Id", "corr-12345678")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(payload))
+        mockMvc.perform(post("/test/validate")
+                        .header("X-Correlation-Id", "corr-12345678")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.traceId").value("corr-12345678"))
-                .andExpect(jsonPath("$.type").value(ApiErrorCode.VALIDATION_FAILED.typeUri().toString()))
+                .andExpect(jsonPath("$.type")
+                        .value(ApiErrorCode.VALIDATION_FAILED.typeUri().toString()))
                 .andExpect(jsonPath("$.violations[0].pointer").exists())
                 .andExpect(content().string(not(containsString("super-secret-value-123"))));
     }
 
     @Test
     void malformedJsonRenders400ProblemDetailWithoutJacksonInternals() throws Exception {
-        mockMvc.perform(
-                        post("/test/validate")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"email\": [unclosed"))
+        mockMvc.perform(post("/test/validate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": [unclosed"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"))
@@ -129,5 +126,7 @@ class ProblemDetailWebTests {
 
     record ProbeRequest(
             @NotBlank(message = "must not be blank") String email,
-            @Size(min = 32, message = "must be at least 32 characters") String secretToken) {}
+
+            @Size(min = 32, message = "must be at least 32 characters")
+            String secretToken) {}
 }

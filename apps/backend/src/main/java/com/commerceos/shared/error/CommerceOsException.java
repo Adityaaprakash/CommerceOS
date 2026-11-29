@@ -14,6 +14,7 @@ public class CommerceOsException extends RuntimeException {
 
     private final ApiErrorCode errorCode;
     private final String safeDetail;
+
     @SuppressWarnings("serial")
     private final List<FieldViolation> violations;
 
@@ -33,8 +34,7 @@ public class CommerceOsException extends RuntimeException {
         return new CommerceOsException(ApiErrorCode.BAD_REQUEST, safeDetail);
     }
 
-    public static CommerceOsException validationFailed(
-            String safeDetail, List<FieldViolation> violations) {
+    public static CommerceOsException validationFailed(String safeDetail, List<FieldViolation> violations) {
         return new CommerceOsException(ApiErrorCode.VALIDATION_FAILED, safeDetail, violations, null);
     }
 

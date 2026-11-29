@@ -1,0 +1,253 @@
+name: CommerceOS CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  workflow-hygiene:
+    name: Workflow, Secret & Repo Hygiene
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Verify repository file hygiene
+        run: |
+          set -euo pipefail
+          if git ls-files --error-unmatch .env >/dev/null 2>&1; then
+            echo "::error::Tracked .env file detected!"
+            exit 1
+          fi
+          mvnw_mode=$(git ls-files -s apps/backend/mvnw | awk '{print $1}')
+          if [ "$mvnw_mode" != "100755" ]; then
+            echo "::error::apps/backend/mvnw must remain executable (100755), found: $mvnw_mode"
+            exit 1
+          fi
+          while IFS= read -r -d '' file; do
+            if grep -q $'\r' "$file"; then
+              echo "::error::CRLF line ending detected in $file"
+              exit 1
+            fi
+          done < <(find apps infrastructure -type f \( -name '*.sql' -o -name '*.sh' \) -print0)
+
+      - name: Run pinned actionlint v1.7.12
+        run: |
+          set -euo pipefail
+          tmpdir=$(mktemp -d)
+          curl -fsSL -o "$tmpdir/actionlint.tar.gz" \
+            "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $tmpdir/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf "$tmpdir/actionlint.tar.gz" -C "$tmpdir"
+          "$tmpdir/actionlint" .github/workflows/*.yml
+          rm -rf "$tmpdir"
+
+      - name: Run pinned Gitleaks v8.30.1 (history & working tree)
+        run: |
+          set -euo pipefail
+          tmpdir=$(mktemp -d)
+          curl -fsSL -o "$tmpdir/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $tmpdir/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$tmpdir/gitleaks.tar.gz" -C "$tmpdir"
+          "$tmpdir/gitleaks" git . --config=.gitleaks.toml --gitleaks-ignore-path=.gitleaksignore --no-banner --redact --verbose
+          "$tmpdir/gitleaks" dir . --config=.gitleaks.toml --no-banner --redact --verbose
+          rm -rf "$tmpdir"
+
+  backend:
+    name: Backend Quality & PostgreSQL Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Eclipse Temurin JDK 21 & Maven cache
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: "temurin"
+          java-version: "21"
+          cache: "maven"
+
+      - name: Verify Docker availability for Testcontainers
+        run: docker info --format '{{.ServerVersion}}'
+
+      - name: Run Maven Spotless, Checkstyle, Modulith, Testcontainers & CycloneDX SBOM
+        working-directory: apps/backend
+        run: ./mvnw -B -ntp clean verify
+
+      - name: Upload Surefire reports on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-surefire-reports
+          path: apps/backend/target/surefire-reports/
+          retention-days: 7
+
+      - name: Upload backend Maven CycloneDX SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-backend-maven
+          path: apps/backend/target/bom.json
+          retention-days: 14
+
+  frontend:
+    name: Frontend Quality, Types, Tests & Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js 22.18.0 & pnpm cache
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.18.0"
+          cache: "pnpm"
+
+      - name: Install frozen workspace dependencies & verify peer compatibility
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm peers check
+
+      - name: Run Prettier, ESLint, TypeScript, Vitest & production builds
+        run: |
+          pnpm format:check
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          pnpm build
+
+  openapi-contract:
+    name: OpenAPI Contract & Client Drift
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js 22.18.0 & pnpm cache
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.18.0"
+          cache: "pnpm"
+
+      - name: Set up Eclipse Temurin JDK 21 & Maven cache
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: "temurin"
+          java-version: "21"
+          cache: "maven"
+
+      - name: Install dependencies and verify zero OpenAPI/client drift
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm openapi:check
+          git diff --exit-code -- packages/api-client
+          pnpm --filter @commerceos/api-client typecheck
+          pnpm format:check
+
+  security-supply-chain:
+    name: SCA, SBOM & Container Security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js 22.18.0 & pnpm cache
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.18.0"
+          cache: "pnpm"
+
+      - name: Set up Eclipse Temurin JDK 21 & Maven cache
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: "temurin"
+          java-version: "21"
+          cache: "maven"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Verify pnpm dependency vulnerabilities (High/Critical)
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm audit --audit-level=high
+
+      - name: Generate Maven CycloneDX SBOM
+        working-directory: apps/backend
+        run: ./mvnw -B -ntp cyclonedx:makeAggregateBom
+
+      - name: Build production Docker images & verify non-root UID 1001
+        run: |
+          set -euo pipefail
+          docker build -f infrastructure/docker/backend.Dockerfile -t commerceos-backend:ci .
+          docker build -f infrastructure/docker/storefront.Dockerfile -t commerceos-storefront:ci .
+          test "$(docker run --rm --entrypoint id commerceos-backend:ci -u)" = "1001"
+          test "$(docker run --rm --entrypoint id commerceos-storefront:ci -u)" = "1001"
+
+      - name: Scan Dockerfile configuration with pinned Trivy v0.76.2
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: "v0.76.2"
+          scan-type: "config"
+          scan-ref: "infrastructure/docker"
+          cache-dir: "/tmp/trivy-cache"
+          severity: "MEDIUM,HIGH,CRITICAL"
+          exit-code: "1"
+
+      - name: Scan Compose config, pnpm lockfile, Maven SBOM & container images
+        env:
+          TRIVY_CACHE_DIR: /tmp/trivy-cache
+        run: |
+          set -euo pipefail
+          trivy config --severity MEDIUM,HIGH,CRITICAL --exit-code 1 compose.yaml
+          trivy fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 pnpm-lock.yaml
+          trivy sbom --severity HIGH,CRITICAL --exit-code 1 apps/backend/target/bom.json
+          trivy image --severity HIGH,CRITICAL --exit-code 1 --timeout 10m commerceos-backend:ci
+          trivy image --severity HIGH,CRITICAL --exit-code 1 --timeout 10m commerceos-storefront:ci
+
+      - name: Generate CycloneDX SBOMs for all artifacts
+        env:
+          TRIVY_CACHE_DIR: /tmp/trivy-cache
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/commerceos-sboms
+          cp apps/backend/target/bom.json /tmp/commerceos-sboms/sbom-backend-maven.cdx.json
+          trivy fs --skip-db-update --format cyclonedx --output /tmp/commerceos-sboms/sbom-frontend-pnpm.cdx.json pnpm-lock.yaml
+          trivy image --skip-db-update --skip-java-db-update --format cyclonedx --output /tmp/commerceos-sboms/sbom-backend-image.cdx.json commerceos-backend:ci
+          trivy image --skip-db-update --skip-java-db-update --format cyclonedx --output /tmp/commerceos-sboms/sbom-storefront-image.cdx.json commerceos-storefront:ci
+
+      - name: Upload CycloneDX SBOM artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: commerceos-cyclonedx-sboms
+          path: /tmp/commerceos-sboms/*.cdx.json
+          retention-days: 14

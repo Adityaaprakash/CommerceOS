@@ -19,34 +19,31 @@ public final class SafeMetadataSanitizer {
 
     public static final String REDACTED = "[REDACTED]";
 
-    private static final java.util.Set<String> SENSITIVE_KEY_TOKENS =
-            java.util.Set.of(
-                    "password",
-                    "passwd",
-                    "passphrase",
-                    "secret",
-                    "token",
-                    "apikey",
-                    "authorization",
-                    "cookie",
-                    "cvv",
-                    "cvc",
-                    "pan",
-                    "card",
-                    "pin",
-                    "credential",
-                    "credentials",
-                    "privatekey",
-                    "totp",
-                    "otp");
+    private static final java.util.Set<String> SENSITIVE_KEY_TOKENS = java.util.Set.of(
+            "password",
+            "passwd",
+            "passphrase",
+            "secret",
+            "token",
+            "apikey",
+            "authorization",
+            "cookie",
+            "cvv",
+            "cvc",
+            "pan",
+            "card",
+            "pin",
+            "credential",
+            "credentials",
+            "privatekey",
+            "totp",
+            "otp");
 
     private static final Pattern KEY_BOUNDARY_SPLIT =
-            Pattern.compile(
-                    "[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])");
+            Pattern.compile("[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])");
 
-    private static final Pattern INLINE_SECRET_PATTERN =
-            Pattern.compile(
-                    "(?i)(bearer\\s+[A-Za-z0-9._-]+|eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+|rzp_(test|live)_[A-Za-z0-9]+|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]+|jdbc:postgresql://[^\\s]+)");
+    private static final Pattern INLINE_SECRET_PATTERN = Pattern.compile(
+            "(?i)(bearer\\s+[A-Za-z0-9._-]+|eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+|rzp_(test|live)_[A-Za-z0-9]+|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]+|jdbc:postgresql://[^\\s]+)");
 
     private SafeMetadataSanitizer() {}
 

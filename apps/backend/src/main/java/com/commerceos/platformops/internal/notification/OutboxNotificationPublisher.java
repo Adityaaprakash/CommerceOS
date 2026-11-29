@@ -35,18 +35,17 @@ public class OutboxNotificationPublisher implements NotificationPublisher {
         Objects.requireNonNull(request, "request must not be null");
         Objects.requireNonNull(request.tenantId(), "tenantId must not be null for tenant notification");
 
-        return outboxPublisher.enqueueTenant(
-                new TenantOutboxEvent(
-                        request.tenantId(),
-                        request.eventId(),
-                        request.aggregateType(),
-                        request.aggregateId(),
-                        0L,
-                        eventTypeFor(request.templateKey()),
-                        NOTIFICATION_SCHEMA_VERSION,
-                        buildSafePayload(request),
-                        null,
-                        null));
+        return outboxPublisher.enqueueTenant(new TenantOutboxEvent(
+                request.tenantId(),
+                request.eventId(),
+                request.aggregateType(),
+                request.aggregateId(),
+                0L,
+                eventTypeFor(request.templateKey()),
+                NOTIFICATION_SCHEMA_VERSION,
+                buildSafePayload(request),
+                null,
+                null));
     }
 
     @Override
@@ -57,17 +56,16 @@ public class OutboxNotificationPublisher implements NotificationPublisher {
             throw new IllegalArgumentException("platform notification must not specify tenantId");
         }
 
-        return outboxPublisher.enqueuePlatform(
-                new PlatformOutboxEvent(
-                        request.eventId(),
-                        request.aggregateType(),
-                        request.aggregateId(),
-                        0L,
-                        eventTypeFor(request.templateKey()),
-                        NOTIFICATION_SCHEMA_VERSION,
-                        buildSafePayload(request),
-                        null,
-                        null));
+        return outboxPublisher.enqueuePlatform(new PlatformOutboxEvent(
+                request.eventId(),
+                request.aggregateType(),
+                request.aggregateId(),
+                0L,
+                eventTypeFor(request.templateKey()),
+                NOTIFICATION_SCHEMA_VERSION,
+                buildSafePayload(request),
+                null,
+                null));
     }
 
     private static String eventTypeFor(String templateKey) {
