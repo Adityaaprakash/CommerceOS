@@ -1,6 +1,6 @@
 # CommerceOS — Current State
 
-Last updated: 2026-11-29 | Baseline: Phase 0 v0.2 (`8041256`) + Phase 1A Foundation | Maintainer: Adityaaprakash
+Last updated: 2026-11-29 | Baseline: Phase 0 (`8041256`) + Phase 1A (`1b06d9b`) + Phase 1B Infrastructure, DB Roles & Flyway | Maintainer: Adityaaprakash
 
 ## 1. Status Summary
 | Item | Current evidence |
@@ -10,10 +10,11 @@ Last updated: 2026-11-29 | Baseline: Phase 0 v0.2 (`8041256`) + Phase 1A Foundat
 | Architecture & UX review | `C-01..C-06`, `H-01..H-07`, `M-01..M-07` remediated; 11-module DAG cycle-free on paper; `border-strong` `#85858E` WCAG contrast verified (`>=3.33:1` across 7 backgrounds); zero secrets or machine paths in repo files |
 | Local Workstation Env | Verified `2026-11-29`: **Eclipse Temurin JDK `21.0.13.1` LTS** installed & configured (`User JAVA_HOME` + `User PATH`, plus MSI `Machine PATH` entry; JDK 17/22/25 preserved); **Maven `3.9.16`**, **Node `v22.18.0`**, **npm `10.9.3`**, **pnpm `11.28.6`**, **Git `2.49.0.windows.1`**, **Docker Desktop `4.99.0` / Engine `29.9.3` / Compose `v5.7.0`** |
 | Docker Smoke Test | Verified `2026-11-29`: `docker desktop start --timeout 90` succeeded, `docker info` returned `OSType=linux Driver=overlayfs`, `docker run --rm hello-world` pulled `hello-world:latest` and passed (`Hello from Docker!`). *Limitation:* daemon exited when runner job closed (`task-204`); start Docker Desktop from Windows UI before Phase 1A/1B |
-| Git Repository | `main` synchronized with `origin/main` (`https://github.com/Adityaaprakash/CommerceOS.git`), Phase 0 baseline `8041256` -> Phase 1A checkpoint (`feat: establish phase 1a monorepo and application foundation`) |
-| Backend / frontend code | **Phase 1A complete (compiling monorepo baseline)**: `apps/backend` (`Spring Boot 4.2.0`, `Spring Modulith 2.2.0`), `apps/storefront` (`Next.js 16.4.6`), `apps/merchant-dashboard` & `apps/platform-admin` (`Vite 8.4.0` + `React 19.3.1`), `packages/{ui,api-client,validation}`, `infrastructure/docker/{backend,storefront}.Dockerfile` |
-| Database / migrations | Logical design `v0.2` (`90` tables) only; zero Flyway SQL files (`Phase 1B` scope) |
-| Unexecuted / Open Gates | Merchant interviews, India CA/legal GST/DPDP review, Razorpay/Shiprocket approvals, prod infra, runtime RLS isolation tests (`2B–2D`), full WCAG implementation audit, and Compose/Flyway local stack (`1B`) remain **NOT COMPLETED**; Spring Boot 4.x compatibility gate (`ADR-014`) **VERIFIED PASSING** on `4.2.0` |
+| Git Repository | `main` synchronized with `origin/main` (`https://github.com/Adityaaprakash/CommerceOS.git`), Phase 1A `1b06d9b` -> Phase 1B checkpoint (`feat: implement phase 1b infrastructure and database foundation`) |
+| Backend / frontend code | **Phase 1A (`1b06d9b`) + Phase 1B config/tests**: fail-closed base `application.yml` (`open-in-view=false`, `ddl-auto=validate`, UTC JDBC/Hibernate, `flyway.enabled=false` default) + `application-local.yml` (`.env` import, `migration_owner` Flyway, `app_runtime` runtime datasource) |
+| Local Infrastructure (`compose.yaml`) | **Phase 1B complete (`commerceos`)**: `postgres:16.15-alpine` (`sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139`, `127.0.0.1:5432`), `redis:7.4.12-alpine` (`sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe`, `127.0.0.1:6379` auth/128mb/`allkeys-lru`), `pgsty/silo:RELEASE.2026-11-12T00-00-00Z` (`sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329`, `GNU AGPLv3`, `127.0.0.1:9000/9001`, private `commerceos-quarantine` & `commerceos-media`; separate from pending prod S3 vendor `R-07`), optional `media-scan` `clamav/clamav:1.5.5-debian13-slim` (`sha256:85f35b3eee903dbd96c5ca250c5aa13d230d97987c0f876f7d46f001f9414239`, verified & intentionally stopped: `OOMKilled=false`, `ExitCode=137`) |
+| Database / migrations | PostgreSQL role architecture (`commerceos_admin` bootstrap -> `migration_owner`, `app_runtime`, `NOLOGIN rls_lookup_owner`) + Flyway `V001__foundation.sql` default-privilege lockdown verified (`0` business tables; `90` domain tables remain Phase `1C–7E`) |
+| Unexecuted / Open Gates | Merchant interviews, India CA/legal GST/DPDP review, Razorpay/Shiprocket approvals, prod infra, runtime RLS enforcement & adversarial isolation tests (`2B–2D`), Phase `1C` kernel/SPIs, `1D` CI, and WCAG implementation audit remain **NOT COMPLETED** |
 
 ## 2. Approved Architecture Baseline (`ADR-001` – `ADR-016`)
 - **Backend (`ADR-001`, `ADR-008`, `ADR-014`):** Modular monolith with **11 cohesive modules + `shared`** (`identity`, `tenancy`, `catalog`, `inventory`, `customers`, `orders`, `payments`, `fulfilment`, `checkout`, `storefront`, `platformops`), Java 21 LTS, explicit Java mappers (no MapStruct/Lombok), Spring Boot `4.2.0` (`Spring Modulith 2.2.0`, `springdoc-openapi 3.2.1`, `Flyway 12.11.0`, `Hibernate 7.4.15.Final`, `Jackson 3.1.8`) verified in Phase 1A (`3.5.x` fallback only via ADR if future external SDKs prove incompatible), and production `/actuator/**` ingress restricted to internal network (`show-details: never` in base config).
@@ -24,7 +25,7 @@ Last updated: 2026-11-29 | Baseline: Phase 0 v0.2 (`8041256`) + Phase 1A Foundat
 ## 3. Environment Limitations (Observed `2026-11-29`)
 1. **Parent IDE Process Env Cache:** Although `User JAVA_HOME` (`C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot`), `User PATH`, and Adoptium's `Machine PATH` resolve **Java `21.0.13.1`** in fresh Windows registry-loaded shells, an **already-running IDE session** started before JDK 21 installation continues inheriting `JDK 17`/`JDK 25` until the IDE/terminal host is restarted (or until activating JDK 21 in-session).
 2. **Docker Desktop Persistence Under Command Runner:** Starting Docker Desktop inside an ephemeral sub-shell succeeds (`hello-world` passed), but the runner job object shuts down child GUI processes upon command completion. Docker Desktop must be launched from the Windows Start Menu / Desktop before Phase 1A/1B Compose & Testcontainers runs.
-3. **Existing Host Containers:** Docker contains two unrelated existing containers (`worldcup-postgres` on `5555`, `ranga-postgres` on `5433`) belonging to other projects—do not disturb them; reserve port `5432` (or non-conflicting ports) for CommerceOS local Compose in Phase 1B.
+3. **Existing Host Containers & VM Memory:** Docker runs an unrelated container (`ranga-postgres` on `5433`) and holds exited containers for `worldcup`, `spotify-youtube-migrator`, `distributedreal-timecollaborationplatform`, and `docker`—do not modify them. CommerceOS defaults cleanly to loopback ports `5432`/`6379`/`9000`/`9001` (`127.0.0.1`), all overridable via `.env`. Total Docker Desktop VM memory is `3583 MB`; optional `clamav` (`--profile media-scan`) consumes ~`987 MiB` RSS and is left stopped after verification while core `postgres`/`redis`/`minio` run.
 
 ## 4. Open Risks & Validation Gates (Unresolved — Do NOT Mark Complete)
 | ID | Issue | Category | Resolve by |
@@ -41,21 +42,22 @@ Last updated: 2026-11-29 | Baseline: Phase 0 v0.2 (`8041256`) + Phase 1A Foundat
 | R-10 | Fictional Kitroom artwork/club assets only | IP / Legal | Before any public demo |
 | R-11 | Restart IDE for JDK 21 env pickup, keep Docker Desktop running via Start Menu, push initial GitHub checkpoint | Local Pre-1A | **Resolved for Phase 1A**: Phase 0 committed/pushed (`8041256`), JDK `21.0.13.1` & Docker Engine `29.9.3` active |
 
-## 5. GitHub Checkpoints & Phase 1B Prerequisites
+## 5. GitHub Checkpoints & Phase 1C Prerequisites
 **Phase 0 Baseline Commit:** Verified at `8041256` on `origin/main`.
-**Phase 1A Checkpoint Status:** Verified and checkpointed on branch `main` (`feat: establish phase 1a monorepo and application foundation`).
-**Exact Prerequisites to Begin Phase 1B:**
-1. Confirm `main` and `origin/main` match at the Phase 1A checkpoint commit (`https://github.com/Adityaaprakash/CommerceOS.git`).
-2. Keep Docker Engine running for local `compose.yaml` (`PostgreSQL 16/17`, `Redis`, `MinIO`, `ClamAV` profile) on non-conflicting ports (avoiding host containers on `5555`/`5433`).
-3. Implement `V001__foundation.sql` (`migration_owner`, non-`BYPASSRLS` `app_runtime`, `rls_lookup_owner`), `.env.example`, and local Compose verification per `DEVELOPMENT_ROADMAP.md` Phase 1B.
+**Phase 1A Checkpoint Commit:** Verified at `1b06d9b` (`1b06d9be120a11c9793422a8fc51b0af41b91cb8`) on `origin/main`.
+**Phase 1B Checkpoint Status:** Verified and checkpointed on branch `main` (`feat: implement phase 1b infrastructure and database foundation`).
+**Exact Prerequisites to Begin Phase 1C:**
+1. Confirm `main` and `origin/main` match at the Phase 1B checkpoint commit (`https://github.com/Adityaaprakash/CommerceOS.git`).
+2. Begin **Phase 1C** per `DEVELOPMENT_ROADMAP.md`: implement `shared` kernel (`Money`, `Clock`, RFC 9457, `AuditRecorder`, `EntitlementChecker`, `NotificationPublisher`, `StoragePort`), enforce the 11-module Spring Modulith/ArchUnit DAG, add `audit_logs`, `platform_audit_logs`, `outbox_events`, dev log `EmailProviderPort`, and configure `api` vs `worker` profiles.
 
 ## 6. Phase Status Tracker
 | Range | Status |
 |---|---|
 | Phase 0 (`0A–0C`, Audit, Closure & Env Setup) | **Complete & Pushed (`8041256`)** |
-| Phase `1A` (Monorepo & Application Foundation) | **Complete (Verified & Checkpointed on `main`)** |
-| Phase `1B` (Infra, DB Roles & Flyway) | Next |
-| `1C–2D` (Milestone I Kernel, CI, Identity, Tenancy, Isolation Gate) | Not started |
+| Phase `1A` (Monorepo & Application Foundation) | **Complete & Pushed (`1b06d9b`)** |
+| Phase `1B` (Infra, DB Roles & Flyway) | **Complete (Verified & Checkpointed on `main`)** |
+| `1C` (Shared Kernel, DAG & Outbox/Audit/Email SPI) | Next |
+| `1D–2D` (Milestone I CI, Identity, Tenancy, Isolation Gate) | Not started |
 | `3A–7E` (Milestone II) | Not started |
 | `8A–9G` (Milestone III) | Not started |
 | `10P` (Milestone IV Assisted Pilot) | Not started |
@@ -111,5 +113,31 @@ Unresolved risks / blockers: Open commercial/legal/infra/runtime gates R-01..R-0
 Next phase and prerequisites: Verify pushed Phase 1A checkpoint commit on origin/main -> begin Phase 1B (compose.yaml, DB roles, V001__foundation.sql, .env.example).
 ```
 
+```text
+Date: 2026-11-29
+Phase / feature IDs: Phase 1B — Infrastructure, Database Roles & Flyway
+Branch / commit / PR: main (built atop Phase 1A commit 1b06d9be120a11c9793422a8fc51b0af41b91cb8; commit: "feat: implement phase 1b infrastructure and database foundation")
+Status: COMPLETE (Verified & Checkpointed on main)
+Implemented:
+  - compose.yaml (Compose project `commerceos`, isolated bridge `commerceos_net`, named volumes `commerceos_pg_data`, `commerceos_redis_data`, `commerceos_minio_data`, `commerceos_clamav_data`).
+  - Services (digest-pinned): `postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139` (`127.0.0.1:5432`, UTC, bootstrap script `infrastructure/docker/postgres/01-init-roles.sh`), `redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe` (`127.0.0.1:6379`, authenticated disposable cache `128mb`/`allkeys-lru`), `pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329` (`GNU AGPLv3`, `127.0.0.1:9000/9001`, idempotent private buckets `commerceos-quarantine` & `commerceos-media`, `anonymous = none`), optional `media-scan` profile `clamav/clamav:1.5.5-debian13-slim@sha256:85f35b3eee903dbd96c5ca250c5aa13d230d97987c0f876f7d46f001f9414239` (internal `commerceos_net` `3310/tcp` only).
+  - Tracked `.env.example` placeholder template (real `.env` excluded in `.gitignore`, checked via `git check-ignore`).
+  - PostgreSQL roles separated: bootstrap admin `commerceos_admin`, `migration_owner` (`NOSUPERUSER`, `NOBYPASSRLS`, schema `public` & `flyway_schema_history` owner, `NOINHERIT` member of `rls_lookup_owner`), `app_runtime` (`NOSUPERUSER`, `NOBYPASSRLS`, `NOINHERIT`, DML-only runtime role), `NOLOGIN rls_lookup_owner`. `PUBLIC` privileges locked on database, schema `public`, functions, and types (`pg_default_acl`).
+  - Flyway `apps/backend/src/main/resources/db/migration/V001__foundation.sql` (default-privilege locks for `migration_owner` and `rls_lookup_owner`, zero premature business tables).
+  - Spring Boot config updated (`application.yml` fail-closed without credentials + `flyway.enabled: false` default + UTC JDBC/Hibernate; `application-local.yml` imports root `.env` and uses separated `migration_owner` Flyway / `app_runtime` runtime datasource).
+  - Extended Testcontainers integration tests (`CommerceOsApplicationTests`, `FailClosedStartupTest`, `PostgresRolesAndFlywayIntegrationTest`).
+Commands actually executed:
+  - apps/backend\.\mvnw.cmd clean verify -> BUILD SUCCESS, Tests run: 7, Failures: 0, Errors: 0, Skipped: 0 (bootstrapped PG 16.15 via 01-init-roles.sh, V001 clean + repeat migrate 0 duplicate migrations, pg_roles & pg_default_acl assertions, NOLOGIN failure, app_runtime negative DDL/Flyway/SET ROLE checks, disposable fixture + SECURITY DEFINER probe, fail-closed prod test)
+  - docker compose up -d --wait -> exit 0 (`commerceos-postgres`, `commerceos-redis`, `commerceos-minio` healthy)
+  - java -jar apps/backend/target/commerceos-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active=local (2 runs) -> Flyway V001 applied Run #1, up-to-date Run #2, `/actuator/health` 200 without details, `/api/v1/unimplemented` 403
+  - Compose smoke & persistence checks -> PG role denial + restart persistence passed; Redis auth + maxmemory/allkeys-lru + SET/GET/DEL passed; MinIO private buckets + HTTP 403 anonymous GET/PUT + console 200 + restart persistence passed; ClamAV `--profile media-scan` healthy (~987 MiB RSS, 168M signatures, `clamdscan --stream` clean OK & EICAR FOUND), stopped cleanly (`OOMKilled=false`, intentional stop `ExitCode=137`)
+  - pnpm install --frozen-lockfile && pnpm format:check && pnpm peers check && pnpm typecheck && pnpm lint && pnpm test && pnpm build -> all exit 0
+Decisions / ADRs:
+  - Updated ADR-002 verification status (NOINHERIT `rls_lookup_owner` membership on `migration_owner`, global `pg_default_acl` overrides, and strict `SET search_path`/`REVOKE PUBLIC`/`GRANT app_runtime` requirements for future Phase 2B lookup functions).
+  - Updated ADR-013 verification status (`pgsty/silo:RELEASE.2026-11-12T00-00-00Z` GNU AGPLv3 verified local replacement distinct from pending production Indian S3 vendor `R-07`, plus internal-only ClamAV host-vs-Compose connectivity policy).
+Unresolved risks / blockers: Open commercial/legal/infra/security gates R-01..R-05, R-07..R-10 remain pending future phases; tenant RLS enforcement & 90 business tables belong to Phases 1C–7E.
+Next phase and prerequisites: Verify pushed Phase 1B checkpoint commit on origin/main -> begin Phase 1C (shared kernel, 11-module DAG, outbox/audit/email SPI).
+```
+
 ## 8. Release Evidence
-No production release artifacts or deployments exist. Phase 1A backend Testcontainers context boot and Spring Modulith boundary verification pass; domain/RLS suites (`1B–9G`), Assisted Pilot (`10P`), and Commercial v1 (`11E`) release gates remain open.
+No production release artifacts or deployments exist. Phase 1B Compose stack, role-privilege separation, and Flyway `V001__foundation.sql` pass local Testcontainers and Compose verification; shared kernel (`1C`), CI (`1D`), RLS isolation (`2B–2D`), Assisted Pilot (`10P`), and Commercial v1 (`11E`) release gates remain open.

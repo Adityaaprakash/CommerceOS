@@ -2,15 +2,27 @@ spring:
   application:
     name: commerceos-backend
   datasource:
-    url: ${COMMERCEOS_DB_URL:jdbc:postgresql://localhost:5432/commerceos}
+    url: ${COMMERCEOS_DB_URL:}
     username: ${COMMERCEOS_DB_USERNAME:}
     password: ${COMMERCEOS_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${COMMERCEOS_DB_POOL_MAX:10}
+      minimum-idle: ${COMMERCEOS_DB_POOL_MIN:2}
+      connection-timeout: 5000
+      connection-init-sql: SET TIME ZONE 'UTC'
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
   flyway:
-    enabled: true
+    enabled: ${COMMERCEOS_FLYWAY_ENABLED:false}
+    user: ${COMMERCEOS_FLYWAY_USER:}
+    password: ${COMMERCEOS_FLYWAY_PASSWORD:}
+    clean-disabled: true
+    baseline-on-migrate: false
+    validate-on-migrate: true
 
 server:
   shutdown: graceful

@@ -5,95 +5,169 @@ CommerceOS is a white-label, multi-tenant e-commerce SaaS platform engineered as
 
 ## Architecture Baseline
 
-- **Backend (`apps/backend`)**: Domain-neutral modular monolith (`Spring Boot 4.2.0`, `Spring Modulith 2.2.0`, `Java 21 LTS`), configured fail-closed with stateless Spring Security (`only /actuator/health` and `/actuator/health/**` permitted unauthenticated without details; all other endpoints denied by default until Phase 2A+ — in production, restrict all `/actuator/**` ingress to the internal network/probe path only), `spring.jpa.open-in-view: false`, `spring.jpa.hibernate.ddl-auto: validate`, `spring.flyway.enabled: true`, and `springdoc-openapi` (`3.2.1`) disabled outside `local`.
+- **Backend (`apps/backend`)**: Domain-neutral modular monolith (`Spring Boot 4.2.0`, `Spring Modulith 2.2.0`, `Java 21 LTS`), configured fail-closed with stateless Spring Security (`only /actuator/health` and `/actuator/health/**` permitted unauthenticated without details; all other endpoints denied by default until Phase 2A+ — in production, restrict all `/actuator/**` ingress to the internal network/probe path only), `spring.jpa.open-in-view: false`, `spring.jpa.hibernate.ddl-auto: validate`, `spring.flyway.enabled` disabled by default (`true` in `local` profile with isolated `migration_owner` credentials), UTC session enforcement (`TimeZone` UTC + Hikari `SET TIME ZONE 'UTC'`), and `springdoc-openapi` (`3.2.1`) disabled outside `local`.
+- **Local Infrastructure (`compose.yaml`, project `commerceos`)**:
+  - **PostgreSQL (`postgres:16.15-alpine`)**: Loopback `127.0.0.1:5432`, UTC timezone, separated bootstrap administrator (`commerceos_admin`), `migration_owner` (`NOSUPERUSER`, `NOBYPASSRLS`, schema `public` & Flyway owner), `app_runtime` (`NOSUPERUSER`, `NOBYPASSRLS`, `NOINHERIT`, DML-only runtime role), and `NOLOGIN rls_lookup_owner` (prepared for Phase 2B `SECURITY DEFINER` lookups).
+  - **Redis (`redis:7.4.12-alpine`)**: Loopback `127.0.0.1:6379`, authenticated via `REDISCLI_AUTH`, disposable cache (`128mb` cap, `allkeys-lru` eviction, RDB/AOF disabled).
+  - **MinIO-Compatible Storage (`pgsty/silo:RELEASE.2026-11-12T00-00-00Z`, `GNU AGPLv3`)**: Pigsty/PGSTY-maintained open-source MinIO-compatible server (`sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329`), selected solely for local development/CI after upstream `minio/minio` Docker Hub/Quay images were archived/auth-gated in late 2025; loopback API (`127.0.0.1:9000`) & Web Console (`127.0.0.1:9001`), idempotent provisioning of private-by-default `commerceos-quarantine` and `commerceos-media` buckets (`anonymous = none`). Separate production Indian-region managed S3 vendor selection/approval remains pending (`R-07`).
+  - **ClamAV (`clamav/clamav:1.5.5-debian13-slim`, optional profile `media-scan`)**: Internal Compose network only (`clamav:3310` on `commerceos_net`, never exposed to host ports), persistent `commerceos_clamav_data` signature volume (`daily.cld`, `main.cvd`, `bytecode.cvd`, updated via `freshclam`), ~1–1.5 GB RAM footprint (`mem_limit: 2048m`). Backend containers inside `commerceos_net` connect to `clamav:3310`; if future host-run backend development needs live scanning, use a local loopback-only `compose.override.yaml` (`127.0.0.1:3310:3310`) or run the backend inside Compose (never expose `0.0.0.0:3310`).
 - **Storefront (`apps/storefront`)**: Public SSR storefront application (`Next.js 16.4.6`, `React 19.3.1`, `Tailwind CSS 4.3.5`).
 - **Merchant Dashboard (`apps/merchant-dashboard`)**: Merchant operations portal (`Vite 8.4.0`, `React 19.3.1`, `React Router 8.5.3`, `TanStack Query 5.108.4`, `Recharts 3.11.2`, `Zustand 5.1.0`, `React Hook Form 7.92.0`, `Zod 4.6.7`).
 - **Platform Admin (`apps/platform-admin`)**: SaaS operator console (`Vite 8.4.0`, `React 19.3.1`, `React Router 8.5.3`).
-- **Shared Workspace Packages (`packages/*`)**:
-  - `@commerceos/ui`: Design tokens (`#85858E` `border-strong`, `#FAFAF8` page background, `#2563EB` focus ring) and shared UI primitives (`Button`, `Badge`, `AppShell`).
-  - `@commerceos/api-client`: Minimal transport/client base package (generated OpenAPI types added in later phases).
-  - `@commerceos/validation`: Shared Zod validation schemas (`Zod 4.6.7`).
+- **Shared Workspace Packages (`packages/*`)**: `@commerceos/ui`, `@commerceos/api-client`, `@commerceos/validation`.
 
 ## Repository Layout
 
 ```text
 .
-├── .ai/                         # Authoritative architecture, requirements, ADR, and roadmap specs
+├── .ai/                                  # Authoritative architecture, requirements, ADR, and roadmap specs
+├── .env.example                          # Tracked local environment template (placeholders only)
 ├── apps/
-│   ├── backend/                 # Java 21 / Spring Boot 4.2.0 Maven Wrapper application
-│   ├── merchant-dashboard/      # Merchant web portal (Vite + React 19)
-│   ├── platform-admin/          # Platform admin console (Vite + React 19)
-│   └── storefront/              # Customer SSR storefront (Next.js 16 + React 19)
+│   ├── backend/                          # Java 21 / Spring Boot 4.2.0 Maven Wrapper application & Flyway V001
+│   ├── merchant-dashboard/               # Merchant web portal (Vite + React 19)
+│   ├── platform-admin/                   # Platform admin console (Vite + React 19)
+│   └── storefront/                       # Customer SSR storefront (Next.js 16 + React 19)
+├── compose.yaml                          # Local CommerceOS infrastructure (PG 16.15, Redis 7.4.12, Silo/MinIO, ClamAV profile)
 ├── infrastructure/
-│   └── docker/                  # Non-root production Dockerfiles (backend & storefront)
+│   └── docker/
+│       ├── backend.Dockerfile            # Non-root UID 1001 Spring Boot container image
+│       ├── storefront.Dockerfile         # Non-root UID 1001 Next.js standalone image
+│       └── postgres/01-init-roles.sh     # Bootstrap admin DB role & privilege initialization script
 ├── packages/
-│   ├── api-client/              # Shared HTTP / API error envelope types
-│   ├── ui/                      # Shared design tokens and UI primitives
-│   └── validation/              # Shared Zod validation schemas
-├── eslint.config.mjs            # Root ESLint 10 flat configuration
-├── package.json                 # Root pnpm workspace scripts and devDependencies
-├── pnpm-lock.yaml               # Pinned lockfile
-├── pnpm-workspace.yaml          # pnpm workspace definition
-└── tsconfig.base.json           # Shared TypeScript strict baseline
+│   ├── api-client/                       # Shared HTTP / API error envelope types
+│   ├── ui/                               # Shared design tokens and UI primitives
+│   └── validation/                       # Shared Zod validation schemas
+├── eslint.config.mjs                     # Root ESLint 10 flat configuration
+├── package.json                          # Root pnpm workspace scripts and devDependencies
+├── pnpm-lock.yaml                        # Pinned lockfile
+├── pnpm-workspace.yaml                   # pnpm workspace definition
+└── tsconfig.base.json                    # Shared TypeScript strict baseline
 ```
 
-## Pinned Toolchain & Key Dependencies (Phase 1A)
+## Pinned Toolchain & Infrastructure Versions
 
-| Component           | Pinned Version                                                                                                                                      |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Java                | `21 LTS` (verified on Eclipse Temurin `21.0.13.1`)                                                                                                  |
-| Maven Wrapper       | `3.9.16`                                                                                                                                            |
-| Spring Boot         | `4.2.0` (`Spring Framework 7.1.0`, `Spring Security 7.2.0`, `Hibernate 7.4.15.Final`, `Flyway 12.11.0`, `Jackson 3.1.8`, `PostgreSQL JDBC 42.7.14`) |
-| Spring Modulith     | `2.2.0`                                                                                                                                             |
-| Springdoc OpenAPI   | `3.2.1`                                                                                                                                             |
-| Testcontainers      | `2.0.5`                                                                                                                                             |
-| Node.js / pnpm      | `22.18.0` / `11.28.6`                                                                                                                               |
-| TypeScript          | `6.0.3`                                                                                                                                             |
-| Next.js / Vite      | `16.4.6` / `8.4.0`                                                                                                                                  |
-| React / React DOM   | `19.3.1` (`react-is 19.1.10`)                                                                                                                       |
-| Tailwind CSS        | `4.3.5`                                                                                                                                             |
-| Vitest / Playwright | `5.1.2` / `1.65.1`                                                                                                                                  |
+| Component                             | Pinned Version                                                                                                                                  |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Java / Maven Wrapper                  | `21 LTS` (Temurin `21.0.13.1`) / `3.9.16`                                                                                                       |
+| Spring Boot / Modulith                | `4.2.0` (`Framework 7.1.0`, `Security 7.2.0`, `Hibernate 7.4.15.Final`, `Flyway 12.11.0`, `Jackson 3.1.8`, `PostgreSQL JDBC 42.7.14`) / `2.2.0` |
+| Springdoc / Testcontainers            | `3.2.1` / `2.0.5`                                                                                                                               |
+| Node.js / pnpm / TypeScript           | `22.18.0` / `11.28.6` / `6.0.3`                                                                                                                 |
+| Next.js / Vite / React / Tailwind     | `16.4.6` / `8.4.0` / `19.3.1` (`react-is 19.1.10`) / `4.3.5`                                                                                    |
+| PostgreSQL (Compose & Testcontainers) | `postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139`                                                 |
+| Redis (Compose)                       | `redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe`                                                   |
+| S3 / MinIO-Compatible (Local Compose) | `pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329` (`GNU AGPLv3`)                |
+| ClamAV (Compose `media-scan` profile) | `clamav/clamav:1.5.5-debian13-slim@sha256:85f35b3eee903dbd96c5ca250c5aa13d230d97987c0f876f7d46f001f9414239`                                     |
 
-## Prerequisites
+## Local Setup & One-Command Infrastructure Startup
 
-- **Java 21 LTS** on `PATH` and `JAVA_HOME` (or executed via Maven Wrapper)
+### 1. Prerequisites
+
+- **Java 21 LTS** on `PATH` and `JAVA_HOME`
 - **Node.js `>=22.18.0 <23`** and **pnpm `>=11.0.0 <12`**
-- **Docker Engine** running locally (required for Testcontainers `postgres:16-alpine` integration tests and container image builds)
+- **Docker Engine / Docker Desktop** running (`>= 4 GB` RAM recommended if enabling optional `media-scan` ClamAV profile)
 
-## Workspace Verification Commands
+### 2. Generate Local Ignored `.env`
 
-### Frontend & Shared Packages (from repository root)
+Copy `.env.example` to `.env` (already ignored in `.gitignore`) and generate random CSPRNG development credentials.
+
+**PowerShell (from repository root):**
 
 ```powershell
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+function New-Secret { $b = New-Object byte[] 24; $rng.GetBytes($b); ([Convert]::ToBase64String($b)).TrimEnd('=').Replace('+','-').Replace('/','_') }
+$bootPw = New-Secret; $migPw = New-Secret; $appPw = New-Secret; $redisPw = New-Secret; $minioPw = New-Secret
+$raw = (Get-Content .env.example -Raw) `
+  -replace '<generate-strong-bootstrap-password>', $bootPw `
+  -replace '<generate-strong-migration-password>', $migPw `
+  -replace '<generate-strong-runtime-password>', $appPw `
+  -replace '<generate-strong-redis-password>', $redisPw `
+  -replace '<generate-strong-minio-password>', $minioPw `
+  -replace '<must-match-COMMERCEOS_RUNTIME_PASSWORD>', $appPw `
+  -replace '<must-match-COMMERCEOS_MIGRATION_PASSWORD>', $migPw `
+  -replace '<must-match-COMMERCEOS_MINIO_ROOT_PASSWORD>', $minioPw
+[System.IO.File]::WriteAllText((Join-Path (Get-Location) '.env'), $raw.Replace("`r`n", "`n"), [System.Text.UTF8Encoding]::new($false))
+```
+
+### 3. Start Infrastructure (`postgres`, `redis`, `minio`)
+
+```powershell
+# Default local stack (PostgreSQL, Redis, MinIO + private buckets)
+docker compose up -d --wait
+
+# Optional ClamAV antivirus profile (~1-1.5 GB RAM; internal network only)
+docker compose --profile media-scan up -d --wait
+```
+
+Inspect logs and status cleanly:
+
+```powershell
+docker compose ps
+docker compose logs --tail=50
+```
+
+### 4. Local Service Endpoints
+
+| Service                                | Host Binding (Loopback Only)            | Local Console / Notes                                                                                                                     |
+| -------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL (`commerceos-postgres`)     | `127.0.0.1:5432`                        | DB `commerceos`; runtime connections use `app_runtime`, Flyway uses `migration_owner`                                                     |
+| Redis (`commerceos-redis`)             | `127.0.0.1:6379`                        | Authenticated disposable cache (`128mb`, `allkeys-lru`)                                                                                   |
+| MinIO API (`commerceos-minio`)         | `127.0.0.1:9000`                        | Private buckets: `commerceos-quarantine`, `commerceos-media`                                                                              |
+| MinIO Web Console (`commerceos-minio`) | `127.0.0.1:9001`                        | `http://127.0.0.1:9001`                                                                                                                   |
+| Backend API (`local` profile)          | `http://127.0.0.1:8080`                 | Health: `http://127.0.0.1:8080/actuator/health`; OpenAPI UI (`local` only): `http://127.0.0.1:8080/swagger-ui/index.html`                 |
+| ClamAV (`commerceos-clamav`)           | Internal Docker network (`clamav:3310`) | Enabled via `--profile media-scan`; never bound to host (`127.0.0.1:3310:3310` requires opt-in local override if running backend on host) |
+
+### 5. Backend Startup & Database Migrations
+
+Because Spring Boot does not auto-read root `.env` files by default, activate the `local` profile (`application-local.yml` imports root `.env` via `spring.config.import` and runs Flyway `V001__foundation.sql` as `migration_owner` while the runtime `DataSource` uses `app_runtime`):
+
+```powershell
+cd apps/backend
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
+```
+
+_Production Migration Model:_ Base `application.yml` sets `spring.flyway.enabled` to `${COMMERCEOS_FLYWAY_ENABLED:false}` and supplies no default datasource URL or credentials, so unconfigured production starts fail closed and runtime `api`/`worker` instances never require persistent `migration_owner` credentials (migrations execute via an isolated deployment job using `migration_owner`).
+
+### 6. Verification & Regression Commands
+
+```powershell
+# Backend tests (Testcontainers bootstrapped PG 16.15 + Flyway + role privileges + Modulith)
+cd apps/backend
+.\mvnw.cmd clean verify
+cd ../..
+
+# Frontend & workspace suite
 pnpm install --frozen-lockfile
+pnpm format:check
 pnpm peers check
 pnpm typecheck
 pnpm lint
-pnpm format:check
 pnpm test
 pnpm build
 ```
 
-### Backend (from `apps/backend`)
+### 7. Safe Shutdown, Restart & Troubleshooting
 
 ```powershell
-# Windows PowerShell
-.\mvnw.cmd clean verify
+# Pause containers while preserving persistent volumes
+docker compose stop
+docker compose start
 
-# macOS / Linux / Git Bash
-./mvnw clean verify
+# Stop & remove containers/networks (preserves commerceos_pg_data, commerceos_minio_data, commerceos_clamav_data)
+docker compose down
+
+# Optional: stop high-memory ClamAV container while keeping default Postgres/Redis/MinIO running
+docker compose --profile media-scan stop clamav
 ```
 
-### Production Container Baseline Builds (from repository root)
+> **WARNING — Destructive Reset:** Never run `docker compose down -v` on an active development database unless you intend to permanently erase **all CommerceOS local database, object storage, and ClamAV signature volumes** (`commerceos_*_data`) and re-run fresh bootstrap initialization.
 
-```powershell
-docker build -f infrastructure/docker/backend.Dockerfile -t commerceos-backend:local .
-docker build -f infrastructure/docker/storefront.Dockerfile -t commerceos-storefront:local .
-```
+**Troubleshooting:**
 
-Both runtime images drop privileges and execute as non-root `UID 1001` (`commerceos` and `nextjs`).
+- _Docker Engine unavailable:_ Open **Docker Desktop** from the Windows Start Menu and confirm `docker info --format "{{.ServerVersion}}"` succeeds before running Testcontainers or Compose.
+- _Port conflict (`5432`, `6379`, `9000`, `9001`):_ Unrelated local Postgres stacks may occupy `5432` or `5433`. Change `COMMERCEOS_PG_PORT` (plus matching `COMMERCEOS_DB_URL`), `COMMERCEOS_REDIS_PORT`, or `COMMERCEOS_MINIO_*_PORT` in `.env` without disturbing other projects.
+- _ClamAV slow startup / memory / exit code `137`:_ `clamd` loads ~168 MB of virus signatures into ~1 GB RAM (`start_period: 180s`). Set `COMMERCEOS_CLAMAV_NO_FRESHCLAM=true` in `.env` if offline after initial pull. When stopping `clamav` (`docker compose --profile media-scan stop clamav`), `/init` (`tail -f`) does not catch `SIGTERM` within Compose's 10s grace period and stops cleanly via `SIGKILL` (`ExitCode 137`, `OOMKilled=false`).
 
 ## Current Implementation Scope
 
-- **Completed through Phase 1A**: Monorepo workspace, backend/frontend compiling skeletons, Testcontainers context & Spring Modulith boundary verification, React 19 / Tailwind CSS v4 / Recharts / ESLint 10 peer resolution, non-root Dockerfiles, and Spring Boot `4.2.0` compatibility validation (`ADR-014`).
-- **Not Yet Implemented (Phase 1B+)**: Local Docker Compose dependencies (`PostgreSQL`, `Redis`, `MinIO`, `ClamAV`), Flyway database migrations (`V001+`), shared domain kernel/outbox/audit SPI (`1C`), GitHub Actions CI (`1D`), authentication/RLS/RBAC (`2A–2D`), and commerce domain modules (`3A+`).
+- **Completed through Phase 1B**: Phase 1A monorepo foundation + Docker Compose (`postgres`, `redis`, `minio` with private buckets, optional `media-scan` ClamAV profile), `.env.example`, PostgreSQL role separation (`migration_owner`, `app_runtime`, `rls_lookup_owner`), `V001__foundation.sql` default-privilege lockdown, fail-closed prod vs `local` Spring Boot config, and Testcontainers + Compose smoke verification.
+- **Not Yet Implemented (Phase 1C+)**: Shared domain kernel (`Money`, `Clock`, RFC 9457), `outbox_events`, `audit_logs`, `EmailProviderPort`/`StoragePort`/`EntitlementChecker` SPIs (`1C`), GitHub Actions CI (`1D`), identity/auth/MFA (`2A`), tenant RLS policies & `SECURITY DEFINER` lookups (`2B–2D`), and business domain tables (`3A+`).

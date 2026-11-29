@@ -1,0 +1,164 @@
+name: commerceos
+
+services:
+  postgres:
+    image: postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
+    container_name: commerceos-postgres
+    restart: unless-stopped
+    environment:
+      TZ: UTC
+      PGTZ: UTC
+      POSTGRES_DB: ${COMMERCEOS_DB_NAME:?COMMERCEOS_DB_NAME must be set}
+      POSTGRES_USER: ${POSTGRES_BOOTSTRAP_USER:?POSTGRES_BOOTSTRAP_USER must be set}
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?POSTGRES_BOOTSTRAP_PASSWORD must be set}
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C.UTF-8
+      COMMERCEOS_MIGRATION_USER: ${COMMERCEOS_MIGRATION_USER:?COMMERCEOS_MIGRATION_USER must be set}
+      COMMERCEOS_MIGRATION_PASSWORD: ${COMMERCEOS_MIGRATION_PASSWORD:?COMMERCEOS_MIGRATION_PASSWORD must be set}
+      COMMERCEOS_RUNTIME_USER: ${COMMERCEOS_RUNTIME_USER:?COMMERCEOS_RUNTIME_USER must be set}
+      COMMERCEOS_RUNTIME_PASSWORD: ${COMMERCEOS_RUNTIME_PASSWORD:?COMMERCEOS_RUNTIME_PASSWORD must be set}
+      COMMERCEOS_LOOKUP_USER: ${COMMERCEOS_LOOKUP_USER:-rls_lookup_owner}
+    command:
+      - postgres
+      - -c
+      - timezone=UTC
+      - -c
+      - max_connections=100
+      - -c
+      - shared_buffers=128MB
+    ports:
+      - "127.0.0.1:${COMMERCEOS_PG_PORT:-5432}:5432"
+    volumes:
+      - commerceos_pg_data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/01-init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+    networks:
+      - commerceos_net
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -h 127.0.0.1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    mem_limit: 512m
+    security_opt:
+      - no-new-privileges:true
+
+  redis:
+    image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    container_name: commerceos-redis
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - |
+        exec redis-server \
+          --requirepass "$$COMMERCEOS_REDIS_PASSWORD" \
+          --maxmemory "$${COMMERCEOS_REDIS_MAXMEMORY:-128mb}" \
+          --maxmemory-policy "$${COMMERCEOS_REDIS_EVICTION_POLICY:-allkeys-lru}" \
+          --appendonly no \
+          --save ""
+    environment:
+      COMMERCEOS_REDIS_PASSWORD: ${COMMERCEOS_REDIS_PASSWORD:?COMMERCEOS_REDIS_PASSWORD must be set}
+      COMMERCEOS_REDIS_MAXMEMORY: ${COMMERCEOS_REDIS_MAXMEMORY:-128mb}
+      COMMERCEOS_REDIS_EVICTION_POLICY: ${COMMERCEOS_REDIS_EVICTION_POLICY:-allkeys-lru}
+      REDISCLI_AUTH: ${COMMERCEOS_REDIS_PASSWORD:?COMMERCEOS_REDIS_PASSWORD must be set}
+    ports:
+      - "127.0.0.1:${COMMERCEOS_REDIS_PORT:-6379}:6379"
+    volumes:
+      - commerceos_redis_data:/data
+    networks:
+      - commerceos_net
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -h 127.0.0.1 ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    mem_limit: 256m
+    security_opt:
+      - no-new-privileges:true
+
+  minio:
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
+    container_name: commerceos-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${COMMERCEOS_MINIO_ROOT_USER:?COMMERCEOS_MINIO_ROOT_USER must be set}
+      MINIO_ROOT_PASSWORD: ${COMMERCEOS_MINIO_ROOT_PASSWORD:?COMMERCEOS_MINIO_ROOT_PASSWORD must be set}
+      MINIO_BROWSER: "on"
+      QUARANTINE_BUCKET: ${COMMERCEOS_S3_BUCKET_QUARANTINE:-commerceos-quarantine}
+      MEDIA_BUCKET: ${COMMERCEOS_S3_BUCKET_MEDIA:-commerceos-media}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        rm -f /tmp/.buckets-ready
+        /usr/bin/docker-entrypoint.sh server /data --console-address ":9001" &
+        SILO_PID=$$!
+        trap 'kill -TERM "$$SILO_PID" 2>/dev/null || true; wait "$$SILO_PID" 2>/dev/null || true' INT TERM
+        until silo healthcheck live >/dev/null 2>&1; do
+          kill -0 "$$SILO_PID" 2>/dev/null || exit 1
+          sleep 1
+        done
+        mc alias set commerceos http://127.0.0.1:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null
+        mc mb --ignore-existing "commerceos/$$QUARANTINE_BUCKET"
+        mc mb --ignore-existing "commerceos/$$MEDIA_BUCKET"
+        mc anonymous set none "commerceos/$$QUARANTINE_BUCKET"
+        mc anonymous set none "commerceos/$$MEDIA_BUCKET"
+        touch /tmp/.buckets-ready
+        wait "$$SILO_PID"
+    ports:
+      - "127.0.0.1:${COMMERCEOS_MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${COMMERCEOS_MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - commerceos_minio_data:/data
+    networks:
+      - commerceos_net
+    healthcheck:
+      test: ["CMD-SHELL", "silo healthcheck live && test -f /tmp/.buckets-ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    mem_limit: 512m
+    security_opt:
+      - no-new-privileges:true
+
+  clamav:
+    image: clamav/clamav:1.5.5-debian13-slim@sha256:85f35b3eee903dbd96c5ca250c5aa13d230d97987c0f876f7d46f001f9414239
+    container_name: commerceos-clamav
+    profiles:
+      - media-scan
+    restart: unless-stopped
+    environment:
+      CLAMAV_NO_FRESHCLAM: ${COMMERCEOS_CLAMAV_NO_FRESHCLAM:-false}
+      FRESHCLAM_CHECKS: ${COMMERCEOS_CLAMAV_FRESHCLAM_CHECKS:-1}
+      CLAMD_STARTUP_TIMEOUT: "180"
+    volumes:
+      - commerceos_clamav_data:/var/lib/clamav
+    networks:
+      - commerceos_net
+    healthcheck:
+      test: ["CMD-SHELL", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+    mem_limit: 2048m
+    mem_reservation: 1280m
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  commerceos_net:
+    name: commerceos_net
+    driver: bridge
+
+volumes:
+  commerceos_pg_data:
+    name: commerceos_pg_data
+  commerceos_redis_data:
+    name: commerceos_redis_data
+  commerceos_minio_data:
+    name: commerceos_minio_data
+  commerceos_clamav_data:
+    name: commerceos_clamav_data
