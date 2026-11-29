@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: commerceos-backend
+  datasource:
+    url: ${COMMERCEOS_DB_URL:jdbc:postgresql://localhost:5432/commerceos}
+    username: ${COMMERCEOS_DB_USERNAME:}
+    password: ${COMMERCEOS_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+server:
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

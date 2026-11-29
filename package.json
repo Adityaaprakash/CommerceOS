@@ -1,0 +1,31 @@
+{
+  "name": "commerce-os",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CommerceOS white-label multi-tenant e-commerce SaaS platform monorepo",
+  "packageManager": "pnpm@11.28.6",
+  "engines": {
+    "node": ">=22.18.0 <23",
+    "pnpm": ">=11.0.0 <12"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "lint": "eslint .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.1",
+    "@types/node": "22.20.7",
+    "eslint": "10.16.0",
+    "@next/eslint-plugin-next": "16.4.6",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-react-refresh": "0.5.8",
+    "globals": "17.14.0",
+    "prettier": "3.8.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0"
+  }
+}

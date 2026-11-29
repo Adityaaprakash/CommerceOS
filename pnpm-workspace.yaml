@@ -1,0 +1,7 @@
+packages:
+  - "apps/storefront"
+  - "apps/merchant-dashboard"
+  - "apps/platform-admin"
+  - "packages/*"
+minimumReleaseAgeExclude:
+  - lucide-react@1.83.0

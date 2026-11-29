@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+:root {
+  --cos-canvas: #fafaf8;
+  --cos-surface: #ffffff;
+  --cos-surface-subtle: #f4f4f5;
+  --cos-ink: #171717;
+  --cos-ink-muted: #52525b;
+  --cos-ink-subtle: #71717a;
+  --cos-border: #e4e4e7;
+  --cos-border-strong: #85858e;
+  --cos-accent: #171717;
+  --cos-on-accent: #ffffff;
+  --cos-accent-ink: #171717;
+  --cos-focus: #2563eb;
+  --cos-success: #166534;
+  --cos-success-bg: #f0fdf4;
+  --cos-warning: #92400e;
+  --cos-warning-bg: #fffbeb;
+  --cos-danger: #b91c1c;
+  --cos-danger-bg: #fef2f2;
+  --cos-info: #1d4ed8;
+  --cos-info-bg: #eff6ff;
+  --cos-font-sans:
+    "Geist", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+@theme {
+  --color-canvas: var(--cos-canvas);
+  --color-surface: var(--cos-surface);
+  --color-surface-subtle: var(--cos-surface-subtle);
+  --color-ink: var(--cos-ink);
+  --color-ink-muted: var(--cos-ink-muted);
+  --color-ink-subtle: var(--cos-ink-subtle);
+  --color-border: var(--cos-border);
+  --color-border-strong: var(--cos-border-strong);
+  --color-accent: var(--cos-accent);
+  --color-on-accent: var(--cos-on-accent);
+  --color-accent-ink: var(--cos-accent-ink);
+  --color-focus: var(--cos-focus);
+  --color-success: var(--cos-success);
+  --color-success-bg: var(--cos-success-bg);
+  --color-warning: var(--cos-warning);
+  --color-warning-bg: var(--cos-warning-bg);
+  --color-danger: var(--cos-danger);
+  --color-danger-bg: var(--cos-danger-bg);
+  --color-info: var(--cos-info);
+  --color-info-bg: var(--cos-info-bg);
+  --font-sans: var(--cos-font-sans);
+}
+
+@layer base {
+  html {
+    background-color: var(--cos-canvas);
+    color: var(--cos-ink);
+    font-family: var(--cos-font-sans);
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--cos-canvas);
+    color: var(--cos-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--cos-focus);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

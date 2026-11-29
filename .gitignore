@@ -22,8 +22,8 @@ target/
 *.ear
 hs_err_pid*
 replay_pid*
-.mvn/timing.properties
-!.mvn/wrapper/maven-wrapper.jar
+**/.mvn/timing.properties
+!**/.mvn/wrapper/maven-wrapper.jar
 
 # === Node / pnpm / Frontend ===
 node_modules/
@@ -32,6 +32,7 @@ dist/
 build/
 out/
 .next/
+next-env.d.ts
 .turbo/
 .vite/
 *.tsbuildinfo

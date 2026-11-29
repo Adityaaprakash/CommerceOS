@@ -1,0 +1,17 @@
+.git/
+.ai/
+node_modules/
+**/node_modules/
+apps/backend/target/
+**/.next/
+**/dist/
+**/out/
+**/coverage/
+**/playwright-report/
+**/test-results/
+.env
+.env.*
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

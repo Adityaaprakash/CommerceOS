@@ -1,13 +1,13 @@
 # CommerceOS — System Architecture
 
-Status: Phase 0 remediated v0.2 | Decision baseline (not yet implemented). See [ARCHITECTURE_DECISIONS.md](./ARCHITECTURE_DECISIONS.md) for full ADRs.
+Status: Phase 0 remediated v0.2 + Phase 1A baseline reconciled | See [ARCHITECTURE_DECISIONS.md](./ARCHITECTURE_DECISIONS.md) for full ADRs (`Phase 1B+` modules/infra remain design baseline).
 
 ## 1. Architecture and stack
-**Modular monolith** on **Java 21 LTS**, **Spring Boot 4.x** (latest compatible patch verified with **Spring Modulith 2.x**, Spring Security, Spring Data JPA/Hibernate 7, **Jackson 3**, **Flyway**, **springdoc-openapi 3.1.x**, and Testcontainers in Phase 1A—with documented fallback to Spring Boot 3.5.x LTS only via ADR-014 if a blocking incompatibility is proven), Maven Wrapper (`mvnw`). Explicit static Java mapping functions over MapStruct (`ADR-008`).
+**Modular monolith** on **Java 21 LTS**, **Spring Boot `4.2.0`** (verified in Phase 1A with **Spring Modulith `2.2.0`**, Spring Security `7.2.0`, Spring Data JPA / Hibernate `7.4.15.Final`, **Jackson `3.1.8`**, **Flyway `12.11.0`**, **PostgreSQL JDBC `42.7.14`**, **springdoc-openapi `3.2.1`**, and **Testcontainers `2.0.5`**; retaining documented ADR-014 fallback to Spring Boot 3.5.x LTS only if future external SDK integration exposes a blocking conflict), Maven Wrapper (`mvnw`). Explicit static Java mapping functions over MapStruct (`ADR-008`).
 
 Backing services: **PostgreSQL** (primary & RLS), **Redis** (disposable cache, rate limits, surrogate invalidation), **MinIO** (local/CI S3-compatible storage) + **ClamAV** (local/CI upload malware scanner), **S3-compatible object storage** in an Indian region in production (`ADR-013`), Docker Compose.
 
-Frontend applications: **3 apps**—`apps/storefront` (**Next.js**, React, TypeScript), `apps/merchant-dashboard` (**React/Vite**, TypeScript), and `apps/platform-admin` (**React/Vite**, TypeScript)—sharing **3 consolidated packages** (`packages/ui`, `packages/api-client`, `packages/validation`). Tailwind CSS v4 (`@theme`), `shadcn/ui`, Lucide, TanStack Query, Zustand (UI-local only), React Hook Form + Zod, Recharts (verify React 19 peer compatibility in 1A), Vitest/Playwright/MSW.
+Frontend applications: **3 apps**—`apps/storefront` (**Next.js `16.4.6`**, React `19.3.1`, TypeScript `6.0.3`), `apps/merchant-dashboard` (**React `19.3.1` / Vite `8.4.0`**, TypeScript), and `apps/platform-admin` (**React `19.3.1` / Vite `8.4.0`**, TypeScript)—sharing **3 consolidated packages** (`packages/ui`, `packages/api-client`, `packages/validation`). Tailwind CSS `4.3.5` (`@theme`), Radix/utility UI primitives (`shadcn/ui` style), Lucide, TanStack Query, Zustand (UI-local only), React Hook Form + Zod, Recharts `3.11.2` (`react-is 19.1.10`, React 19 peer compatibility verified in Phase 1A), ESLint `10.16.0`, Prettier `3.8.1`, Vitest `5.1.2` / Playwright `1.65.1` / MSW.
 
 External providers: **Razorpay** (merchant-owned credentials / evaluated Partner OAuth for commerce; separate platform account for SaaS billing), **Shiprocket** + manual courier fallback, and abstract `EmailProviderPort` sending from a verified platform transactional domain (`Reply-To` merchant support). All provider permissions and billing flows remain **Provisional** (`R-03`, `R-04`).
 

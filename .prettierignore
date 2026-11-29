@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.next/
+next-env.d.ts
+target/
+pnpm-lock.yaml
+.ai/
+coverage/
+playwright-report/
+test-results/
