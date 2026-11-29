@@ -1,0 +1,82 @@
+# === Secrets & Environment Files ===
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.crt
+*.cer
+credentials.json
+serviceAccountKey.json
+secrets/
+
+# === Java / Maven / Backend ===
+apps/backend/target/
+target/
+*.class
+*.jar
+*.war
+*.ear
+hs_err_pid*
+replay_pid*
+.mvn/timing.properties
+!.mvn/wrapper/maven-wrapper.jar
+
+# === Node / pnpm / Frontend ===
+node_modules/
+.pnpm-store/
+dist/
+build/
+out/
+.next/
+.turbo/
+.vite/
+*.tsbuildinfo
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+
+# === Testing, Coverage & Security Scans ===
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+blob-report/
+.commitshow/
+*.lcov
+*.exec
+
+# === Docker & Local Data ===
+data/
+minio-data/
+pgdata/
+*.sql.gz
+*.dump
+
+# === Logs, Backups & Temp Files ===
+*.log
+*.tmp
+*.temp
+*.cache
+*.swp
+*.swo
+*.bak
+*_old.*
+*_backup.*
+scratch.*
+
+# === IDE & OS Artifacts ===
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.classpath
+.project
+.settings/
