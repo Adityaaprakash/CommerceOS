@@ -3,6 +3,7 @@ package com.commerceos.identity.internal.security;
 import com.commerceos.identity.internal.audit.IdentityAuditHelper;
 import com.commerceos.identity.internal.config.AuthProperties;
 import com.commerceos.identity.internal.config.AuthStartupValidator;
+import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.security.SecurityChainContribution;
 import com.commerceos.shared.security.TrustedTenantContextPort;
 import java.util.ArrayList;
@@ -78,9 +79,13 @@ public class IdentitySecurityConfigurer {
             Set<String> allowed = new LinkedHashSet<>(staticOrigins);
             TrustedTenantContextPort tenantPort = tenantContextProvider.getIfAvailable();
             if (tenantPort != null) {
-                tenantPort
-                        .resolveTrustedStorefrontTenant(request)
-                        .ifPresent(ctx -> allowed.add(AuthStartupValidator.canonicalOrigin(ctx.canonicalOrigin())));
+                try {
+                    tenantPort
+                            .resolveTrustedStorefrontTenant(request)
+                            .ifPresent(ctx -> allowed.add(AuthStartupValidator.canonicalOrigin(ctx.canonicalOrigin())));
+                } catch (CommerceOsException ignored) {
+                    // Fail closed: do not add any storefront origin when tenancy verification rejects the request.
+                }
             }
             CorsConfiguration config = new CorsConfiguration();
             config.setAllowedOrigins(new ArrayList<>(allowed));

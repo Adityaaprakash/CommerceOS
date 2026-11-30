@@ -4,6 +4,7 @@ import com.commerceos.shared.audit.SafeMetadataSanitizer;
 import com.commerceos.shared.outbox.OutboxPublisher;
 import com.commerceos.shared.outbox.PlatformOutboxEvent;
 import com.commerceos.shared.outbox.TenantOutboxEvent;
+import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -30,17 +31,21 @@ public class TransactionalOutboxPublisher implements OutboxPublisher {
     private final JdbcClient jdbcClient;
     private final JsonMapper jsonMapper;
     private final Clock clock;
+    private final TenantTransactionExecutor tenantTxExecutor;
 
-    public TransactionalOutboxPublisher(JdbcClient jdbcClient, JsonMapper jsonMapper, Clock clock) {
+    public TransactionalOutboxPublisher(
+            JdbcClient jdbcClient, JsonMapper jsonMapper, Clock clock, TenantTransactionExecutor tenantTxExecutor) {
         this.jdbcClient = Objects.requireNonNull(jdbcClient, "jdbcClient must not be null");
         this.jsonMapper = Objects.requireNonNull(jsonMapper, "jsonMapper must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID enqueueTenant(TenantOutboxEvent event) {
         Objects.requireNonNull(event, "event must not be null");
+        tenantTxExecutor.bindCurrentTransactionToTenant(event.tenantId());
         UUID rowId = UUID.randomUUID();
         Instant now = clock.instant();
         OffsetDateTime createdAt = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);

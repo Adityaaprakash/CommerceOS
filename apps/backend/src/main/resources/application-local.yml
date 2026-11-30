@@ -22,6 +22,14 @@ commerceos:
     mode: api
   worker:
     scheduling-enabled: false
+  tenancy:
+    base-domain: ${COMMERCEOS_TENANCY_BASE_DOMAIN:commerceos.local}
+    internal-hmac-secret: ${COMMERCEOS_TENANCY_INTERNAL_HMAC_SECRET:}
+    internal-control-token: ${COMMERCEOS_TENANCY_INTERNAL_CONTROL_TOKEN:}
+    trust-forwarded-host: ${COMMERCEOS_TENANCY_TRUST_FORWARDED_HOST:false}
+    allow-direct-host-resolution: ${COMMERCEOS_TENANCY_ALLOW_DIRECT_HOST:true}
+    require-tls-active: ${COMMERCEOS_TENANCY_REQUIRE_TLS_ACTIVE:false}
+    seed-demo-tenants: ${COMMERCEOS_TENANCY_SEED_DEMO_TENANTS:true}
   auth:
     cookie:
       secure: ${COMMERCEOS_AUTH_COOKIE_SECURE:false}

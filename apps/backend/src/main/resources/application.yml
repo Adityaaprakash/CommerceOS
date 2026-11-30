@@ -105,3 +105,13 @@ commerceos:
       merchant: ${COMMERCEOS_AUTH_MERCHANT_ORIGINS:}
       platform: ${COMMERCEOS_AUTH_PLATFORM_ORIGINS:}
       shopper: ${COMMERCEOS_AUTH_SHOPPER_ORIGINS:}
+  tenancy:
+    base-domain: ${COMMERCEOS_TENANCY_BASE_DOMAIN:commerceos.example}
+    internal-hmac-secret: ${COMMERCEOS_TENANCY_INTERNAL_HMAC_SECRET:}
+    internal-control-token: ${COMMERCEOS_TENANCY_INTERNAL_CONTROL_TOKEN:}
+    internal-signature-ttl: 2m
+    internal-signature-future-skew: 30s
+    trust-forwarded-host: ${COMMERCEOS_TENANCY_TRUST_FORWARDED_HOST:false}
+    allow-direct-host-resolution: false
+    require-tls-active: ${COMMERCEOS_TENANCY_REQUIRE_TLS_ACTIVE:true}
+    seed-demo-tenants: false

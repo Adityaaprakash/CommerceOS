@@ -8,6 +8,9 @@ import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.security.AuthAudience;
 import com.commerceos.shared.security.AuthenticatedActor;
+import com.commerceos.shared.security.ResolvedTenantContext;
+import com.commerceos.shared.tenancy.TenantContext;
+import com.commerceos.shared.tenancy.TenantContextHolder;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -81,30 +84,51 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
                     : audienceResolver.resolveForMutation(request);
             request.setAttribute(REQUEST_BOUNDARY_ATTR, boundary);
 
-            AuthenticatedActor actor = authenticateCookieIfPresent(request, boundary);
-            if (!safeRead) {
-                if (actor == null && requiresAuthenticatedSession(request.getRequestURI())) {
-                    throw CommerceOsException.of(ApiErrorCode.AUTHENTICATION_REQUIRED, "Authentication is required.");
+            ResolvedTenantContext tenantCtx = boundary.tenantContext();
+            if (tenantCtx != null) {
+                TenantContextHolder.Scope scope = TenantContextHolder.open(new TenantContext(
+                        tenantCtx.tenantId(), null, tenantCtx.canonicalOrigin(), tenantCtx.storefrontPublished()));
+                try {
+                    executeAuthenticatedChain(request, response, filterChain, boundary, safeRead);
+                } finally {
+                    scope.close();
                 }
-                validateCsrf(request, boundary.audience(), actor);
+            } else {
+                executeAuthenticatedChain(request, response, filterChain, boundary, safeRead);
             }
-            if (actor != null) {
-                UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
-                        actor,
-                        null,
-                        List.of(
-                                new SimpleGrantedAuthority(
-                                        "ROLE_" + actor.audience().name()),
-                                new SimpleGrantedAuthority(
-                                        "STATE_" + actor.authState().name())));
-                SecurityContextHolder.getContext().setAuthentication(auth);
-            }
-            filterChain.doFilter(request, response);
         } catch (CommerceOsException ex) {
             SecurityContextHolder.clearContext();
             auditRejectedRequestIfNeeded(request, ex);
             exceptionResolver.resolveException(request, response, null, ex);
         }
+    }
+
+    private void executeAuthenticatedChain(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain filterChain,
+            ResolvedRequestBoundary boundary,
+            boolean safeRead)
+            throws ServletException, IOException {
+        AuthenticatedActor actor = authenticateCookieIfPresent(request, boundary);
+        if (!safeRead) {
+            if (actor == null && requiresAuthenticatedSession(request.getRequestURI())) {
+                throw CommerceOsException.of(ApiErrorCode.AUTHENTICATION_REQUIRED, "Authentication is required.");
+            }
+            validateCsrf(request, boundary.audience(), actor);
+        }
+        if (actor != null) {
+            UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                    actor,
+                    null,
+                    List.of(
+                            new SimpleGrantedAuthority(
+                                    "ROLE_" + actor.audience().name()),
+                            new SimpleGrantedAuthority(
+                                    "STATE_" + actor.authState().name())));
+            SecurityContextHolder.getContext().setAuthentication(auth);
+        }
+        filterChain.doFilter(request, response);
     }
 
     private AuthenticatedActor authenticateCookieIfPresent(

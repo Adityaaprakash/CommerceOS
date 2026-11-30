@@ -6,6 +6,7 @@ import com.commerceos.shared.audit.AuditResult;
 import com.commerceos.shared.audit.PlatformAuditEntry;
 import com.commerceos.shared.audit.TenantAuditEntry;
 import com.commerceos.shared.security.AuthAudience;
+import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -32,14 +33,19 @@ public class IdentityAuditHelper {
     private final AuditRecorder auditRecorder;
     private final Clock clock;
     private final TransactionTemplate requiresNewTx;
+    private final TenantTransactionExecutor tenantTxExecutor;
 
     public IdentityAuditHelper(
-            AuditRecorder auditRecorder, Clock clock, PlatformTransactionManager transactionManager) {
+            AuditRecorder auditRecorder,
+            Clock clock,
+            PlatformTransactionManager transactionManager,
+            TenantTransactionExecutor tenantTxExecutor) {
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         Objects.requireNonNull(transactionManager, "transactionManager must not be null");
         this.requiresNewTx = new TransactionTemplate(transactionManager);
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
     }
 
     public void recordInCurrentTx(
@@ -62,8 +68,14 @@ public class IdentityAuditHelper {
             AuditResult result,
             Map<String, Object> extraMetadata) {
         try {
-            requiresNewTx.executeWithoutResult(
-                    status -> writeAudit(audience, tenantId, actorId, action, resource, result, extraMetadata));
+            if (audience == AuthAudience.SHOPPER && tenantId != null) {
+                tenantTxExecutor.executeInNewTenantTransactionWithoutResult(
+                        tenantId,
+                        () -> writeAudit(audience, tenantId, actorId, action, resource, result, extraMetadata));
+            } else {
+                requiresNewTx.executeWithoutResult(
+                        status -> writeAudit(audience, tenantId, actorId, action, resource, result, extraMetadata));
+            }
         } catch (RuntimeException ex) {
             log.warn(
                     "Failed to persist isolated auth failure audit [action={}]: {}",

@@ -62,6 +62,8 @@ abstract class AbstractAuthIntegrationTest {
     protected static final String RUNTIME_PW = "TestAppPw_9zH1tB5y";
     protected static final String MFA_KEY_B64 = generateRandomAesKeyBase64();
     protected static final String CSRF_KEY_B64 = generateRandomAesKeyBase64();
+    protected static final String INTERNAL_HMAC_KEY_B64 = generateRandomAesKeyBase64();
+    protected static final String INTERNAL_CONTROL_TOKEN = generateRandomAesKeyBase64();
 
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16.15-alpine")
             .withDatabaseName("commerceos")
@@ -97,6 +99,8 @@ abstract class AbstractAuthIntegrationTest {
         registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         registry.add("commerceos.auth.mfa-encryption-key", () -> MFA_KEY_B64);
         registry.add("commerceos.auth.csrf-hmac-key", () -> CSRF_KEY_B64);
+        registry.add("commerceos.tenancy.internal-hmac-secret", () -> INTERNAL_HMAC_KEY_B64);
+        registry.add("commerceos.tenancy.internal-control-token", () -> INTERNAL_CONTROL_TOKEN);
     }
 
     @Autowired

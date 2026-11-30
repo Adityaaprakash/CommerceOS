@@ -13,6 +13,8 @@ import com.commerceos.identity.internal.domain.IdentityPoolModels.IdentityStatus
 import com.commerceos.identity.internal.notification.AuthEmailDeliveryPort;
 import com.commerceos.shared.security.AuthAudience;
 import com.commerceos.shared.security.ResolvedTenantContext;
+import com.commerceos.tenancy.application.TenantModels.ProvisionTenantCommand;
+import com.commerceos.tenancy.application.TenantProvisioningService;
 import jakarta.servlet.http.Cookie;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,6 +36,9 @@ class AuthPoolSessionCsrfIntegrationTests extends AbstractAuthIntegrationTest {
     @Autowired
     private PlatformAdminProvisioner platformAdminProvisioner;
 
+    @Autowired
+    private TenantProvisioningService tenantProvisioningService;
+
     @Test
     void publicShopperPathsFailClosedWithoutTrustedTenancyAndRejectForgedHeaders() throws Exception {
         mockMvc.perform(get("/api/v1/auth/csrf").header("Origin", "https://kitroom.commerceos.test"))
@@ -49,8 +54,16 @@ class AuthPoolSessionCsrfIntegrationTests extends AbstractAuthIntegrationTest {
 
     @Test
     void isolatedShopperMerchantAndPlatformPoolsPreventCrossPoolLeakageAndDuplicateOverwrite() throws Exception {
-        UUID storeAId = UUID.randomUUID();
-        UUID storeBId = UUID.randomUUID();
+        UUID storeAId = tenantProvisioningService
+                .provisionTenant(new ProvisionTenantCommand(
+                        "auth-pool-store-a", "kitroom-a", "Kitroom A", "Asia/Kolkata", null, null))
+                .tenantId();
+        UUID storeBId = tenantProvisioningService
+                .provisionTenant(new ProvisionTenantCommand(
+                        "auth-pool-store-b", "kitroom-b", "Kitroom B", "Asia/Kolkata", null, null))
+                .tenantId();
+        tenantProvisioningService.publishStorefront(storeAId, "test:runner");
+        tenantProvisioningService.publishStorefront(storeBId, "test:runner");
         String hostA = "kitroom-a.commerceos.test";
         String hostB = "kitroom-b.commerceos.test";
         String originA = "https://" + hostA;

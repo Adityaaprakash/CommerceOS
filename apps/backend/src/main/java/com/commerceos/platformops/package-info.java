@@ -3,7 +3,7 @@
         displayName = "Platform Operations",
         allowedDependencies = {
             "identity",
-            "tenancy",
+            "tenancy :: *",
             "catalog",
             "inventory",
             "customers",

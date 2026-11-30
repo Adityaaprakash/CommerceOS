@@ -33,6 +33,7 @@ import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.security.AuthAudience;
 import com.commerceos.shared.security.AuthSessionState;
 import com.commerceos.shared.security.AuthenticatedActor;
+import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
@@ -41,6 +42,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.stereotype.Service;
@@ -74,6 +76,7 @@ public class AuthService {
     private final AuthProperties properties;
     private final Clock clock;
     private final TransactionTemplate txTemplate;
+    private final TenantTransactionExecutor tenantTxExecutor;
 
     public AuthService(
             IdentityJdbcRepository repository,
@@ -87,7 +90,8 @@ public class AuthService {
             IdentityAuditHelper auditHelper,
             AuthProperties properties,
             Clock clock,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            TenantTransactionExecutor tenantTxExecutor) {
         this.repository = Objects.requireNonNull(repository, "repository must not be null");
         this.passwordService = Objects.requireNonNull(passwordService, "passwordService must not be null");
         this.sessionService = Objects.requireNonNull(sessionService, "sessionService must not be null");
@@ -101,6 +105,7 @@ public class AuthService {
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.txTemplate = new TransactionTemplate(
                 Objects.requireNonNull(transactionManager, "transactionManager must not be null"));
+        this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
     }
 
     public AuthDtos.CsrfTokenResponse issueCsrfToken(
@@ -152,7 +157,7 @@ public class AuthService {
         Instant now = clock.instant();
         Instant expiresAt = now.plus(properties.tokens().verifyEmailTtl());
 
-        Boolean created = txTemplate.execute(status -> {
+        Boolean created = executeInAudienceTx(boundary.audience(), tenantId, () -> {
             boolean inserted = repository.insertIdentity(
                     boundary.audience(), userId, tenantId, normalizedEmail, passwordHash, cleanName, null, false, now);
             if (!inserted) {
@@ -212,7 +217,10 @@ public class AuthService {
         rateLimiter.checkAccountLimit(Action.LOGIN, boundary.audience(), tenantId, normalizedEmail);
         passwordService.validateLoginInputBounds(request.password());
 
-        Optional<IdentityAccount> found = repository.findByEmail(boundary.audience(), tenantId, normalizedEmail);
+        Optional<IdentityAccount> found = executeInAudienceReadOnlyTx(
+                boundary.audience(),
+                tenantId,
+                () -> repository.findByEmail(boundary.audience(), tenantId, normalizedEmail));
         if (found.isEmpty()) {
             passwordService.performEquivalentDummyWork(request.password());
             auditHelper.recordIndependentFailure(
@@ -288,7 +296,7 @@ public class AuthService {
             return;
         }
         Instant now = clock.instant();
-        txTemplate.executeWithoutResult(status -> {
+        executeInAudienceTxWithoutResult(actor.audience(), actor.tenantId(), () -> {
             boolean revoked =
                     repository.revokeSession(actor.audience(), actor.tenantId(), actor.sessionId(), now, "LOGOUT");
             if (revoked) {
@@ -313,7 +321,7 @@ public class AuthService {
         String tokenHash = TokenDigest.sha256Hex(rawToken);
         Instant now = clock.instant();
 
-        txTemplate.executeWithoutResult(status -> {
+        executeInAudienceTxWithoutResult(boundary.audience(), tenantId, () -> {
             Optional<ConsumedVerificationToken> consumed = repository.consumeVerificationTokenAtomically(
                     boundary.audience(), tenantId, TokenPurpose.VERIFY_EMAIL, tokenHash, now);
             if (consumed.isEmpty()) {
@@ -354,7 +362,10 @@ public class AuthService {
         String normalizedEmail = EmailNormalizer.normalizeAndValidate(rawEmail);
         rateLimiter.checkAccountLimit(Action.VERIFY_EMAIL_RESEND, boundary.audience(), tenantId, normalizedEmail);
 
-        Optional<IdentityAccount> found = repository.findByEmail(boundary.audience(), tenantId, normalizedEmail);
+        Optional<IdentityAccount> found = executeInAudienceReadOnlyTx(
+                boundary.audience(),
+                tenantId,
+                () -> repository.findByEmail(boundary.audience(), tenantId, normalizedEmail));
         if (found.isPresent()
                 && found.get().status() == IdentityStatus.ACTIVE
                 && found.get().verifiedAt() == null) {
@@ -363,7 +374,7 @@ public class AuthService {
             String tokenHash = TokenDigest.sha256Hex(rawToken);
             Instant now = clock.instant();
             Instant expiresAt = now.plus(properties.tokens().verifyEmailTtl());
-            txTemplate.executeWithoutResult(status -> {
+            executeInAudienceTxWithoutResult(boundary.audience(), tenantId, () -> {
                 repository.replaceVerificationToken(
                         boundary.audience(),
                         tenantId,
@@ -415,14 +426,17 @@ public class AuthService {
         String normalizedEmail = EmailNormalizer.normalizeAndValidate(rawEmail);
         rateLimiter.checkAccountLimit(Action.PASSWORD_RESET_REQUEST, boundary.audience(), tenantId, normalizedEmail);
 
-        Optional<IdentityAccount> found = repository.findByEmail(boundary.audience(), tenantId, normalizedEmail);
+        Optional<IdentityAccount> found = executeInAudienceReadOnlyTx(
+                boundary.audience(),
+                tenantId,
+                () -> repository.findByEmail(boundary.audience(), tenantId, normalizedEmail));
         if (found.isPresent() && found.get().status() == IdentityStatus.ACTIVE) {
             IdentityAccount account = found.get();
             String rawToken = TokenDigest.generateOpaqueToken();
             String tokenHash = TokenDigest.sha256Hex(rawToken);
             Instant now = clock.instant();
             Instant expiresAt = now.plus(properties.tokens().passwordResetTtl());
-            txTemplate.executeWithoutResult(status -> {
+            executeInAudienceTxWithoutResult(boundary.audience(), tenantId, () -> {
                 repository.replaceVerificationToken(
                         boundary.audience(),
                         tenantId,
@@ -482,7 +496,7 @@ public class AuthService {
         String tokenHash = TokenDigest.sha256Hex(request.token());
         Instant now = clock.instant();
 
-        txTemplate.executeWithoutResult(status -> {
+        executeInAudienceTxWithoutResult(boundary.audience(), tenantId, () -> {
             Optional<ConsumedVerificationToken> consumed = repository.consumeVerificationTokenAtomically(
                     boundary.audience(), tenantId, TokenPurpose.RESET_PASSWORD, tokenHash, now);
             if (consumed.isEmpty()) {
@@ -527,7 +541,7 @@ public class AuthService {
     private SessionResponse completeLockedLogin(
             IdentityAccount preVerified, String upgradedHash, HttpServletResponse response) {
         Instant now = clock.instant();
-        return txTemplate.execute(status -> {
+        return executeInAudienceTx(preVerified.audience(), preVerified.tenantId(), () -> {
             IdentityAccount locked = repository
                     .lockById(preVerified.audience(), preVerified.tenantId(), preVerified.id())
                     .orElseThrow(() ->
@@ -645,5 +659,34 @@ public class AuthService {
             throw CommerceOsException.badRequest("Display name must be between 2 and 120 characters.");
         }
         return trimmed;
+    }
+
+    private <T> T executeInAudienceTx(AuthAudience audience, UUID tenantId, Supplier<T> action) {
+        if (audience == AuthAudience.SHOPPER) {
+            if (tenantId == null) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.TENANCY_NOT_RESOLVED, "Storefront tenant context is required.");
+            }
+            return tenantTxExecutor.executeInTenantTransaction(tenantId, action);
+        }
+        return txTemplate.execute(status -> action.get());
+    }
+
+    private void executeInAudienceTxWithoutResult(AuthAudience audience, UUID tenantId, Runnable action) {
+        executeInAudienceTx(audience, tenantId, () -> {
+            action.run();
+            return null;
+        });
+    }
+
+    private <T> T executeInAudienceReadOnlyTx(AuthAudience audience, UUID tenantId, Supplier<T> action) {
+        if (audience == AuthAudience.SHOPPER) {
+            if (tenantId == null) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.TENANCY_NOT_RESOLVED, "Storefront tenant context is required.");
+            }
+            return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, action);
+        }
+        return action.get();
     }
 }

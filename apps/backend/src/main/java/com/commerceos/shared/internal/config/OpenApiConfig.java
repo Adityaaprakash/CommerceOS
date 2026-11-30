@@ -4,6 +4,7 @@ import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.servers.Server;
 import java.util.List;
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,5 +23,14 @@ public class OpenApiConfig {
                                 .version("v1")
                                 .description(
                                         "Domain-neutral multi-tenant CommerceOS API contract baseline (local/restricted access only)"));
+    }
+
+    @Bean
+    OpenApiCustomizer excludeInternalEndpointsCustomizer() {
+        return openApi -> {
+            if (openApi.getPaths() != null) {
+                openApi.getPaths().entrySet().removeIf(entry -> entry.getKey().startsWith("/internal"));
+            }
+        };
     }
 }

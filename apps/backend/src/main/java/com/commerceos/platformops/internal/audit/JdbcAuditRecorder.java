@@ -4,6 +4,7 @@ import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.PlatformAuditEntry;
 import com.commerceos.shared.audit.SafeMetadataSanitizer;
 import com.commerceos.shared.audit.TenantAuditEntry;
+import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -28,11 +29,14 @@ public class JdbcAuditRecorder implements AuditRecorder {
     private final JdbcClient jdbcClient;
     private final JsonMapper jsonMapper;
     private final Clock clock;
+    private final TenantTransactionExecutor tenantTxExecutor;
 
-    public JdbcAuditRecorder(JdbcClient jdbcClient, JsonMapper jsonMapper, Clock clock) {
+    public JdbcAuditRecorder(
+            JdbcClient jdbcClient, JsonMapper jsonMapper, Clock clock, TenantTransactionExecutor tenantTxExecutor) {
         this.jdbcClient = Objects.requireNonNull(jdbcClient, "jdbcClient must not be null");
         this.jsonMapper = Objects.requireNonNull(jsonMapper, "jsonMapper must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
     }
 
     @Override
@@ -40,6 +44,7 @@ public class JdbcAuditRecorder implements AuditRecorder {
     public void recordTenant(TenantAuditEntry entry) {
         Objects.requireNonNull(entry, "entry must not be null");
         Objects.requireNonNull(entry.tenantId(), "tenantId must not be null for tenant audit log");
+        tenantTxExecutor.bindCurrentTransactionToTenant(entry.tenantId());
 
         OffsetDateTime occurredAt = OffsetDateTime.ofInstant(
                 entry.occurredAt() != null ? entry.occurredAt() : clock.instant(), ZoneOffset.UTC);

@@ -10,6 +10,7 @@ import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.security.AuthAudience;
 import com.commerceos.shared.security.AuthSessionState;
 import com.commerceos.shared.security.AuthenticatedActor;
+import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
 import java.time.Duration;
@@ -40,18 +41,21 @@ public class SessionService {
     private final CsrfTokenService csrfTokenService;
     private final AuthProperties properties;
     private final Clock clock;
+    private final TenantTransactionExecutor tenantTxExecutor;
 
     public SessionService(
             IdentityJdbcRepository repository,
             SessionCookieCodec cookieCodec,
             CsrfTokenService csrfTokenService,
             AuthProperties properties,
-            Clock clock) {
+            Clock clock,
+            TenantTransactionExecutor tenantTxExecutor) {
         this.repository = Objects.requireNonNull(repository, "repository must not be null");
         this.cookieCodec = Objects.requireNonNull(cookieCodec, "cookieCodec must not be null");
         this.csrfTokenService = Objects.requireNonNull(csrfTokenService, "csrfTokenService must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
     }
 
     public IssuedSession createSession(
@@ -151,6 +155,26 @@ public class SessionService {
             return Optional.empty();
         }
         String tokenHash = TokenDigest.sha256Hex(rawToken);
+        if (audience == AuthAudience.SHOPPER) {
+            return tenantTxExecutor.executeInTenantTransaction(
+                    tenantId, () -> resolveAndTouchSession(audience, tenantId, tokenHash));
+        }
+        return resolveAndTouchSession(audience, tenantId, tokenHash);
+    }
+
+    public SessionRecord requireValidSessionByActor(AuthenticatedActor actor, String rawToken) {
+        if (actor == null || rawToken == null || rawToken.isBlank()) {
+            throw CommerceOsException.of(ApiErrorCode.AUTHENTICATION_REQUIRED, "Authentication is required.");
+        }
+        String tokenHash = TokenDigest.sha256Hex(rawToken);
+        if (actor.audience() == AuthAudience.SHOPPER) {
+            return tenantTxExecutor.executeInTenantReadOnlyTransaction(
+                    actor.tenantId(), () -> findAndValidateActorSession(actor, tokenHash));
+        }
+        return findAndValidateActorSession(actor, tokenHash);
+    }
+
+    private Optional<SessionRecord> resolveAndTouchSession(AuthAudience audience, UUID tenantId, String tokenHash) {
         Optional<SessionRecord> found = repository.findSessionByTokenHash(audience, tenantId, tokenHash);
         if (found.isEmpty()) {
             return Optional.empty();
@@ -164,11 +188,7 @@ public class SessionService {
         return Optional.of(session);
     }
 
-    public SessionRecord requireValidSessionByActor(AuthenticatedActor actor, String rawToken) {
-        if (actor == null || rawToken == null || rawToken.isBlank()) {
-            throw CommerceOsException.of(ApiErrorCode.AUTHENTICATION_REQUIRED, "Authentication is required.");
-        }
-        String tokenHash = TokenDigest.sha256Hex(rawToken);
+    private SessionRecord findAndValidateActorSession(AuthenticatedActor actor, String tokenHash) {
         SessionRecord session = repository
                 .findSessionByTokenHash(actor.audience(), actor.tenantId(), tokenHash)
                 .orElseThrow(() ->

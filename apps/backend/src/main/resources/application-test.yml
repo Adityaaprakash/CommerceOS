@@ -3,6 +3,12 @@ commerceos:
     mode: api
   worker:
     scheduling-enabled: false
+  tenancy:
+    base-domain: commerceos.test
+    allow-direct-host-resolution: false
+    trust-forwarded-host: false
+    require-tls-active: false
+    seed-demo-tenants: false
   auth:
     cookie:
       secure: true

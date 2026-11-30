@@ -1,0 +1,522 @@
+package com.commerceos.tenancy.internal.persistence;
+
+import com.commerceos.shared.tenancy.TenantTransactionExecutor;
+import com.commerceos.tenancy.application.TenantModels.DomainStatus;
+import com.commerceos.tenancy.application.TenantModels.DomainType;
+import com.commerceos.tenancy.application.TenantModels.GstRegistrationType;
+import com.commerceos.tenancy.application.TenantModels.TenantDomainRecord;
+import com.commerceos.tenancy.application.TenantModels.TenantRecord;
+import com.commerceos.tenancy.application.TenantModels.TenantStatus;
+import com.commerceos.tenancy.application.TenantModels.TlsStatus;
+import com.commerceos.tenancy.application.TenantModels.VerifiedDomainLookup;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/**
+ * JDBC repository for multi-tenant registry, reserved subdomains, domain verification/TLS state,
+ * RLS-protected tenant settings and onboarding state, platform idempotency records, and
+ * {@code rls_lookup_owner SECURITY DEFINER} verified-domain resolution.
+ */
+@Repository
+public class TenancyJdbcRepository {
+
+    private final JdbcClient jdbcClient;
+    private final TenantTransactionExecutor tenantTxExecutor;
+
+    public TenancyJdbcRepository(JdbcClient jdbcClient, TenantTransactionExecutor tenantTxExecutor) {
+        this.jdbcClient = Objects.requireNonNull(jdbcClient, "jdbcClient must not be null");
+        this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
+    }
+
+    public record IdempotencyRecord(
+            UUID id, String requestHash, UUID resourceId, String responseState, Instant expiresAt) {}
+
+    public boolean tryReservePlatformIdempotency(
+            UUID id,
+            String actorScope,
+            String operation,
+            String keyHash,
+            String requestHash,
+            Instant expiresAt,
+            Instant now) {
+        int rows = jdbcClient
+                .sql("""
+                        INSERT INTO public.platform_idempotency_records (
+                            id, actor_scope, operation, key_hash, request_hash, resource_id,
+                            response_state, expires_at, created_at
+                        ) VALUES (
+                            :id, :actorScope, :operation, :keyHash, :requestHash, NULL,
+                            'IN_PROGRESS', :expiresAt, :now
+                        )
+                        ON CONFLICT (actor_scope, operation, key_hash) DO NOTHING
+                        """)
+                .param("id", id)
+                .param("actorScope", actorScope)
+                .param("operation", operation)
+                .param("keyHash", keyHash)
+                .param("requestHash", requestHash)
+                .param("expiresAt", toUtcOffset(expiresAt))
+                .param("now", toUtcOffset(now))
+                .update();
+        return rows == 1;
+    }
+
+    public Optional<IdempotencyRecord> lockPlatformIdempotency(String actorScope, String operation, String keyHash) {
+        return jdbcClient
+                .sql("""
+                        SELECT id, request_hash, resource_id, response_state, expires_at
+                        FROM public.platform_idempotency_records
+                        WHERE actor_scope = :actorScope
+                          AND operation = :operation
+                          AND key_hash = :keyHash
+                        FOR UPDATE
+                        """)
+                .param("actorScope", actorScope)
+                .param("operation", operation)
+                .param("keyHash", keyHash)
+                .query((rs, rowNum) -> new IdempotencyRecord(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("request_hash"),
+                        rs.getObject("resource_id", UUID.class),
+                        rs.getString("response_state"),
+                        rs.getObject("expires_at", OffsetDateTime.class).toInstant()))
+                .optional();
+    }
+
+    public void completePlatformIdempotency(UUID id, UUID resourceId, String responseState) {
+        jdbcClient
+                .sql("""
+                        UPDATE public.platform_idempotency_records
+                        SET resource_id = :resourceId,
+                            response_state = :responseState
+                        WHERE id = :id
+                        """)
+                .param("id", id)
+                .param("resourceId", resourceId)
+                .param("responseState", responseState)
+                .update();
+    }
+
+    public boolean isSubdomainReserved(String slug) {
+        Boolean exists = jdbcClient
+                .sql("SELECT EXISTS (SELECT 1 FROM public.reserved_subdomains WHERE slug = :slug)")
+                .param("slug", slug)
+                .query(Boolean.class)
+                .single();
+        return Boolean.TRUE.equals(exists);
+    }
+
+    public void insertTenant(
+            UUID tenantId,
+            String slug,
+            String name,
+            TenantStatus status,
+            boolean storefrontPublished,
+            String timezone,
+            String provisionKey,
+            Instant now) {
+        OffsetDateTime utcNow = toUtcOffset(now);
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.tenants (
+                            id, slug, name, status, storefront_published, timezone, currency,
+                            provision_key, created_at, updated_at
+                        ) VALUES (
+                            :id, :slug, :name, :status, :published, :timezone, 'INR',
+                            :provisionKey, :now, :now
+                        )
+                        """)
+                .param("id", tenantId)
+                .param("slug", slug)
+                .param("name", name)
+                .param("status", status.name())
+                .param("published", storefrontPublished)
+                .param("timezone", timezone)
+                .param("provisionKey", provisionKey)
+                .param("now", utcNow)
+                .update();
+    }
+
+    public void insertReservedSubdomain(UUID tenantId, String slug, String reason, Instant now) {
+        OffsetDateTime utcNow = toUtcOffset(now);
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.reserved_subdomains (
+                            slug, original_tenant_id, reserved_reason, recoverable_via_kyc,
+                            created_at, updated_at
+                        ) VALUES (
+                            :slug, :tenantId, :reason, false, :now, :now
+                        )
+                        """)
+                .param("slug", slug)
+                .param("tenantId", tenantId)
+                .param("reason", reason)
+                .param("now", utcNow)
+                .update();
+    }
+
+    public void updateReservedSubdomainReason(UUID tenantId, String reason, Instant now) {
+        jdbcClient
+                .sql("""
+                        UPDATE public.reserved_subdomains
+                        SET reserved_reason = :reason,
+                            updated_at = :now
+                        WHERE original_tenant_id = :tenantId
+                        """)
+                .param("tenantId", tenantId)
+                .param("reason", reason)
+                .param("now", toUtcOffset(now))
+                .update();
+    }
+
+    public void insertTenantDomain(
+            UUID domainId,
+            UUID tenantId,
+            String normalizedHost,
+            DomainType domainType,
+            String challengeHash,
+            DomainStatus status,
+            Instant verifiedAt,
+            TlsStatus tlsStatus,
+            boolean primaryFlag,
+            Instant now) {
+        OffsetDateTime utcNow = toUtcOffset(now);
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.tenant_domains (
+                            id, tenant_id, normalized_host, domain_type, challenge_hash, status,
+                            verified_at, tls_status, primary_flag, created_at, updated_at
+                        ) VALUES (
+                            :id, :tenantId, :host, :domainType, :challengeHash, :status,
+                            :verifiedAt, :tlsStatus, :primaryFlag, :now, :now
+                        )
+                        """)
+                .param("id", domainId)
+                .param("tenantId", tenantId)
+                .param("host", normalizedHost)
+                .param("domainType", domainType.name())
+                .param("challengeHash", challengeHash)
+                .param("status", status.name())
+                .param("verifiedAt", toUtcOffset(verifiedAt))
+                .param("tlsStatus", tlsStatus.name())
+                .param("primaryFlag", primaryFlag)
+                .param("now", utcNow)
+                .update();
+    }
+
+    public void insertTenantSettings(
+            UUID settingsId,
+            UUID tenantId,
+            String legalName,
+            String supportEmail,
+            GstRegistrationType gstType,
+            String brandDefaultsJson,
+            Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        OffsetDateTime utcNow = toUtcOffset(now);
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.tenant_settings (
+                            id, tenant_id, legal_name, support_email, gst_registration_type,
+                            tax_inclusive_pricing, fiscal_series, shipping_settings_version,
+                            brand_defaults, created_at, updated_at
+                        ) VALUES (
+                            :id, :tenantId, :legalName, :supportEmail, :gstType,
+                            true, 'MAIN', 1, CAST(:brandDefaults AS jsonb), :now, :now
+                        )
+                        """)
+                .param("id", settingsId)
+                .param("tenantId", tenantId)
+                .param("legalName", legalName)
+                .param("supportEmail", supportEmail)
+                .param("gstType", gstType.name())
+                .param("brandDefaults", brandDefaultsJson)
+                .param("now", utcNow)
+                .update();
+    }
+
+    public void insertOnboardingState(UUID onboardingId, UUID tenantId, String checklistJson, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        OffsetDateTime utcNow = toUtcOffset(now);
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.onboarding_states (
+                            id, tenant_id, checklist, test_checkout_verified_at,
+                            live_payment_verified_at, published_at, created_at, updated_at
+                        ) VALUES (
+                            :id, :tenantId, CAST(:checklist AS jsonb), NULL, NULL, NULL, :now, :now
+                        )
+                        """)
+                .param("id", onboardingId)
+                .param("tenantId", tenantId)
+                .param("checklist", checklistJson)
+                .param("now", utcNow)
+                .update();
+    }
+
+    public Optional<TenantRecord> findTenantById(UUID tenantId) {
+        return jdbcClient
+                .sql("SELECT * FROM public.tenants WHERE id = :tenantId")
+                .param("tenantId", tenantId)
+                .query((rs, rowNum) -> mapTenant(rs))
+                .optional();
+    }
+
+    public Optional<TenantRecord> findTenantBySlug(String slug) {
+        return jdbcClient
+                .sql("SELECT * FROM public.tenants WHERE slug = :slug")
+                .param("slug", slug)
+                .query((rs, rowNum) -> mapTenant(rs))
+                .optional();
+    }
+
+    public Optional<TenantRecord> lockTenantById(UUID tenantId) {
+        return jdbcClient
+                .sql("SELECT * FROM public.tenants WHERE id = :tenantId FOR UPDATE")
+                .param("tenantId", tenantId)
+                .query((rs, rowNum) -> mapTenant(rs))
+                .optional();
+    }
+
+    public Optional<TenantDomainRecord> findDomainById(UUID domainId) {
+        return jdbcClient
+                .sql("SELECT * FROM public.tenant_domains WHERE id = :domainId")
+                .param("domainId", domainId)
+                .query((rs, rowNum) -> mapDomain(rs))
+                .optional();
+    }
+
+    public Optional<TenantDomainRecord> lockDomainById(UUID domainId) {
+        return jdbcClient
+                .sql("SELECT * FROM public.tenant_domains WHERE id = :domainId FOR UPDATE")
+                .param("domainId", domainId)
+                .query((rs, rowNum) -> mapDomain(rs))
+                .optional();
+    }
+
+    public Optional<TenantDomainRecord> findPrimaryVerifiedDomain(UUID tenantId) {
+        return jdbcClient
+                .sql("""
+                        SELECT * FROM public.tenant_domains
+                        WHERE tenant_id = :tenantId
+                          AND primary_flag = true
+                          AND status = 'VERIFIED'
+                        """)
+                .param("tenantId", tenantId)
+                .query((rs, rowNum) -> mapDomain(rs))
+                .optional();
+    }
+
+    public Optional<VerifiedDomainLookup> resolveVerifiedDomainViaLookupFn(String normalizedHost) {
+        return jdbcClient
+                .sql("SELECT * FROM public.resolve_verified_domain(:host)")
+                .param("host", normalizedHost)
+                .query((rs, rowNum) -> new VerifiedDomainLookup(
+                        rs.getObject("tenant_id", UUID.class),
+                        rs.getString("tenant_slug"),
+                        TenantStatus.valueOf(rs.getString("tenant_status")),
+                        rs.getBoolean("storefront_published"),
+                        rs.getString("normalized_host"),
+                        DomainType.valueOf(rs.getString("domain_type")),
+                        DomainStatus.valueOf(rs.getString("domain_status")),
+                        TlsStatus.valueOf(rs.getString("tls_status"))))
+                .optional();
+    }
+
+    public void updateStorefrontPublished(UUID tenantId, boolean published, Instant now) {
+        jdbcClient
+                .sql("""
+                        UPDATE public.tenants
+                        SET storefront_published = :published,
+                            updated_at = :now
+                        WHERE id = :tenantId
+                        """)
+                .param("tenantId", tenantId)
+                .param("published", published)
+                .param("now", toUtcOffset(now))
+                .update();
+    }
+
+    public void updateOnboardingPublishedAt(UUID tenantId, Instant publishedAt, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        jdbcClient
+                .sql("""
+                        UPDATE public.onboarding_states
+                        SET published_at = :publishedAt,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                        """)
+                .param("tenantId", tenantId)
+                .param("publishedAt", toUtcOffset(publishedAt))
+                .param("now", toUtcOffset(now))
+                .update();
+    }
+
+    public void updateTenantStatus(UUID tenantId, TenantStatus status, boolean storefrontPublished, Instant now) {
+        jdbcClient
+                .sql("""
+                        UPDATE public.tenants
+                        SET status = :status,
+                            storefront_published = :published,
+                            updated_at = :now
+                        WHERE id = :tenantId
+                        """)
+                .param("tenantId", tenantId)
+                .param("status", status.name())
+                .param("published", storefrontPublished)
+                .param("now", toUtcOffset(now))
+                .update();
+    }
+
+    public void markDomainVerified(UUID domainId, Instant now) {
+        OffsetDateTime utcNow = toUtcOffset(now);
+        jdbcClient.sql("""
+                        UPDATE public.tenant_domains
+                        SET status = 'VERIFIED',
+                            verified_at = :now,
+                            updated_at = :now
+                        WHERE id = :domainId
+                        """).param("domainId", domainId).param("now", utcNow).update();
+    }
+
+    public void clearPrimaryFlags(UUID tenantId, Instant now) {
+        jdbcClient
+                .sql("""
+                        UPDATE public.tenant_domains
+                        SET primary_flag = false,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND primary_flag = true
+                        """)
+                .param("tenantId", tenantId)
+                .param("now", toUtcOffset(now))
+                .update();
+    }
+
+    public void setDomainPrimaryFlag(UUID domainId, boolean primaryFlag, Instant now) {
+        jdbcClient
+                .sql("""
+                        UPDATE public.tenant_domains
+                        SET primary_flag = :primaryFlag,
+                            updated_at = :now
+                        WHERE id = :domainId
+                        """)
+                .param("domainId", domainId)
+                .param("primaryFlag", primaryFlag)
+                .param("now", toUtcOffset(now))
+                .update();
+    }
+
+    public void updateDomainTlsStatus(UUID domainId, TlsStatus tlsStatus, Instant now) {
+        jdbcClient
+                .sql("""
+                        UPDATE public.tenant_domains
+                        SET tls_status = :tlsStatus,
+                            updated_at = :now
+                        WHERE id = :domainId
+                        """)
+                .param("domainId", domainId)
+                .param("tlsStatus", tlsStatus.name())
+                .param("now", toUtcOffset(now))
+                .update();
+    }
+
+    public void disconnectDomain(UUID domainId, Instant now) {
+        jdbcClient
+                .sql("""
+                        UPDATE public.tenant_domains
+                        SET status = 'DISCONNECTED',
+                            tls_status = 'REVOKED',
+                            primary_flag = false,
+                            updated_at = :now
+                        WHERE id = :domainId
+                        """)
+                .param("domainId", domainId)
+                .param("now", toUtcOffset(now))
+                .update();
+    }
+
+    public void disconnectTenantDomains(UUID tenantId, Instant now) {
+        jdbcClient
+                .sql("""
+                        UPDATE public.tenant_domains
+                        SET status = 'DISCONNECTED',
+                            tls_status = 'REVOKED',
+                            primary_flag = false,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND status <> 'DISCONNECTED'
+                        """)
+                .param("tenantId", tenantId)
+                .param("now", toUtcOffset(now))
+                .update();
+    }
+
+    public List<UUID> findPollableTenantIds(int limit, UUID afterTenantId) {
+        if (afterTenantId == null) {
+            return jdbcClient.sql("""
+                            SELECT id
+                            FROM public.tenants
+                            WHERE status IN ('ACTIVE', 'RESTRICTED')
+                            ORDER BY id ASC
+                            LIMIT :limit
+                            """).param("limit", limit).query(UUID.class).list();
+        }
+        return jdbcClient
+                .sql("""
+                        SELECT id
+                        FROM public.tenants
+                        WHERE status IN ('ACTIVE', 'RESTRICTED')
+                          AND id > :afterTenantId
+                        ORDER BY id ASC
+                        LIMIT :limit
+                        """)
+                .param("afterTenantId", afterTenantId)
+                .param("limit", limit)
+                .query(UUID.class)
+                .list();
+    }
+
+    private static TenantRecord mapTenant(ResultSet rs) throws SQLException {
+        return new TenantRecord(
+                rs.getObject("id", UUID.class),
+                rs.getString("slug"),
+                rs.getString("name"),
+                TenantStatus.valueOf(rs.getString("status")),
+                rs.getBoolean("storefront_published"),
+                rs.getString("timezone"),
+                rs.getString("currency"),
+                rs.getString("provision_key"),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                rs.getObject("updated_at", OffsetDateTime.class).toInstant());
+    }
+
+    private static TenantDomainRecord mapDomain(ResultSet rs) throws SQLException {
+        OffsetDateTime verified = rs.getObject("verified_at", OffsetDateTime.class);
+        return new TenantDomainRecord(
+                rs.getObject("id", UUID.class),
+                rs.getObject("tenant_id", UUID.class),
+                rs.getString("normalized_host"),
+                DomainType.valueOf(rs.getString("domain_type")),
+                rs.getString("challenge_hash"),
+                DomainStatus.valueOf(rs.getString("status")),
+                verified == null ? null : verified.toInstant(),
+                TlsStatus.valueOf(rs.getString("tls_status")),
+                rs.getBoolean("primary_flag"),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                rs.getObject("updated_at", OffsetDateTime.class).toInstant());
+    }
+
+    private static OffsetDateTime toUtcOffset(Instant instant) {
+        return instant == null ? null : OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+}

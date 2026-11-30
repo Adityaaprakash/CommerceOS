@@ -19,6 +19,9 @@ import com.commerceos.shared.outbox.OutboxPublisher;
 import com.commerceos.shared.outbox.OutboxScope;
 import com.commerceos.shared.outbox.PlatformOutboxEvent;
 import com.commerceos.shared.outbox.TenantOutboxEvent;
+import com.commerceos.shared.tenancy.TenantTransactionExecutor;
+import com.commerceos.tenancy.application.TenantModels.ProvisionTenantCommand;
+import com.commerceos.tenancy.application.TenantProvisioningService;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
@@ -111,6 +114,12 @@ class AuditAndOutboxIntegrationTest {
     private OutboxCoordinator outboxCoordinator;
 
     @Autowired
+    private TenantProvisioningService tenantProvisioningService;
+
+    @Autowired
+    private TenantTransactionExecutor tenantTxExecutor;
+
+    @Autowired
     private JdbcClient jdbcClient;
 
     @Autowired
@@ -130,12 +139,19 @@ class AuditAndOutboxIntegrationTest {
                 Statement st = conn.createStatement()) {
             st.execute(
                     "TRUNCATE TABLE public.audit_logs, public.platform_audit_logs, public.outbox_events, public.platform_outbox_events");
+            st.execute(
+                    "TRUNCATE TABLE public.tenant_settings, public.onboarding_states, public.tenant_domains, public.platform_idempotency_records");
+            st.execute("DELETE FROM public.reserved_subdomains WHERE original_tenant_id IS NOT NULL");
+            st.execute("DELETE FROM public.tenants");
         }
     }
 
     @Test
     void auditRecorderPersistsTenantAndPlatformLogsWithRedactionAndRollbackAtomicity() {
-        UUID tenantId = UUID.randomUUID();
+        UUID tenantId = tenantProvisioningService
+                .provisionTenant(new ProvisionTenantCommand(
+                        "audit-test-tenant-key", "kitroom", "Kitroom", "Asia/Kolkata", null, null))
+                .tenantId();
         UUID grantId = UUID.randomUUID();
 
         String syntheticKey = "rzp_live_" + "1234567890";
@@ -162,11 +178,23 @@ class AuditAndOutboxIntegrationTest {
                 null,
                 "corr-audit-1"));
 
-        String storedDiff = jdbcClient
-                .sql("SELECT safe_diff::text FROM public.audit_logs WHERE tenant_id = :tenantId")
+        // Without tenant context FORCE RLS returns 0 rows.
+        Integer unguardedVisible = jdbcClient
+                .sql(
+                        "SELECT count(*) FROM public.audit_logs WHERE tenant_id = :tenantId AND action = 'SETTINGS_UPDATED'")
                 .param("tenantId", tenantId)
-                .query(String.class)
+                .query(Integer.class)
                 .single();
+        assertThat(unguardedVisible).isZero();
+
+        String storedDiff = tenantTxExecutor.executeInTenantReadOnlyTransaction(
+                tenantId,
+                () -> jdbcClient
+                        .sql(
+                                "SELECT safe_diff::text FROM public.audit_logs WHERE tenant_id = :tenantId AND action = 'SETTINGS_UPDATED'")
+                        .param("tenantId", tenantId)
+                        .query(String.class)
+                        .single());
         assertThat(storedDiff).doesNotContain(syntheticKey);
         assertThat(storedDiff).doesNotContain(syntheticPass);
         assertThat(storedDiff).doesNotContain("eyJhbGciOiJIUzI1NiJ9");
@@ -184,7 +212,8 @@ class AuditAndOutboxIntegrationTest {
                 "corr-plat-1"));
 
         String platformDiff = jdbcClient
-                .sql("SELECT safe_diff::text FROM public.platform_audit_logs WHERE target_tenant_id = :tenantId")
+                .sql(
+                        "SELECT safe_diff::text FROM public.platform_audit_logs WHERE target_tenant_id = :tenantId AND action = 'TENANT_CREATED'")
                 .param("tenantId", tenantId)
                 .query(String.class)
                 .single();
@@ -219,14 +248,18 @@ class AuditAndOutboxIntegrationTest {
                 }))
                 .hasMessageContaining("Simulated business failure");
 
-        Integer rolledBackAuditCount = jdbcClient
-                .sql("SELECT count(*) FROM public.audit_logs WHERE action = 'SHOULD_ROLL_BACK'")
-                .query(Integer.class)
-                .single();
-        Integer rolledBackOutboxCount = jdbcClient
-                .sql("SELECT count(*) FROM public.outbox_events WHERE aggregate_id = 'ord-rollback'")
-                .query(Integer.class)
-                .single();
+        Integer rolledBackAuditCount = tenantTxExecutor.executeInTenantReadOnlyTransaction(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT count(*) FROM public.audit_logs WHERE action = 'SHOULD_ROLL_BACK'")
+                        .query(Integer.class)
+                        .single());
+        Integer rolledBackOutboxCount = tenantTxExecutor.executeInTenantReadOnlyTransaction(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT count(*) FROM public.outbox_events WHERE aggregate_id = 'ord-rollback'")
+                        .query(Integer.class)
+                        .single());
         assertThat(rolledBackAuditCount).isZero();
         assertThat(rolledBackOutboxCount).isZero();
     }
@@ -386,7 +419,10 @@ class AuditAndOutboxIntegrationTest {
 
     @Test
     void notificationPublisherEnqueuesRedactedOutboxEventsAndEnforcesIdempotencyKey() {
-        UUID tenantId = UUID.randomUUID();
+        UUID tenantId = tenantProvisioningService
+                .provisionTenant(new ProvisionTenantCommand(
+                        "notif-outbox-tenant-key", "notifstore", "Notif Store", "Asia/Kolkata", null, null))
+                .tenantId();
         UUID stableEventId = UUID.randomUUID();
         TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
 
@@ -409,11 +445,13 @@ class AuditAndOutboxIntegrationTest {
                                 "orderNumber", "ORD-2026-0001"))));
         assertThat(rowId).isNotNull();
 
-        String safePayload = jdbcClient
-                .sql("SELECT safe_payload::text FROM public.outbox_events WHERE id = :id")
-                .param("id", rowId)
-                .query(String.class)
-                .single();
+        String safePayload = tenantTxExecutor.executeInTenantReadOnlyTransaction(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT safe_payload::text FROM public.outbox_events WHERE id = :id")
+                        .param("id", rowId)
+                        .query(String.class)
+                        .single());
         assertThat(safePayload).contains("Kitroom");
         assertThat(safePayload).contains("Kitroom Pvt");
         assertThat(safePayload).contains("EXPRESS_COURIER");

@@ -12,6 +12,9 @@ commerceos:
     outbox-lease-seconds: ${COMMERCEOS_OUTBOX_LEASE_SECONDS:30}
     outbox-base-retry-seconds: ${COMMERCEOS_OUTBOX_BASE_RETRY_SECONDS:5}
     outbox-max-retry-seconds: ${COMMERCEOS_OUTBOX_MAX_RETRY_SECONDS:300}
+    tenant-outbox-enabled: ${COMMERCEOS_TENANT_OUTBOX_ENABLED:true}
+    tenant-outbox-max-tenants-per-cycle: ${COMMERCEOS_TENANT_OUTBOX_MAX_TENANTS:50}
+    tenant-outbox-batch-size: ${COMMERCEOS_TENANT_OUTBOX_BATCH_SIZE:10}
 
 springdoc:
   api-docs:

@@ -151,19 +151,23 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(2);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("004");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(6);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("008");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(4);
+        assertThat(fullMigrate.info().applied()).hasSize(8);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
         assertThat(fullMigrate.info().applied()[3].getScript())
                 .isEqualTo("V004__remove_platform_verification_tokens.sql");
+        assertThat(fullMigrate.info().applied()[4].getScript()).isEqualTo("V005__tenancy_registry_domains.sql");
+        assertThat(fullMigrate.info().applied()[5].getScript()).isEqualTo("V006__plans_entitlements_seed.sql");
+        assertThat(fullMigrate.info().applied()[6].getScript()).isEqualTo("V007__tenant_fks_and_force_rls.sql");
+        assertThat(fullMigrate.info().applied()[7].getScript()).isEqualTo("V008__rls_lookup_functions.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
@@ -281,12 +285,37 @@ class PostgresRolesAndFlywayIntegrationTest {
 
         try (Connection appConn = connect(RUNTIME_USER, RUNTIME_PW);
                 Statement st = appConn.createStatement()) {
-            // Audit tables permit SELECT and INSERT, strictly denying UPDATE, DELETE, TRUNCATE, DDL.
+            // Seed a real tenant parent for FK + FORCE RLS least-privilege verification.
             st.execute(
+                    "INSERT INTO public.tenants (id, slug, name, status, storefront_published, timezone, currency, provision_key, created_at, updated_at) "
+                            + "VALUES ('22222222-2222-2222-2222-222222222222', 'probe-v002', 'Probe Store', 'ACTIVE', false, 'Asia/Kolkata', 'INR', 'probe-v002-key', now(), now())");
+
+            // FORCE RLS must deny audit_logs / outbox_events inserts when app.tenant_id is not set in TX.
+            assertSqlDenied(
+                    appConn,
                     "INSERT INTO public.audit_logs (id, tenant_id, actor_id, actor_type, action, resource, result, safe_diff, occurred_at) "
-                            + "VALUES ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', 'usr-1', 'MERCHANT_USER', 'TEST', 'res', 'SUCCESS', '{}'::jsonb, now())");
-            assertThat(queryInt(appConn, "SELECT count(*) FROM public.audit_logs WHERE actor_id = ?", "usr-1"))
-                    .isEqualTo(1);
+                            + "VALUES ('11111111-1111-1111-1111-111111111119', '22222222-2222-2222-2222-222222222222', 'usr-1', 'MERCHANT_USER', 'TEST', 'res', 'SUCCESS', '{}'::jsonb, now())");
+
+            // Bind transaction-local tenant context for tenant-scoped RLS writes & reads.
+            appConn.setAutoCommit(false);
+            try (Statement txSt = appConn.createStatement()) {
+                txSt.execute("SELECT set_config('app.tenant_id', '22222222-2222-2222-2222-222222222222', true)");
+                txSt.execute(
+                        "INSERT INTO public.audit_logs (id, tenant_id, actor_id, actor_type, action, resource, result, safe_diff, occurred_at) "
+                                + "VALUES ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', 'usr-1', 'MERCHANT_USER', 'TEST', 'res', 'SUCCESS', '{}'::jsonb, now())");
+                assertThat(queryInt(appConn, "SELECT count(*) FROM public.audit_logs WHERE actor_id = ?", "usr-1"))
+                        .isEqualTo(1);
+                txSt.execute(
+                        "INSERT INTO public.outbox_events (id, tenant_id, event_id, aggregate_type, aggregate_id, type, safe_payload, created_at, available_at, state) "
+                                + "VALUES ('33333333-3333-3333-3333-333333333331', '22222222-2222-2222-2222-222222222222', '44444444-4444-4444-4444-444444444441', 'Order', 'ord-1', 'test.evt', '{}'::jsonb, now(), now(), 'PENDING')");
+                txSt.execute(
+                        "UPDATE public.outbox_events SET state = 'PUBLISHED' WHERE id = '33333333-3333-3333-3333-333333333331'");
+                appConn.commit();
+            } finally {
+                appConn.setAutoCommit(true);
+            }
+
+            // Audit tables strictly deny UPDATE, DELETE, TRUNCATE, DDL, and NULL tenant_id.
             assertSqlDenied(
                     appConn,
                     "UPDATE public.audit_logs SET action = 'TAMPERED' WHERE id = '11111111-1111-1111-1111-111111111111'");
@@ -310,12 +339,7 @@ class PostgresRolesAndFlywayIntegrationTest {
             assertSqlDenied(appConn, "DELETE FROM public.platform_audit_logs");
             assertSqlDenied(appConn, "TRUNCATE TABLE public.platform_audit_logs");
 
-            // Outbox tables permit SELECT, INSERT, UPDATE, strictly denying DELETE, TRUNCATE, DDL.
-            st.execute(
-                    "INSERT INTO public.outbox_events (id, tenant_id, event_id, aggregate_type, aggregate_id, type, safe_payload, created_at, available_at, state) "
-                            + "VALUES ('33333333-3333-3333-3333-333333333331', '22222222-2222-2222-2222-222222222222', '44444444-4444-4444-4444-444444444441', 'Order', 'ord-1', 'test.evt', '{}'::jsonb, now(), now(), 'PENDING')");
-            st.execute(
-                    "UPDATE public.outbox_events SET state = 'PUBLISHED' WHERE id = '33333333-3333-3333-3333-333333333331'");
+            // Outbox tables strictly deny DELETE, TRUNCATE, DDL, and NULL tenant_id.
             assertSqlDenied(appConn, "DELETE FROM public.outbox_events");
             assertSqlDenied(appConn, "TRUNCATE TABLE public.outbox_events");
             assertSqlDenied(appConn, "ALTER TABLE public.outbox_events ADD COLUMN extra text");
@@ -378,6 +402,82 @@ class PostgresRolesAndFlywayIntegrationTest {
                 assertSqlDenied(appConn, "TRUNCATE TABLE " + table);
                 assertSqlDenied(appConn, "ALTER TABLE " + table + " ADD COLUMN extra text");
             }
+        }
+    }
+
+    @Test
+    @Order(7)
+    void v005ToV008TenancyForceRlsPlansAndLookupFunctionEnforceCatalogAndPrivilegeSecurity() throws Exception {
+        String[] tenantScopedTables = {
+            "tenant_settings",
+            "onboarding_states",
+            "shopper_identities",
+            "shopper_sessions",
+            "shopper_verification_tokens",
+            "audit_logs",
+            "outbox_events"
+        };
+        String[] allV005V006Tables = {
+            "public.tenants",
+            "public.reserved_subdomains",
+            "public.tenant_domains",
+            "public.tenant_settings",
+            "public.onboarding_states",
+            "public.platform_idempotency_records",
+            "public.plans",
+            "public.entitlements"
+        };
+
+        try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
+            for (String table : allV005V006Tables) {
+                for (String priv : new String[] {"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"}) {
+                    assertThat(queryBoolean(migConn, "SELECT has_table_privilege('public', ?, ?)", table, priv))
+                            .as("PUBLIC must not hold %s on %s", priv, table)
+                            .isFalse();
+                }
+                assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'DELETE')", table))
+                        .isFalse();
+                assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'TRUNCATE')", table))
+                        .isFalse();
+            }
+
+            // Plans and entitlements are read-only for app_runtime.
+            for (String readOnlyTable : new String[] {"public.plans", "public.entitlements"}) {
+                assertThat(queryBoolean(
+                                migConn, "SELECT has_table_privilege('app_runtime', ?, 'INSERT')", readOnlyTable))
+                        .isFalse();
+                assertThat(queryBoolean(
+                                migConn, "SELECT has_table_privilege('app_runtime', ?, 'UPDATE')", readOnlyTable))
+                        .isFalse();
+            }
+
+            // Every tenant-scoped table has BOTH relrowsecurity AND relforcerowsecurity enabled.
+            for (String table : tenantScopedTables) {
+                assertThat(queryBoolean(
+                                migConn,
+                                "SELECT c.relrowsecurity AND c.relforcerowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = ?",
+                                table))
+                        .as("FORCE ROW LEVEL SECURITY must be active on public.%s", table)
+                        .isTrue();
+            }
+
+            // resolve_verified_domain owned by rls_lookup_owner, SECURITY DEFINER, search_path pinned, PUBLIC denied.
+            String fnMetaQuery =
+                    "SELECT r.rolname = 'rls_lookup_owner' AND p.prosecdef AND array_to_string(p.proconfig, ',') = 'search_path=pg_catalog, public' "
+                            + "FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_roles r ON r.oid = p.proowner "
+                            + "WHERE n.nspname = 'public' AND p.proname = ?";
+            assertThat(queryBoolean(migConn, fnMetaQuery, "resolve_verified_domain"))
+                    .isTrue();
+            assertThat(
+                            queryBoolean(
+                                    migConn,
+                                    "SELECT has_function_privilege('public', 'public.resolve_verified_domain(text)', 'EXECUTE')"))
+                    .isFalse();
+            assertThat(
+                            queryBoolean(
+                                    migConn,
+                                    "SELECT has_function_privilege('app_runtime', 'public.resolve_verified_domain(text)', 'EXECUTE')"))
+                    .isTrue();
         }
     }
 

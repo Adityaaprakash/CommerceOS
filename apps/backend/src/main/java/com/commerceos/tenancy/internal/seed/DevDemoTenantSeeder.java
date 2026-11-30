@@ -1,0 +1,73 @@
+package com.commerceos.tenancy.internal.seed;
+
+import com.commerceos.tenancy.application.TenantModels.ProvisionTenantCommand;
+import com.commerceos.tenancy.application.TenantModels.ProvisionTenantResult;
+import com.commerceos.tenancy.application.TenantProvisioningService;
+import com.commerceos.tenancy.internal.config.TenancyProperties;
+import java.util.Arrays;
+import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.env.Environment;
+
+/**
+ * Local-only idempotent seeder establishing two independent fictional reference tenants
+ * ({@code kitroom} and {@code loomcraft}) without fabricating live payment readiness.
+ */
+@Configuration(proxyBeanMethods = false)
+@Profile("local & !prod & !worker")
+@ConditionalOnProperty(prefix = "commerceos.tenancy", name = "seed-demo-tenants", havingValue = "true")
+public class DevDemoTenantSeeder {
+
+    private static final Logger log = LoggerFactory.getLogger(DevDemoTenantSeeder.class);
+
+    private final TenantProvisioningService provisioningService;
+    private final TenancyProperties properties;
+    private final Environment environment;
+
+    public DevDemoTenantSeeder(
+            TenantProvisioningService provisioningService, TenancyProperties properties, Environment environment) {
+        this.provisioningService = Objects.requireNonNull(provisioningService, "provisioningService must not be null");
+        this.properties = Objects.requireNonNull(properties, "properties must not be null");
+        this.environment = Objects.requireNonNull(environment, "environment must not be null");
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void seedLocalDemoTenants() {
+        if (Arrays.asList(environment.getActiveProfiles()).contains("prod") || !properties.seedDemoTenants()) {
+            throw new IllegalStateException("Demo tenant seeding is forbidden in production profiles.");
+        }
+
+        ProvisionTenantResult kitroom = provisioningService.provisionTenant(new ProvisionTenantCommand(
+                "local-demo-kitroom-v1",
+                "kitroom",
+                "Kitroom",
+                "Asia/Kolkata",
+                "hello@kitroom.example",
+                "Kitroom Apparel Pvt. Ltd. (Demo)",
+                "Matchday Apparel & Custom Club Prints"));
+
+        ProvisionTenantResult loomcraft = provisioningService.provisionTenant(new ProvisionTenantCommand(
+                "local-demo-loomcraft-v1",
+                "loomcraft",
+                "Loomcraft Goods",
+                "Asia/Kolkata",
+                "care@loomcraft.example",
+                "Loomcraft Goods Pvt. Ltd. (Demo)",
+                "Everyday Canvas, Home Linen & Craft Essentials"));
+
+        if (!kitroom.storefrontPublished()) {
+            provisioningService.publishStorefront(kitroom.tenantId(), "system:local-demo-seeder");
+        }
+        if (!loomcraft.storefrontPublished()) {
+            provisioningService.publishStorefront(loomcraft.tenantId(), "system:local-demo-seeder");
+        }
+
+        log.info("Verified local demo tenants ready: [{}, {}]", kitroom.primaryHost(), loomcraft.primaryHost());
+    }
+}
