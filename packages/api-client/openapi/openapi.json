@@ -1,16 +1,663 @@
 {
-  "components": {},
+  "components": {
+    "schemas": {
+      "CsrfTokenResponse": {
+        "description": "CSRF synchronizer token bound to the current browser/session context.",
+        "properties": {
+          "audience": {
+            "enum": ["SHOPPER", "MERCHANT", "PLATFORM"],
+            "type": "string"
+          },
+          "csrfToken": {
+            "description": "Submit in X-CSRF-Token request header for cookie-authenticated mutations.",
+            "type": "string"
+          },
+          "headerName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EmailActionRequest": {
+        "description": "Password recovery initiation / verification resend email payload.",
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["email"],
+        "type": "object"
+      },
+      "GenericAcceptedResponse": {
+        "description": "Non-enumerating acknowledgment returned for registration, resend, and reset requests.",
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LoginRequest": {
+        "description": "Email + password login payload for the resolved audience origin.",
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "minLength": 0,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["email", "password"],
+        "type": "object"
+      },
+      "MfaEnrollConfirmResponse": {
+        "description": "MFA enrollment confirmation response returning single-display recovery codes.",
+        "properties": {
+          "authState": {
+            "enum": ["AUTHENTICATED", "MFA_ENROLL_REQUIRED", "MFA_CHALLENGE"],
+            "type": "string"
+          },
+          "csrfToken": {
+            "type": "string"
+          },
+          "mfaVerifiedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recoveryCodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "MfaEnrollResponse": {
+        "description": "TOTP MFA enrollment initiation secret and authenticator provisioning URI (never cached).",
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "manualEntrySecret": {
+            "type": "string"
+          },
+          "provisioningUri": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MfaRecoveryRequest": {
+        "description": "MFA recovery code login challenge submission.",
+        "properties": {
+          "recoveryCode": {
+            "maxLength": 32,
+            "minLength": 8,
+            "type": "string"
+          }
+        },
+        "required": ["recoveryCode"],
+        "type": "object"
+      },
+      "MfaStepUpResponse": {
+        "description": "Fresh MFA step-up elevation status.",
+        "properties": {
+          "csrfToken": {
+            "type": "string"
+          },
+          "mfaVerifiedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "stepUpExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PasswordResetRequest": {
+        "description": "Single-use password reset completion payload.",
+        "properties": {
+          "newPassword": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 256,
+            "minLength": 16,
+            "type": "string"
+          }
+        },
+        "required": ["newPassword", "token"],
+        "type": "object"
+      },
+      "RecoveryCodesResponse": {
+        "description": "Regenerated single-use MFA recovery codes (prior codes invalidated).",
+        "properties": {
+          "csrfToken": {
+            "type": "string"
+          },
+          "recoveryCodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RegisterRequest": {
+        "description": "Self-service registration payload for shopper or merchant pools.",
+        "properties": {
+          "displayName": {
+            "maxLength": 120,
+            "minLength": 2,
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 320,
+            "minLength": 0,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["displayName", "email", "password"],
+        "type": "object"
+      },
+      "SessionResponse": {
+        "description": "Audience-scoped current session inspection summary.",
+        "properties": {
+          "absoluteExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "audience": {
+            "enum": ["SHOPPER", "MERCHANT", "PLATFORM"],
+            "type": "string"
+          },
+          "authState": {
+            "enum": ["AUTHENTICATED", "MFA_ENROLL_REQUIRED", "MFA_CHALLENGE"],
+            "type": "string"
+          },
+          "authenticated": {
+            "type": "boolean"
+          },
+          "csrfToken": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "emailMasked": {
+            "type": "string"
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "idleExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "mfaEnabled": {
+            "type": "boolean"
+          },
+          "mfaVerifiedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "stepUpExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "userId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TotpCodeRequest": {
+        "description": "6-digit TOTP authenticator code submission.",
+        "properties": {
+          "code": {
+            "minLength": 1,
+            "pattern": "^[0-9]{6}$",
+            "type": "string"
+          }
+        },
+        "required": ["code"],
+        "type": "object"
+      },
+      "VerifyEmailRequest": {
+        "description": "Single-use email verification payload.",
+        "properties": {
+          "token": {
+            "maxLength": 256,
+            "minLength": 16,
+            "type": "string"
+          }
+        },
+        "required": ["token"],
+        "type": "object"
+      }
+    }
+  },
   "info": {
     "description": "Domain-neutral multi-tenant CommerceOS API contract baseline (local/restricted access only)",
     "title": "CommerceOS Platform API",
     "version": "v1"
   },
   "openapi": "3.1.0",
-  "paths": {},
+  "paths": {
+    "/api/v1/auth/csrf": {
+      "get": {
+        "operationId": "csrf",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsrfTokenResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Issue CSRF synchronizer token bound to session or pre-authentication context",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Authenticate with email and password for the origin audience",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "Revoke current session and clear audience session cookie",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/mfa/enroll": {
+      "post": {
+        "operationId": "enrollMfa",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaEnrollResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Initiate TOTP MFA enrollment for merchant or platform accounts",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/mfa/enroll/confirm": {
+      "post": {
+        "operationId": "confirmMfaEnrollment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaEnrollConfirmResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Confirm TOTP enrollment with first authenticator code and emit single-display recovery codes",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/mfa/recovery": {
+      "post": {
+        "operationId": "recoverMfa",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaRecoveryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Complete MFA challenge using a single-use recovery code",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/mfa/recovery/regenerate": {
+      "post": {
+        "operationId": "regenerateRecoveryCodes",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Regenerate single-use MFA recovery codes after recent step-up MFA",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/mfa/step-up": {
+      "post": {
+        "operationId": "stepUpMfa",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaStepUpResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Refresh mfa_verified_at timestamp via fresh TOTP verification",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/mfa/verify": {
+      "post": {
+        "operationId": "verifyMfaChallenge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Complete MFA challenge using 6-digit TOTP code with atomic replay protection",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/password/reset": {
+      "post": {
+        "operationId": "resetPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericAcceptedResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Complete password reset atomically and revoke all active sessions",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/password/reset-request": {
+      "post": {
+        "operationId": "requestPasswordReset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericAcceptedResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Initiate password reset flow with non-enumerating acknowledgment",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "operationId": "register",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericAcceptedResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Register a shopper or merchant identity (platform self-registration forbidden)",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/session": {
+      "get": {
+        "operationId": "session",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Inspect current audience-scoped authentication session",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/verify-email": {
+      "post": {
+        "operationId": "verifyEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericAcceptedResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Verify identity email using single-use token",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/auth/verify-email/resend": {
+      "post": {
+        "operationId": "resendVerification",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericAcceptedResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Request a new verification email with non-enumerating acknowledgment",
+        "tags": ["Authentication"]
+      }
+    }
+  },
   "servers": [
     {
       "description": "Same-origin CommerceOS API proxy",
       "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "description": "Audience-isolated identity, sessions, CSRF, MFA, and recovery APIs",
+      "name": "Authentication"
     }
   ]
 }

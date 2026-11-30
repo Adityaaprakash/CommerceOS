@@ -22,6 +22,16 @@ commerceos:
     mode: api
   worker:
     scheduling-enabled: false
+  auth:
+    cookie:
+      secure: ${COMMERCEOS_AUTH_COOKIE_SECURE:false}
+    trusted-origins:
+      merchant:
+        - http://localhost:5173
+      platform:
+        - http://localhost:5174
+      shopper:
+        - http://localhost:3000
   storage:
     endpoint: ${COMMERCEOS_S3_ENDPOINT:http://127.0.0.1:9000}
     region: ${COMMERCEOS_S3_REGION:ap-south-1}

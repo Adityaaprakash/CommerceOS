@@ -39,8 +39,15 @@ public class GlobalProblemExceptionHandler {
 
     @ExceptionHandler(CommerceOsException.class)
     ResponseEntity<ProblemDetail> handleCommerceOsException(CommerceOsException ex, HttpServletRequest request) {
-        return buildResponse(
+        ResponseEntity<ProblemDetail> response = buildResponse(
                 ex.errorCode(), SafeMetadataSanitizer.sanitizeSummary(ex.safeDetail(), 500), ex.violations(), request);
+        if (ex.retryAfterSeconds() != null) {
+            return ResponseEntity.status(ex.errorCode().status())
+                    .header("Retry-After", String.valueOf(ex.retryAfterSeconds()))
+                    .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                    .body(response.getBody());
+        }
+        return response;
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

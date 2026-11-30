@@ -3,3 +3,13 @@ commerceos:
     mode: api
   worker:
     scheduling-enabled: false
+  auth:
+    cookie:
+      secure: true
+    trusted-origins:
+      merchant:
+        - https://merchant.commerceos.test
+      platform:
+        - https://platform.commerceos.test
+      shopper:
+        - https://kitroom.commerceos.test

@@ -1,5 +1,7 @@
 package com.commerceos.shared.internal.web;
 
+import com.commerceos.shared.security.SecurityChainContribution;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -14,7 +16,8 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
  * Fail-closed HTTP security baseline inside shared kernel web infrastructure.
- * Authentication and audience-scoped sessions are introduced in Phase 2A.
+ * Audience-scoped authentication, CSRF, and origin protections are plugged in via
+ * {@link SecurityChainContribution} without introducing shared-to-domain dependencies.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -24,11 +27,13 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver,
+            ObjectProvider<SecurityChainContribution> contributions,
             @Value("${springdoc.api-docs.enabled:false}") boolean openApiEnabled)
             throws Exception {
-        return http.httpBasic(AbstractHttpConfigurer::disable)
+        http.httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
+                .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(
                                 (req, res, authEx) -> exceptionResolver.resolveException(req, res, null, authEx))
@@ -41,15 +46,20 @@ public class SecurityConfig {
                         auth.requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**")
                                 .permitAll();
                     }
-                    auth.anyRequest().denyAll();
-                })
-                .build();
+                });
+
+        for (SecurityChainContribution contribution : contributions) {
+            contribution.customize(http);
+        }
+
+        http.authorizeHttpRequests(auth -> auth.anyRequest().denyAll());
+        return http.build();
     }
 
     @Bean
     AuthenticationManager noopAuthenticationManager() {
         return authentication -> {
-            throw new UnsupportedOperationException("Authentication is implemented in Phase 2A");
+            throw new UnsupportedOperationException("Direct AuthenticationManager login is disabled; use AuthService");
         };
     }
 }
