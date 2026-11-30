@@ -5,7 +5,21 @@ WORKDIR /workspace/apps/backend
 
 COPY apps/backend/.mvn/ .mvn/
 COPY apps/backend/mvnw apps/backend/pom.xml ./
-RUN chmod +x mvnw && ./mvnw -B dependency:go-offline
+RUN set -eu \
+    && chmod +x mvnw \
+    && attempt=1 \
+    && max_attempts=4 \
+    && backoff=5 \
+    && until ./mvnw --version >/dev/null && ./mvnw -B -ntp dependency:go-offline; do \
+        rc=$?; \
+        if [ "$attempt" -ge "$max_attempts" ]; then \
+            exit "$rc"; \
+        fi; \
+        echo "Maven bootstrap/go-offline failed (attempt ${attempt}/${max_attempts}, exit ${rc}); retrying in ${backoff}s..." >&2; \
+        sleep "$backoff"; \
+        attempt=$((attempt + 1)); \
+        backoff=$((backoff * 2)); \
+    done
 
 COPY apps/backend/src/ src/
 RUN ./mvnw -B clean package -DskipTests
