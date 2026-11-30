@@ -212,8 +212,7 @@ public class TenantHostResolver implements TrustedTenantContextPort {
     }
 
     private static void assertNoClientTenantOverride(HttpServletRequest request) {
-        String spoofed = request.getHeader(HEADER_X_TENANT_ID);
-        if (spoofed != null && !spoofed.isBlank()) {
+        if (request.getHeaders(HEADER_X_TENANT_ID).hasMoreElements()) {
             throw CommerceOsException.of(
                     ApiErrorCode.TENANCY_NOT_RESOLVED, "Client tenant override header is forbidden on storefronts.");
         }

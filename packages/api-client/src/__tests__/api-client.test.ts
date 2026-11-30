@@ -8,6 +8,7 @@ import {
   hasWorkspacePermission,
   type LoginRequest,
   type MerchantWorkspaceSummary,
+  type ProblemDetails,
 } from "../index";
 
 describe("@commerceos/api-client foundation", () => {
@@ -79,5 +80,74 @@ describe("@commerceos/api-client foundation", () => {
     };
     expect(hasWorkspacePermission(workspace, "REFUND_INITIATE")).toBe(true);
     expect(hasWorkspacePermission(workspace, "STAFF_ADMIN")).toBe(false);
+  });
+
+  it("keeps concurrent tenant request headers isolated and never reads or writes web storage", async () => {
+    const kitroomId = "2993ba88-185c-47ff-8bcf-7aa8f2e5d3fa";
+    const loomcraftId = "4158bb97-1b7e-4c01-9795-8afa84708621";
+
+    const origLocal = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    const origSession = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() {
+        throw new Error("localStorage access is forbidden");
+      },
+    });
+    Object.defineProperty(globalThis, "sessionStorage", {
+      configurable: true,
+      get() {
+        throw new Error("sessionStorage access is forbidden");
+      },
+    });
+
+    try {
+      const [kitInit, loomInit] = await Promise.all([
+        Promise.resolve().then(() =>
+          createCredentialedRequestInit({
+            method: "GET",
+            tenantId: kitroomId,
+          }),
+        ),
+        Promise.resolve().then(() =>
+          createCredentialedRequestInit({
+            method: "DELETE",
+            tenantId: loomcraftId,
+            ifMatchVersion: 7,
+            csrfToken: "csrf-loom-isolated",
+          }),
+        ),
+      ]);
+
+      expect(kitInit.headers).toEqual({ [TENANT_HEADER_NAME]: kitroomId });
+      expect(loomInit.headers).toEqual({
+        [TENANT_HEADER_NAME]: loomcraftId,
+        [IF_MATCH_HEADER_NAME]: '"7"',
+        [CSRF_HEADER_NAME]: "csrf-loom-isolated",
+      });
+
+      const sampleProblem: ProblemDetails = {
+        type: "https://commerceos.example/problems/forbidden",
+        title: "Forbidden",
+        status: 403,
+        detail: "Workspace membership is required.",
+        instance: "/api/v1/merchant/staff",
+        code: "MEMBERSHIP_REQUIRED",
+        traceId: "trace-123",
+        violations: [],
+      };
+      expect(sampleProblem.code).toBe("MEMBERSHIP_REQUIRED");
+    } finally {
+      if (origLocal) {
+        Object.defineProperty(globalThis, "localStorage", origLocal);
+      } else {
+        delete (globalThis as { localStorage?: unknown }).localStorage;
+      }
+      if (origSession) {
+        Object.defineProperty(globalThis, "sessionStorage", origSession);
+      } else {
+        delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
+      }
+    }
   });
 });

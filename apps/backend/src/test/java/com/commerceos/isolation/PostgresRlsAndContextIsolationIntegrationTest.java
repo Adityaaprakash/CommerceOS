@@ -1,0 +1,527 @@
+package com.commerceos.isolation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.commerceos.CommerceOsApplication;
+import com.commerceos.isolation.TenantIsolationSuite.DualTenantScenario;
+import com.commerceos.isolation.TenantIsolationSuite.SchemaRlsRow;
+import com.commerceos.isolation.TenantIsolationSuite.TenantDbSnapshot;
+import com.commerceos.shared.error.ApiErrorCode;
+import com.commerceos.shared.error.CommerceOsException;
+import com.commerceos.shared.tenancy.TenantContextHolder;
+import com.commerceos.shared.tenancy.TenantTransactionExecutor;
+import com.commerceos.tenancy.internal.persistence.RbacJdbcRepository;
+import com.commerceos.tenancy.internal.persistence.TenancyJdbcRepository;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Savepoint;
+import java.sql.Statement;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/**
+ * Verifies complete PostgreSQL catalog RLS inventory, runtime native SQL isolation across all
+ * 9 tenant-owned tables under {@code app_runtime}, role boundaries, restricted {@code SECURITY DEFINER}
+ * functions, single-connection HikariCP physical PID reuse, transaction propagation/suspension,
+ * and disposable negative controls.
+ */
+@SpringBootTest(classes = CommerceOsApplication.class)
+@ActiveProfiles("test")
+@Import({IsolationTestSupport.HarnessBeansConfig.class, TenantIsolationSuite.Config.class})
+class PostgresRlsAndContextIsolationIntegrationTest {
+
+    private static final String BOOTSTRAP_PW = "TestBootPw_5pR2wN8k";
+    private static final String MIGRATION_PW = "TestMigPw_3cL7qV4x";
+    private static final String RUNTIME_PW = "TestAppPw_8mZ1bT6y";
+    private static final String MFA_KEY_B64 = IsolationTestSupport.randomSecretBase64();
+    private static final String CSRF_KEY_B64 = IsolationTestSupport.randomSecretBase64();
+    private static final String INTERNAL_HMAC_B64 = IsolationTestSupport.randomSecretBase64();
+    private static final String INTERNAL_CONTROL_TOKEN = IsolationTestSupport.randomSecretBase64();
+
+    static final PostgreSQLContainer POSTGRES =
+            IsolationTestSupport.createPostgresContainer(BOOTSTRAP_PW, MIGRATION_PW, RUNTIME_PW);
+    static final GenericContainer<?> REDIS = IsolationTestSupport.createRedisContainer();
+
+    static {
+        POSTGRES.start();
+        REDIS.start();
+    }
+
+    @DynamicPropertySource
+    static void registerProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", () -> IsolationTestSupport.RUNTIME_USER);
+        registry.add("spring.datasource.password", () -> RUNTIME_PW);
+        registry.add("spring.datasource.hikari.maximum-pool-size", () -> "1");
+        registry.add("spring.datasource.hikari.minimum-idle", () -> "1");
+        registry.add("spring.flyway.enabled", () -> "true");
+        registry.add("spring.flyway.user", () -> IsolationTestSupport.MIGRATION_USER);
+        registry.add("spring.flyway.password", () -> MIGRATION_PW);
+        registry.add("spring.data.redis.host", REDIS::getHost);
+        registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
+        registry.add("commerceos.auth.mfa-encryption-key", () -> MFA_KEY_B64);
+        registry.add("commerceos.auth.csrf-hmac-key", () -> CSRF_KEY_B64);
+        registry.add("commerceos.tenancy.internal-hmac-secret", () -> INTERNAL_HMAC_B64);
+        registry.add("commerceos.tenancy.internal-control-token", () -> INTERNAL_CONTROL_TOKEN);
+    }
+
+    @Autowired
+    private TenantIsolationSuite suite;
+
+    @Autowired
+    private TenantTransactionExecutor tenantTxExecutor;
+
+    @Autowired
+    private JdbcClient jdbcClient;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private TenancyJdbcRepository tenancyRepository;
+
+    @Autowired
+    private RbacJdbcRepository rbacRepository;
+
+    enum TenantRlsTable {
+        TENANT_SETTINGS("tenant_settings", true, false),
+        ONBOARDING_STATES("onboarding_states", true, false),
+        SHOPPER_IDENTITIES("shopper_identities", true, false),
+        SHOPPER_SESSIONS("shopper_sessions", true, true),
+        SHOPPER_VERIFICATION_TOKENS("shopper_verification_tokens", true, true),
+        AUDIT_LOGS("audit_logs", false, true),
+        OUTBOX_EVENTS("outbox_events", true, false),
+        MEMBERSHIPS("memberships", true, false),
+        STAFF_INVITATIONS("staff_invitations", true, true);
+
+        final String tableName;
+        final boolean runtimeUpdateAllowed;
+        final boolean hasCrossTenantCompositeParentFk;
+
+        TenantRlsTable(String tableName, boolean runtimeUpdateAllowed, boolean hasCrossTenantCompositeParentFk) {
+            this.tableName = tableName;
+            this.runtimeUpdateAllowed = runtimeUpdateAllowed;
+            this.hasCrossTenantCompositeParentFk = hasCrossTenantCompositeParentFk;
+        }
+    }
+
+    static Stream<TenantRlsTable> allTenantTables() {
+        return Stream.of(TenantRlsTable.values());
+    }
+
+    @BeforeEach
+    void resetState() throws Exception {
+        suite.resetTransientHarnessState(Instant.parse("2026-11-30T10:00:00Z"));
+        IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
+    }
+
+    private static final Set<String> EXPECTED_TENANT_SCOPED_TABLES = Set.of(
+            "audit_logs",
+            "memberships",
+            "onboarding_states",
+            "outbox_events",
+            "shopper_identities",
+            "shopper_sessions",
+            "shopper_verification_tokens",
+            "staff_invitations",
+            "tenant_settings");
+
+    @Test
+    void catalogAuditVerifiesAllNineTenantTablesRlsAndRuntimeRoleBoundaries() throws Exception {
+        try (Connection migConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
+            suite.assertAllTenantTablesForceRlsProtected(
+                    migConn, EXPECTED_TENANT_SCOPED_TABLES, IsolationTestSupport.MIGRATION_USER);
+        }
+
+        suite.executeAsAppRuntime(POSTGRES.getJdbcUrl(), RUNTIME_PW, null, appConn -> {
+            assertThatThrownBy(() -> execSql(appConn, "SET ROLE migration_owner"))
+                    .isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> execSql(appConn, "SET ROLE rls_lookup_owner"))
+                    .isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> execSql(appConn, "ALTER TABLE public.tenant_settings DISABLE ROW LEVEL SECURITY"))
+                    .isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> execSql(appConn, "CREATE TABLE public.rogue_probe (id int)"))
+                    .isInstanceOf(SQLException.class);
+            return null;
+        });
+    }
+
+    @ParameterizedTest(name = "Native SQL app_runtime isolation on {0}")
+    @MethodSource("allTenantTables")
+    void nativeSqlUnderAppRuntimeEnforcesIsolationOnEveryTenantTable(TenantRlsTable table) throws Exception {
+        DualTenantScenario s = suite.provisionDualTenantScenario("sql.shopper@commerceos.test");
+        UUID kitId = s.kitroom().tenantId();
+        UUID loomId = s.loomcraft().tenantId();
+        seedExtraCrossTenantRows(s);
+
+        // 1. Missing tenant context exposes 0 rows and rejects INSERT.
+        suite.executeAsAppRuntime(POSTGRES.getJdbcUrl(), RUNTIME_PW, null, appConn -> {
+            assertThat(countSql(appConn, "SELECT count(*) FROM public." + table.tableName))
+                    .isZero();
+            assertSqlThrowsUnderSavepoint(appConn, () -> insertSyntheticRow(appConn, table, s, loomId));
+            return null;
+        });
+
+        // 2. Bound to Kitroom: sees Kitroom rows only, explicit Loomcraft predicate returns 0 rows,
+        // cross-tenant INSERT fails WITH CHECK, cross-tenant UPDATE affects 0 rows (or denied for append-only),
+        // tenant_id reassignment fails, DELETE & TRUNCATE are denied.
+        suite.executeAsAppRuntime(POSTGRES.getJdbcUrl(), RUNTIME_PW, kitId, appConn -> {
+            assertThat(countSql(appConn, "SELECT count(*) FROM public." + table.tableName))
+                    .isGreaterThan(0);
+            assertThat(countSqlParam(
+                            appConn, "SELECT count(*) FROM public." + table.tableName + " WHERE tenant_id = ?", loomId))
+                    .isZero();
+            assertSqlThrowsUnderSavepoint(appConn, () -> insertSyntheticRow(appConn, table, s, loomId));
+            assertDeleteTruncateDenied(appConn, table.tableName);
+            verifyUpdateAndReassignmentIsolation(appConn, table, kitId, loomId);
+            return null;
+        });
+
+        // 3. Cross-tenant composite FK rejected even when bound to Loomcraft referencing Kitroom parent.
+        if (table.hasCrossTenantCompositeParentFk) {
+            suite.executeAsAppRuntime(POSTGRES.getJdbcUrl(), RUNTIME_PW, loomId, appConn -> {
+                assertSqlThrowsUnderSavepoint(appConn, () -> insertCrossTenantCompositeFkViolation(appConn, table, s));
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void singleConnectionPidReuseSecurityDefinerAndTxSuspensionContextIsolateTransactions() throws Exception {
+        DualTenantScenario s = suite.provisionDualTenantScenario("pid.shopper@commerceos.test");
+        UUID kitId = s.kitroom().tenantId();
+        UUID loomId = s.loomcraft().tenantId();
+
+        // Single-connection HikariCP pool (max=1) guarantees identical PostgreSQL backend PID reuse across TXs.
+        Integer pidKit1 = suite.executeInTrustedTenantTx(kitId, () -> currentBackendPidAndAssertTenant(kitId));
+        Integer pidLoom1 = suite.executeInTrustedTenantTx(loomId, () -> currentBackendPidAndAssertTenant(loomId));
+        assertThat(pidLoom1).isEqualTo(pidKit1);
+
+        // Unbound TX sees NULL tenant setting and 0 tenant_settings rows on same physical backend PID.
+        TransactionTemplate plainTx = new TransactionTemplate(transactionManager);
+        Integer pidUnbound = plainTx.execute(status -> {
+            String setting = jdbcClient
+                    .sql("SELECT NULLIF(current_setting('app.tenant_id', true), '')")
+                    .query(String.class)
+                    .optional()
+                    .orElse(null);
+            assertThat(setting).isNull();
+            assertThat(jdbcClient
+                            .sql("SELECT count(*) FROM public.tenant_settings")
+                            .query(Integer.class)
+                            .single())
+                    .isZero();
+            return jdbcClient
+                    .sql("SELECT pg_backend_pid()")
+                    .query(Integer.class)
+                    .single();
+        });
+        assertThat(pidUnbound).isEqualTo(pidKit1);
+
+        // Rollback under Kitroom must not bleed into next Loomcraft transaction on the same physical PID.
+        assertThatThrownBy(() -> suite.executeInTrustedTenantTx(kitId, () -> {
+                    throw new IllegalStateException("Simulated rollback");
+                }))
+                .isInstanceOf(IllegalStateException.class);
+        Integer pidAfterRollback =
+                suite.executeInTrustedTenantTx(loomId, () -> currentBackendPidAndAssertTenant(loomId));
+        assertThat(pidAfterRollback).isEqualTo(pidKit1);
+
+        // Conflicting tenant bind inside active Kitroom TX must fail closed (REQUIRES_NEW suspension tested in
+        // Milestone1AdversarialIsolationIntegrationTest under multi-connection pool).
+        suite.executeInTrustedTenantTx(kitId, () -> {
+            assertThat(TenantContextHolder.requireCurrentTenantId()).isEqualTo(kitId);
+            assertThatThrownBy(() -> tenantTxExecutor.bindCurrentTransactionToTenant(loomId))
+                    .isInstanceOf(CommerceOsException.class)
+                    .satisfies(ex -> assertThat(((CommerceOsException) ex).errorCode())
+                            .isEqualTo(ApiErrorCode.TENANCY_NOT_RESOLVED));
+            Integer pidResumed = currentBackendPidAndAssertTenant(kitId);
+            assertThat(pidResumed).isEqualTo(pidKit1);
+            return null;
+        });
+
+        // Missing active transaction must throw IllegalTransactionStateException.
+        assertThatThrownBy(() -> tenantTxExecutor.bindCurrentTransactionToTenant(kitId))
+                .isInstanceOf(IllegalTransactionStateException.class);
+
+        // Verify sequential PROPAGATION_NOT_SUPPORTED on the single physical pool connection exposes zero rows.
+        TransactionTemplate notSupportedTx = new TransactionTemplate(transactionManager);
+        notSupportedTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+        notSupportedTx.executeWithoutResult(status -> assertThat(jdbcClient
+                        .sql("SELECT count(*) FROM public.tenant_settings")
+                        .query(Integer.class)
+                        .single())
+                .isZero());
+
+        // Security-definer lookups fail closed on malformed/unknown inputs without disclosing tenants.
+        assertThat(tenancyRepository.resolveVerifiedDomainViaLookupFn("unknown.commerceos.test"))
+                .isEmpty();
+        assertThat(tenancyRepository.resolveVerifiedDomainViaLookupFn("bad host!"))
+                .isEmpty();
+        assertThat(rbacRepository.resolveStaffInvitationViaLookupFn("0".repeat(64)))
+                .isEmpty();
+        assertThat(rbacRepository.listMerchantMembershipsViaLookupFn(UUID.randomUUID()))
+                .isEmpty();
+    }
+
+    @Test
+    void disposableNegativeControlsFlagMissingRlsTableCleanlyAndRestore() throws Exception {
+        String disposableTable = "phase2d_neg_ctrl_unprotected";
+        try (Connection migConn = DriverManager.getConnection(
+                        POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW);
+                Statement st = migConn.createStatement()) {
+            st.execute("CREATE TABLE public." + disposableTable + " (id uuid PRIMARY KEY, tenant_id uuid NOT NULL)");
+            List<SchemaRlsRow> auditRows = suite.discoverAndVerifyAllTenantRlsTables(migConn);
+            SchemaRlsRow unprotected = auditRows.stream()
+                    .filter(r -> disposableTable.equals(r.tableName()))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(unprotected.rlsEnabled()).isFalse();
+            assertThat(unprotected.forceRls()).isFalse();
+            assertThatThrownBy(() -> suite.assertAllTenantTablesForceRlsProtected(
+                            migConn, EXPECTED_TENANT_SCOPED_TABLES, IsolationTestSupport.MIGRATION_USER))
+                    .isInstanceOf(AssertionError.class);
+        } finally {
+            try (Connection migConn = DriverManager.getConnection(
+                            POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW);
+                    Statement st = migConn.createStatement()) {
+                st.execute("DROP TABLE IF EXISTS public." + disposableTable);
+            }
+        }
+
+        UUID dummyTenantId = UUID.randomUUID();
+        TenantDbSnapshot baseline = new TenantDbSnapshot(dummyTenantId, 2, 2L, 2, 1, 1, 1, 1, 1, 3);
+        TenantDbSnapshot mutated = new TenantDbSnapshot(dummyTenantId, 2, 3L, 2, 1, 1, 1, 1, 1, 3);
+        assertThatThrownBy(() -> suite.assertCoreEntityStateUnchanged(baseline, mutated))
+                .isInstanceOf(AssertionError.class);
+    }
+
+    private Integer currentBackendPidAndAssertTenant(UUID expectedTenantId) {
+        String pgSetting = jdbcClient
+                .sql("SELECT current_setting('app.tenant_id', true)")
+                .query(String.class)
+                .single();
+        assertThat(pgSetting).isEqualTo(expectedTenantId.toString());
+        int count = jdbcClient
+                .sql("SELECT count(*) FROM public.tenant_settings")
+                .query(Integer.class)
+                .single();
+        assertThat(count).isEqualTo(1);
+        return jdbcClient.sql("SELECT pg_backend_pid()").query(Integer.class).single();
+    }
+
+    private void seedExtraCrossTenantRows(DualTenantScenario s) {
+        suite.executeInTrustedTenantTx(s.kitroom().tenantId(), () -> {
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.outbox_events (
+                                id, tenant_id, event_id, aggregate_type, aggregate_id,
+                                aggregate_version, type, schema_version, safe_payload,
+                                created_at, available_at, state, attempts, max_attempts
+                            ) VALUES (
+                                :id, :tid, :eid, 'Test', 'agg-kit', 1, 'test.kit',
+                                1, '{}'::jsonb, now(), now(), 'PENDING', 0, 3
+                            )
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", s.kitroom().tenantId())
+                    .param("eid", UUID.randomUUID())
+                    .update();
+            return null;
+        });
+        suite.executeInTrustedTenantTx(s.loomcraft().tenantId(), () -> {
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.outbox_events (
+                                id, tenant_id, event_id, aggregate_type, aggregate_id,
+                                aggregate_version, type, schema_version, safe_payload,
+                                created_at, available_at, state, attempts, max_attempts
+                            ) VALUES (
+                                :id, :tid, :eid, 'Test', 'agg-loom', 1, 'test.loom',
+                                1, '{}'::jsonb, now(), now(), 'PENDING', 0, 3
+                            )
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", s.loomcraft().tenantId())
+                    .param("eid", UUID.randomUUID())
+                    .update();
+            return null;
+        });
+    }
+
+    private void insertSyntheticRow(Connection conn, TenantRlsTable table, DualTenantScenario s, UUID targetTenantId)
+            throws SQLException {
+        UUID rowId = UUID.randomUUID();
+        String sql = switch (table) {
+            case TENANT_SETTINGS ->
+                "INSERT INTO public.tenant_settings (id, tenant_id, created_at, updated_at) VALUES ('" + rowId + "', '"
+                        + targetTenantId + "', now(), now())";
+            case ONBOARDING_STATES ->
+                "INSERT INTO public.onboarding_states (id, tenant_id, created_at, updated_at) VALUES ('" + rowId
+                        + "', '" + targetTenantId + "', now(), now())";
+            case SHOPPER_IDENTITIES ->
+                "INSERT INTO public.shopper_identities (id, tenant_id, normalized_email, password_hash, display_name, status, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'probe-" + rowId
+                        + "@x.test', '$argon2id$probe', 'Probe', 'ACTIVE', now(), now())";
+            case SHOPPER_SESSIONS ->
+                "INSERT INTO public.shopper_sessions (id, tenant_id, shopper_identity_id, token_hash, csrf_token_hash, auth_state, last_seen_at, expires_at, absolute_expires_at, rotation_family, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '"
+                        + s.loomcraftShopper().userId()
+                        + "', repeat('a', 64), repeat('b', 64), 'AUTHENTICATED', now(), now() + interval '1 hour', now() + interval '2 hour', '"
+                        + rowId + "', now(), now())";
+            case SHOPPER_VERIFICATION_TOKENS ->
+                "INSERT INTO public.shopper_verification_tokens (id, tenant_id, shopper_identity_id, normalized_email, purpose, token_hash, expires_at, created_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '"
+                        + s.loomcraftShopper().userId()
+                        + "', 'tok@x.test', 'VERIFY_EMAIL', repeat('c', 64), now() + interval '1 hour', now())";
+            case AUDIT_LOGS ->
+                "INSERT INTO public.audit_logs (id, tenant_id, actor_id, actor_type, action, resource, result, safe_diff, occurred_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId
+                        + "', 'actor', 'SYSTEM', 'ACT', 'res', 'SUCCESS', '{}'::jsonb, now())";
+            case OUTBOX_EVENTS ->
+                "INSERT INTO public.outbox_events (id, tenant_id, event_id, aggregate_type, aggregate_id, type, safe_payload, created_at, available_at, state) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + UUID.randomUUID()
+                        + "', 'Agg', '1', 'evt', '{}'::jsonb, now(), now(), 'PENDING')";
+            case MEMBERSHIPS ->
+                "INSERT INTO public.memberships (id, tenant_id, merchant_user_id, system_role, status, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '"
+                        + s.kitroomSupport().userId()
+                        + "', 'CATALOG', 'ACTIVE', now(), now())";
+            case STAFF_INVITATIONS ->
+                "INSERT INTO public.staff_invitations (id, tenant_id, normalized_email, system_role, invited_by, invited_by_membership_id, token_hash, status, expires_at, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'inv-" + rowId
+                        + "@x.test', 'CATALOG', '" + s.loomcraftOwner().userId() + "', '"
+                        + s.sharedLoomcraftMembershipId()
+                        + "', repeat('d', 64), 'PENDING', now() + interval '1 hour', now(), now())";
+        };
+        execSql(conn, sql);
+    }
+
+    private void insertCrossTenantCompositeFkViolation(Connection conn, TenantRlsTable table, DualTenantScenario s)
+            throws SQLException {
+        UUID loomId = s.loomcraft().tenantId();
+        UUID rowId = UUID.randomUUID();
+        String sql = switch (table) {
+            case SHOPPER_SESSIONS ->
+                "INSERT INTO public.shopper_sessions (id, tenant_id, shopper_identity_id, token_hash, csrf_token_hash, auth_state, last_seen_at, expires_at, absolute_expires_at, rotation_family, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '"
+                        + s.kitroomShopper().userId()
+                        + "', repeat('e', 64), repeat('f', 64), 'AUTHENTICATED', now(), now() + interval '1 hour', now() + interval '2 hour', '"
+                        + rowId + "', now(), now())";
+            case SHOPPER_VERIFICATION_TOKENS ->
+                "INSERT INTO public.shopper_verification_tokens (id, tenant_id, shopper_identity_id, normalized_email, purpose, token_hash, expires_at, created_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '"
+                        + s.kitroomShopper().userId()
+                        + "', 'fk@x.test', 'VERIFY_EMAIL', repeat('1', 64), now() + interval '1 hour', now())";
+            case STAFF_INVITATIONS ->
+                "INSERT INTO public.staff_invitations (id, tenant_id, normalized_email, system_role, invited_by, invited_by_membership_id, token_hash, status, expires_at, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', 'fk-" + rowId + "@x.test', 'CATALOG', '"
+                        + s.kitroomOwner().userId() + "', '" + s.sharedKitroomMembershipId()
+                        + "', repeat('2', 64), 'PENDING', now() + interval '1 hour', now(), now())";
+            case AUDIT_LOGS ->
+                "INSERT INTO public.audit_logs (id, tenant_id, actor_id, actor_type, support_grant_id, action, resource, result, safe_diff, occurred_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '"
+                        + s.platformRequester().userId()
+                        + "', 'PLATFORM_USER', '" + s.kitroomGrantId()
+                        + "', 'CROSS_GRANT_FK', 'res', 'DENIED', '{}'::jsonb, now())";
+            default -> throw new IllegalStateException("Unexpected table: " + table);
+        };
+        execSql(conn, sql);
+    }
+
+    private void verifyUpdateAndReassignmentIsolation(Connection conn, TenantRlsTable table, UUID kitId, UUID loomId)
+            throws SQLException {
+        if (!table.runtimeUpdateAllowed) {
+            assertSqlThrowsUnderSavepoint(
+                    conn, () -> execSql(conn, "UPDATE public." + table.tableName + " SET action = 'TAMPERED'"));
+            return;
+        }
+        try (PreparedStatement ps =
+                conn.prepareStatement("UPDATE public." + table.tableName + " SET id = id WHERE tenant_id = ?")) {
+            ps.setObject(1, loomId);
+            assertThat(ps.executeUpdate()).isZero();
+        }
+        assertSqlThrowsUnderSavepoint(conn, () -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE public." + table.tableName + " SET tenant_id = ? WHERE tenant_id = ?")) {
+                ps.setObject(1, loomId);
+                ps.setObject(2, kitId);
+                ps.executeUpdate();
+            }
+        });
+    }
+
+    private void assertDeleteTruncateDenied(Connection conn, String tableName) throws SQLException {
+        assertSqlThrowsUnderSavepoint(conn, () -> execSql(conn, "DELETE FROM public." + tableName));
+        assertSqlThrowsUnderSavepoint(conn, () -> execSql(conn, "TRUNCATE TABLE public." + tableName));
+    }
+
+    @FunctionalInterface
+    private interface SqlAction {
+        void run() throws SQLException;
+    }
+
+    private static void assertSqlThrowsUnderSavepoint(Connection conn, SqlAction action) throws SQLException {
+        Savepoint sp = conn.setSavepoint();
+        boolean threw = false;
+        try {
+            action.run();
+        } catch (SQLException ex) {
+            threw = true;
+            conn.rollback(sp);
+        }
+        if (!threw) {
+            conn.releaseSavepoint(sp);
+        }
+        assertThat(threw).isTrue();
+    }
+
+    private static void execSql(Connection conn, String sql) throws SQLException {
+        try (Statement st = conn.createStatement()) {
+            st.execute(sql);
+        }
+    }
+
+    private static int countSql(Connection conn, String sql) throws SQLException {
+        try (Statement st = conn.createStatement();
+                ResultSet rs = st.executeQuery(sql)) {
+            assertThat(rs.next()).isTrue();
+            return rs.getInt(1);
+        }
+    }
+
+    private static int countSqlParam(Connection conn, String sql, UUID param) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setObject(1, param);
+            try (ResultSet rs = ps.executeQuery()) {
+                assertThat(rs.next()).isTrue();
+                return rs.getInt(1);
+            }
+        }
+    }
+}

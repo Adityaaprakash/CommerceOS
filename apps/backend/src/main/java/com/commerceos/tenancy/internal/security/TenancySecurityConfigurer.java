@@ -13,6 +13,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -137,7 +138,15 @@ public class TenancySecurityConfigurer {
                 throw CommerceOsException.of(
                         ApiErrorCode.AUTHENTICATION_REQUIRED, "Internal control boundary is disabled.");
             }
-            String provided = request.getHeader(HEADER_INTERNAL_CONTROL_TOKEN);
+            List<String> providedValues = Collections.list(request.getHeaders(HEADER_INTERNAL_CONTROL_TOKEN));
+            if (providedValues.isEmpty()) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.AUTHENTICATION_REQUIRED, "Internal control authentication is required.");
+            }
+            if (providedValues.size() > 1) {
+                throw CommerceOsException.forbidden("Duplicate internal control credential headers are rejected.");
+            }
+            String provided = providedValues.getFirst();
             if (provided == null || provided.isBlank()) {
                 throw CommerceOsException.of(
                         ApiErrorCode.AUTHENTICATION_REQUIRED, "Internal control authentication is required.");
