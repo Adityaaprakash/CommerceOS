@@ -162,25 +162,28 @@ pnpm openapi:check
 pnpm audit --audit-level=high
 ```
 
-#### Pre-PR Developer Checklist
+#### Pre-Push Developer Checklist
 
 1. Run `.\mvnw.cmd -B -ntp spotless:apply` (if Java/YAML changed) and verify `.\mvnw.cmd -B -ntp clean verify`.
 2. Regenerate `packages/api-client` (`pnpm openapi:generate`) whenever backend HTTP contracts change, then run `pnpm format` and `pnpm openapi:check`.
 3. Confirm `pnpm format:check && pnpm peers check && pnpm typecheck && pnpm lint && pnpm test && pnpm build` pass cleanly and never commit `.env` or secret material.
 
-#### CI/CD, Container Security Gates & Feature Branch Workflow (`.github/workflows/ci.yml`)
+#### CI/CD, Container Security Gates & Direct Git Workflow (`.github/workflows/ci.yml`)
 
 - **Jobs (`ubuntu-24.04`, `permissions: contents: read`, SHA-pinned actions):** `Workflow, Secret & Repo Hygiene` (`actionlint v1.7.12`, `gitleaks v8.30.1`), `Backend Quality & PostgreSQL Tests` (`Spotless`, `Checkstyle`, `clean verify`, `sbom-backend-maven` upload), `Frontend Quality, Types, Tests & Build` (`peers check`, `format:check`, `lint`, `typecheck`, `test`, `build`), `OpenAPI Contract & Client Drift` (`pnpm openapi:check`), and `SCA, SBOM & Container Security` (depends on `backend` to reuse `sbom-backend-maven`, runs `pnpm audit --audit-level=high`, builds non-root `UID 1001` images, runs Trivy `v0.76.2` config/fs/SBOM/image scans, and uploads `commerceos-cyclonedx-sboms`).
 - **Local Docker Security & Lint Checks (when Docker is running):**
   - `docker compose config --quiet`
   - Gitleaks (`zricethezav/gitleaks:v8.30.1`), Actionlint (`rhysd/actionlint:1.7.12`), and Trivy (`ghcr.io/aquasecurity/trivy:0.76.2`, see [docs/security/vulnerability-policy.md](docs/security/vulnerability-policy.md)).
-- **Future Git Workflow (Phase 2A Onward):**
-  1. Pull synchronized `main` (`git checkout main && git pull --ff-only origin main`).
-  2. Create a dedicated feature branch (next: `feature/phase-2a-identity-authentication`).
-  3. Implement one approved subphase and run affected local quality/security checks.
-  4. Commit, push the feature branch, and open a Pull Request to `main`.
-  5. Verify all five required GitHub Actions checks pass, merge the PR, and resynchronize local `main`.
-  - _Branch Protection Note:_ Public repository `main` branch protection is pending manual owner configuration in GitHub Settings (`MAIN_PROTECTED=False`, `RULES_COUNT=0`).
+- **Owner-Approved Direct Git Workflow:**
+  1. Synchronize local `main` (`git switch main && git pull --ff-only origin main`).
+  2. Implement one approved subphase.
+  3. Perform targeted implementation and security review.
+  4. Run local quality, contract, and security gates.
+  5. Commit changes to `main`.
+  6. Push directly to `main` (`git push origin main`).
+  7. Verify all five remote GitHub Actions CI checks pass.
+  8. Proceed to the next subphase only after remote CI passes.
+  - _Direct Integration Note:_ With direct integration, remote CI executes on GitHub Actions **after** changes are pushed to `main` rather than pre-merge on a PR; all automated security and quality gates remain unchanged and enforced. Public repository `main` branch protection is currently disabled (`MAIN_PROTECTED=False`, `RULES_COUNT=0`).
 
 ### 7. Safe Shutdown, Restart & Troubleshooting
 
@@ -207,5 +210,5 @@ docker compose --profile media-scan stop clamav
 ## Current Implementation Scope
 
 - **Completed through Phase 1D (Remote CI Verified; Manual Branch Protection Pending)**: Phase 1A monorepo foundation + Phase 1B Docker Compose/PostgreSQL role separation/`V001__foundation.sql` + Phase 1C `shared` kernel (`Money` INR-only integer paise with checked math & `HALF_UP`, UTC `Clock`, RFC 9457 `ProblemDetail`), 12-module Spring Modulith/ArchUnit DAG, `V002__shared_audit_outbox.sql`, append-only `JdbcAuditRecorder`, at-least-once `FOR UPDATE SKIP LOCKED` transactional outbox + lease fencing (`TransactionalOutboxPublisher`, `OutboxCoordinator`, platform-scoped `WorkerOutboxScheduler`), `FailClosedEntitlementChecker`, `OutboxNotificationPublisher`, `LoggingEmailProviderAdapter`, `StoragePort`, `api`/`worker` fail-closed profiles + **Phase 1D** automated CI/CD & security gates: Spotless (`3.12.0`/`palantir-java-format:2.103.0`), Checkstyle (`14.4.0`), `28/28` backend tests + `8/8` frontend tests, OpenAPI schema -> `@hey-api/openapi-ts` TypeScript client codegen & SHA256 sync check, all `6` verified negative controls, `actionlint v1.7.12`, `gitleaks v8.30.1`, hardened non-root Alpine Dockerfiles (`UID 1001`), Trivy (`v0.76.2`) config/fs/SBOM/image scans (`0` detected CVEs/misconfigs; not a guarantee software is vulnerability-free), `4` CycloneDX SBOMs (`sbom-backend-maven` + `commerceos-cyclonedx-sboms` uploaded on GitHub Actions Run [`46293452632`](https://github.com/Adityaaprakash/CommerceOS/actions/runs/46293452632) across commit `8818949`, `5/5` jobs passing), `pnpm audit --audit-level=high` remediation (`js-yaml@4.3.2`), and [docs/security/vulnerability-policy.md](docs/security/vulnerability-policy.md).
-- **Phase 2A (`feature/phase-2a-identity-authentication`):** Audience-isolated identity pools (`V003__identity_auth.sql` + `V004__remove_platform_verification_tokens.sql`: 10 tables across `shopper_*`, `merchant_*`, `platform_*`), `shared.security` SPI, Argon2id (`19456 KiB` / `t=2` / `p=1`) with equalized unknown-user work, isolated HttpOnly session cookies & idle/absolute TTL rotation (`24h`/`30d` shopper, `30m`/`12h` merchant, `15m`/`8h` platform), HMAC-SHA256 pre-auth + session CSRF synchronizer tokens + strict Origin/CORS filtering, RFC 6238 TOTP MFA (`AES-256-GCM` secrets, atomic replay prevention, `10m` step-up, 8 single-use hashed recovery codes), Redis Lua rate limiting (`FAIL_CLOSED` `503`), single-use email verification/password reset tokens (platform self-service reset disabled fail-closed), redacted audit/email delivery boundaries, and regenerated OpenAPI / `@commerceos/api-client` contracts.
-- **Not Yet Implemented (Phase 2B+):** Manual owner `main` branch protection configuration in GitHub Settings (`MAIN_PROTECTED=False`, `RULES_COUNT=0`), tenant `FORCE RLS` policies, `tenants` FK constraints on `shopper_*` & `V002` tables, & `SECURITY DEFINER` lookups (`2B`), fixed-role RBAC/`memberships`/`support_grants` (`2C`), adversarial cross-tenant gate (`2D`), transactional email templates & DLQ workers (`7D`), external KMS key integration (`R-07`), Auth UI screens & browser WCAG 3.3.8 / axe checks (`8F`/`8G`/`9A`/`10F`/`11D`), SaaS billing & entitlement enforcement (`10D–10E`), production S3 adapter (`R-07`), and business domain tables (`3A+`). Note: outbox `claim_token` fencing provides at-least-once delivery with DB lease protection, requiring idempotent consumers and provider-level reconciliation in Phases 6C/7B/7D.
+- **Phase 2A (`main`, Integrated at `9a943a5` / `e95fce4` — Local & Clean-Env Verified; Remote CI Triggers on Push):** Audience-isolated identity pools (`V003__identity_auth.sql` + `V004__remove_platform_verification_tokens.sql`: 10 tables across `shopper_*`, `merchant_*`, `platform_*`), `shared.security` SPI, Argon2id (`19456 KiB` / `t=2` / `p=1`) with equalized unknown-user work, isolated HttpOnly session cookies & idle/absolute TTL rotation (`24h`/`30d` shopper, `30m`/`12h` merchant, `15m`/`8h` platform), HMAC-SHA256 pre-auth + session CSRF synchronizer tokens + strict Origin/CORS filtering, RFC 6238 TOTP MFA (`AES-256-GCM` secrets, atomic replay prevention, `10m` step-up, 8 single-use hashed recovery codes), Redis Lua rate limiting (`FAIL_CLOSED` `503`), single-use email verification/password reset tokens (platform self-service reset disabled fail-closed), redacted audit/email delivery boundaries, and regenerated OpenAPI / `@commerceos/api-client` contracts (`50/50` backend tests, `10/10` frontend tests).
+- **Not Yet Implemented (Phase 2B+):** Tenant `FORCE RLS` policies, `tenants` FK constraints on `shopper_*` & `V002` tables, & `SECURITY DEFINER` lookups (`2B`), fixed-role RBAC/`memberships`/`support_grants` (`2C`), adversarial cross-tenant gate (`2D`), transactional email templates & DLQ workers (`7D`), external KMS key integration (`R-07`), Auth UI screens & browser WCAG 3.3.8 / axe checks (`8F`/`8G`/`9A`/`10F`/`11D`), SaaS billing & entitlement enforcement (`10D–10E`), production S3 adapter (`R-07`), and business domain tables (`3A+`). Note: outbox `claim_token` fencing provides at-least-once delivery with DB lease protection, requiring idempotent consumers and provider-level reconciliation in Phases 6C/7B/7D.
