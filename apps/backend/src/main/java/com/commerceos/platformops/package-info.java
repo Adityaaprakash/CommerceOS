@@ -2,7 +2,7 @@
         id = "platformops",
         displayName = "Platform Operations",
         allowedDependencies = {
-            "identity",
+            "identity :: application",
             "tenancy :: *",
             "catalog",
             "inventory",

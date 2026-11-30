@@ -7,6 +7,7 @@ import com.commerceos.shared.audit.AuditResult;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.security.AuthAudience;
+import com.commerceos.shared.security.AuthSessionState;
 import com.commerceos.shared.security.AuthenticatedActor;
 import com.commerceos.shared.security.ResolvedTenantContext;
 import com.commerceos.shared.tenancy.TenantContext;
@@ -63,7 +64,10 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return !path.startsWith("/api/v1/auth");
+        return path == null
+                || (!path.startsWith("/api/v1/auth")
+                        && !path.startsWith("/api/v1/merchant")
+                        && !path.startsWith("/api/v1/platform"));
     }
 
     @Override
@@ -84,8 +88,14 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
                     : audienceResolver.resolveForMutation(request);
             request.setAttribute(REQUEST_BOUNDARY_ATTR, boundary);
 
+            AuthAudience requiredAudience = expectedPathAudience(request.getRequestURI());
+            if (requiredAudience != null && boundary.audience() != requiredAudience) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.AUDIENCE_MISMATCH, "Origin audience is not permitted for this endpoint.");
+            }
+
             ResolvedTenantContext tenantCtx = boundary.tenantContext();
-            if (tenantCtx != null) {
+            if (tenantCtx != null && requiredAudience == null) {
                 TenantContextHolder.Scope scope = TenantContextHolder.open(new TenantContext(
                         tenantCtx.tenantId(), null, tenantCtx.canonicalOrigin(), tenantCtx.storefrontPublished()));
                 try {
@@ -111,10 +121,14 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
             boolean safeRead)
             throws ServletException, IOException {
         AuthenticatedActor actor = authenticateCookieIfPresent(request, boundary);
+        String path = request.getRequestURI();
+        if (actor == null && requiresAuthenticatedSession(path)) {
+            throw CommerceOsException.of(ApiErrorCode.AUTHENTICATION_REQUIRED, "Authentication is required.");
+        }
+        if (actor != null && path != null && path.startsWith("/api/v1/platform")) {
+            assertCompletedPlatformMfa(actor);
+        }
         if (!safeRead) {
-            if (actor == null && requiresAuthenticatedSession(request.getRequestURI())) {
-                throw CommerceOsException.of(ApiErrorCode.AUTHENTICATION_REQUIRED, "Authentication is required.");
-            }
             validateCsrf(request, boundary.audience(), actor);
         }
         if (actor != null) {
@@ -129,6 +143,30 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
             SecurityContextHolder.getContext().setAuthentication(auth);
         }
         filterChain.doFilter(request, response);
+    }
+
+    private static void assertCompletedPlatformMfa(AuthenticatedActor actor) {
+        if (actor.authState() == AuthSessionState.MFA_CHALLENGE) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.MFA_VERIFICATION_REQUIRED, "Complete MFA verification before accessing platform.");
+        }
+        if (actor.authState() == AuthSessionState.MFA_ENROLL_REQUIRED || !actor.mfaEnabled()) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.MFA_ENROLL_REQUIRED, "MFA enrollment is required before accessing platform.");
+        }
+    }
+
+    private static AuthAudience expectedPathAudience(String path) {
+        if (path == null) {
+            return null;
+        }
+        if (path.startsWith("/api/v1/merchant") || "/api/v1/auth/workspaces".equals(path)) {
+            return AuthAudience.MERCHANT;
+        }
+        if (path.startsWith("/api/v1/platform")) {
+            return AuthAudience.PLATFORM;
+        }
+        return null;
     }
 
     private AuthenticatedActor authenticateCookieIfPresent(
@@ -171,7 +209,14 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
     }
 
     private static boolean requiresAuthenticatedSession(String path) {
-        return "/api/v1/auth/logout".equals(path) || (path != null && path.startsWith("/api/v1/auth/mfa/"));
+        if (path == null) {
+            return false;
+        }
+        return "/api/v1/auth/logout".equals(path)
+                || "/api/v1/auth/workspaces".equals(path)
+                || path.startsWith("/api/v1/auth/mfa/")
+                || path.startsWith("/api/v1/merchant")
+                || path.startsWith("/api/v1/platform");
     }
 
     private void auditRejectedRequestIfNeeded(HttpServletRequest request, CommerceOsException ex) {

@@ -169,8 +169,28 @@ class TenancyPolicyAndHmacUnitTests {
                 false,
                 true,
                 false,
-                List.of());
+                List.of(),
+                "https://merchant.commerceos.com",
+                Duration.ofHours(72));
         new TenancyStartupValidator(validProd, prodEnv).afterPropertiesSet();
+
+        TenancyProperties insecurePortalOriginInProd = new TenancyProperties(
+                "commerceos.com",
+                validProd.internalHmacSecret(),
+                validProd.internalControlToken(),
+                Duration.ofMinutes(2),
+                Duration.ofSeconds(30),
+                false,
+                List.of(),
+                List.of("127.0.0.1/32"),
+                false,
+                true,
+                false,
+                List.of(),
+                "http://merchant.commerceos.com",
+                Duration.ofHours(72));
+        assertThatThrownBy(() -> new TenancyStartupValidator(insecurePortalOriginInProd, prodEnv).afterPropertiesSet())
+                .isInstanceOf(IllegalStateException.class);
 
         TenancyProperties missingHmac = new TenancyProperties(
                 "commerceos.com",

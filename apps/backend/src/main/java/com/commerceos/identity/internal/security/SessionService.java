@@ -10,6 +10,7 @@ import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.security.AuthAudience;
 import com.commerceos.shared.security.AuthSessionState;
 import com.commerceos.shared.security.AuthenticatedActor;
+import com.commerceos.shared.security.MerchantMfaRequirementPort;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.stereotype.Service;
 
@@ -42,6 +44,7 @@ public class SessionService {
     private final AuthProperties properties;
     private final Clock clock;
     private final TenantTransactionExecutor tenantTxExecutor;
+    private final ObjectProvider<MerchantMfaRequirementPort> merchantMfaRequirementProvider;
 
     public SessionService(
             IdentityJdbcRepository repository,
@@ -49,13 +52,16 @@ public class SessionService {
             CsrfTokenService csrfTokenService,
             AuthProperties properties,
             Clock clock,
-            TenantTransactionExecutor tenantTxExecutor) {
+            TenantTransactionExecutor tenantTxExecutor,
+            ObjectProvider<MerchantMfaRequirementPort> merchantMfaRequirementProvider) {
         this.repository = Objects.requireNonNull(repository, "repository must not be null");
         this.cookieCodec = Objects.requireNonNull(cookieCodec, "cookieCodec must not be null");
         this.csrfTokenService = Objects.requireNonNull(csrfTokenService, "csrfTokenService must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
+        this.merchantMfaRequirementProvider = Objects.requireNonNull(
+                merchantMfaRequirementProvider, "merchantMfaRequirementProvider must not be null");
     }
 
     public IssuedSession createSession(
@@ -184,8 +190,9 @@ public class SessionService {
         if (!isSessionCurrentlyValid(session, now)) {
             return Optional.empty();
         }
-        refreshLastSeenIfDue(session, now);
-        return Optional.of(session);
+        SessionRecord reconciled = reconcileDynamicMfaState(session, true, now);
+        refreshLastSeenIfDue(reconciled, now);
+        return Optional.of(reconciled);
     }
 
     private SessionRecord findAndValidateActorSession(AuthenticatedActor actor, String tokenHash) {
@@ -193,8 +200,48 @@ public class SessionService {
                 .findSessionByTokenHash(actor.audience(), actor.tenantId(), tokenHash)
                 .orElseThrow(() ->
                         CommerceOsException.of(ApiErrorCode.AUTHENTICATION_REQUIRED, "Session is invalid or expired."));
-        if (!session.id().equals(actor.sessionId()) || !isSessionCurrentlyValid(session, clock.instant())) {
+        Instant now = clock.instant();
+        if (!session.id().equals(actor.sessionId()) || !isSessionCurrentlyValid(session, now)) {
             throw CommerceOsException.of(ApiErrorCode.AUTHENTICATION_REQUIRED, "Session is invalid or expired.");
+        }
+        return reconcileDynamicMfaState(session, false, now);
+    }
+
+    private SessionRecord reconcileDynamicMfaState(SessionRecord session, boolean persistTransition, Instant now) {
+        if (session.audience() != AuthAudience.MERCHANT || session.mfaEnabled()) {
+            return session;
+        }
+        MerchantMfaRequirementPort mfaPort = merchantMfaRequirementProvider.getIfAvailable();
+        boolean dynamicRequired = mfaPort != null && mfaPort.requiresMandatoryMfa(session.userId());
+        if (!dynamicRequired && !session.mfaMandatory()) {
+            return session;
+        }
+        if (session.authState() == AuthSessionState.AUTHENTICATED) {
+            if (persistTransition) {
+                repository.updateMerchantSessionAuthState(session.id(), AuthSessionState.MFA_ENROLL_REQUIRED, now);
+            }
+            return new SessionRecord(
+                    session.id(),
+                    session.audience(),
+                    session.userId(),
+                    session.tenantId(),
+                    session.tokenHash(),
+                    session.csrfTokenHash(),
+                    AuthSessionState.MFA_ENROLL_REQUIRED,
+                    session.mfaVerifiedAt(),
+                    session.lastSeenAt(),
+                    session.expiresAt(),
+                    session.absoluteExpiresAt(),
+                    session.revokedAt(),
+                    session.revocationReason(),
+                    session.rotationFamily(),
+                    session.createdAt(),
+                    session.identityStatus(),
+                    session.mfaEnabled(),
+                    true,
+                    session.verifiedAt(),
+                    session.normalizedEmail(),
+                    session.displayName());
         }
         return session;
     }

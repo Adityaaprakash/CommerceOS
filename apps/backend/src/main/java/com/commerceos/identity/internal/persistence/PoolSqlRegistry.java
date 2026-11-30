@@ -34,6 +34,30 @@ final class PoolSqlRegistry {
         };
     }
 
+    static String selectIdentityById(AuthAudience audience) {
+        return switch (audience) {
+            case MERCHANT -> """
+                    SELECT id, NULL::uuid AS tenant_id, normalized_email, password_hash, display_name,
+                           status, verified_at, last_login_at, credential_version, mfa_enabled, mfa_mandatory
+                    FROM public.merchant_users
+                    WHERE id = :userId
+                    """;
+            case PLATFORM -> """
+                    SELECT id, NULL::uuid AS tenant_id, normalized_email, password_hash, display_name,
+                           status, verified_at, last_login_at, credential_version, mfa_enabled, true AS mfa_mandatory
+                    FROM public.platform_users
+                    WHERE id = :userId
+                    """;
+            case SHOPPER -> """
+                    SELECT id, tenant_id, normalized_email, password_hash, display_name,
+                           status, verified_at, last_login_at, credential_version,
+                           false AS mfa_enabled, false AS mfa_mandatory
+                    FROM public.shopper_identities
+                    WHERE tenant_id = :tenantId AND id = :userId
+                    """;
+        };
+    }
+
     static String lockIdentityById(AuthAudience audience) {
         return switch (audience) {
             case MERCHANT -> """
@@ -274,6 +298,14 @@ final class PoolSqlRegistry {
                     WHERE tenant_id = :tenantId AND id = :sessionId AND revoked_at IS NULL
                     """;
         };
+    }
+
+    static String updateMerchantSessionAuthState() {
+        return """
+                UPDATE public.merchant_sessions
+                SET auth_state = :authState, updated_at = :now
+                WHERE id = :sessionId AND revoked_at IS NULL
+                """;
     }
 
     static String revokeSingleSession(AuthAudience audience) {

@@ -1,5 +1,7 @@
 package com.commerceos.tenancy.application;
 
+import com.commerceos.identity.application.MerchantIdentityLookupService;
+import com.commerceos.identity.application.MerchantIdentityLookupService.MerchantIdentitySummary;
 import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.AuditResult;
@@ -8,6 +10,8 @@ import com.commerceos.shared.audit.TenantAuditEntry;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
+import com.commerceos.tenancy.application.MembershipModels.MembershipRecord;
+import com.commerceos.tenancy.application.MembershipModels.MembershipStatus;
 import com.commerceos.tenancy.application.TenantModels.CustomDomainChallenge;
 import com.commerceos.tenancy.application.TenantModels.DomainStatus;
 import com.commerceos.tenancy.application.TenantModels.DomainType;
@@ -21,6 +25,7 @@ import com.commerceos.tenancy.application.TenantModels.TlsEligibilityDecision;
 import com.commerceos.tenancy.application.TenantModels.TlsStatus;
 import com.commerceos.tenancy.application.TenantModels.VerifiedDomainLookup;
 import com.commerceos.tenancy.internal.config.TenancyProperties;
+import com.commerceos.tenancy.internal.persistence.RbacJdbcRepository;
 import com.commerceos.tenancy.internal.persistence.TenancyJdbcRepository;
 import com.commerceos.tenancy.internal.persistence.TenancyJdbcRepository.IdempotencyRecord;
 import java.nio.charset.StandardCharsets;
@@ -37,6 +42,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -61,6 +67,8 @@ public class TenantProvisioningService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final TenancyJdbcRepository repository;
+    private final RbacJdbcRepository rbacRepository;
+    private final MerchantIdentityLookupService merchantIdentityLookup;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final AuditRecorder auditRecorder;
     private final TenancyProperties properties;
@@ -70,6 +78,8 @@ public class TenantProvisioningService {
 
     public TenantProvisioningService(
             TenancyJdbcRepository repository,
+            RbacJdbcRepository rbacRepository,
+            MerchantIdentityLookupService merchantIdentityLookup,
             TenantTransactionExecutor tenantTxExecutor,
             AuditRecorder auditRecorder,
             TenancyProperties properties,
@@ -77,6 +87,9 @@ public class TenantProvisioningService {
             Clock clock,
             PlatformTransactionManager transactionManager) {
         this.repository = Objects.requireNonNull(repository, "repository must not be null");
+        this.rbacRepository = Objects.requireNonNull(rbacRepository, "rbacRepository must not be null");
+        this.merchantIdentityLookup =
+                Objects.requireNonNull(merchantIdentityLookup, "merchantIdentityLookup must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
@@ -87,7 +100,42 @@ public class TenantProvisioningService {
     }
 
     public ProvisionTenantResult provisionTenant(ProvisionTenantCommand command) {
+        return executeProvisionTenant(command, null);
+    }
+
+    public ProvisionTenantResult provisionTenantWithOwner(ProvisionTenantCommand command, UUID ownerMerchantUserId) {
+        Objects.requireNonNull(ownerMerchantUserId, "ownerMerchantUserId must not be null");
+        return executeProvisionTenant(command, ownerMerchantUserId);
+    }
+
+    public UUID assignInitialOwner(UUID tenantId, UUID ownerMerchantUserId, ActorType actorType, String actorId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(ownerMerchantUserId, "ownerMerchantUserId must not be null");
+        Objects.requireNonNull(actorType, "actorType must not be null");
+        MerchantIdentitySummary owner = requireVerifiedActiveMerchant(ownerMerchantUserId);
+        Instant now = clock.instant();
+
+        return txTemplate.execute(status -> {
+            TenantRecord tenant = repository
+                    .lockTenantById(tenantId)
+                    .orElseThrow(() -> CommerceOsException.notFound("Tenant was not found."));
+            if (tenant.status() == TenantStatus.ARCHIVED) {
+                throw CommerceOsException.conflict("Archived tenants cannot receive an initial owner.");
+            }
+            if (rbacRepository.countActiveOwners(tenantId) > 0) {
+                throw CommerceOsException.conflict("Tenant already has an active OWNER membership.");
+            }
+            UUID membershipId = insertOrReactivateInitialOwner(tenantId, owner.userId(), now);
+            recordInitialOwnerAudit(tenantId, membershipId, owner.userId(), actorType, actorId, now);
+            return membershipId;
+        });
+    }
+
+    private ProvisionTenantResult executeProvisionTenant(ProvisionTenantCommand command, UUID ownerMerchantUserId) {
         Objects.requireNonNull(command, "command must not be null");
+        if (ownerMerchantUserId != null) {
+            requireVerifiedActiveMerchant(ownerMerchantUserId);
+        }
         String provisionKey = normalizeProvisionKey(command.provisionKey());
         String slug = SubdomainPolicy.normalizeAndValidateSlug(command.slug(), extraReservedSlugs());
         String cleanName = normalizeDisplayName(command.name());
@@ -98,8 +146,9 @@ public class TenantProvisioningService {
         String primaryHost = SubdomainPolicy.managedSubdomainHost(slug, properties.baseDomain());
 
         String keyHash = sha256Hex(provisionKey);
-        String requestHash = sha256Hex(
-                slug + "|" + cleanName + "|" + timezone + "|" + safeNull(legalName) + "|" + safeNull(supportEmail));
+        String ownerSuffix = ownerMerchantUserId != null ? "|owner:" + ownerMerchantUserId : "";
+        String requestHash = sha256Hex(slug + "|" + cleanName + "|" + timezone + "|" + safeNull(legalName) + "|"
+                + safeNull(supportEmail) + ownerSuffix);
         Instant now = clock.instant();
 
         return txTemplate.execute(status -> {
@@ -154,11 +203,89 @@ public class TenantProvisioningService {
             String checklistJson = jsonMapper.writeValueAsString(initialOnboardingChecklist());
             repository.insertOnboardingState(UUID.randomUUID(), tenantId, checklistJson, now);
 
+            if (ownerMerchantUserId != null) {
+                UUID ownerMembershipId = insertOrReactivateInitialOwner(tenantId, ownerMerchantUserId, now);
+                recordInitialOwnerAudit(
+                        tenantId, ownerMembershipId, ownerMerchantUserId, ActorType.SYSTEM, "system:provisioner", now);
+            }
+
             repository.completePlatformIdempotency(idemId, tenantId, "PROVISIONED");
             recordDualProvisionAudit(tenantId, slug, primaryHost, now);
 
             return new ProvisionTenantResult(tenantId, slug, primaryHost, TenantStatus.ACTIVE, false, false);
         });
+    }
+
+    private MerchantIdentitySummary requireVerifiedActiveMerchant(UUID merchantUserId) {
+        MerchantIdentitySummary merchant = merchantIdentityLookup
+                .findByUserId(merchantUserId)
+                .orElseThrow(() -> CommerceOsException.validationFailed(
+                        "Owner merchant user was not found.",
+                        java.util.List.of(new com.commerceos.shared.error.FieldViolation(
+                                "/ownerMerchantUserId", "Owner merchant user not found", "OWNER_NOT_FOUND"))));
+        if (!merchant.active()) {
+            throw CommerceOsException.conflict("Owner merchant account must be active.");
+        }
+        if (!merchant.emailVerified()) {
+            throw CommerceOsException.forbidden("Owner merchant account must have a verified email address.");
+        }
+        return merchant;
+    }
+
+    private UUID insertOrReactivateInitialOwner(UUID tenantId, UUID ownerMerchantUserId, Instant now) {
+        Optional<MembershipRecord> existing =
+                rbacRepository.lockMembershipByUserAndTenant(tenantId, ownerMerchantUserId);
+        if (existing.isPresent()) {
+            rbacRepository.reactivateMembership(
+                    tenantId, existing.get().id(), SystemRole.OWNER, Set.of(), ownerMerchantUserId, now);
+            return existing.get().id();
+        }
+        UUID membershipId = UUID.randomUUID();
+        rbacRepository.insertMembership(
+                membershipId,
+                tenantId,
+                ownerMerchantUserId,
+                SystemRole.OWNER,
+                Set.of(),
+                MembershipStatus.ACTIVE,
+                ownerMerchantUserId,
+                now);
+        return membershipId;
+    }
+
+    private void recordInitialOwnerAudit(
+            UUID tenantId,
+            UUID membershipId,
+            UUID ownerMerchantUserId,
+            ActorType actorType,
+            String actorId,
+            Instant now) {
+        String resolvedActorId = (actorId == null || actorId.isBlank()) ? "system:provisioner" : actorId;
+        String traceId = MDC.get("traceId");
+        Map<String, Object> meta = Map.of(
+                "ownerMerchantUserId", ownerMerchantUserId.toString(),
+                "role", SystemRole.OWNER.name());
+        auditRecorder.recordTenant(new TenantAuditEntry(
+                tenantId,
+                resolvedActorId,
+                actorType,
+                null,
+                "STAFF_INITIAL_OWNER_ASSIGNED",
+                "membership:" + membershipId,
+                AuditResult.SUCCESS,
+                meta,
+                now,
+                traceId));
+        auditRecorder.recordPlatform(new PlatformAuditEntry(
+                resolvedActorId,
+                actorType,
+                "STAFF_INITIAL_OWNER_ASSIGNED",
+                "membership:" + membershipId,
+                tenantId,
+                AuditResult.SUCCESS,
+                meta,
+                now,
+                traceId));
     }
 
     public void publishStorefront(UUID tenantId, String actorId) {

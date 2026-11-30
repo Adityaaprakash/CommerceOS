@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(6);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("008");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(9);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("011");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(8);
+        assertThat(fullMigrate.info().applied()).hasSize(11);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -168,6 +168,11 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[5].getScript()).isEqualTo("V006__plans_entitlements_seed.sql");
         assertThat(fullMigrate.info().applied()[6].getScript()).isEqualTo("V007__tenant_fks_and_force_rls.sql");
         assertThat(fullMigrate.info().applied()[7].getScript()).isEqualTo("V008__rls_lookup_functions.sql");
+        assertThat(fullMigrate.info().applied()[8].getScript())
+                .isEqualTo("V009__rbac_memberships_invitations_grants.sql");
+        assertThat(fullMigrate.info().applied()[9].getScript()).isEqualTo("V010__rbac_security_definer_lookups.sql");
+        assertThat(fullMigrate.info().applied()[10].getScript())
+                .isEqualTo("V011__audit_support_grant_composite_fk.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
@@ -407,7 +412,7 @@ class PostgresRolesAndFlywayIntegrationTest {
 
     @Test
     @Order(7)
-    void v005ToV008TenancyForceRlsPlansAndLookupFunctionEnforceCatalogAndPrivilegeSecurity() throws Exception {
+    void v005ToV010TenancyRbacForceRlsAndLookupFunctionsEnforceCatalogAndPrivilegeSecurity() throws Exception {
         String[] tenantScopedTables = {
             "tenant_settings",
             "onboarding_states",
@@ -415,9 +420,11 @@ class PostgresRolesAndFlywayIntegrationTest {
             "shopper_sessions",
             "shopper_verification_tokens",
             "audit_logs",
-            "outbox_events"
+            "outbox_events",
+            "memberships",
+            "staff_invitations"
         };
-        String[] allV005V006Tables = {
+        String[] allV005ToV009Tables = {
             "public.tenants",
             "public.reserved_subdomains",
             "public.tenant_domains",
@@ -425,11 +432,14 @@ class PostgresRolesAndFlywayIntegrationTest {
             "public.onboarding_states",
             "public.platform_idempotency_records",
             "public.plans",
-            "public.entitlements"
+            "public.entitlements",
+            "public.memberships",
+            "public.staff_invitations",
+            "public.support_grants"
         };
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
-            for (String table : allV005V006Tables) {
+            for (String table : allV005ToV009Tables) {
                 for (String priv : new String[] {"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"}) {
                     assertThat(queryBoolean(migConn, "SELECT has_table_privilege('public', ?, ?)", table, priv))
                             .as("PUBLIC must not hold %s on %s", priv, table)
@@ -461,23 +471,23 @@ class PostgresRolesAndFlywayIntegrationTest {
                         .isTrue();
             }
 
-            // resolve_verified_domain owned by rls_lookup_owner, SECURITY DEFINER, search_path pinned, PUBLIC denied.
+            // Lookup SECURITY DEFINER functions owned by rls_lookup_owner, search_path pinned, PUBLIC denied.
             String fnMetaQuery =
                     "SELECT r.rolname = 'rls_lookup_owner' AND p.prosecdef AND array_to_string(p.proconfig, ',') = 'search_path=pg_catalog, public' "
                             + "FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_roles r ON r.oid = p.proowner "
                             + "WHERE n.nspname = 'public' AND p.proname = ?";
-            assertThat(queryBoolean(migConn, fnMetaQuery, "resolve_verified_domain"))
-                    .isTrue();
-            assertThat(
-                            queryBoolean(
-                                    migConn,
-                                    "SELECT has_function_privilege('public', 'public.resolve_verified_domain(text)', 'EXECUTE')"))
-                    .isFalse();
-            assertThat(
-                            queryBoolean(
-                                    migConn,
-                                    "SELECT has_function_privilege('app_runtime', 'public.resolve_verified_domain(text)', 'EXECUTE')"))
-                    .isTrue();
+            for (String[] fnSpec : new String[][] {
+                {"resolve_verified_domain", "public.resolve_verified_domain(text)"},
+                {"list_merchant_memberships", "public.list_merchant_memberships(uuid)"},
+                {"resolve_staff_invitation", "public.resolve_staff_invitation(text)"}
+            }) {
+                assertThat(queryBoolean(migConn, fnMetaQuery, fnSpec[0])).isTrue();
+                assertThat(queryBoolean(migConn, "SELECT has_function_privilege('public', ?, 'EXECUTE')", fnSpec[1]))
+                        .isFalse();
+                assertThat(queryBoolean(
+                                migConn, "SELECT has_function_privilege('app_runtime', ?, 'EXECUTE')", fnSpec[1]))
+                        .isTrue();
+            }
         }
     }
 

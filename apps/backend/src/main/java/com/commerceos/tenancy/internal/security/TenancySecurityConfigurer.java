@@ -3,6 +3,7 @@ package com.commerceos.tenancy.internal.security;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.security.SecurityChainContribution;
+import com.commerceos.tenancy.application.MerchantAuthorizationGuard;
 import com.commerceos.tenancy.internal.config.TenancyProperties;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -24,13 +25,14 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
  * Registers fail-closed security controls for internal tenancy endpoints
- * ({@code /internal/domains/tls-eligible}), rejecting session cookies, missing/invalid
- * internal control tokens, and non-allowlisted callers.
+ * ({@code /internal/domains/tls-eligible}) and merchant workspace authorization filtering
+ * ({@code /api/v1/merchant/**}).
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -46,12 +48,25 @@ public class TenancySecurityConfigurer {
             TenancyProperties properties,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) {
         InternalControlAuthFilter filter = new InternalControlAuthFilter(properties, exceptionResolver);
-        return http -> http.addFilterBefore(
-                        filter, org.springframework.security.web.authentication.AnonymousAuthenticationFilter.class)
+        return http -> http.addFilterBefore(filter, AnonymousAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.GET, "/internal/domains/tls-eligible")
                         .hasAuthority(ROLE_INTERNAL_CONTROL)
                         .requestMatchers("/internal/**")
                         .denyAll());
+    }
+
+    @Bean
+    SecurityChainContribution merchantWorkspaceSecurityContribution(
+            MerchantAuthorizationGuard authorizationGuard,
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) {
+        MerchantWorkspaceFilter workspaceFilter = new MerchantWorkspaceFilter(authorizationGuard, exceptionResolver);
+        return http -> http.addFilterBefore(workspaceFilter, AnonymousAuthenticationFilter.class)
+                .authorizeHttpRequests(auth -> auth.requestMatchers(
+                                "/api/v1/merchant/staff",
+                                "/api/v1/merchant/staff/invitations",
+                                "/api/v1/merchant/staff/invitations/accept",
+                                "/api/v1/merchant/staff/**")
+                        .hasRole("MERCHANT"));
     }
 
     static final class InternalControlAuthFilter extends OncePerRequestFilter {

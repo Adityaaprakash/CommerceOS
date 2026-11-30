@@ -46,6 +46,10 @@ public class CommerceOsException extends RuntimeException {
         return new CommerceOsException(errorCode, safeDetail);
     }
 
+    public static CommerceOsException of(ApiErrorCode errorCode, String safeDetail, List<FieldViolation> violations) {
+        return new CommerceOsException(errorCode, safeDetail, violations, null);
+    }
+
     public static CommerceOsException rateLimited(String safeDetail, long retryAfterSeconds) {
         return new CommerceOsException(
                 ApiErrorCode.RATE_LIMIT_EXCEEDED, safeDetail, List.of(), Math.max(1L, retryAfterSeconds), null);

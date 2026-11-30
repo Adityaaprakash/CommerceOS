@@ -30,6 +30,7 @@ commerceos:
     allow-direct-host-resolution: ${COMMERCEOS_TENANCY_ALLOW_DIRECT_HOST:true}
     require-tls-active: ${COMMERCEOS_TENANCY_REQUIRE_TLS_ACTIVE:false}
     seed-demo-tenants: ${COMMERCEOS_TENANCY_SEED_DEMO_TENANTS:true}
+    merchant-portal-origin: ${COMMERCEOS_TENANCY_MERCHANT_ORIGIN:http://localhost:5173}
   auth:
     cookie:
       secure: ${COMMERCEOS_AUTH_COOKIE_SECURE:false}

@@ -115,3 +115,5 @@ commerceos:
     allow-direct-host-resolution: false
     require-tls-active: ${COMMERCEOS_TENANCY_REQUIRE_TLS_ACTIVE:true}
     seed-demo-tenants: false
+    merchant-portal-origin: ${COMMERCEOS_TENANCY_MERCHANT_ORIGIN:}
+    staff-invitation-ttl: 72h

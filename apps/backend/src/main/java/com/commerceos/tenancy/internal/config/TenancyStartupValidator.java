@@ -45,6 +45,10 @@ public class TenancyStartupValidator implements InitializingBean {
         if (properties.internalSignatureFutureSkew().isNegative()) {
             throw new IllegalStateException("commerceos.tenancy.internal-signature-future-skew must not be negative");
         }
+        if (properties.staffInvitationTtl().isZero()
+                || properties.staffInvitationTtl().isNegative()) {
+            throw new IllegalStateException("commerceos.tenancy.staff-invitation-ttl must be positive");
+        }
         if (hasText(properties.internalHmacSecret())) {
             requireValidBase64Key(properties.internalHmacSecret(), "commerceos.tenancy.internal-hmac-secret");
         }
@@ -70,6 +74,11 @@ public class TenancyStartupValidator implements InitializingBean {
         }
         if (properties.seedDemoTenants()) {
             throw new IllegalStateException("Production profile forbids commerceos.tenancy.seed-demo-tenants=true");
+        }
+        if (!hasText(properties.merchantPortalOrigin())
+                || !properties.merchantPortalOrigin().startsWith("https://")) {
+            throw new IllegalStateException(
+                    "Production profile requires an HTTPS commerceos.tenancy.merchant-portal-origin");
         }
     }
 

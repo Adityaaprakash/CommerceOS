@@ -61,7 +61,9 @@ public class IdentitySecurityConfigurer {
                                 "/api/v1/auth/password/reset")
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout", "/api/v1/auth/mfa/**")
-                        .hasAnyAuthority("STATE_AUTHENTICATED", "STATE_MFA_ENROLL_REQUIRED", "STATE_MFA_CHALLENGE"));
+                        .hasAnyAuthority("STATE_AUTHENTICATED", "STATE_MFA_ENROLL_REQUIRED", "STATE_MFA_CHALLENGE")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/workspaces")
+                        .hasRole("MERCHANT"));
     }
 
     private static CorsConfigurationSource buildStrictCorsSource(
@@ -91,7 +93,15 @@ public class IdentitySecurityConfigurer {
             config.setAllowedOrigins(new ArrayList<>(allowed));
             config.setAllowCredentials(true);
             config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-            config.setAllowedHeaders(List.of("Content-Type", "X-CSRF-Token", "X-Correlation-Id", "X-Request-Id"));
+            config.setAllowedHeaders(List.of(
+                    "Content-Type",
+                    "X-CSRF-Token",
+                    "X-Correlation-Id",
+                    "X-Request-Id",
+                    "X-Tenant-Id",
+                    "If-Match",
+                    "Idempotency-Key"));
+            config.setExposedHeaders(List.of("ETag"));
             config.setMaxAge(3600L);
             return config;
         };

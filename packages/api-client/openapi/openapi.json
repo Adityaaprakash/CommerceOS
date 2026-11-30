@@ -1,6 +1,206 @@
 {
   "components": {
     "schemas": {
+      "AcceptInvitationResult": {
+        "properties": {
+          "effectivePermissions": {
+            "items": {
+              "enum": [
+                "STORE_SETTINGS_MANAGE",
+                "TAX_MANAGE",
+                "INTEGRATIONS_MANAGE",
+                "BILLING_MANAGE",
+                "STAFF_ADMIN",
+                "CATALOG_READ",
+                "CATALOG_WRITE",
+                "INVENTORY_MANAGE",
+                "INVENTORY_FULFILMENT_ADJUST",
+                "ORDER_VIEW",
+                "ORDER_FULFILMENT_VIEW",
+                "ORDER_FULFIL_SHIP",
+                "ORDER_CANCEL_APPROVE",
+                "REFUND_INITIATE",
+                "FINANCE_EXPORT",
+                "THEME_PUBLISH",
+                "AUDIT_VIEW_FULL",
+                "AUDIT_VIEW_SCOPED"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "extraPermissions": {
+            "items": {
+              "enum": [
+                "STORE_SETTINGS_MANAGE",
+                "TAX_MANAGE",
+                "INTEGRATIONS_MANAGE",
+                "BILLING_MANAGE",
+                "STAFF_ADMIN",
+                "CATALOG_READ",
+                "CATALOG_WRITE",
+                "INVENTORY_MANAGE",
+                "INVENTORY_FULFILMENT_ADJUST",
+                "ORDER_VIEW",
+                "ORDER_FULFILMENT_VIEW",
+                "ORDER_FULFIL_SHIP",
+                "ORDER_CANCEL_APPROVE",
+                "REFUND_INITIATE",
+                "FINANCE_EXPORT",
+                "THEME_PUBLISH",
+                "AUDIT_VIEW_FULL",
+                "AUDIT_VIEW_SCOPED"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "membershipId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mfaEnrollmentRequired": {
+            "type": "boolean"
+          },
+          "systemRole": {
+            "enum": ["OWNER", "MANAGER", "CATALOG", "FULFILMENT", "FINANCE"],
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AcceptStaffInvitationRequest": {
+        "description": "Request to accept an opaque single-use staff invitation token.",
+        "properties": {
+          "token": {
+            "maxLength": 512,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["token"],
+        "type": "object"
+      },
+      "CreateInvitationResult": {
+        "properties": {
+          "emailMasked": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "extraPermissions": {
+            "items": {
+              "enum": [
+                "STORE_SETTINGS_MANAGE",
+                "TAX_MANAGE",
+                "INTEGRATIONS_MANAGE",
+                "BILLING_MANAGE",
+                "STAFF_ADMIN",
+                "CATALOG_READ",
+                "CATALOG_WRITE",
+                "INVENTORY_MANAGE",
+                "INVENTORY_FULFILMENT_ADJUST",
+                "ORDER_VIEW",
+                "ORDER_FULFILMENT_VIEW",
+                "ORDER_FULFIL_SHIP",
+                "ORDER_CANCEL_APPROVE",
+                "REFUND_INITIATE",
+                "FINANCE_EXPORT",
+                "THEME_PUBLISH",
+                "AUDIT_VIEW_FULL",
+                "AUDIT_VIEW_SCOPED"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "invitationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": ["PENDING", "ACCEPTED", "REVOKED", "EXPIRED"],
+            "type": "string"
+          },
+          "systemRole": {
+            "enum": ["OWNER", "MANAGER", "CATALOG", "FULFILMENT", "FINANCE"],
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CreateStaffInvitationRequest": {
+        "description": "Request to create a single-use, expiring staff invitation email.",
+        "properties": {
+          "email": {
+            "format": "email",
+            "maxLength": 320,
+            "minLength": 0,
+            "type": "string"
+          },
+          "extraPermissions": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 0,
+            "type": "array"
+          },
+          "systemRole": {
+            "enum": ["OWNER", "MANAGER", "CATALOG", "FULFILMENT", "FINANCE"],
+            "type": "string"
+          }
+        },
+        "required": ["email", "systemRole"],
+        "type": "object"
+      },
+      "CreateSupportGrantRequest": {
+        "description": "Request to initiate a temporary scoped support grant (<= 60 minutes).",
+        "properties": {
+          "durationMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "operatorId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 5,
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 0,
+            "type": "array"
+          },
+          "targetTenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ticketRef": {
+            "maxLength": 64,
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "required": ["reason", "scopes", "targetTenantId", "ticketRef"],
+        "type": "object"
+      },
       "CsrfTokenResponse": {
         "description": "CSRF synchronizer token bound to the current browser/session context.",
         "properties": {
@@ -57,6 +257,80 @@
           }
         },
         "required": ["email", "password"],
+        "type": "object"
+      },
+      "MerchantWorkspaceSummary": {
+        "properties": {
+          "effectivePermissions": {
+            "items": {
+              "enum": [
+                "STORE_SETTINGS_MANAGE",
+                "TAX_MANAGE",
+                "INTEGRATIONS_MANAGE",
+                "BILLING_MANAGE",
+                "STAFF_ADMIN",
+                "CATALOG_READ",
+                "CATALOG_WRITE",
+                "INVENTORY_MANAGE",
+                "INVENTORY_FULFILMENT_ADJUST",
+                "ORDER_VIEW",
+                "ORDER_FULFILMENT_VIEW",
+                "ORDER_FULFIL_SHIP",
+                "ORDER_CANCEL_APPROVE",
+                "REFUND_INITIATE",
+                "FINANCE_EXPORT",
+                "THEME_PUBLISH",
+                "AUDIT_VIEW_FULL",
+                "AUDIT_VIEW_SCOPED"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "extraPermissions": {
+            "items": {
+              "enum": [
+                "STORE_SETTINGS_MANAGE",
+                "TAX_MANAGE",
+                "INTEGRATIONS_MANAGE",
+                "BILLING_MANAGE",
+                "STAFF_ADMIN",
+                "CATALOG_READ",
+                "CATALOG_WRITE",
+                "INVENTORY_MANAGE",
+                "INVENTORY_FULFILMENT_ADJUST",
+                "ORDER_VIEW",
+                "ORDER_FULFILMENT_VIEW",
+                "ORDER_FULFIL_SHIP",
+                "ORDER_CANCEL_APPROVE",
+                "REFUND_INITIATE",
+                "FINANCE_EXPORT",
+                "THEME_PUBLISH",
+                "AUDIT_VIEW_FULL",
+                "AUDIT_VIEW_SCOPED"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mfaMandatory": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "systemRole": {
+            "enum": ["OWNER", "MANAGER", "CATALOG", "FULFILMENT", "FINANCE"],
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "MfaEnrollConfirmResponse": {
@@ -184,6 +458,17 @@
         "required": ["displayName", "email", "password"],
         "type": "object"
       },
+      "RevokeSupportGrantRequest": {
+        "description": "Optional reason when revoking a support grant.",
+        "properties": {
+          "reason": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "SessionResponse": {
         "description": "Audience-scoped current session inspection summary.",
         "properties": {
@@ -236,6 +521,260 @@
         },
         "type": "object"
       },
+      "StaffInvitationListResponse": {
+        "description": "Staff invitations within the active merchant workspace.",
+        "properties": {
+          "invitations": {
+            "items": {
+              "$ref": "#/components/schemas/StaffInvitationSummary"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "StaffInvitationSummary": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "emailMasked": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "extraPermissions": {
+            "items": {
+              "enum": [
+                "STORE_SETTINGS_MANAGE",
+                "TAX_MANAGE",
+                "INTEGRATIONS_MANAGE",
+                "BILLING_MANAGE",
+                "STAFF_ADMIN",
+                "CATALOG_READ",
+                "CATALOG_WRITE",
+                "INVENTORY_MANAGE",
+                "INVENTORY_FULFILMENT_ADJUST",
+                "ORDER_VIEW",
+                "ORDER_FULFILMENT_VIEW",
+                "ORDER_FULFIL_SHIP",
+                "ORDER_CANCEL_APPROVE",
+                "REFUND_INITIATE",
+                "FINANCE_EXPORT",
+                "THEME_PUBLISH",
+                "AUDIT_VIEW_FULL",
+                "AUDIT_VIEW_SCOPED"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "invitationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": ["PENDING", "ACCEPTED", "REVOKED", "EXPIRED"],
+            "type": "string"
+          },
+          "systemRole": {
+            "enum": ["OWNER", "MANAGER", "CATALOG", "FULFILMENT", "FINANCE"],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StaffListResponse": {
+        "description": "Staff memberships within the active merchant workspace.",
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/StaffMemberSummary"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "StaffMemberSummary": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "effectivePermissions": {
+            "items": {
+              "enum": [
+                "STORE_SETTINGS_MANAGE",
+                "TAX_MANAGE",
+                "INTEGRATIONS_MANAGE",
+                "BILLING_MANAGE",
+                "STAFF_ADMIN",
+                "CATALOG_READ",
+                "CATALOG_WRITE",
+                "INVENTORY_MANAGE",
+                "INVENTORY_FULFILMENT_ADJUST",
+                "ORDER_VIEW",
+                "ORDER_FULFILMENT_VIEW",
+                "ORDER_FULFIL_SHIP",
+                "ORDER_CANCEL_APPROVE",
+                "REFUND_INITIATE",
+                "FINANCE_EXPORT",
+                "THEME_PUBLISH",
+                "AUDIT_VIEW_FULL",
+                "AUDIT_VIEW_SCOPED"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "emailMasked": {
+            "type": "string"
+          },
+          "extraPermissions": {
+            "items": {
+              "enum": [
+                "STORE_SETTINGS_MANAGE",
+                "TAX_MANAGE",
+                "INTEGRATIONS_MANAGE",
+                "BILLING_MANAGE",
+                "STAFF_ADMIN",
+                "CATALOG_READ",
+                "CATALOG_WRITE",
+                "INVENTORY_MANAGE",
+                "INVENTORY_FULFILMENT_ADJUST",
+                "ORDER_VIEW",
+                "ORDER_FULFILMENT_VIEW",
+                "ORDER_FULFIL_SHIP",
+                "ORDER_CANCEL_APPROVE",
+                "REFUND_INITIATE",
+                "FINANCE_EXPORT",
+                "THEME_PUBLISH",
+                "AUDIT_VIEW_FULL",
+                "AUDIT_VIEW_SCOPED"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "membershipId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "merchantUserId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": ["ACTIVE", "SUSPENDED", "REVOKED"],
+            "type": "string"
+          },
+          "systemRole": {
+            "enum": ["OWNER", "MANAGER", "CATALOG", "FULFILMENT", "FINANCE"],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "SupportGrantListResponse": {
+        "description": "Support grant collection response.",
+        "properties": {
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/SupportGrantSummary"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SupportGrantSummary": {
+        "description": "Temporary scoped platform support grant summary.",
+        "properties": {
+          "approvedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "approvedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "grantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "operatorId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "revokedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revokedBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "enum": [
+                "SUPPORT_TENANT_READ",
+                "SUPPORT_ORDER_INSPECT",
+                "SUPPORT_OUTBOX_REPLAY",
+                "SUPPORT_WEBHOOK_INSPECT",
+                "SUPPORT_AUDIT_READ",
+                "SUPPORT_DOMAIN_DIAGNOSE"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": ["PENDING_APPROVAL", "APPROVED", "REVOKED"],
+            "type": "string"
+          },
+          "targetTenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ticketRef": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "TotpCodeRequest": {
         "description": "6-digit TOTP authenticator code submission.",
         "properties": {
@@ -248,6 +787,25 @@
         "required": ["code"],
         "type": "object"
       },
+      "UpdateStaffRoleRequest": {
+        "description": "Request to update a staff member's fixed role and optional explicit extra permissions.",
+        "properties": {
+          "extraPermissions": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 0,
+            "type": "array"
+          },
+          "systemRole": {
+            "enum": ["OWNER", "MANAGER", "CATALOG", "FULFILMENT", "FINANCE"],
+            "type": "string"
+          }
+        },
+        "required": ["systemRole"],
+        "type": "object"
+      },
       "VerifyEmailRequest": {
         "description": "Single-use email verification payload.",
         "properties": {
@@ -258,6 +816,18 @@
           }
         },
         "required": ["token"],
+        "type": "object"
+      },
+      "WorkspaceListResponse": {
+        "description": "Authorized workspaces available to the authenticated merchant user.",
+        "properties": {
+          "workspaces": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantWorkspaceSummary"
+            },
+            "type": "array"
+          }
+        },
         "type": "object"
       }
     }
@@ -646,6 +1216,460 @@
         "summary": "Request a new verification email with non-enumerating acknowledgment",
         "tags": ["Authentication"]
       }
+    },
+    "/api/v1/auth/workspaces": {
+      "get": {
+        "operationId": "listAuthorizedWorkspaces",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List authorized merchant workspaces for the authenticated merchant session",
+        "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/merchant/staff": {
+      "get": {
+        "operationId": "listStaff",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List staff memberships in the selected workspace",
+        "tags": ["Merchant Staff"]
+      }
+    },
+    "/api/v1/merchant/staff/invitations": {
+      "get": {
+        "operationId": "listInvitations",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffInvitationListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List workspace staff invitations (masked emails, zero raw tokens)",
+        "tags": ["Merchant Staff"]
+      },
+      "post": {
+        "operationId": "createInvitation",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStaffInvitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateInvitationResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create an expiring single-use staff invitation (OWNER step-up MFA)",
+        "tags": ["Merchant Staff"]
+      }
+    },
+    "/api/v1/merchant/staff/invitations/accept": {
+      "post": {
+        "operationId": "acceptInvitation",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptStaffInvitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptInvitationResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Accept a single-use staff invitation as the matching verified merchant user",
+        "tags": ["Merchant Staff"]
+      }
+    },
+    "/api/v1/merchant/staff/invitations/{invitationId}": {
+      "delete": {
+        "operationId": "revokeInvitation",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invitationId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffInvitationSummary"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Revoke a pending workspace staff invitation (OWNER step-up MFA)",
+        "tags": ["Merchant Staff"]
+      }
+    },
+    "/api/v1/merchant/staff/{membershipId}": {
+      "delete": {
+        "operationId": "revokeMember",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "membershipId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffMemberSummary"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Revoke an active staff membership with race-safe last-owner protection",
+        "tags": ["Merchant Staff"]
+      },
+      "patch": {
+        "operationId": "updateMemberRole",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "membershipId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStaffRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffMemberSummary"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Update a staff member's fixed role and optional extra permissions (OWNER step-up MFA)",
+        "tags": ["Merchant Staff"]
+      }
+    },
+    "/api/v1/platform/support-grants": {
+      "get": {
+        "operationId": "listGrants",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportGrantListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List support grants (optionally filtered by target tenant)",
+        "tags": ["Platform Support Grants"]
+      },
+      "post": {
+        "operationId": "requestGrant",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSupportGrantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportGrantSummary"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Request a temporary (<= 60 min) scoped support grant (requires step-up MFA)",
+        "tags": ["Platform Support Grants"]
+      }
+    },
+    "/api/v1/platform/support-grants/{grantId}": {
+      "get": {
+        "operationId": "inspectGrant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "grantId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportGrantSummary"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Inspect a single temporary support grant by ID",
+        "tags": ["Platform Support Grants"]
+      }
+    },
+    "/api/v1/platform/support-grants/{grantId}/approve": {
+      "post": {
+        "operationId": "approveGrant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "grantId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportGrantSummary"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Approve a pending support grant by a second distinct platform operator (four-eyes)",
+        "tags": ["Platform Support Grants"]
+      }
+    },
+    "/api/v1/platform/support-grants/{grantId}/revoke": {
+      "post": {
+        "operationId": "revokeGrant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "grantId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeSupportGrantRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportGrantSummary"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Revoke an active or pending support grant immediately",
+        "tags": ["Platform Support Grants"]
+      }
     }
   },
   "servers": [
@@ -657,6 +1681,18 @@
   "tags": [
     {
       "description": "Audience-isolated identity, sessions, CSRF, MFA, and recovery APIs",
+      "name": "Authentication"
+    },
+    {
+      "description": "Workspace membership, RBAC roles, extra grants, and staff invitations",
+      "name": "Merchant Staff"
+    },
+    {
+      "description": "Dual-control time-bounded platform support grant workflows",
+      "name": "Platform Support Grants"
+    },
+    {
+      "description": "Identity, session, and workspace discovery endpoints",
       "name": "Authentication"
     }
   ]

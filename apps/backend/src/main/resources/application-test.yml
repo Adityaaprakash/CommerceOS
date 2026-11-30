@@ -9,6 +9,7 @@ commerceos:
     trust-forwarded-host: false
     require-tls-active: false
     seed-demo-tenants: false
+    merchant-portal-origin: https://merchant.commerceos.test
   auth:
     cookie:
       secure: true

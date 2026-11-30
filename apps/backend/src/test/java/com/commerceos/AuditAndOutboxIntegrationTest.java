@@ -152,7 +152,7 @@ class AuditAndOutboxIntegrationTest {
                 .provisionTenant(new ProvisionTenantCommand(
                         "audit-test-tenant-key", "kitroom", "Kitroom", "Asia/Kolkata", null, null))
                 .tenantId();
-        UUID grantId = UUID.randomUUID();
+        UUID grantId = null;
 
         String syntheticKey = "rzp_live_" + "1234567890";
         String syntheticJwt = "eyJhbGciOiJIUzI1NiJ9." + "aaa.bbb";

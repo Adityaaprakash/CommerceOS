@@ -3,12 +3,20 @@
  * Generated endpoint types and contracts are re-exported from `./generated`.
  */
 
+import type { MerchantWorkspaceSummary, SupportGrantSummary } from "./generated";
+
 export type {
+  AcceptInvitationResult,
+  AcceptStaffInvitationRequest,
   ClientOptions as OpenApiClientOptions,
+  CreateInvitationResult,
+  CreateStaffInvitationRequest,
+  CreateSupportGrantRequest,
   CsrfTokenResponse,
   EmailActionRequest,
   GenericAcceptedResponse,
   LoginRequest,
+  MerchantWorkspaceSummary,
   MfaEnrollConfirmResponse,
   MfaEnrollResponse,
   MfaRecoveryRequest,
@@ -16,12 +24,30 @@ export type {
   PasswordResetRequest,
   RecoveryCodesResponse,
   RegisterRequest,
+  RevokeSupportGrantRequest,
   SessionResponse,
+  StaffInvitationListResponse,
+  StaffInvitationSummary,
+  StaffListResponse,
+  StaffMemberSummary,
+  SupportGrantListResponse,
+  SupportGrantSummary,
   TotpCodeRequest,
+  UpdateStaffRoleRequest,
   VerifyEmailRequest,
+  WorkspaceListResponse,
 } from "./generated";
 
+export type SystemRole = NonNullable<MerchantWorkspaceSummary["systemRole"]>;
+export type WorkspacePermission = NonNullable<
+  MerchantWorkspaceSummary["effectivePermissions"]
+>[number];
+export type GrantableExtraPermission = "REFUND_INITIATE" | "FINANCE_EXPORT" | "THEME_PUBLISH";
+export type SupportScope = NonNullable<SupportGrantSummary["scopes"]>[number];
+
 export const CSRF_HEADER_NAME = "X-CSRF-Token" as const;
+export const TENANT_HEADER_NAME = "X-Tenant-Id" as const;
+export const IF_MATCH_HEADER_NAME = "If-Match" as const;
 
 export interface MinorMoney {
   readonly amountMinor: number;
@@ -59,17 +85,33 @@ export function createApiClientConfig(config: ApiClientConfig): ApiClientConfig 
 export interface CredentialedRequestOptions {
   readonly method: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
   readonly csrfToken?: string;
+  readonly tenantId?: string;
+  readonly ifMatchVersion?: number | string;
   readonly body?: unknown;
   readonly headers?: Readonly<Record<string, string>>;
 }
 
 /**
- * Builds browser fetch options for HttpOnly cookie authentication with in-memory CSRF synchronizer header attachment.
+ * Builds browser fetch options for HttpOnly cookie authentication with explicit per-request
+ * {@code X-Tenant-Id}, {@code If-Match}, and in-memory CSRF synchronizer header attachment.
  */
 export function createCredentialedRequestInit(options: CredentialedRequestOptions): RequestInit {
   const headers: Record<string, string> = {
     ...(options.headers ?? {}),
   };
+  if (options.tenantId !== undefined) {
+    const trimmedTenantId = options.tenantId.trim();
+    if (trimmedTenantId.length === 0) {
+      throw new Error("tenantId must not be blank when supplied");
+    }
+    headers[TENANT_HEADER_NAME] = trimmedTenantId;
+  }
+  if (options.ifMatchVersion !== undefined) {
+    headers[IF_MATCH_HEADER_NAME] =
+      typeof options.ifMatchVersion === "number"
+        ? `"${options.ifMatchVersion}"`
+        : options.ifMatchVersion.trim();
+  }
   if (options.body !== undefined && headers["Content-Type"] === undefined) {
     headers["Content-Type"] = "application/json";
   }
@@ -84,4 +126,11 @@ export function createCredentialedRequestInit(options: CredentialedRequestOption
     headers,
     ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
   };
+}
+
+export function hasWorkspacePermission(
+  workspace: Pick<MerchantWorkspaceSummary, "effectivePermissions">,
+  permission: WorkspacePermission,
+): boolean {
+  return Boolean(workspace.effectivePermissions?.includes(permission));
 }

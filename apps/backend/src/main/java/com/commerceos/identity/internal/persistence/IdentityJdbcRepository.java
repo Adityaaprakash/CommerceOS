@@ -53,6 +53,16 @@ public class IdentityJdbcRepository {
                 .optional();
     }
 
+    public Optional<IdentityAccount> findById(AuthAudience audience, UUID tenantId, UUID userId) {
+        requireTenantIfShopper(audience, tenantId);
+        return jdbcClient
+                .sql(PoolSqlRegistry.selectIdentityById(audience))
+                .param("userId", userId)
+                .param("tenantId", tenantId)
+                .query((rs, rowNum) -> mapAccount(audience, rs))
+                .optional();
+    }
+
     public Optional<IdentityAccount> lockById(AuthAudience audience, UUID tenantId, UUID userId) {
         requireTenantIfShopper(audience, tenantId);
         return jdbcClient
@@ -212,6 +222,15 @@ public class IdentityJdbcRepository {
                 .param("sessionId", sessionId)
                 .param("lastSeenAt", toUtcOffset(lastSeenAt))
                 .param("expiresAt", toUtcOffset(newExpiresAt))
+                .update();
+    }
+
+    public void updateMerchantSessionAuthState(UUID sessionId, AuthSessionState authState, Instant now) {
+        jdbcClient
+                .sql(PoolSqlRegistry.updateMerchantSessionAuthState())
+                .param("sessionId", sessionId)
+                .param("authState", authState.name())
+                .param("now", toUtcOffset(now))
                 .update();
     }
 

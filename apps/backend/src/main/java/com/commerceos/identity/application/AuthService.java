@@ -33,6 +33,7 @@ import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.security.AuthAudience;
 import com.commerceos.shared.security.AuthSessionState;
 import com.commerceos.shared.security.AuthenticatedActor;
+import com.commerceos.shared.security.MerchantMfaRequirementPort;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -44,6 +45,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -77,6 +79,7 @@ public class AuthService {
     private final Clock clock;
     private final TransactionTemplate txTemplate;
     private final TenantTransactionExecutor tenantTxExecutor;
+    private final ObjectProvider<MerchantMfaRequirementPort> merchantMfaRequirementProvider;
 
     public AuthService(
             IdentityJdbcRepository repository,
@@ -91,7 +94,8 @@ public class AuthService {
             AuthProperties properties,
             Clock clock,
             PlatformTransactionManager transactionManager,
-            TenantTransactionExecutor tenantTxExecutor) {
+            TenantTransactionExecutor tenantTxExecutor,
+            ObjectProvider<MerchantMfaRequirementPort> merchantMfaRequirementProvider) {
         this.repository = Objects.requireNonNull(repository, "repository must not be null");
         this.passwordService = Objects.requireNonNull(passwordService, "passwordService must not be null");
         this.sessionService = Objects.requireNonNull(sessionService, "sessionService must not be null");
@@ -106,6 +110,8 @@ public class AuthService {
         this.txTemplate = new TransactionTemplate(
                 Objects.requireNonNull(transactionManager, "transactionManager must not be null"));
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
+        this.merchantMfaRequirementProvider = Objects.requireNonNull(
+                merchantMfaRequirementProvider, "merchantMfaRequirementProvider must not be null");
     }
 
     public AuthDtos.CsrfTokenResponse issueCsrfToken(
@@ -600,7 +606,12 @@ public class AuthService {
         if (account.mfaEnabled()) {
             return AuthSessionState.MFA_CHALLENGE;
         }
-        if (account.requiresMfaEnrollment()) {
+        boolean dynamicMfaMandatory = false;
+        if (account.audience() == AuthAudience.MERCHANT) {
+            MerchantMfaRequirementPort mfaPort = merchantMfaRequirementProvider.getIfAvailable();
+            dynamicMfaMandatory = mfaPort != null && mfaPort.requiresMandatoryMfa(account.id());
+        }
+        if (account.requiresMfaEnrollment() || dynamicMfaMandatory) {
             return AuthSessionState.MFA_ENROLL_REQUIRED;
         }
         return AuthSessionState.AUTHENTICATED;

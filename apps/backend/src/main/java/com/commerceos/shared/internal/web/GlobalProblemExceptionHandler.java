@@ -22,6 +22,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -106,6 +107,25 @@ public class GlobalProblemExceptionHandler {
             HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
         return buildResponse(
                 ApiErrorCode.METHOD_NOT_ALLOWED, "HTTP method is not supported for this endpoint.", List.of(), request);
+    }
+
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    ResponseEntity<ProblemDetail> handleMissingHeader(MissingRequestHeaderException ex, HttpServletRequest request) {
+        if ("X-Tenant-Id".equalsIgnoreCase(ex.getHeaderName())) {
+            return buildResponse(
+                    ApiErrorCode.TENANT_SELECTION_REQUIRED,
+                    "Required X-Tenant-Id header is missing.",
+                    List.of(),
+                    request);
+        }
+        if ("If-Match".equalsIgnoreCase(ex.getHeaderName())) {
+            return buildResponse(
+                    ApiErrorCode.PRECONDITION_FAILED,
+                    "Required If-Match version header is missing.",
+                    List.of(),
+                    request);
+        }
+        return buildResponse(ApiErrorCode.BAD_REQUEST, "A required request header is missing.", List.of(), request);
     }
 
     @ExceptionHandler(Exception.class)

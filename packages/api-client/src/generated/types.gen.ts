@@ -4,6 +4,110 @@ export type ClientOptions = {
   baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type AcceptInvitationResult = {
+  effectivePermissions?: Array<
+    | "STORE_SETTINGS_MANAGE"
+    | "TAX_MANAGE"
+    | "INTEGRATIONS_MANAGE"
+    | "BILLING_MANAGE"
+    | "STAFF_ADMIN"
+    | "CATALOG_READ"
+    | "CATALOG_WRITE"
+    | "INVENTORY_MANAGE"
+    | "INVENTORY_FULFILMENT_ADJUST"
+    | "ORDER_VIEW"
+    | "ORDER_FULFILMENT_VIEW"
+    | "ORDER_FULFIL_SHIP"
+    | "ORDER_CANCEL_APPROVE"
+    | "REFUND_INITIATE"
+    | "FINANCE_EXPORT"
+    | "THEME_PUBLISH"
+    | "AUDIT_VIEW_FULL"
+    | "AUDIT_VIEW_SCOPED"
+  >;
+  extraPermissions?: Array<
+    | "STORE_SETTINGS_MANAGE"
+    | "TAX_MANAGE"
+    | "INTEGRATIONS_MANAGE"
+    | "BILLING_MANAGE"
+    | "STAFF_ADMIN"
+    | "CATALOG_READ"
+    | "CATALOG_WRITE"
+    | "INVENTORY_MANAGE"
+    | "INVENTORY_FULFILMENT_ADJUST"
+    | "ORDER_VIEW"
+    | "ORDER_FULFILMENT_VIEW"
+    | "ORDER_FULFIL_SHIP"
+    | "ORDER_CANCEL_APPROVE"
+    | "REFUND_INITIATE"
+    | "FINANCE_EXPORT"
+    | "THEME_PUBLISH"
+    | "AUDIT_VIEW_FULL"
+    | "AUDIT_VIEW_SCOPED"
+  >;
+  membershipId?: string;
+  mfaEnrollmentRequired?: boolean;
+  systemRole?: "OWNER" | "MANAGER" | "CATALOG" | "FULFILMENT" | "FINANCE";
+  tenantId?: string;
+};
+
+/**
+ * Request to accept an opaque single-use staff invitation token.
+ */
+export type AcceptStaffInvitationRequest = {
+  token: string;
+};
+
+export type CreateInvitationResult = {
+  emailMasked?: string;
+  expiresAt?: string;
+  extraPermissions?: Array<
+    | "STORE_SETTINGS_MANAGE"
+    | "TAX_MANAGE"
+    | "INTEGRATIONS_MANAGE"
+    | "BILLING_MANAGE"
+    | "STAFF_ADMIN"
+    | "CATALOG_READ"
+    | "CATALOG_WRITE"
+    | "INVENTORY_MANAGE"
+    | "INVENTORY_FULFILMENT_ADJUST"
+    | "ORDER_VIEW"
+    | "ORDER_FULFILMENT_VIEW"
+    | "ORDER_FULFIL_SHIP"
+    | "ORDER_CANCEL_APPROVE"
+    | "REFUND_INITIATE"
+    | "FINANCE_EXPORT"
+    | "THEME_PUBLISH"
+    | "AUDIT_VIEW_FULL"
+    | "AUDIT_VIEW_SCOPED"
+  >;
+  invitationId?: string;
+  status?: "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED";
+  systemRole?: "OWNER" | "MANAGER" | "CATALOG" | "FULFILMENT" | "FINANCE";
+  tenantId?: string;
+};
+
+/**
+ * Request to create a single-use, expiring staff invitation email.
+ */
+export type CreateStaffInvitationRequest = {
+  email: string;
+  extraPermissions?: Array<string>;
+  systemRole: "OWNER" | "MANAGER" | "CATALOG" | "FULFILMENT" | "FINANCE";
+};
+
+/**
+ * Request to initiate a temporary scoped support grant (<= 60 minutes).
+ */
+export type CreateSupportGrantRequest = {
+  durationMinutes?: number;
+  operatorId?: string;
+  reason: string;
+  scopes: Array<string>;
+  targetTenantId: string;
+  ticketRef: string;
+};
+
 /**
  * CSRF synchronizer token bound to the current browser/session context.
  */
@@ -37,6 +141,54 @@ export type GenericAcceptedResponse = {
 export type LoginRequest = {
   email: string;
   password: string;
+};
+
+export type MerchantWorkspaceSummary = {
+  effectivePermissions?: Array<
+    | "STORE_SETTINGS_MANAGE"
+    | "TAX_MANAGE"
+    | "INTEGRATIONS_MANAGE"
+    | "BILLING_MANAGE"
+    | "STAFF_ADMIN"
+    | "CATALOG_READ"
+    | "CATALOG_WRITE"
+    | "INVENTORY_MANAGE"
+    | "INVENTORY_FULFILMENT_ADJUST"
+    | "ORDER_VIEW"
+    | "ORDER_FULFILMENT_VIEW"
+    | "ORDER_FULFIL_SHIP"
+    | "ORDER_CANCEL_APPROVE"
+    | "REFUND_INITIATE"
+    | "FINANCE_EXPORT"
+    | "THEME_PUBLISH"
+    | "AUDIT_VIEW_FULL"
+    | "AUDIT_VIEW_SCOPED"
+  >;
+  extraPermissions?: Array<
+    | "STORE_SETTINGS_MANAGE"
+    | "TAX_MANAGE"
+    | "INTEGRATIONS_MANAGE"
+    | "BILLING_MANAGE"
+    | "STAFF_ADMIN"
+    | "CATALOG_READ"
+    | "CATALOG_WRITE"
+    | "INVENTORY_MANAGE"
+    | "INVENTORY_FULFILMENT_ADJUST"
+    | "ORDER_VIEW"
+    | "ORDER_FULFILMENT_VIEW"
+    | "ORDER_FULFIL_SHIP"
+    | "ORDER_CANCEL_APPROVE"
+    | "REFUND_INITIATE"
+    | "FINANCE_EXPORT"
+    | "THEME_PUBLISH"
+    | "AUDIT_VIEW_FULL"
+    | "AUDIT_VIEW_SCOPED"
+  >;
+  mfaMandatory?: boolean;
+  name?: string;
+  slug?: string;
+  systemRole?: "OWNER" | "MANAGER" | "CATALOG" | "FULFILMENT" | "FINANCE";
+  tenantId?: string;
 };
 
 /**
@@ -101,6 +253,13 @@ export type RegisterRequest = {
 };
 
 /**
+ * Optional reason when revoking a support grant.
+ */
+export type RevokeSupportGrantRequest = {
+  reason?: string;
+};
+
+/**
  * Audience-scoped current session inspection summary.
  */
 export type SessionResponse = {
@@ -120,6 +279,136 @@ export type SessionResponse = {
 };
 
 /**
+ * Staff invitations within the active merchant workspace.
+ */
+export type StaffInvitationListResponse = {
+  invitations?: Array<StaffInvitationSummary>;
+};
+
+export type StaffInvitationSummary = {
+  createdAt?: string;
+  emailMasked?: string;
+  expiresAt?: string;
+  extraPermissions?: Array<
+    | "STORE_SETTINGS_MANAGE"
+    | "TAX_MANAGE"
+    | "INTEGRATIONS_MANAGE"
+    | "BILLING_MANAGE"
+    | "STAFF_ADMIN"
+    | "CATALOG_READ"
+    | "CATALOG_WRITE"
+    | "INVENTORY_MANAGE"
+    | "INVENTORY_FULFILMENT_ADJUST"
+    | "ORDER_VIEW"
+    | "ORDER_FULFILMENT_VIEW"
+    | "ORDER_FULFIL_SHIP"
+    | "ORDER_CANCEL_APPROVE"
+    | "REFUND_INITIATE"
+    | "FINANCE_EXPORT"
+    | "THEME_PUBLISH"
+    | "AUDIT_VIEW_FULL"
+    | "AUDIT_VIEW_SCOPED"
+  >;
+  invitationId?: string;
+  status?: "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED";
+  systemRole?: "OWNER" | "MANAGER" | "CATALOG" | "FULFILMENT" | "FINANCE";
+};
+
+/**
+ * Staff memberships within the active merchant workspace.
+ */
+export type StaffListResponse = {
+  members?: Array<StaffMemberSummary>;
+};
+
+export type StaffMemberSummary = {
+  createdAt?: string;
+  displayName?: string;
+  effectivePermissions?: Array<
+    | "STORE_SETTINGS_MANAGE"
+    | "TAX_MANAGE"
+    | "INTEGRATIONS_MANAGE"
+    | "BILLING_MANAGE"
+    | "STAFF_ADMIN"
+    | "CATALOG_READ"
+    | "CATALOG_WRITE"
+    | "INVENTORY_MANAGE"
+    | "INVENTORY_FULFILMENT_ADJUST"
+    | "ORDER_VIEW"
+    | "ORDER_FULFILMENT_VIEW"
+    | "ORDER_FULFIL_SHIP"
+    | "ORDER_CANCEL_APPROVE"
+    | "REFUND_INITIATE"
+    | "FINANCE_EXPORT"
+    | "THEME_PUBLISH"
+    | "AUDIT_VIEW_FULL"
+    | "AUDIT_VIEW_SCOPED"
+  >;
+  emailMasked?: string;
+  extraPermissions?: Array<
+    | "STORE_SETTINGS_MANAGE"
+    | "TAX_MANAGE"
+    | "INTEGRATIONS_MANAGE"
+    | "BILLING_MANAGE"
+    | "STAFF_ADMIN"
+    | "CATALOG_READ"
+    | "CATALOG_WRITE"
+    | "INVENTORY_MANAGE"
+    | "INVENTORY_FULFILMENT_ADJUST"
+    | "ORDER_VIEW"
+    | "ORDER_FULFILMENT_VIEW"
+    | "ORDER_FULFIL_SHIP"
+    | "ORDER_CANCEL_APPROVE"
+    | "REFUND_INITIATE"
+    | "FINANCE_EXPORT"
+    | "THEME_PUBLISH"
+    | "AUDIT_VIEW_FULL"
+    | "AUDIT_VIEW_SCOPED"
+  >;
+  membershipId?: string;
+  merchantUserId?: string;
+  status?: "ACTIVE" | "SUSPENDED" | "REVOKED";
+  systemRole?: "OWNER" | "MANAGER" | "CATALOG" | "FULFILMENT" | "FINANCE";
+  updatedAt?: string;
+  version?: number;
+};
+
+/**
+ * Support grant collection response.
+ */
+export type SupportGrantListResponse = {
+  grants?: Array<SupportGrantSummary>;
+};
+
+/**
+ * Temporary scoped platform support grant summary.
+ */
+export type SupportGrantSummary = {
+  approvedAt?: string;
+  approvedBy?: string;
+  createdAt?: string;
+  expired?: boolean;
+  expiresAt?: string;
+  grantId?: string;
+  operatorId?: string;
+  reason?: string;
+  requestedBy?: string;
+  revokedAt?: string;
+  revokedBy?: string;
+  scopes?: Array<
+    | "SUPPORT_TENANT_READ"
+    | "SUPPORT_ORDER_INSPECT"
+    | "SUPPORT_OUTBOX_REPLAY"
+    | "SUPPORT_WEBHOOK_INSPECT"
+    | "SUPPORT_AUDIT_READ"
+    | "SUPPORT_DOMAIN_DIAGNOSE"
+  >;
+  status?: "PENDING_APPROVAL" | "APPROVED" | "REVOKED";
+  targetTenantId?: string;
+  ticketRef?: string;
+};
+
+/**
  * 6-digit TOTP authenticator code submission.
  */
 export type TotpCodeRequest = {
@@ -127,10 +416,25 @@ export type TotpCodeRequest = {
 };
 
 /**
+ * Request to update a staff member's fixed role and optional explicit extra permissions.
+ */
+export type UpdateStaffRoleRequest = {
+  extraPermissions?: Array<string>;
+  systemRole: "OWNER" | "MANAGER" | "CATALOG" | "FULFILMENT" | "FINANCE";
+};
+
+/**
  * Single-use email verification payload.
  */
 export type VerifyEmailRequest = {
   token: string;
+};
+
+/**
+ * Authorized workspaces available to the authenticated merchant user.
+ */
+export type WorkspaceListResponse = {
+  workspaces?: Array<MerchantWorkspaceSummary>;
 };
 
 export type CsrfData = {
@@ -377,3 +681,249 @@ export type ResendVerificationResponses = {
 
 export type ResendVerificationResponse =
   ResendVerificationResponses[keyof ResendVerificationResponses];
+
+export type ListAuthorizedWorkspacesData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/workspaces";
+};
+
+export type ListAuthorizedWorkspacesResponses = {
+  /**
+   * OK
+   */
+  200: WorkspaceListResponse;
+};
+
+export type ListAuthorizedWorkspacesResponse =
+  ListAuthorizedWorkspacesResponses[keyof ListAuthorizedWorkspacesResponses];
+
+export type ListStaffData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/staff";
+};
+
+export type ListStaffResponses = {
+  /**
+   * OK
+   */
+  200: StaffListResponse;
+};
+
+export type ListStaffResponse = ListStaffResponses[keyof ListStaffResponses];
+
+export type ListInvitationsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/staff/invitations";
+};
+
+export type ListInvitationsResponses = {
+  /**
+   * OK
+   */
+  200: StaffInvitationListResponse;
+};
+
+export type ListInvitationsResponse = ListInvitationsResponses[keyof ListInvitationsResponses];
+
+export type CreateInvitationData = {
+  body: CreateStaffInvitationRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/staff/invitations";
+};
+
+export type CreateInvitationResponses = {
+  /**
+   * OK
+   */
+  200: CreateInvitationResult;
+};
+
+export type CreateInvitationResponse = CreateInvitationResponses[keyof CreateInvitationResponses];
+
+export type AcceptInvitationData = {
+  body: AcceptStaffInvitationRequest;
+  headers?: {
+    "X-Tenant-Id"?: string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/staff/invitations/accept";
+};
+
+export type AcceptInvitationResponses = {
+  /**
+   * OK
+   */
+  200: AcceptInvitationResult;
+};
+
+export type AcceptInvitationResponse = AcceptInvitationResponses[keyof AcceptInvitationResponses];
+
+export type RevokeInvitationData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    invitationId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/staff/invitations/{invitationId}";
+};
+
+export type RevokeInvitationResponses = {
+  /**
+   * OK
+   */
+  200: StaffInvitationSummary;
+};
+
+export type RevokeInvitationResponse = RevokeInvitationResponses[keyof RevokeInvitationResponses];
+
+export type RevokeMemberData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match"?: string;
+  };
+  path: {
+    membershipId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/staff/{membershipId}";
+};
+
+export type RevokeMemberResponses = {
+  /**
+   * OK
+   */
+  200: StaffMemberSummary;
+};
+
+export type RevokeMemberResponse = RevokeMemberResponses[keyof RevokeMemberResponses];
+
+export type UpdateMemberRoleData = {
+  body: UpdateStaffRoleRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    membershipId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/staff/{membershipId}";
+};
+
+export type UpdateMemberRoleResponses = {
+  /**
+   * OK
+   */
+  200: StaffMemberSummary;
+};
+
+export type UpdateMemberRoleResponse = UpdateMemberRoleResponses[keyof UpdateMemberRoleResponses];
+
+export type ListGrantsData = {
+  body?: never;
+  path?: never;
+  query?: {
+    tenantId?: string;
+  };
+  url: "/api/v1/platform/support-grants";
+};
+
+export type ListGrantsResponses = {
+  /**
+   * OK
+   */
+  200: SupportGrantListResponse;
+};
+
+export type ListGrantsResponse = ListGrantsResponses[keyof ListGrantsResponses];
+
+export type RequestGrantData = {
+  body: CreateSupportGrantRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/platform/support-grants";
+};
+
+export type RequestGrantResponses = {
+  /**
+   * OK
+   */
+  200: SupportGrantSummary;
+};
+
+export type RequestGrantResponse = RequestGrantResponses[keyof RequestGrantResponses];
+
+export type InspectGrantData = {
+  body?: never;
+  path: {
+    grantId: string;
+  };
+  query?: never;
+  url: "/api/v1/platform/support-grants/{grantId}";
+};
+
+export type InspectGrantResponses = {
+  /**
+   * OK
+   */
+  200: SupportGrantSummary;
+};
+
+export type InspectGrantResponse = InspectGrantResponses[keyof InspectGrantResponses];
+
+export type ApproveGrantData = {
+  body?: never;
+  path: {
+    grantId: string;
+  };
+  query?: never;
+  url: "/api/v1/platform/support-grants/{grantId}/approve";
+};
+
+export type ApproveGrantResponses = {
+  /**
+   * OK
+   */
+  200: SupportGrantSummary;
+};
+
+export type ApproveGrantResponse = ApproveGrantResponses[keyof ApproveGrantResponses];
+
+export type RevokeGrantData = {
+  body?: RevokeSupportGrantRequest;
+  path: {
+    grantId: string;
+  };
+  query?: never;
+  url: "/api/v1/platform/support-grants/{grantId}/revoke";
+};
+
+export type RevokeGrantResponses = {
+  /**
+   * OK
+   */
+  200: SupportGrantSummary;
+};
+
+export type RevokeGrantResponse = RevokeGrantResponses[keyof RevokeGrantResponses];
