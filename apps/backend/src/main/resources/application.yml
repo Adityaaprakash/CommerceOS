@@ -1,6 +1,9 @@
 spring:
   application:
     name: commerceos-backend
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
   datasource:
     url: ${COMMERCEOS_DB_URL:}
     username: ${COMMERCEOS_DB_USERNAME:}
@@ -42,6 +45,9 @@ management:
       show-details: never
       probes:
         enabled: true
+  health:
+    redis:
+      enabled: false
 
 springdoc:
   api-docs:
@@ -50,3 +56,52 @@ springdoc:
     enabled: false
   show-actuator: false
   writer-with-order-by-keys: true
+
+commerceos:
+  auth:
+    mfa-encryption-key: ${COMMERCEOS_AUTH_MFA_KEY:}
+    csrf-hmac-key: ${COMMERCEOS_AUTH_CSRF_KEY:}
+    cookie:
+      secure: ${COMMERCEOS_AUTH_COOKIE_SECURE:true}
+      same-site: Lax
+    password:
+      memory-kb: ${COMMERCEOS_AUTH_ARGON2_MEMORY_KB:19456}
+      iterations: ${COMMERCEOS_AUTH_ARGON2_ITERATIONS:2}
+      parallelism: ${COMMERCEOS_AUTH_ARGON2_PARALLELISM:1}
+      salt-length: 16
+      hash-length: 32
+    sessions:
+      shopper-idle-ttl: 24h
+      shopper-absolute-ttl: 720h
+      merchant-idle-ttl: 30m
+      merchant-absolute-ttl: 12h
+      platform-idle-ttl: 15m
+      platform-absolute-ttl: 8h
+      mfa-challenge-ttl: 10m
+      step-up-freshness-window: 10m
+      last-seen-write-interval: 60s
+    tokens:
+      verify-email-ttl: 24h
+      password-reset-ttl: 20m
+      mfa-enrollment-ttl: 10m
+    totp:
+      issuer: CommerceOS
+      allowed-drift-steps: 1
+      recovery-code-count: 8
+    rate-limit:
+      redis-outage-policy: FAIL_CLOSED
+      trust-proxy-headers: false
+      window: 15m
+      login-max-per-ip: 20
+      login-max-per-account: 5
+      register-max-per-ip: 10
+      reset-max-per-ip: 10
+      reset-max-per-account: 3
+      verify-resend-max-per-ip: 10
+      verify-resend-max-per-account: 3
+      mfa-max-per-ip: 15
+      mfa-max-per-account: 5
+    trusted-origins:
+      merchant: ${COMMERCEOS_AUTH_MERCHANT_ORIGINS:}
+      platform: ${COMMERCEOS_AUTH_PLATFORM_ORIGINS:}
+      shopper: ${COMMERCEOS_AUTH_SHOPPER_ORIGINS:}

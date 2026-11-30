@@ -18,16 +18,37 @@ public class CommerceOsException extends RuntimeException {
     @SuppressWarnings("serial")
     private final List<FieldViolation> violations;
 
+    private final Long retryAfterSeconds;
+
     public CommerceOsException(ApiErrorCode errorCode, String safeDetail) {
-        this(errorCode, safeDetail, List.of(), null);
+        this(errorCode, safeDetail, List.of(), null, null);
     }
 
     public CommerceOsException(
             ApiErrorCode errorCode, String safeDetail, List<FieldViolation> violations, Throwable cause) {
+        this(errorCode, safeDetail, violations, null, cause);
+    }
+
+    public CommerceOsException(
+            ApiErrorCode errorCode,
+            String safeDetail,
+            List<FieldViolation> violations,
+            Long retryAfterSeconds,
+            Throwable cause) {
         super(safeDetail, cause);
         this.errorCode = Objects.requireNonNull(errorCode, "errorCode must not be null");
         this.safeDetail = Objects.requireNonNull(safeDetail, "safeDetail must not be null");
         this.violations = violations == null ? List.of() : List.copyOf(violations);
+        this.retryAfterSeconds = retryAfterSeconds;
+    }
+
+    public static CommerceOsException of(ApiErrorCode errorCode, String safeDetail) {
+        return new CommerceOsException(errorCode, safeDetail);
+    }
+
+    public static CommerceOsException rateLimited(String safeDetail, long retryAfterSeconds) {
+        return new CommerceOsException(
+                ApiErrorCode.RATE_LIMIT_EXCEEDED, safeDetail, List.of(), Math.max(1L, retryAfterSeconds), null);
     }
 
     public static CommerceOsException badRequest(String safeDetail) {
@@ -60,5 +81,9 @@ public class CommerceOsException extends RuntimeException {
 
     public List<FieldViolation> violations() {
         return violations;
+    }
+
+    public Long retryAfterSeconds() {
+        return retryAfterSeconds;
     }
 }

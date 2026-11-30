@@ -3,3 +3,377 @@
 export type ClientOptions = {
   baseUrl: `${string}://${string}` | (string & {});
 };
+
+/**
+ * CSRF synchronizer token bound to the current browser/session context.
+ */
+export type CsrfTokenResponse = {
+  audience?: "SHOPPER" | "MERCHANT" | "PLATFORM";
+  /**
+   * Submit in X-CSRF-Token request header for cookie-authenticated mutations.
+   */
+  csrfToken?: string;
+  headerName?: string;
+};
+
+/**
+ * Password recovery initiation / verification resend email payload.
+ */
+export type EmailActionRequest = {
+  email: string;
+};
+
+/**
+ * Non-enumerating acknowledgment returned for registration, resend, and reset requests.
+ */
+export type GenericAcceptedResponse = {
+  accepted?: boolean;
+  message?: string;
+};
+
+/**
+ * Email + password login payload for the resolved audience origin.
+ */
+export type LoginRequest = {
+  email: string;
+  password: string;
+};
+
+/**
+ * MFA enrollment confirmation response returning single-display recovery codes.
+ */
+export type MfaEnrollConfirmResponse = {
+  authState?: "AUTHENTICATED" | "MFA_ENROLL_REQUIRED" | "MFA_CHALLENGE";
+  csrfToken?: string;
+  mfaVerifiedAt?: string;
+  recoveryCodes?: Array<string>;
+};
+
+/**
+ * TOTP MFA enrollment initiation secret and authenticator provisioning URI (never cached).
+ */
+export type MfaEnrollResponse = {
+  expiresAt?: string;
+  issuer?: string;
+  manualEntrySecret?: string;
+  provisioningUri?: string;
+};
+
+/**
+ * MFA recovery code login challenge submission.
+ */
+export type MfaRecoveryRequest = {
+  recoveryCode: string;
+};
+
+/**
+ * Fresh MFA step-up elevation status.
+ */
+export type MfaStepUpResponse = {
+  csrfToken?: string;
+  mfaVerifiedAt?: string;
+  stepUpExpiresAt?: string;
+};
+
+/**
+ * Single-use password reset completion payload.
+ */
+export type PasswordResetRequest = {
+  newPassword: string;
+  token: string;
+};
+
+/**
+ * Regenerated single-use MFA recovery codes (prior codes invalidated).
+ */
+export type RecoveryCodesResponse = {
+  csrfToken?: string;
+  recoveryCodes?: Array<string>;
+};
+
+/**
+ * Self-service registration payload for shopper or merchant pools.
+ */
+export type RegisterRequest = {
+  displayName: string;
+  email: string;
+  password: string;
+};
+
+/**
+ * Audience-scoped current session inspection summary.
+ */
+export type SessionResponse = {
+  absoluteExpiresAt?: string;
+  audience?: "SHOPPER" | "MERCHANT" | "PLATFORM";
+  authState?: "AUTHENTICATED" | "MFA_ENROLL_REQUIRED" | "MFA_CHALLENGE";
+  authenticated?: boolean;
+  csrfToken?: string;
+  displayName?: string;
+  emailMasked?: string;
+  emailVerified?: boolean;
+  idleExpiresAt?: string;
+  mfaEnabled?: boolean;
+  mfaVerifiedAt?: string;
+  stepUpExpiresAt?: string;
+  userId?: string;
+};
+
+/**
+ * 6-digit TOTP authenticator code submission.
+ */
+export type TotpCodeRequest = {
+  code: string;
+};
+
+/**
+ * Single-use email verification payload.
+ */
+export type VerifyEmailRequest = {
+  token: string;
+};
+
+export type CsrfData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/csrf";
+};
+
+export type CsrfResponses = {
+  /**
+   * OK
+   */
+  200: CsrfTokenResponse;
+};
+
+export type CsrfResponse = CsrfResponses[keyof CsrfResponses];
+
+export type LoginData = {
+  body: LoginRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/login";
+};
+
+export type LoginResponses = {
+  /**
+   * OK
+   */
+  200: SessionResponse;
+};
+
+export type LoginResponse = LoginResponses[keyof LoginResponses];
+
+export type LogoutData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/logout";
+};
+
+export type LogoutResponses = {
+  /**
+   * No Content
+   */
+  204: void;
+};
+
+export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
+
+export type EnrollMfaData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/mfa/enroll";
+};
+
+export type EnrollMfaResponses = {
+  /**
+   * OK
+   */
+  200: MfaEnrollResponse;
+};
+
+export type EnrollMfaResponse = EnrollMfaResponses[keyof EnrollMfaResponses];
+
+export type ConfirmMfaEnrollmentData = {
+  body: TotpCodeRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/mfa/enroll/confirm";
+};
+
+export type ConfirmMfaEnrollmentResponses = {
+  /**
+   * OK
+   */
+  200: MfaEnrollConfirmResponse;
+};
+
+export type ConfirmMfaEnrollmentResponse =
+  ConfirmMfaEnrollmentResponses[keyof ConfirmMfaEnrollmentResponses];
+
+export type RecoverMfaData = {
+  body: MfaRecoveryRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/mfa/recovery";
+};
+
+export type RecoverMfaResponses = {
+  /**
+   * OK
+   */
+  200: SessionResponse;
+};
+
+export type RecoverMfaResponse = RecoverMfaResponses[keyof RecoverMfaResponses];
+
+export type RegenerateRecoveryCodesData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/mfa/recovery/regenerate";
+};
+
+export type RegenerateRecoveryCodesResponses = {
+  /**
+   * OK
+   */
+  200: RecoveryCodesResponse;
+};
+
+export type RegenerateRecoveryCodesResponse =
+  RegenerateRecoveryCodesResponses[keyof RegenerateRecoveryCodesResponses];
+
+export type StepUpMfaData = {
+  body: TotpCodeRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/mfa/step-up";
+};
+
+export type StepUpMfaResponses = {
+  /**
+   * OK
+   */
+  200: MfaStepUpResponse;
+};
+
+export type StepUpMfaResponse = StepUpMfaResponses[keyof StepUpMfaResponses];
+
+export type VerifyMfaChallengeData = {
+  body: TotpCodeRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/mfa/verify";
+};
+
+export type VerifyMfaChallengeResponses = {
+  /**
+   * OK
+   */
+  200: SessionResponse;
+};
+
+export type VerifyMfaChallengeResponse =
+  VerifyMfaChallengeResponses[keyof VerifyMfaChallengeResponses];
+
+export type ResetPasswordData = {
+  body: PasswordResetRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/password/reset";
+};
+
+export type ResetPasswordResponses = {
+  /**
+   * OK
+   */
+  200: GenericAcceptedResponse;
+};
+
+export type ResetPasswordResponse = ResetPasswordResponses[keyof ResetPasswordResponses];
+
+export type RequestPasswordResetData = {
+  body: EmailActionRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/password/reset-request";
+};
+
+export type RequestPasswordResetResponses = {
+  /**
+   * OK
+   */
+  200: GenericAcceptedResponse;
+};
+
+export type RequestPasswordResetResponse =
+  RequestPasswordResetResponses[keyof RequestPasswordResetResponses];
+
+export type RegisterData = {
+  body: RegisterRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/register";
+};
+
+export type RegisterResponses = {
+  /**
+   * OK
+   */
+  200: GenericAcceptedResponse;
+};
+
+export type RegisterResponse = RegisterResponses[keyof RegisterResponses];
+
+export type SessionData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/session";
+};
+
+export type SessionResponses = {
+  /**
+   * OK
+   */
+  200: SessionResponse;
+};
+
+export type SessionResponse2 = SessionResponses[keyof SessionResponses];
+
+export type VerifyEmailData = {
+  body: VerifyEmailRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/verify-email";
+};
+
+export type VerifyEmailResponses = {
+  /**
+   * OK
+   */
+  200: GenericAcceptedResponse;
+};
+
+export type VerifyEmailResponse = VerifyEmailResponses[keyof VerifyEmailResponses];
+
+export type ResendVerificationData = {
+  body: EmailActionRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/auth/verify-email/resend";
+};
+
+export type ResendVerificationResponses = {
+  /**
+   * OK
+   */
+  200: GenericAcceptedResponse;
+};
+
+export type ResendVerificationResponse =
+  ResendVerificationResponses[keyof ResendVerificationResponses];

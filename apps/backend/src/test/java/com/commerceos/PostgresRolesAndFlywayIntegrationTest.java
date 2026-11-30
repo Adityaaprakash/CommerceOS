@@ -128,6 +128,20 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(v001Only.info().applied()).hasSize(1);
         assertThat(v001Only.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
 
+        Flyway v002Migrate = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("002")
+                .cleanDisabled(true)
+                .baselineOnMigrate(false)
+                .validateOnMigrate(true)
+                .load();
+
+        MigrateResult v002Run = v002Migrate.migrate();
+        assertThat(v002Run.migrationsExecuted).isEqualTo(1);
+        assertThat(v002Run.targetSchemaVersion).isEqualTo("002");
+        v002Migrate.validate();
+
         Flyway fullMigrate = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), MIGRATION_USER, MIGRATION_PW)
                 .locations("classpath:db/migration")
@@ -137,16 +151,19 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(1);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("002");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(2);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("004");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(2);
+        assertThat(fullMigrate.info().applied()).hasSize(4);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
+        assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
+        assertThat(fullMigrate.info().applied()[3].getScript())
+                .isEqualTo("V004__remove_platform_verification_tokens.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
@@ -314,6 +331,53 @@ class PostgresRolesAndFlywayIntegrationTest {
                     "UPDATE public.platform_outbox_events SET state = 'PUBLISHED' WHERE id = '33333333-3333-3333-3333-333333333333'");
             assertSqlDenied(appConn, "DELETE FROM public.platform_outbox_events");
             assertSqlDenied(appConn, "TRUNCATE TABLE public.platform_outbox_events");
+        }
+    }
+
+    @Test
+    @Order(6)
+    void v003IdentityTablesDenyPublicGrantsAndDenyRuntimeDeleteTruncateOrDdl() throws Exception {
+        String[] v003Tables = {
+            "public.merchant_users",
+            "public.merchant_sessions",
+            "public.merchant_verification_tokens",
+            "public.merchant_mfa_factors",
+            "public.platform_users",
+            "public.platform_sessions",
+            "public.platform_mfa_factors",
+            "public.shopper_identities",
+            "public.shopper_sessions",
+            "public.shopper_verification_tokens"
+        };
+        String[] privileges = {"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"};
+
+        try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
+            int droppedTokenTables = queryInt(
+                    migConn,
+                    "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename = ?",
+                    "platform_verification_tokens");
+            assertThat(droppedTokenTables).isZero();
+            for (String table : v003Tables) {
+                for (String priv : privileges) {
+                    assertThat(queryBoolean(migConn, "SELECT has_table_privilege('public', ?, ?)", table, priv))
+                            .as("PUBLIC must not hold %s on %s", priv, table)
+                            .isFalse();
+                }
+                assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'DELETE')", table))
+                        .as("app_runtime must not hold DELETE on %s", table)
+                        .isFalse();
+                assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'TRUNCATE')", table))
+                        .as("app_runtime must not hold TRUNCATE on %s", table)
+                        .isFalse();
+            }
+        }
+
+        try (Connection appConn = connect(RUNTIME_USER, RUNTIME_PW)) {
+            for (String table : v003Tables) {
+                assertSqlDenied(appConn, "DELETE FROM " + table);
+                assertSqlDenied(appConn, "TRUNCATE TABLE " + table);
+                assertSqlDenied(appConn, "ALTER TABLE " + table + " ADD COLUMN extra text");
+            }
         }
     }
 
