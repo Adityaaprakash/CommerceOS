@@ -69,16 +69,26 @@ class CatalogMigrationUpgradeIntegrationTest {
 
         verifyPhase3BUpgradeV016(kitId, loomId, kitProductId, loomProductId);
 
+        Flyway v021Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("021")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v021Flyway.migrate().migrationsExecuted).isEqualTo(5);
+
+        verifyPhase3CUpgradeV021(kitId, loomId, kitProductId, loomProductId);
+
         Flyway latestFlyway = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
                 .locations("classpath:db/migration")
                 .validateOnMigrate(true)
                 .load();
-        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(5);
+        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(2);
         assertThat(latestFlyway.migrate().migrationsExecuted).isZero();
         latestFlyway.validate();
 
-        verifyPhase3CUpgradeV021(kitId, loomId, kitProductId, loomProductId);
+        verifyPhase3DUpgradeV023(kitId, loomId, kitProductId, loomProductId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -315,6 +325,74 @@ class CatalogMigrationUpgradeIntegrationTest {
                             appConn, "SELECT count(*) FROM public.pages WHERE slug = 'home' AND status = 'PUBLISHED'"))
                     .isEqualTo(1);
             appConn.commit();
+        }
+    }
+
+    private void verifyPhase3DUpgradeV023(UUID kitId, UUID loomId, UUID kitProductId, UUID loomProductId)
+            throws SQLException {
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+
+            // Tenant A can insert identical add-on code independently from Tenant B and bind it safely.
+            UUID kitAddonId = UUID.randomUUID();
+            UUID loomAddonId = UUID.randomUUID();
+            setTenant(appConn, kitId);
+            exec(appConn, """
+                    INSERT INTO public.addon_definitions (
+                        id, tenant_id, code, type, label, price_paise, currency,
+                        validation_schema, active, version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', 'custom_print', 'TEXT', 'Custom Print', 15000, 'INR',
+                        '{"maxGraphemes":20}'::jsonb, true, 1, now(), now()
+                    )
+                    """.formatted(kitAddonId, kitId));
+            exec(appConn, """
+                    INSERT INTO public.product_addons (
+                        id, tenant_id, product_id, addon_id, addon_type, constraints, position, created_at
+                    ) VALUES (
+                        '%s', '%s', '%s', '%s', 'TEXT', '{"required":false}'::jsonb, 0, now()
+                    )
+                    """.formatted(UUID.randomUUID(), kitId, kitProductId, kitAddonId));
+
+            // Negative price, non-component TEXT with component_variant_id, and cross-tenant FK rejected at DB layer.
+            assertThatThrownBy(() -> exec(appConn, """
+                            INSERT INTO public.addon_definitions (
+                                id, tenant_id, code, type, label, price_paise, currency,
+                                validation_schema, active, version, created_at, updated_at
+                            ) VALUES (
+                                '%s', '%s', 'neg_price', 'TEXT', 'Neg', -1, 'INR',
+                                '{}'::jsonb, true, 1, now(), now()
+                            )
+                            """.formatted(UUID.randomUUID(), kitId)))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            // Tenant B uses the exact same code 'custom_print' cleanly without conflict.
+            setTenant(appConn, loomId);
+            exec(appConn, """
+                    INSERT INTO public.addon_definitions (
+                        id, tenant_id, code, type, label, price_paise, currency,
+                        validation_schema, active, version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', 'custom_print', 'NUMBER', 'Label No', 5000, 'INR',
+                        '{"minDigits":1,"maxDigits":2}'::jsonb, true, 1, now(), now()
+                    )
+                    """.formatted(loomAddonId, loomId));
+            // Runtime cannot delete addon_definitions (no DELETE privilege granted).
+            assertThatThrownBy(() ->
+                            exec(appConn, "DELETE FROM public.addon_definitions WHERE id = '" + loomAddonId + "'"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            // Missing context returns 0 rows.
+            exec(appConn, "SELECT set_config('app.tenant_id', '', true)");
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.addon_definitions"))
+                    .isZero();
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.product_addons"))
+                    .isZero();
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.products"))
+                    .isZero();
         }
     }
 

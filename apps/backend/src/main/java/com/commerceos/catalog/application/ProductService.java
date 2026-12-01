@@ -14,6 +14,8 @@ import com.commerceos.catalog.domain.ProductTaxClass;
 import com.commerceos.catalog.domain.SizeGuide;
 import com.commerceos.catalog.domain.SizeGuideOverride;
 import com.commerceos.catalog.internal.entitlement.CatalogEntitlementPolicy;
+import com.commerceos.catalog.internal.persistence.AddonJdbcRepository;
+import com.commerceos.catalog.internal.persistence.AddonJdbcRepository.BoundAddonDetail;
 import com.commerceos.catalog.internal.persistence.CatalogCursorCodec;
 import com.commerceos.catalog.internal.persistence.CatalogCursorCodec.DecodedCursor;
 import com.commerceos.catalog.internal.persistence.ProductJdbcRepository;
@@ -64,6 +66,7 @@ public class ProductService {
     private final TenantDirectory tenantDirectory;
     private final ProductJdbcRepository productRepository;
     private final SizeGuideJdbcRepository sizeGuideRepository;
+    private final AddonJdbcRepository addonRepository;
     private final ProductSearchRepository searchRepository;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final CatalogCursorCodec cursorCodec;
@@ -78,6 +81,7 @@ public class ProductService {
             TenantDirectory tenantDirectory,
             ProductJdbcRepository productRepository,
             SizeGuideJdbcRepository sizeGuideRepository,
+            AddonJdbcRepository addonRepository,
             ProductSearchRepository searchRepository,
             TenantTransactionExecutor tenantTxExecutor,
             CatalogCursorCodec cursorCodec,
@@ -90,6 +94,7 @@ public class ProductService {
         this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.productRepository = Objects.requireNonNull(productRepository, "productRepository must not be null");
         this.sizeGuideRepository = Objects.requireNonNull(sizeGuideRepository, "sizeGuideRepository must not be null");
+        this.addonRepository = Objects.requireNonNull(addonRepository, "addonRepository must not be null");
         this.searchRepository = Objects.requireNonNull(searchRepository, "searchRepository must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.cursorCodec = Objects.requireNonNull(cursorCodec, "cursorCodec must not be null");
@@ -289,6 +294,7 @@ public class ProductService {
             ReadinessEvidence readiness = publicationReadiness.evaluate(tenantId, productId);
 
             ProductPublicationValidator.validateForPublish(existing, tenant.status(), gstType, template, readiness);
+            assertRequiredAddonsAvailable(tenantId, productId);
 
             Product published = new Product(
                     existing.id(),
@@ -349,6 +355,11 @@ public class ProductService {
             if (existing.status() == ProductStatus.ARCHIVED) {
                 throw CommerceOsException.of(ApiErrorCode.INVALID_TRANSITION, "Product is already archived.");
             }
+            if (addonRepository.existsPublishedRequiredComponentUsageByComponentProduct(tenantId, productId)) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.INVALID_TRANSITION,
+                        "Product cannot be archived while its variant is referenced by a required add-on on a PUBLISHED product.");
+            }
 
             Product archived = new Product(
                     existing.id(),
@@ -392,6 +403,24 @@ public class ProductService {
                     now);
             return CatalogMapper.toProductResponse(archived, template);
         });
+    }
+
+    private void assertRequiredAddonsAvailable(UUID tenantId, UUID productId) {
+        List<BoundAddonDetail> bindings = addonRepository.findBoundAddonsWithDetails(tenantId, productId);
+        List<FieldViolation> violations = new ArrayList<>();
+        for (BoundAddonDetail detail : bindings) {
+            if (detail.binding().constraints().required()) {
+                if (!detail.definition().active() || !CatalogAddonMapper.isComponentAvailable(detail)) {
+                    violations.add(new FieldViolation(
+                            "/addons",
+                            "Required add-on '" + detail.definition().code() + "' is inactive or unavailable.",
+                            "REQUIRED_ADDON_UNAVAILABLE"));
+                }
+            }
+        }
+        if (!violations.isEmpty()) {
+            throw CommerceOsException.validationFailed("Product has unavailable required add-ons.", violations);
+        }
     }
 
     private SizeGuide resolveRequiredActiveSizeGuide(UUID tenantId, UUID sizeGuideId) {

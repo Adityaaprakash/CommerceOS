@@ -131,6 +131,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         PRODUCT_CATEGORIES("product_categories", true, true),
         COLLECTIONS("collections", true, false),
         COLLECTION_PRODUCTS("collection_products", true, true),
+        ADDON_DEFINITIONS("addon_definitions", true, true),
+        PRODUCT_ADDONS("product_addons", true, true),
         THEMES("themes", true, false),
         PAGES("pages", true, true),
         PAGE_SECTIONS("page_sections", true, true);
@@ -157,6 +159,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     }
 
     private static final Set<String> EXPECTED_TENANT_SCOPED_TABLES = Set.of(
+            "addon_definitions",
             "attributes",
             "attribute_values",
             "audit_logs",
@@ -168,6 +171,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "outbox_events",
             "page_sections",
             "pages",
+            "product_addons",
             "product_attribute_values",
             "product_categories",
             "product_images",
@@ -376,6 +380,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededVariantIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededCategoryIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededCollectionIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededAddonIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededThemeIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededPageIds = new ConcurrentHashMap<>();
 
@@ -645,6 +650,43 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             return null;
         });
         seedStorefrontExtraRows(tenantId, prefix, themeId, pageId);
+        seedPhase3DTenantExtraRows(tenantId, prefix, productId);
+    }
+
+    private void seedPhase3DTenantExtraRows(UUID tenantId, String prefix, UUID productId) {
+        UUID addonId = UUID.randomUUID();
+        seededAddonIds.put(tenantId, addonId);
+        suite.executeInTrustedTenantTx(tenantId, () -> {
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.addon_definitions (
+                                id, tenant_id, code, type, label, price_paise, currency,
+                                validation_schema, component_variant_id, active, version, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, :code, 'TEXT', :label, 5000, 'INR',
+                                '{}'::jsonb, NULL, true, 1, now(), now()
+                            )
+                            """)
+                    .param("id", addonId)
+                    .param("tid", tenantId)
+                    .param("code", prefix + "_note")
+                    .param("label", prefix + " Note")
+                    .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.product_addons (
+                                id, tenant_id, product_id, addon_id, addon_type, constraints, position, created_at
+                            ) VALUES (
+                                :id, :tid, :pid, :aid, 'TEXT', '{"required":false}'::jsonb, 0, now()
+                            )
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", tenantId)
+                    .param("pid", productId)
+                    .param("aid", addonId)
+                    .update();
+            return null;
+        });
     }
 
     private void seedStorefrontExtraRows(UUID tenantId, String prefix, UUID themeId, UUID pageId) {
@@ -704,7 +746,9 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     CATEGORIES,
                     PRODUCT_CATEGORIES,
                     COLLECTIONS,
-                    COLLECTION_PRODUCTS -> buildCatalogSyntheticSql(table, s, targetTenantId, rowId);
+                    COLLECTION_PRODUCTS,
+                    ADDON_DEFINITIONS,
+                    PRODUCT_ADDONS -> buildCatalogSyntheticSql(table, s, targetTenantId, rowId);
             case THEMES, PAGES, PAGE_SECTIONS -> buildStorefrontSyntheticSql(table, s, targetTenantId, rowId);
             default -> buildCoreSyntheticSql(table, s, targetTenantId, rowId);
         };
@@ -815,7 +859,23 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 "INSERT INTO public.collection_products (id, tenant_id, collection_id, product_id, position, created_at) "
                         + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededCollectionIds.get(loomId)
                         + "', '" + seededProductIds.get(loomId) + "', 9, now())";
+            case ADDON_DEFINITIONS, PRODUCT_ADDONS -> buildAddonSyntheticSql(table, loomId, targetTenantId, rowId);
             default -> throw new IllegalStateException("Unexpected catalog table: " + table);
+        };
+    }
+
+    private String buildAddonSyntheticSql(TenantRlsTable table, UUID loomId, UUID targetTenantId, UUID rowId) {
+        return switch (table) {
+            case ADDON_DEFINITIONS ->
+                "INSERT INTO public.addon_definitions (id, tenant_id, code, type, label, price_paise, currency, validation_schema, active, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'probe_"
+                        + rowId.toString().substring(0, 8)
+                        + "', 'TEXT', 'Probe Addon', 0, 'INR', '{}'::jsonb, true, 1, now(), now())";
+            case PRODUCT_ADDONS ->
+                "INSERT INTO public.product_addons (id, tenant_id, product_id, addon_id, addon_type, constraints, position, created_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededProductIds.get(loomId)
+                        + "', '" + seededAddonIds.get(loomId) + "', 'TEXT', '{}'::jsonb, 1, now())";
+            default -> throw new IllegalStateException("Unexpected add-on table: " + table);
         };
     }
 
@@ -927,6 +987,24 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 "INSERT INTO public.collection_products (id, tenant_id, collection_id, product_id, position, created_at) "
                         + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededCollectionIds.get(kitId)
                         + "', '" + seededProductIds.get(loomId) + "', 2, now())";
+            case ADDON_DEFINITIONS, PRODUCT_ADDONS, PAGES, PAGE_SECTIONS ->
+                buildAddonAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
+            default -> throw new IllegalStateException("Unexpected table: " + table);
+        };
+    }
+
+    private String buildAddonAndStorefrontCrossTenantFkSql(TenantRlsTable table, UUID loomId, UUID kitId, UUID rowId) {
+        return switch (table) {
+            case ADDON_DEFINITIONS ->
+                "INSERT INTO public.addon_definitions (id, tenant_id, code, type, label, price_paise, currency, validation_schema, component_variant_id, active, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', 'fk_comp_"
+                        + rowId.toString().substring(0, 8)
+                        + "', 'OPTION_COMPONENT', 'Cross Comp', 1000, 'INR', '{}'::jsonb, '"
+                        + seededVariantIds.get(kitId) + "', true, 1, now(), now())";
+            case PRODUCT_ADDONS ->
+                "INSERT INTO public.product_addons (id, tenant_id, product_id, addon_id, addon_type, constraints, position, created_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededProductIds.get(loomId)
+                        + "', '" + seededAddonIds.get(kitId) + "', 'TEXT', '{}'::jsonb, 2, now())";
             case PAGES ->
                 "INSERT INTO public.pages (id, tenant_id, slug, revision_id, title, seo, status, version, created_at, updated_at) "
                         + "VALUES ('" + rowId + "', '" + loomId + "', 'cross-pg-"
@@ -936,7 +1014,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 "INSERT INTO public.page_sections (id, tenant_id, page_id, type, position, props, schema_version, created_at, updated_at) "
                         + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededPageIds.get(kitId)
                         + "', 'FOOTER', 2, '{\"copyright\":\"Cross\"}'::jsonb, 1, now(), now())";
-            default -> throw new IllegalStateException("Unexpected table: " + table);
+            default -> throw new IllegalStateException("Unexpected add-on FK table: " + table);
         };
     }
 
@@ -966,7 +1044,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         if (table == TenantRlsTable.VARIANT_ATTRIBUTE_VALUES
                 || table == TenantRlsTable.PRODUCT_ATTRIBUTE_VALUES
                 || table == TenantRlsTable.PRODUCT_CATEGORIES
-                || table == TenantRlsTable.COLLECTION_PRODUCTS) {
+                || table == TenantRlsTable.COLLECTION_PRODUCTS
+                || table == TenantRlsTable.PRODUCT_ADDONS) {
             // Join tables grant DELETE under FORCE RLS; cross-tenant DELETE deletes 0 rows.
             try (PreparedStatement ps =
                     conn.prepareStatement("DELETE FROM public." + table.tableName + " WHERE tenant_id = ?")) {

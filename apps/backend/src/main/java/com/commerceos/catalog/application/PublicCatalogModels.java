@@ -3,6 +3,8 @@ package com.commerceos.catalog.application;
 import com.commerceos.catalog.application.CatalogDtos.ResolvedSizeGuideDto;
 import com.commerceos.catalog.application.CatalogVariantDtos.PackageDimensionsDto;
 import com.commerceos.catalog.application.CatalogVariantDtos.VariantOptionResponse;
+import com.commerceos.catalog.domain.AddonType;
+import com.commerceos.catalog.domain.TextCharacterClass;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -83,6 +85,26 @@ public final class PublicCatalogModels {
             PackageDimensionsDto dimensions,
             List<VariantOptionResponse> options) {}
 
+    public record PublicAddonConstraints(
+            boolean required,
+            Integer minGraphemes,
+            Integer maxGraphemes,
+            TextCharacterClass characterClass,
+            boolean uppercaseFold,
+            Integer minDigits,
+            Integer maxDigits) {}
+
+    public record PublicProductAddon(
+            UUID addonId,
+            String code,
+            AddonType type,
+            String label,
+            long pricePaise,
+            String currency,
+            PublicAddonConstraints constraints,
+            UUID componentVariantId,
+            String componentSku) {}
+
     public record PublicProductDetail(
             UUID id,
             String slug,
@@ -99,6 +121,7 @@ public final class PublicCatalogModels {
             List<PublicMediaSummary> images,
             List<PublicCategoryRef> categories,
             List<PublicAttributeTag> attributes,
+            List<PublicProductAddon> addons,
             Instant publishedAt) {}
 
     public record PublicCollectionSummary(

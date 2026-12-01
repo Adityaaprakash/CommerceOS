@@ -136,6 +136,23 @@ public class ProductVariantJdbcRepository {
         return withOptions(tenantId, rows);
     }
 
+    public Optional<ProductVariant> lockForShareById(UUID tenantId, UUID variantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, product_id, sku, option_signature, price_paise,
+                               compare_at_paise, currency, active, weight_g, dimensions,
+                               version, created_at, updated_at
+                        FROM public.product_variants
+                        WHERE tenant_id = :tenantId AND id = :id
+                        FOR SHARE
+                        """)
+                .param("tenantId", tenantId)
+                .param("id", variantId)
+                .query(this::mapVariantWithoutOptions)
+                .optional();
+    }
+
     public Optional<ProductVariant> lockForShareByProductAndId(UUID tenantId, UUID productId, UUID variantId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient

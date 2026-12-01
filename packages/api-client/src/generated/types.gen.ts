@@ -59,6 +59,67 @@ export type AcceptStaffInvitationRequest = {
 };
 
 /**
+ * Merchant representation of a tenant-scoped add-on definition.
+ */
+export type AddonDefinitionResponse = {
+  active?: boolean;
+  code?: string;
+  componentSku?: string;
+  componentVariantId?: string;
+  createdAt?: string;
+  currency?: string;
+  id?: string;
+  label?: string;
+  pricePaise?: number;
+  type?: "TEXT" | "NUMBER" | "OPTION_COMPONENT";
+  updatedAt?: string;
+  validationSchema?: AddonValidationSchemaDto;
+  version?: number;
+};
+
+/**
+ * Keyset-paginated list of tenant-scoped add-on definitions.
+ */
+export type AddonPageResponse = {
+  hasMore?: boolean;
+  items?: Array<AddonDefinitionResponse>;
+  nextCursor?: string;
+};
+
+/**
+ * Discriminated structured validation schema matching the add-on definition type.
+ */
+export type AddonValidationSchemaDto = {
+  /**
+   * Approved closed character class allowlist (TEXT only).
+   */
+  characterClass?:
+    | "PRINT_LATIN_UPPER_DIGITS"
+    | "LATIN_ALPHANUMERIC_BASIC"
+    | "UNICODE_LETTERS_MARKS_DIGITS_BASIC";
+  /**
+   * Maximum ASCII digit count (NUMBER only, 1..2, default 2).
+   */
+  maxDigits?: number;
+  /**
+   * Maximum grapheme clusters (TEXT only, 1..20, default 20).
+   */
+  maxGraphemes?: number;
+  /**
+   * Minimum ASCII digit count (NUMBER only, 1..2, default 1).
+   */
+  minDigits?: number;
+  /**
+   * Minimum grapheme clusters (TEXT only, default 1).
+   */
+  minGraphemes?: number;
+  /**
+   * Whether ASCII lowercase letters fold to uppercase before validation (TEXT only).
+   */
+  uppercaseFold?: boolean;
+};
+
+/**
  * Keyset-paginated list of tenant attributes.
  */
 export type AttributePageResponse = {
@@ -169,6 +230,20 @@ export type CollectionSummaryResponse = {
   title?: string;
   updatedAt?: string;
   version?: number;
+};
+
+/**
+ * Request to create a tenant-scoped generic add-on definition.
+ */
+export type CreateAddonRequest = {
+  active?: boolean;
+  code: string;
+  componentVariantId?: string;
+  currency?: string;
+  label: string;
+  pricePaise: number;
+  type: "TEXT" | "NUMBER" | "OPTION_COMPONENT";
+  validationSchema?: AddonValidationSchemaDto;
 };
 
 /**
@@ -493,6 +568,56 @@ export type PasswordResetRequest = {
 };
 
 /**
+ * Single product add-on binding entry within an ordered replacement request.
+ */
+export type ProductAddonBindingRequest = {
+  addonId: string;
+  constraints?: ProductAddonConstraintsDto;
+};
+
+/**
+ * Merchant view of a product-bound add-on and effective component metadata.
+ */
+export type ProductAddonBindingResponse = {
+  active?: boolean;
+  addonId?: string;
+  bindingId?: string;
+  code?: string;
+  componentAvailable?: boolean;
+  componentSku?: string;
+  componentVariantId?: string;
+  constraints?: ProductAddonConstraintsDto;
+  currency?: string;
+  label?: string;
+  position?: number;
+  pricePaise?: number;
+  type?: "TEXT" | "NUMBER" | "OPTION_COMPONENT";
+};
+
+/**
+ * Constrained product-level binding overrides that may narrow definition rules.
+ */
+export type ProductAddonConstraintsDto = {
+  characterClassOverride?:
+    | "PRINT_LATIN_UPPER_DIGITS"
+    | "LATIN_ALPHANUMERIC_BASIC"
+    | "UNICODE_LETTERS_MARKS_DIGITS_BASIC";
+  maxDigitsOverride?: number;
+  maxGraphemesOverride?: number;
+  minDigitsOverride?: number;
+  required?: boolean;
+};
+
+/**
+ * All add-ons bound to a product along with the current product ETag version.
+ */
+export type ProductAddonsResponse = {
+  bindings?: Array<ProductAddonBindingResponse>;
+  productId?: string;
+  productVersion?: number;
+};
+
+/**
  * Assigned descriptive attribute value summary on a product.
  */
 export type ProductAttributeAssignmentDto = {
@@ -607,6 +732,19 @@ export type ProductSummaryResponse = {
   version?: number;
 };
 
+export type PublicAddonConstraints = {
+  characterClass?:
+    | "PRINT_LATIN_UPPER_DIGITS"
+    | "LATIN_ALPHANUMERIC_BASIC"
+    | "UNICODE_LETTERS_MARKS_DIGITS_BASIC";
+  maxDigits?: number;
+  maxGraphemes?: number;
+  minDigits?: number;
+  minGraphemes?: number;
+  required?: boolean;
+  uppercaseFold?: boolean;
+};
+
 export type PublicAttributeTag = {
   attributeCode?: string;
   attributeLabel?: string;
@@ -675,6 +813,18 @@ export type PublicMediaSummary = {
   width?: number;
 };
 
+export type PublicProductAddon = {
+  addonId?: string;
+  code?: string;
+  componentSku?: string;
+  componentVariantId?: string;
+  constraints?: PublicAddonConstraints;
+  currency?: string;
+  label?: string;
+  pricePaise?: number;
+  type?: "TEXT" | "NUMBER" | "OPTION_COMPONENT";
+};
+
 export type PublicProductCard = {
   attributes?: Array<PublicAttributeTag>;
   categories?: Array<PublicCategoryRef>;
@@ -692,6 +842,7 @@ export type PublicProductCard = {
 };
 
 export type PublicProductDetail = {
+  addons?: Array<PublicProductAddon>;
   attributes?: Array<PublicAttributeTag>;
   categories?: Array<PublicCategoryRef>;
   codAllowed?: boolean;
@@ -761,6 +912,13 @@ export type RegisterRequest = {
  */
 export type ReplaceCollectionProductsRequest = {
   productIds: Array<string>;
+};
+
+/**
+ * Atomic ordered replacement request for all add-ons bound to a product.
+ */
+export type ReplaceProductAddonsRequest = {
+  bindings: Array<ProductAddonBindingRequest>;
 };
 
 /**
@@ -1061,6 +1219,17 @@ export type ThemeSettings = {
  */
 export type TotpCodeRequest = {
   code: string;
+};
+
+/**
+ * Partial update request for an add-on definition (requires If-Match; code & type immutable).
+ */
+export type UpdateAddonRequest = {
+  active?: boolean;
+  componentVariantId?: string;
+  label?: string;
+  pricePaise?: number;
+  validationSchema?: AddonValidationSchemaDto;
 };
 
 /**
@@ -1507,6 +1676,92 @@ export type ListAuthorizedWorkspacesResponses = {
 
 export type ListAuthorizedWorkspacesResponse =
   ListAuthorizedWorkspacesResponses[keyof ListAuthorizedWorkspacesResponses];
+
+export type ListAddonsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    type?: "TEXT" | "NUMBER" | "OPTION_COMPONENT";
+    active?: boolean;
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/merchant/addons";
+};
+
+export type ListAddonsResponses = {
+  /**
+   * OK
+   */
+  200: AddonPageResponse;
+};
+
+export type ListAddonsResponse = ListAddonsResponses[keyof ListAddonsResponses];
+
+export type CreateAddonData = {
+  body: CreateAddonRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/addons";
+};
+
+export type CreateAddonResponses = {
+  /**
+   * OK
+   */
+  200: AddonDefinitionResponse;
+};
+
+export type CreateAddonResponse = CreateAddonResponses[keyof CreateAddonResponses];
+
+export type GetAddonData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    addonId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/addons/{addonId}";
+};
+
+export type GetAddonResponses = {
+  /**
+   * OK
+   */
+  200: AddonDefinitionResponse;
+};
+
+export type GetAddonResponse = GetAddonResponses[keyof GetAddonResponses];
+
+export type UpdateAddonData = {
+  body: UpdateAddonRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    addonId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/addons/{addonId}";
+};
+
+export type UpdateAddonResponses = {
+  /**
+   * OK
+   */
+  200: AddonDefinitionResponse;
+};
+
+export type UpdateAddonResponse = UpdateAddonResponses[keyof UpdateAddonResponses];
 
 export type ListAttributesData = {
   body?: never;
@@ -2028,6 +2283,50 @@ export type UpdateProductResponses = {
 };
 
 export type UpdateProductResponse = UpdateProductResponses[keyof UpdateProductResponses];
+
+export type GetProductAddonsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    productId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/products/{productId}/addons";
+};
+
+export type GetProductAddonsResponses = {
+  /**
+   * OK
+   */
+  200: ProductAddonsResponse;
+};
+
+export type GetProductAddonsResponse = GetProductAddonsResponses[keyof GetProductAddonsResponses];
+
+export type ReplaceProductAddonsData = {
+  body: ReplaceProductAddonsRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    productId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/products/{productId}/addons";
+};
+
+export type ReplaceProductAddonsResponses = {
+  /**
+   * OK
+   */
+  200: ProductAddonsResponse;
+};
+
+export type ReplaceProductAddonsResponse =
+  ReplaceProductAddonsResponses[keyof ReplaceProductAddonsResponses];
 
 export type ArchiveProductData = {
   body?: never;

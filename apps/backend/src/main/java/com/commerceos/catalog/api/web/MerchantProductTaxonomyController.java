@@ -1,5 +1,8 @@
 package com.commerceos.catalog.api.web;
 
+import com.commerceos.catalog.application.AddonService;
+import com.commerceos.catalog.application.CatalogAddonDtos.ProductAddonsResponse;
+import com.commerceos.catalog.application.CatalogAddonDtos.ReplaceProductAddonsRequest;
 import com.commerceos.catalog.application.CatalogCategoryDtos.ProductAttributesResponse;
 import com.commerceos.catalog.application.CatalogCategoryDtos.ProductCategoriesResponse;
 import com.commerceos.catalog.application.CatalogCategoryDtos.ReplaceProductAttributesRequest;
@@ -36,9 +39,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class MerchantProductTaxonomyController {
 
     private final ProductTaxonomyService taxonomyService;
+    private final AddonService addonService;
 
-    public MerchantProductTaxonomyController(ProductTaxonomyService taxonomyService) {
+    public MerchantProductTaxonomyController(ProductTaxonomyService taxonomyService, AddonService addonService) {
         this.taxonomyService = Objects.requireNonNull(taxonomyService, "taxonomyService must not be null");
+        this.addonService = Objects.requireNonNull(addonService, "addonService must not be null");
     }
 
     @GetMapping("/attributes")
@@ -107,6 +112,42 @@ public class MerchantProductTaxonomyController {
         long expectedVersion = PreconditionHeaders.parseRequiredVersion(ifMatch);
         ProductCategoriesResponse updated =
                 taxonomyService.replaceProductCategories(actor, activeTenantId, productId, expectedVersion, request);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .eTag(Long.toString(updated.productVersion()))
+                .body(updated);
+    }
+
+    @GetMapping("/addons")
+    @Operation(summary = "List add-ons bound to a product")
+    public ResponseEntity<ProductAddonsResponse> getProductAddons(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @Parameter(in = ParameterIn.HEADER, name = "X-Tenant-Id", required = true) @RequestHeader("X-Tenant-Id")
+                    UUID tenantId,
+            @PathVariable UUID productId) {
+        UUID activeTenantId = PreconditionHeaders.assertMatchingBoundTenant(tenantId);
+        ProductAddonsResponse response = addonService.getProductAddons(actor, activeTenantId, productId);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .eTag(Long.toString(response.productVersion()))
+                .body(response);
+    }
+
+    @PutMapping("/addons")
+    @Operation(summary = "Atomically replace add-ons bound to a product (requires If-Match)")
+    public ResponseEntity<ProductAddonsResponse> replaceProductAddons(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @Parameter(in = ParameterIn.HEADER, name = "X-Tenant-Id", required = true) @RequestHeader("X-Tenant-Id")
+                    UUID tenantId,
+            @PathVariable UUID productId,
+            @Parameter(in = ParameterIn.HEADER, name = "If-Match", required = true)
+                    @RequestHeader(value = "If-Match", required = false)
+                    String ifMatch,
+            @Valid @RequestBody ReplaceProductAddonsRequest request) {
+        UUID activeTenantId = PreconditionHeaders.assertMatchingBoundTenant(tenantId);
+        long expectedVersion = PreconditionHeaders.parseRequiredVersion(ifMatch);
+        ProductAddonsResponse updated =
+                addonService.replaceProductAddons(actor, activeTenantId, productId, expectedVersion, request);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .eTag(Long.toString(updated.productVersion()))

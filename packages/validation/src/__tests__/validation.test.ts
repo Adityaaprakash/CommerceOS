@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
+  addonNumberStringSchema,
   attributeFilterTokenSchema,
   categoryInputSchema,
   collectionInputSchema,
+  countGraphemes,
   countryCodeSchema,
+  createAddonInputSchema,
   formatInrFromMinor,
   hsnCodeSchema,
   initiateMediaUploadSchema,
   minorMoneySchema,
+  normalizeAddonPrintText,
   packageDimensionsSchema,
   productSlugSchema,
   publicProductSearchParamsSchema,
+  replaceProductAddonsInputSchema,
   searchSuggestionQuerySchema,
   sizeGuideMeasurementsSchema,
   sizeGuideOverrideSchema,
@@ -167,5 +172,45 @@ describe("@commerceos/validation foundation", () => {
         footer: { tagline: "Demo", showPolicyLinks: true },
       }),
     ).toThrow();
+  });
+
+  it("validates Phase 3D add-on schemas, NFC grapheme parity, BiDi rejection, and leading-zero number strings", () => {
+    expect(addonNumberStringSchema.parse("00")).toBe("00");
+    expect(addonNumberStringSchema.parse("07")).toBe("07");
+    expect(addonNumberStringSchema.parse("10")).toBe("10");
+    expect(() => addonNumberStringSchema.parse(7 as unknown)).toThrow();
+    expect(() => addonNumberStringSchema.parse("100")).toThrow();
+    expect(() => addonNumberStringSchema.parse(" 7")).toThrow();
+
+    expect(countGraphemes("A".repeat(19) + "e\u0301")).toBe(20);
+    expect(normalizeAddonPrintText("  J. DOE-07  ")).toBe("J. DOE-07");
+    expect(normalizeAddonPrintText("Virat 18", 20, "PRINT_LATIN_UPPER_DIGITS", true)).toBe(
+      "VIRAT 18",
+    );
+    expect(
+      normalizeAddonPrintText("Jos\u0065\u0301", 20, "UNICODE_LETTERS_MARKS_DIGITS_BASIC"),
+    ).toBe("Jos\u00E9");
+    expect(() => normalizeAddonPrintText("AB\u202ECD")).toThrow();
+    expect(() => normalizeAddonPrintText("\u3000AB")).toThrow();
+    expect(() => normalizeAddonPrintText("AB\u00ADCD")).toThrow();
+    expect(() => normalizeAddonPrintText("AB\u2060CD")).toThrow();
+    expect(() => normalizeAddonPrintText("A", 20, "PRINT_LATIN_UPPER_DIGITS", false, 2)).toThrow();
+    expect(() => normalizeAddonPrintText("A".repeat(21))).toThrow();
+
+    expect(
+      createAddonInputSchema.parse({
+        code: "Print_Name",
+        type: "TEXT",
+        label: "Print Name",
+        pricePaise: 15000,
+      }).code,
+    ).toBe("print_name");
+    expect(
+      replaceProductAddonsInputSchema.parse({
+        bindings: [
+          { addonId: "11111111-1111-4111-8111-111111111111", constraints: { required: false } },
+        ],
+      }).bindings,
+    ).toHaveLength(1);
   });
 });

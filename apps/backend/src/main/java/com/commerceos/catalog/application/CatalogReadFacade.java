@@ -1,5 +1,7 @@
 package com.commerceos.catalog.application;
 
+import com.commerceos.catalog.application.CatalogAddonDtos.ValidateProductConfigurationCommand;
+import com.commerceos.catalog.application.CatalogAddonDtos.ValidatedProductConfiguration;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicCategoryRef;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicCollectionDetail;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicCollectionPage;
@@ -32,17 +34,21 @@ public class CatalogReadFacade {
     private final ProductJdbcRepository productRepository;
     private final ProductVariantJdbcRepository variantRepository;
     private final PublicCatalogService publicCatalogService;
+    private final ProductCustomizationService customizationService;
     private final TenantTransactionExecutor tenantTxExecutor;
 
     public CatalogReadFacade(
             ProductJdbcRepository productRepository,
             ProductVariantJdbcRepository variantRepository,
             PublicCatalogService publicCatalogService,
+            ProductCustomizationService customizationService,
             TenantTransactionExecutor tenantTxExecutor) {
         this.productRepository = Objects.requireNonNull(productRepository, "productRepository must not be null");
         this.variantRepository = Objects.requireNonNull(variantRepository, "variantRepository must not be null");
         this.publicCatalogService =
                 Objects.requireNonNull(publicCatalogService, "publicCatalogService must not be null");
+        this.customizationService =
+                Objects.requireNonNull(customizationService, "customizationService must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
     }
 
@@ -120,6 +126,10 @@ public class CatalogReadFacade {
 
     public Optional<PublicMediaBinary> fetchPublicMediaBinary(UUID tenantId, UUID mediaId) {
         return publicCatalogService.fetchPublicMediaBinary(tenantId, mediaId);
+    }
+
+    public ValidatedProductConfiguration validateProductConfiguration(ValidateProductConfigurationCommand command) {
+        return customizationService.validateConfiguration(command);
     }
 
     private static ProductSnapshot toSnapshot(Product p) {

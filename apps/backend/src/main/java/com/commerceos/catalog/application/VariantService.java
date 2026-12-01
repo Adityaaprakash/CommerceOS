@@ -17,6 +17,7 @@ import com.commerceos.catalog.domain.ProductVariant.SelectedOption;
 import com.commerceos.catalog.domain.VariantInputPolicy;
 import com.commerceos.catalog.domain.VariantInputPolicy.OptionSelectionPair;
 import com.commerceos.catalog.internal.entitlement.CatalogEntitlementPolicy;
+import com.commerceos.catalog.internal.persistence.AddonJdbcRepository;
 import com.commerceos.catalog.internal.persistence.AttributeJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductSearchRepository;
@@ -59,6 +60,7 @@ public class VariantService {
     private final ProductJdbcRepository productRepository;
     private final ProductVariantJdbcRepository variantRepository;
     private final AttributeJdbcRepository attributeRepository;
+    private final AddonJdbcRepository addonRepository;
     private final ProductSearchRepository searchRepository;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final CatalogEntitlementPolicy entitlementPolicy;
@@ -71,6 +73,7 @@ public class VariantService {
             ProductJdbcRepository productRepository,
             ProductVariantJdbcRepository variantRepository,
             AttributeJdbcRepository attributeRepository,
+            AddonJdbcRepository addonRepository,
             ProductSearchRepository searchRepository,
             TenantTransactionExecutor tenantTxExecutor,
             CatalogEntitlementPolicy entitlementPolicy,
@@ -81,6 +84,7 @@ public class VariantService {
         this.productRepository = Objects.requireNonNull(productRepository, "productRepository must not be null");
         this.variantRepository = Objects.requireNonNull(variantRepository, "variantRepository must not be null");
         this.attributeRepository = Objects.requireNonNull(attributeRepository, "attributeRepository must not be null");
+        this.addonRepository = Objects.requireNonNull(addonRepository, "addonRepository must not be null");
         this.searchRepository = Objects.requireNonNull(searchRepository, "searchRepository must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.entitlementPolicy = Objects.requireNonNull(entitlementPolicy, "entitlementPolicy must not be null");
@@ -236,9 +240,7 @@ public class VariantService {
             ProductVariant candidate =
                     applyScalarUpdates(existing, request, optionSignature, resolvedOptions, now, changedFields);
 
-            if (product.status() == ProductStatus.PUBLISHED) {
-                assertPublishedProductRetainsEligibleVariant(lockedVariants, candidate);
-            }
+            assertVariantUpdateInvariants(tenantId, product, lockedVariants, existing, candidate);
 
             try {
                 int rows = variantRepository.updateWithVersion(candidate, expectedVersion);
@@ -260,12 +262,40 @@ public class VariantService {
             meta.put("active", candidate.active());
             meta.put("version", candidate.version());
             meta.put("changedFields", List.copyOf(changedFields));
-            String action = candidate.active() != existing.active()
-                    ? (candidate.active() ? "VARIANT_ACTIVATED" : "VARIANT_DEACTIVATED")
-                    : "VARIANT_UPDATED";
-            recordAudit(tenantId, workspace.merchantUserId(), action, variantId, meta, now);
+            recordAudit(
+                    tenantId,
+                    workspace.merchantUserId(),
+                    resolveUpdateAuditAction(existing, candidate),
+                    variantId,
+                    meta,
+                    now);
             return toResponse(candidate);
         });
+    }
+
+    private void assertVariantUpdateInvariants(
+            UUID tenantId,
+            Product product,
+            List<ProductVariant> lockedVariants,
+            ProductVariant existing,
+            ProductVariant candidate) {
+        if (product.status() == ProductStatus.PUBLISHED) {
+            assertPublishedProductRetainsEligibleVariant(lockedVariants, candidate);
+        }
+        if (existing.active()
+                && !candidate.active()
+                && addonRepository.existsPublishedRequiredComponentUsageByVariant(tenantId, existing.id())) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION,
+                    "Variant cannot be deactivated while referenced by a required add-on on a PUBLISHED product.");
+        }
+    }
+
+    private static String resolveUpdateAuditAction(ProductVariant existing, ProductVariant candidate) {
+        if (candidate.active() == existing.active()) {
+            return "VARIANT_UPDATED";
+        }
+        return candidate.active() ? "VARIANT_ACTIVATED" : "VARIANT_DEACTIVATED";
     }
 
     private static void assertPublishedProductRetainsEligibleVariant(

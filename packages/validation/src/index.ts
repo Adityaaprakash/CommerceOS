@@ -272,3 +272,168 @@ export const themeSettingsSchema = z.object({
     showPolicyLinks: z.boolean(),
   }),
 });
+
+export const MAX_ADDON_TEXT_GRAPHEMES = 20;
+export const MAX_ADDON_RAW_UTF16_UNITS = 160;
+export const MAX_ADDONS_PER_PRODUCT = 20;
+
+export const addonTypeSchema = z.enum(["TEXT", "NUMBER", "OPTION_COMPONENT"]);
+export const textCharacterClassSchema = z.enum([
+  "PRINT_LATIN_UPPER_DIGITS",
+  "LATIN_ALPHANUMERIC_BASIC",
+  "UNICODE_LETTERS_MARKS_DIGITS_BASIC",
+]);
+
+const graphemeSegmenter = new Intl.Segmenter("und", { granularity: "grapheme" });
+
+const FORMAT_CHAR_REGEX = /\p{Cf}/u;
+const SPACE_SEPARATOR_REGEX = /\p{Zs}/u;
+
+function hasProhibitedAddonTextChars(text: string): boolean {
+  for (let i = 0; i < text.length; ) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (Number.isNaN(next) || next < 0xdc00 || next > 0xdfff) {
+        return true;
+      }
+      const cp = text.codePointAt(i)!;
+      const ch = String.fromCodePoint(cp);
+      if (FORMAT_CHAR_REGEX.test(ch) || SPACE_SEPARATOR_REGEX.test(ch)) {
+        return true;
+      }
+      i += 2;
+      continue;
+    }
+    if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+    i += 1;
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
+      return true;
+    }
+    const ch = String.fromCodePoint(code);
+    if (FORMAT_CHAR_REGEX.test(ch) || (SPACE_SEPARATOR_REGEX.test(ch) && code !== 0x20)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function foldAsciiLowercase(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 0x61 && code <= 0x7a) {
+      out += String.fromCharCode(code - 0x20);
+    } else {
+      out += text[i];
+    }
+  }
+  return out;
+}
+
+export function countGraphemes(text: string): number {
+  let count = 0;
+  for (const _seg of graphemeSegmenter.segment(text)) {
+    void _seg;
+    count++;
+  }
+  return count;
+}
+
+export function normalizeAddonPrintText(
+  raw: string,
+  maxGraphemes = MAX_ADDON_TEXT_GRAPHEMES,
+  characterClass: z.infer<typeof textCharacterClassSchema> = "PRINT_LATIN_UPPER_DIGITS",
+  uppercaseFold = false,
+  minGraphemes = 1,
+): string {
+  if (raw.length > MAX_ADDON_RAW_UTF16_UNITS) {
+    throw new Error(`Input exceeds ${MAX_ADDON_RAW_UTF16_UNITS} UTF-16 code units`);
+  }
+  if (hasProhibitedAddonTextChars(raw)) {
+    throw new Error("Input contains prohibited control, BiDi, or formatting characters");
+  }
+  const nfc = raw.trim().normalize("NFC");
+  if (!nfc || hasProhibitedAddonTextChars(nfc)) {
+    throw new Error("Input is blank or contains prohibited characters");
+  }
+  const canonical =
+    uppercaseFold && characterClass === "PRINT_LATIN_UPPER_DIGITS" ? foldAsciiLowercase(nfc) : nfc;
+  const effectiveMax = Math.min(maxGraphemes, MAX_ADDON_TEXT_GRAPHEMES);
+  const effectiveMin = Math.min(Math.max(1, minGraphemes), effectiveMax);
+  const graphemes = countGraphemes(canonical);
+  if (graphemes < effectiveMin || graphemes > effectiveMax) {
+    throw new Error(`Input grapheme length (${graphemes}) is outside allowed bounds`);
+  }
+  if (characterClass === "PRINT_LATIN_UPPER_DIGITS" && !/^[A-Z0-9 .-]+$/.test(canonical)) {
+    throw new Error("Input contains characters outside PRINT_LATIN_UPPER_DIGITS");
+  }
+  if (characterClass === "LATIN_ALPHANUMERIC_BASIC" && !/^[A-Za-z0-9 .'-]+$/.test(canonical)) {
+    throw new Error("Input contains characters outside LATIN_ALPHANUMERIC_BASIC");
+  }
+  if (
+    characterClass === "UNICODE_LETTERS_MARKS_DIGITS_BASIC" &&
+    !/^[\p{L}\p{M}0-9 .-]+$/u.test(canonical)
+  ) {
+    throw new Error("Input contains characters outside UNICODE_LETTERS_MARKS_DIGITS_BASIC");
+  }
+  return canonical;
+}
+
+/** Strict numeric string validation (never z.coerce.number(); preserves "00", "07", "10"). */
+export const addonNumberStringSchema = z
+  .string()
+  .regex(/^[0-9]{1,2}$/, "Number add-on must be a 1-2 digit string matching ^[0-9]{1,2}$");
+
+export const addonCodeSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(2)
+  .max(64)
+  .regex(/^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])$/, "Invalid add-on code");
+
+export const addonValidationSchemaInputSchema = z
+  .object({
+    minGraphemes: z.number().int().min(1).max(MAX_ADDON_TEXT_GRAPHEMES).optional(),
+    maxGraphemes: z.number().int().min(1).max(MAX_ADDON_TEXT_GRAPHEMES).optional(),
+    characterClass: textCharacterClassSchema.optional(),
+    uppercaseFold: z.boolean().optional(),
+    minDigits: z.number().int().min(1).max(2).optional(),
+    maxDigits: z.number().int().min(1).max(2).optional(),
+  })
+  .strict();
+
+export const createAddonInputSchema = z.object({
+  code: addonCodeSchema,
+  type: addonTypeSchema,
+  label: z.string().trim().min(1).max(120),
+  pricePaise: minorAmountSchema,
+  currency: currencyCodeSchema.default("INR"),
+  validationSchema: addonValidationSchemaInputSchema.optional(),
+  componentVariantId: z.string().uuid().optional(),
+  active: z.boolean().default(true),
+});
+
+export const productAddonConstraintsInputSchema = z
+  .object({
+    required: z.boolean().optional(),
+    maxGraphemesOverride: z.number().int().min(1).max(MAX_ADDON_TEXT_GRAPHEMES).optional(),
+    characterClassOverride: textCharacterClassSchema.optional(),
+    minDigitsOverride: z.number().int().min(1).max(2).optional(),
+    maxDigitsOverride: z.number().int().min(1).max(2).optional(),
+  })
+  .strict();
+
+export const replaceProductAddonsInputSchema = z.object({
+  bindings: z
+    .array(
+      z.object({
+        addonId: z.string().uuid(),
+        constraints: productAddonConstraintsInputSchema.optional(),
+      }),
+    )
+    .max(MAX_ADDONS_PER_PRODUCT),
+});

@@ -730,6 +730,14 @@ public final class TenantIsolationSuite {
                     queryCount(conn, "SELECT count(*) FROM public.collections WHERE tenant_id = ?", tenantId);
             long collectionVersionSum = queryLong(
                     conn, "SELECT COALESCE(sum(version), 0) FROM public.collections WHERE tenant_id = ?", tenantId);
+            int addonCount =
+                    queryCount(conn, "SELECT count(*) FROM public.addon_definitions WHERE tenant_id = ?", tenantId);
+            long addonVersionSum = queryLong(
+                    conn,
+                    "SELECT COALESCE(sum(version), 0) FROM public.addon_definitions WHERE tenant_id = ?",
+                    tenantId);
+            int productAddonCount =
+                    queryCount(conn, "SELECT count(*) FROM public.product_addons WHERE tenant_id = ?", tenantId);
             int themeCount = queryCount(conn, "SELECT count(*) FROM public.themes WHERE tenant_id = ?", tenantId);
             int pageCount = queryCount(conn, "SELECT count(*) FROM public.pages WHERE tenant_id = ?", tenantId);
             int auditCount = queryCount(conn, "SELECT count(*) FROM public.audit_logs WHERE tenant_id = ?", tenantId);
@@ -748,6 +756,9 @@ public final class TenantIsolationSuite {
                     categoryVersionSum,
                     collectionCount,
                     collectionVersionSum,
+                    addonCount,
+                    addonVersionSum,
+                    productAddonCount,
                     themeCount,
                     pageCount,
                     auditCount);
@@ -769,6 +780,9 @@ public final class TenantIsolationSuite {
         assertThat(after.categoryVersionSum()).isEqualTo(before.categoryVersionSum());
         assertThat(after.collectionCount()).isEqualTo(before.collectionCount());
         assertThat(after.collectionVersionSum()).isEqualTo(before.collectionVersionSum());
+        assertThat(after.addonCount()).isEqualTo(before.addonCount());
+        assertThat(after.addonVersionSum()).isEqualTo(before.addonVersionSum());
+        assertThat(after.productAddonCount()).isEqualTo(before.productAddonCount());
         assertThat(after.themeCount()).isEqualTo(before.themeCount());
         assertThat(after.pageCount()).isEqualTo(before.pageCount());
     }
@@ -1157,6 +1171,9 @@ public final class TenantIsolationSuite {
             long categoryVersionSum,
             int collectionCount,
             long collectionVersionSum,
+            int addonCount,
+            long addonVersionSum,
+            int productAddonCount,
             int themeCount,
             int pageCount,
             int auditCount) {}

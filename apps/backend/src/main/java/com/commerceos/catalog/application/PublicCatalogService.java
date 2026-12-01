@@ -4,6 +4,7 @@ import com.commerceos.catalog.application.CatalogDtos.ResolvedSizeGuideDto;
 import com.commerceos.catalog.application.CatalogVariantDtos.PackageDimensionsDto;
 import com.commerceos.catalog.application.CatalogVariantDtos.VariantOptionResponse;
 import com.commerceos.catalog.application.PublicCatalogModels.CatalogSortMode;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicAddonConstraints;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicAttributeTag;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicCategoryRef;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicCollectionDetail;
@@ -13,12 +14,18 @@ import com.commerceos.catalog.application.PublicCatalogModels.PublicFilterableAt
 import com.commerceos.catalog.application.PublicCatalogModels.PublicFilterableValue;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicMediaBinary;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicMediaSummary;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicProductAddon;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicProductCard;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicProductDetail;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicProductPage;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicProductQuery;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicSearchSuggestion;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicVariantDetail;
+import com.commerceos.catalog.domain.AddonDefinition;
+import com.commerceos.catalog.domain.AddonInputPolicy;
+import com.commerceos.catalog.domain.AddonType;
+import com.commerceos.catalog.domain.AddonValidationSchema.NumberAddonSchema;
+import com.commerceos.catalog.domain.AddonValidationSchema.TextAddonSchema;
 import com.commerceos.catalog.domain.AttributeDefinition;
 import com.commerceos.catalog.domain.AttributeValue;
 import com.commerceos.catalog.domain.CatalogCollection;
@@ -28,6 +35,7 @@ import com.commerceos.catalog.domain.CategoryInputPolicy;
 import com.commerceos.catalog.domain.MediaInputPolicy;
 import com.commerceos.catalog.domain.PackageDimensions;
 import com.commerceos.catalog.domain.Product;
+import com.commerceos.catalog.domain.ProductAddonConstraints;
 import com.commerceos.catalog.domain.ProductAttributeAssignment;
 import com.commerceos.catalog.domain.ProductImage;
 import com.commerceos.catalog.domain.ProductStatus;
@@ -35,6 +43,8 @@ import com.commerceos.catalog.domain.ProductVariant;
 import com.commerceos.catalog.domain.SizeGuide;
 import com.commerceos.catalog.domain.SizeGuideOverride;
 import com.commerceos.catalog.domain.VariantInputPolicy;
+import com.commerceos.catalog.internal.persistence.AddonJdbcRepository;
+import com.commerceos.catalog.internal.persistence.AddonJdbcRepository.BoundAddonDetail;
 import com.commerceos.catalog.internal.persistence.AttributeJdbcRepository;
 import com.commerceos.catalog.internal.persistence.CatalogCursorCodec;
 import com.commerceos.catalog.internal.persistence.CatalogCursorCodec.DecodedTypedCursor;
@@ -100,6 +110,7 @@ class PublicCatalogService {
     private final AttributeJdbcRepository attributeRepository;
     private final CategoryJdbcRepository categoryRepository;
     private final CollectionJdbcRepository collectionRepository;
+    private final AddonJdbcRepository addonRepository;
     private final ProductSearchRepository searchRepository;
     private final CatalogCursorCodec cursorCodec;
     private final StoragePort storagePort;
@@ -112,6 +123,7 @@ class PublicCatalogService {
             AttributeJdbcRepository attributeRepository,
             CategoryJdbcRepository categoryRepository,
             CollectionJdbcRepository collectionRepository,
+            AddonJdbcRepository addonRepository,
             ProductSearchRepository searchRepository,
             CatalogCursorCodec cursorCodec,
             StoragePort storagePort,
@@ -123,6 +135,7 @@ class PublicCatalogService {
         this.categoryRepository = Objects.requireNonNull(categoryRepository, "categoryRepository must not be null");
         this.collectionRepository =
                 Objects.requireNonNull(collectionRepository, "collectionRepository must not be null");
+        this.addonRepository = Objects.requireNonNull(addonRepository, "addonRepository must not be null");
         this.searchRepository = Objects.requireNonNull(searchRepository, "searchRepository must not be null");
         this.cursorCodec = Objects.requireNonNull(cursorCodec, "cursorCodec must not be null");
         this.storagePort = Objects.requireNonNull(storagePort, "storagePort must not be null");
@@ -224,6 +237,7 @@ class PublicCatalogService {
                     attributeRepository.findProductAttributes(tenantId, product.id()).stream()
                             .map(PublicCatalogService::toAttributeTag)
                             .toList();
+            List<PublicProductAddon> addons = loadPublicProductAddons(tenantId, product.id());
 
             return Optional.of(new PublicProductDetail(
                     product.id(),
@@ -245,6 +259,7 @@ class PublicCatalogService {
                             .toList(),
                     categories,
                     attributes,
+                    addons,
                     product.publishedAt()));
         });
     }
@@ -826,6 +841,50 @@ class PublicCatalogService {
                 v.weightG(),
                 dimsDto,
                 opts);
+    }
+
+    private List<PublicProductAddon> loadPublicProductAddons(UUID tenantId, UUID productId) {
+        return addonRepository.findBoundAddonsWithDetails(tenantId, productId).stream()
+                .filter(detail -> detail.definition().active() && CatalogAddonMapper.isComponentAvailable(detail))
+                .map(PublicCatalogService::toPublicProductAddon)
+                .toList();
+    }
+
+    private static PublicProductAddon toPublicProductAddon(BoundAddonDetail detail) {
+        AddonDefinition def = detail.definition();
+        ProductAddonConstraints c = detail.binding().constraints();
+        PublicAddonConstraints publicConstraints = switch (def.type()) {
+            case TEXT -> {
+                TextAddonSchema effective =
+                        AddonInputPolicy.resolveEffectiveTextSchema((TextAddonSchema) def.validationSchema(), c);
+                yield new PublicAddonConstraints(
+                        c.required(),
+                        effective.minGraphemes(),
+                        effective.maxGraphemes(),
+                        effective.characterClass(),
+                        effective.uppercaseFold(),
+                        null,
+                        null);
+            }
+            case NUMBER -> {
+                NumberAddonSchema effective =
+                        AddonInputPolicy.resolveEffectiveNumberSchema((NumberAddonSchema) def.validationSchema(), c);
+                yield new PublicAddonConstraints(
+                        c.required(), null, null, null, false, effective.minDigits(), effective.maxDigits());
+            }
+            case OPTION_COMPONENT -> new PublicAddonConstraints(c.required(), null, null, null, false, null, null);
+        };
+        UUID componentVariantId = def.type() == AddonType.OPTION_COMPONENT ? def.componentVariantId() : null;
+        return new PublicProductAddon(
+                def.id(),
+                def.code(),
+                def.type(),
+                def.label(),
+                def.pricePaise(),
+                def.currency(),
+                publicConstraints,
+                componentVariantId,
+                CatalogAddonMapper.resolveEffectiveComponentSku(componentVariantId, detail));
     }
 
     private static PublicCategoryRef toCategoryRef(VisibleCategoryNode node) {

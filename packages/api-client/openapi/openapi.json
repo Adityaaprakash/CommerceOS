@@ -85,6 +85,115 @@
         "required": ["token"],
         "type": "object"
       },
+      "AddonDefinitionResponse": {
+        "description": "Merchant representation of a tenant-scoped add-on definition.",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "code": {
+            "type": "string"
+          },
+          "componentSku": {
+            "type": "string"
+          },
+          "componentVariantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "pricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "enum": ["TEXT", "NUMBER", "OPTION_COMPONENT"],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validationSchema": {
+            "$ref": "#/components/schemas/AddonValidationSchemaDto"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "AddonPageResponse": {
+        "description": "Keyset-paginated list of tenant-scoped add-on definitions.",
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AddonDefinitionResponse"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AddonValidationSchemaDto": {
+        "description": "Discriminated structured validation schema matching the add-on definition type.",
+        "properties": {
+          "characterClass": {
+            "description": "Approved closed character class allowlist (TEXT only).",
+            "enum": [
+              "PRINT_LATIN_UPPER_DIGITS",
+              "LATIN_ALPHANUMERIC_BASIC",
+              "UNICODE_LETTERS_MARKS_DIGITS_BASIC"
+            ],
+            "type": "string"
+          },
+          "maxDigits": {
+            "description": "Maximum ASCII digit count (NUMBER only, 1..2, default 2).",
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxGraphemes": {
+            "description": "Maximum grapheme clusters (TEXT only, 1..20, default 20).",
+            "format": "int32",
+            "type": "integer"
+          },
+          "minDigits": {
+            "description": "Minimum ASCII digit count (NUMBER only, 1..2, default 1).",
+            "format": "int32",
+            "type": "integer"
+          },
+          "minGraphemes": {
+            "description": "Minimum grapheme clusters (TEXT only, default 1).",
+            "format": "int32",
+            "type": "integer"
+          },
+          "uppercaseFold": {
+            "description": "Whether ASCII lowercase letters fold to uppercase before validation (TEXT only).",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "AttributePageResponse": {
         "description": "Keyset-paginated list of tenant attributes.",
         "properties": {
@@ -360,6 +469,44 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "CreateAddonRequest": {
+        "description": "Request to create a tenant-scoped generic add-on definition.",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "code": {
+            "maxLength": 64,
+            "minLength": 0,
+            "type": "string"
+          },
+          "componentVariantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "pricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "enum": ["TEXT", "NUMBER", "OPTION_COMPONENT"],
+            "type": "string"
+          },
+          "validationSchema": {
+            "$ref": "#/components/schemas/AddonValidationSchemaDto"
+          }
+        },
+        "required": ["code", "label", "pricePaise", "type"],
         "type": "object"
       },
       "CreateAttributeRequest": {
@@ -1071,6 +1218,120 @@
         "required": ["newPassword", "token"],
         "type": "object"
       },
+      "ProductAddonBindingRequest": {
+        "description": "Single product add-on binding entry within an ordered replacement request.",
+        "properties": {
+          "addonId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "constraints": {
+            "$ref": "#/components/schemas/ProductAddonConstraintsDto"
+          }
+        },
+        "required": ["addonId"],
+        "type": "object"
+      },
+      "ProductAddonBindingResponse": {
+        "description": "Merchant view of a product-bound add-on and effective component metadata.",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "addonId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "bindingId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "componentAvailable": {
+            "type": "boolean"
+          },
+          "componentSku": {
+            "type": "string"
+          },
+          "componentVariantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "constraints": {
+            "$ref": "#/components/schemas/ProductAddonConstraintsDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "position": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "enum": ["TEXT", "NUMBER", "OPTION_COMPONENT"],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ProductAddonConstraintsDto": {
+        "description": "Constrained product-level binding overrides that may narrow definition rules.",
+        "properties": {
+          "characterClassOverride": {
+            "enum": [
+              "PRINT_LATIN_UPPER_DIGITS",
+              "LATIN_ALPHANUMERIC_BASIC",
+              "UNICODE_LETTERS_MARKS_DIGITS_BASIC"
+            ],
+            "type": "string"
+          },
+          "maxDigitsOverride": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxGraphemesOverride": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "minDigitsOverride": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ProductAddonsResponse": {
+        "description": "All add-ons bound to a product along with the current product ETag version.",
+        "properties": {
+          "bindings": {
+            "items": {
+              "$ref": "#/components/schemas/ProductAddonBindingResponse"
+            },
+            "type": "array"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "productVersion": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "ProductAttributeAssignmentDto": {
         "description": "Assigned descriptive attribute value summary on a product.",
         "properties": {
@@ -1366,6 +1627,41 @@
         },
         "type": "object"
       },
+      "PublicAddonConstraints": {
+        "properties": {
+          "characterClass": {
+            "enum": [
+              "PRINT_LATIN_UPPER_DIGITS",
+              "LATIN_ALPHANUMERIC_BASIC",
+              "UNICODE_LETTERS_MARKS_DIGITS_BASIC"
+            ],
+            "type": "string"
+          },
+          "maxDigits": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxGraphemes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "minDigits": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "minGraphemes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "uppercaseFold": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "PublicAttributeTag": {
         "properties": {
           "attributeCode": {
@@ -1563,6 +1859,42 @@
         },
         "type": "object"
       },
+      "PublicProductAddon": {
+        "properties": {
+          "addonId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "componentSku": {
+            "type": "string"
+          },
+          "componentVariantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "constraints": {
+            "$ref": "#/components/schemas/PublicAddonConstraints"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "pricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "enum": ["TEXT", "NUMBER", "OPTION_COMPONENT"],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PublicProductCard": {
         "properties": {
           "attributes": {
@@ -1620,6 +1952,12 @@
       },
       "PublicProductDetail": {
         "properties": {
+          "addons": {
+            "items": {
+              "$ref": "#/components/schemas/PublicProductAddon"
+            },
+            "type": "array"
+          },
           "attributes": {
             "items": {
               "$ref": "#/components/schemas/PublicAttributeTag"
@@ -1826,6 +2164,21 @@
           }
         },
         "required": ["productIds"],
+        "type": "object"
+      },
+      "ReplaceProductAddonsRequest": {
+        "description": "Atomic ordered replacement request for all add-ons bound to a product.",
+        "properties": {
+          "bindings": {
+            "items": {
+              "$ref": "#/components/schemas/ProductAddonBindingRequest"
+            },
+            "maxItems": 20,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": ["bindings"],
         "type": "object"
       },
       "ReplaceProductAttributesRequest": {
@@ -2493,6 +2846,31 @@
           }
         },
         "required": ["code"],
+        "type": "object"
+      },
+      "UpdateAddonRequest": {
+        "description": "Partial update request for an add-on definition (requires If-Match; code & type immutable).",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "componentVariantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "pricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "validationSchema": {
+            "$ref": "#/components/schemas/AddonValidationSchemaDto"
+          }
+        },
         "type": "object"
       },
       "UpdateAttributeRequest": {
@@ -3336,6 +3714,202 @@
         },
         "summary": "List authorized merchant workspaces for the authenticated merchant session",
         "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/merchant/addons": {
+      "get": {
+        "operationId": "listAddons",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "enum": ["TEXT", "NUMBER", "OPTION_COMPONENT"],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "active",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddonPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List tenant-scoped add-on definitions with keyset pagination",
+        "tags": ["Merchant Add-Ons"]
+      },
+      "post": {
+        "operationId": "createAddon",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAddonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddonDefinitionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create a tenant-scoped generic add-on definition (TEXT, NUMBER, or OPTION_COMPONENT)",
+        "tags": ["Merchant Add-Ons"]
+      }
+    },
+    "/api/v1/merchant/addons/{addonId}": {
+      "get": {
+        "operationId": "getAddon",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "addonId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddonDefinitionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Get a single add-on definition with current ETag version",
+        "tags": ["Merchant Add-Ons"]
+      },
+      "patch": {
+        "operationId": "updateAddon",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "addonId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAddonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddonDefinitionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Update add-on label, price, validation schema, component variant, or active status (If-Match)",
+        "tags": ["Merchant Add-Ons"]
       }
     },
     "/api/v1/merchant/attributes": {
@@ -4502,6 +5076,100 @@
           }
         },
         "summary": "Update product metadata and size-guide configuration (requires If-Match)",
+        "tags": ["Merchant Products"]
+      }
+    },
+    "/api/v1/merchant/products/{productId}/addons": {
+      "get": {
+        "operationId": "getProductAddons",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductAddonsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List add-ons bound to a product",
+        "tags": ["Merchant Products"]
+      },
+      "put": {
+        "operationId": "replaceProductAddons",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceProductAddonsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductAddonsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Atomically replace add-ons bound to a product (requires If-Match)",
         "tags": ["Merchant Products"]
       }
     },
@@ -6087,6 +6755,10 @@
     {
       "description": "Tenant-scoped anonymous storefront catalog, theme, and search APIs",
       "name": "Public Storefront"
+    },
+    {
+      "description": "Domain-neutral generic catalog add-on definitions",
+      "name": "Merchant Add-Ons"
     },
     {
       "description": "Domain-neutral attribute and option-value management APIs",

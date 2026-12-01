@@ -11,6 +11,7 @@ import {
   hasWorkspacePermission,
   type CategoryResponse,
   type CollectionResponse,
+  type CreateAddonRequest,
   type CreateAttributeRequest,
   type CreateProductRequest,
   type CreateSizeGuideRequest,
@@ -20,7 +21,9 @@ import {
   type MerchantWorkspaceSummary,
   type ProblemDetails,
   type ProductPageResponse,
+  type PublicProductAddon,
   type PublicProductPage,
+  type ReplaceProductAddonsRequest,
   type StorefrontConfigResponse,
   type StorefrontPageResponse,
   type UploadAuthorizationDto,
@@ -270,10 +273,32 @@ describe("@commerceos/api-client foundation", () => {
     const cfgCheck: StorefrontConfigResponse = { publishedPageSlugs: ["about"] };
     const pageCheck: StorefrontPageResponse = { slug: "home", title: "Home", sections: [] };
     const prodPageCheck: PublicProductPage = { hasMore: false, items: [] };
+    const addonReq: CreateAddonRequest = {
+      code: "print_name",
+      type: "TEXT",
+      label: "Print Name",
+      pricePaise: 15000,
+      validationSchema: { maxGraphemes: 20, characterClass: "PRINT_LATIN_UPPER_DIGITS" },
+    };
+    const bindReq: ReplaceProductAddonsRequest = {
+      bindings: [{ addonId: "a1", constraints: { required: false, maxGraphemesOverride: 15 } }],
+    };
+    const publicAddon: PublicProductAddon = {
+      addonId: "a2",
+      code: "print_number",
+      type: "NUMBER",
+      label: "Print Number",
+      pricePaise: 5000,
+      currency: "INR",
+      constraints: { required: false, minDigits: 1, maxDigits: 2 },
+    };
     expect(catCheck.slug).toBe("apparel");
     expect(colCheck.status).toBe("PUBLISHED");
     expect(cfgCheck.publishedPageSlugs).toEqual(["about"]);
     expect(pageCheck.slug).toBe("home");
     expect(prodPageCheck.hasMore).toBe(false);
+    expect(addonReq.type).toBe("TEXT");
+    expect(bindReq.bindings).toHaveLength(1);
+    expect(publicAddon.constraints?.maxDigits).toBe(2);
   });
 });

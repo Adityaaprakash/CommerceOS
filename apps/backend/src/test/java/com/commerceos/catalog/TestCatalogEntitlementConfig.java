@@ -28,6 +28,7 @@ public class TestCatalogEntitlementConfig {
         private final Map<UUID, Long> customMaxProducts = new ConcurrentHashMap<>();
         private final Map<UUID, Long> customMaxSkus = new ConcurrentHashMap<>();
         private final Map<UUID, Long> customMaxStorageMb = new ConcurrentHashMap<>();
+        private final Map<UUID, Boolean> customAddonsEnabled = new ConcurrentHashMap<>();
 
         public void setProductLimitOverride(UUID tenantId, long maxUnits) {
             customMaxProducts.put(tenantId, maxUnits);
@@ -41,14 +42,25 @@ public class TestCatalogEntitlementConfig {
             customMaxStorageMb.put(tenantId, maxUnits);
         }
 
+        public void setAddonsEnabledOverride(UUID tenantId, boolean enabled) {
+            customAddonsEnabled.put(tenantId, enabled);
+        }
+
         public void clearOverrides() {
             customMaxProducts.clear();
             customMaxSkus.clear();
             customMaxStorageMb.clear();
+            customAddonsEnabled.clear();
         }
 
         @Override
         public void requireFeatureEnabled(UUID tenantId, String featureCode) {
+            if ("feature_addons_enabled".equals(featureCode)) {
+                if (customAddonsEnabled.getOrDefault(tenantId, Boolean.TRUE)) {
+                    return;
+                }
+                throw CommerceOsException.forbidden("Add-ons feature is disabled in catalog test fixture.");
+            }
             throw CommerceOsException.forbidden("Feature access is not enabled in catalog test fixture.");
         }
 

@@ -26,6 +26,8 @@ public class CatalogSecurityConfigurer {
                         "/api/v1/merchant/categories/**",
                         "/api/v1/merchant/collections",
                         "/api/v1/merchant/collections/**",
+                        "/api/v1/merchant/addons",
+                        "/api/v1/merchant/addons/**",
                         "/api/v1/merchant/media/**")
                 .hasRole("MERCHANT"));
     }

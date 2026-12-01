@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(19);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("021");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(21);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("023");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(21);
+        assertThat(fullMigrate.info().applied()).hasSize(23);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -183,6 +183,8 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[18].getScript()).isEqualTo("V019__catalog_collections.sql");
         assertThat(fullMigrate.info().applied()[19].getScript()).isEqualTo("V020__catalog_search_and_trgm.sql");
         assertThat(fullMigrate.info().applied()[20].getScript()).isEqualTo("V021__storefront_themes_and_pages.sql");
+        assertThat(fullMigrate.info().applied()[21].getScript()).isEqualTo("V022__catalog_addon_definitions.sql");
+        assertThat(fullMigrate.info().applied()[22].getScript()).isEqualTo("V023__catalog_product_addons.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(

@@ -19,6 +19,7 @@ public class CatalogEntitlementPolicy {
     public static final String ENTITLEMENT_MAX_PRODUCTS = "max_products";
     public static final String ENTITLEMENT_MAX_SKUS = "max_skus";
     public static final String ENTITLEMENT_MAX_STORAGE_MB = "max_storage_mb";
+    public static final String ENTITLEMENT_FEATURE_ADDONS_ENABLED = "feature_addons_enabled";
 
     private static final long BYTES_PER_MIB = 1_048_576L;
 
@@ -31,6 +32,11 @@ public class CatalogEntitlementPolicy {
     public void checkProductCreationAllowed(UUID tenantId, TenantStatus tenantStatus) {
         requireActiveTenant(tenantId, tenantStatus, "New product creation");
         entitlementChecker.requireWithinLimit(tenantId, ENTITLEMENT_MAX_PRODUCTS, 1L);
+    }
+
+    public void checkAddonCreationAllowed(UUID tenantId, TenantStatus tenantStatus) {
+        requireActiveTenant(tenantId, tenantStatus, "Add-on definition creation");
+        entitlementChecker.requireFeatureEnabled(tenantId, ENTITLEMENT_FEATURE_ADDONS_ENABLED);
     }
 
     public void checkSkuCreationAllowed(UUID tenantId, TenantStatus tenantStatus) {

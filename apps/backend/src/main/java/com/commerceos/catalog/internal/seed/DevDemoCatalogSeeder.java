@@ -1,5 +1,9 @@
 package com.commerceos.catalog.internal.seed;
 
+import com.commerceos.catalog.domain.AddonDefinition;
+import com.commerceos.catalog.domain.AddonType;
+import com.commerceos.catalog.domain.AddonValidationSchema.NumberAddonSchema;
+import com.commerceos.catalog.domain.AddonValidationSchema.TextAddonSchema;
 import com.commerceos.catalog.domain.MeasurementUnit;
 import com.commerceos.catalog.domain.Product;
 import com.commerceos.catalog.domain.ProductStatus;
@@ -9,6 +13,7 @@ import com.commerceos.catalog.domain.SizeGuideMeasurements;
 import com.commerceos.catalog.domain.SizeGuideMeasurements.MeasurementColumn;
 import com.commerceos.catalog.domain.SizeGuideMeasurements.MeasurementRow;
 import com.commerceos.catalog.domain.SizeGuideOverride;
+import com.commerceos.catalog.internal.persistence.AddonJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductJdbcRepository;
 import com.commerceos.catalog.internal.persistence.SizeGuideJdbcRepository;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
@@ -49,6 +54,7 @@ public class DevDemoCatalogSeeder {
     private final TenantTransactionExecutor tenantTxExecutor;
     private final SizeGuideJdbcRepository sizeGuideRepository;
     private final ProductJdbcRepository productRepository;
+    private final AddonJdbcRepository addonRepository;
     private final Environment environment;
     private final Clock clock;
     private final boolean seedEnabled;
@@ -58,6 +64,7 @@ public class DevDemoCatalogSeeder {
             TenantTransactionExecutor tenantTxExecutor,
             SizeGuideJdbcRepository sizeGuideRepository,
             ProductJdbcRepository productRepository,
+            AddonJdbcRepository addonRepository,
             Environment environment,
             Clock clock,
             @Value("${commerceos.catalog.seed-demo-catalog:false}") boolean seedEnabled) {
@@ -65,6 +72,7 @@ public class DevDemoCatalogSeeder {
         this.tenantTxExecutor = tenantTxExecutor;
         this.sizeGuideRepository = sizeGuideRepository;
         this.productRepository = productRepository;
+        this.addonRepository = addonRepository;
         this.environment = environment;
         this.clock = clock;
         this.seedEnabled = seedEnabled;
@@ -137,6 +145,8 @@ public class DevDemoCatalogSeeder {
                         now,
                         now));
             }
+            seedDemoAddon(tenantId, "print_name", AddonType.TEXT, "Player Name Print", 15_000L, now);
+            seedDemoAddon(tenantId, "print_number", AddonType.NUMBER, "Squad Number Print", 5_000L, now);
         });
         log.info("Verified local demo catalog DRAFT fixtures for kitroom [tenantId={}]", tenantId);
     }
@@ -201,7 +211,29 @@ public class DevDemoCatalogSeeder {
                         now,
                         now));
             }
+            seedDemoAddon(tenantId, "personal_message", AddonType.TEXT, "Personal Woven Note", 9_900L, now);
+            seedDemoAddon(tenantId, "custom_label_number", AddonType.NUMBER, "Woven Tag Number", 0L, now);
         });
         log.info("Verified local demo catalog DRAFT fixtures for loomcraft [tenantId={}]", tenantId);
+    }
+
+    private void seedDemoAddon(UUID tenantId, String code, AddonType type, String label, long pricePaise, Instant now) {
+        if (addonRepository.findByCode(tenantId, code).isPresent()) {
+            return;
+        }
+        addonRepository.insertDefinition(new AddonDefinition(
+                UUID.randomUUID(),
+                tenantId,
+                code,
+                type,
+                label,
+                pricePaise,
+                "INR",
+                type == AddonType.TEXT ? TextAddonSchema.defaults() : NumberAddonSchema.defaults(),
+                null,
+                true,
+                1L,
+                now,
+                now));
     }
 }
