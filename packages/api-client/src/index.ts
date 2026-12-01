@@ -163,14 +163,54 @@ export type {
   AttributePageResponse,
   AttributeResponse,
   AttributeValueResponse,
+  CategoryPageResponse,
+  CategoryResponse,
+  CollectionPageResponse,
+  CollectionProductItemDto,
+  CollectionResponse,
+  CollectionSummaryResponse,
   CreateAttributeRequest,
   CreateAttributeValueRequest,
+  CreateCategoryRequest,
+  CreateCollectionRequest,
   CreateVariantRequest,
   InitiateMediaUploadRequest,
   InitiateMediaUploadResponse,
   PackageDimensionsDto,
+  PageSeo,
+  ProductAttributeAssignmentDto,
+  ProductAttributesResponse,
+  ProductCategoriesResponse,
   ProductImageListResponse,
   ProductImageResponse,
+  PublicAttributeTag,
+  PublicCategoryRef,
+  PublicCollectionDetail,
+  PublicCollectionPage,
+  PublicCollectionSummary,
+  PublicFilterableAttribute,
+  PublicFilterableValue,
+  PublicMediaSummary,
+  PublicProductCard,
+  PublicProductDetail,
+  PublicProductPage,
+  PublicSearchSuggestion,
+  PublicVariantDetail,
+  ReplaceCollectionProductsRequest,
+  ReplaceProductAttributesRequest,
+  ReplaceProductCategoriesRequest,
+  StorefrontConfigResponse,
+  StorefrontMerchantInfo,
+  StorefrontPageResponse,
+  StorefrontSectionResponse,
+  StorefrontThemeResponse,
+  ThemeFooterConfig,
+  ThemeNavItem,
+  ThemeSettings,
+  UpdateAttributeRequest,
+  UpdateAttributeValueRequest,
+  UpdateCategoryRequest,
+  UpdateCollectionRequest,
   UpdateProductImageRequest,
   UpdateVariantRequest,
   UploadAuthorizationDto,
@@ -179,6 +219,55 @@ export type {
   VariantOptionSelectionRequest,
   VariantResponse,
 } from "./generated";
+
+export type PublicCatalogSortMode = "NEWEST" | "RELEVANCE" | "PRICE_ASC" | "PRICE_DESC";
+
+export interface StorefrontProductSearchParams {
+  q?: string;
+  category?: string;
+  collection?: string;
+  attr?: string[];
+  minPrice?: number;
+  maxPrice?: number;
+  sort?: PublicCatalogSortMode;
+  cursor?: string;
+  limit?: number;
+}
+
+/**
+ * Serializes validated public catalog search & filter parameters deterministically without
+ * forwarding client-controlled tenant headers.
+ */
+export function buildStorefrontProductsQuery(params: StorefrontProductSearchParams): string {
+  const qs = new URLSearchParams();
+  if (params.q && params.q.trim().length > 0) qs.set("q", params.q.trim());
+  if (params.category && params.category.trim().length > 0)
+    qs.set("category", params.category.trim());
+  if (params.collection && params.collection.trim().length > 0)
+    qs.set("collection", params.collection.trim());
+  if (params.attr) {
+    for (const token of params.attr) {
+      if (token.trim().length > 0) qs.append("attr", token.trim());
+    }
+  }
+  if (params.minPrice !== undefined) qs.set("minPrice", String(params.minPrice));
+  if (params.maxPrice !== undefined) qs.set("maxPrice", String(params.maxPrice));
+  if (params.sort) qs.set("sort", params.sort);
+  if (params.cursor) qs.set("cursor", params.cursor);
+  if (params.limit !== undefined) qs.set("limit", String(params.limit));
+  return qs.toString();
+}
+
+/**
+ * Builds anonymous public storefront read request options without credentials or tenant spoofing headers.
+ */
+export function createPublicStorefrontRequestInit(): RequestInit {
+  return {
+    method: "GET",
+    credentials: "omit",
+    cache: "no-store",
+  };
+}
 
 export interface PresignedUploadRequestInit {
   url: string;

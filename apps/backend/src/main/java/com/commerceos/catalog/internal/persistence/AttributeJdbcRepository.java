@@ -3,13 +3,17 @@ package com.commerceos.catalog.internal.persistence;
 import com.commerceos.catalog.domain.AttributeDefinition;
 import com.commerceos.catalog.domain.AttributeType;
 import com.commerceos.catalog.domain.AttributeValue;
+import com.commerceos.catalog.domain.ProductAttributeAssignment;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -109,6 +113,16 @@ public class AttributeJdbcRepository {
 
     public List<AttributeDefinition> listKeyset(
             UUID tenantId, Boolean variantAxisFilter, Instant cursorCreatedAt, UUID cursorId, int limitPlusOne) {
+        return listKeyset(tenantId, variantAxisFilter, null, cursorCreatedAt, cursorId, limitPlusOne);
+    }
+
+    public List<AttributeDefinition> listKeyset(
+            UUID tenantId,
+            Boolean variantAxisFilter,
+            Boolean filterableFilter,
+            Instant cursorCreatedAt,
+            UUID cursorId,
+            int limitPlusOne) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         StringBuilder sql = new StringBuilder("""
                 SELECT id, tenant_id, code, label, type, filterable, variant_axis,
@@ -119,6 +133,9 @@ public class AttributeJdbcRepository {
         if (variantAxisFilter != null) {
             sql.append(" AND variant_axis = :variantAxis");
         }
+        if (filterableFilter != null) {
+            sql.append(" AND filterable = :filterable");
+        }
         if (cursorCreatedAt != null && cursorId != null) {
             sql.append(" AND (created_at < :cursorCreatedAt OR (created_at = :cursorCreatedAt AND id < :cursorId))");
         }
@@ -128,11 +145,229 @@ public class AttributeJdbcRepository {
         if (variantAxisFilter != null) {
             spec = spec.param("variantAxis", variantAxisFilter);
         }
+        if (filterableFilter != null) {
+            spec = spec.param("filterable", filterableFilter);
+        }
         if (cursorCreatedAt != null && cursorId != null) {
             spec = spec.param("cursorCreatedAt", toUtcOffset(cursorCreatedAt)).param("cursorId", cursorId);
         }
         return spec.param("limit", limitPlusOne).query(this::mapAttribute).list();
     }
+
+    public Optional<AttributeDefinition> findAttributeByCode(UUID tenantId, String code) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, code, label, type, filterable, variant_axis,
+                               version, created_at, updated_at
+                        FROM public.attributes
+                        WHERE tenant_id = :tenantId AND code = :code
+                        """)
+                .param("tenantId", tenantId)
+                .param("code", code)
+                .query(this::mapAttribute)
+                .optional();
+    }
+
+    public int updateAttributeWithVersion(AttributeDefinition updated, long expectedVersion) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(updated.tenantId());
+        return jdbcClient
+                .sql("""
+                        UPDATE public.attributes
+                        SET label = :label,
+                            filterable = :filterable,
+                            variant_axis = :variantAxis,
+                            version = :newVersion,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId AND id = :id AND version = :expectedVersion
+                        """)
+                .param("label", updated.label())
+                .param("filterable", updated.filterable())
+                .param("variantAxis", updated.variantAxis())
+                .param("newVersion", updated.version())
+                .param("updatedAt", toUtcOffset(updated.updatedAt()))
+                .param("tenantId", updated.tenantId())
+                .param("id", updated.id())
+                .param("expectedVersion", expectedVersion)
+                .update();
+    }
+
+    public Optional<AttributeValue> lockAttributeValueById(UUID tenantId, UUID attributeId, UUID valueId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, attribute_id, code, label, sort_order,
+                               version, created_at, updated_at
+                        FROM public.attribute_values
+                        WHERE tenant_id = :tenantId AND attribute_id = :attributeId AND id = :id
+                        FOR UPDATE
+                        """)
+                .param("tenantId", tenantId)
+                .param("attributeId", attributeId)
+                .param("id", valueId)
+                .query(this::mapAttributeValue)
+                .optional();
+    }
+
+    public int updateAttributeValueWithVersion(AttributeValue updated, long expectedVersion) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(updated.tenantId());
+        return jdbcClient
+                .sql("""
+                        UPDATE public.attribute_values
+                        SET label = :label,
+                            sort_order = :sortOrder,
+                            version = :newVersion,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND attribute_id = :attributeId
+                          AND id = :id
+                          AND version = :expectedVersion
+                        """)
+                .param("label", updated.label())
+                .param("sortOrder", updated.sortOrder())
+                .param("newVersion", updated.version())
+                .param("updatedAt", toUtcOffset(updated.updatedAt()))
+                .param("tenantId", updated.tenantId())
+                .param("attributeId", updated.attributeId())
+                .param("id", updated.id())
+                .param("expectedVersion", expectedVersion)
+                .update();
+    }
+
+    public boolean hasVariantReferences(UUID tenantId, UUID attributeId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Boolean exists = jdbcClient
+                .sql("""
+                        SELECT EXISTS (
+                            SELECT 1 FROM public.variant_attribute_values
+                            WHERE tenant_id = :tenantId AND attribute_id = :attributeId
+                        )
+                        """)
+                .param("tenantId", tenantId)
+                .param("attributeId", attributeId)
+                .query(Boolean.class)
+                .single();
+        return Boolean.TRUE.equals(exists);
+    }
+
+    public boolean hasProductReferences(UUID tenantId, UUID attributeId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Boolean exists = jdbcClient
+                .sql("""
+                        SELECT EXISTS (
+                            SELECT 1 FROM public.product_attribute_values
+                            WHERE tenant_id = :tenantId AND attribute_id = :attributeId
+                        )
+                        """)
+                .param("tenantId", tenantId)
+                .param("attributeId", attributeId)
+                .query(Boolean.class)
+                .single();
+        return Boolean.TRUE.equals(exists);
+    }
+
+    public record ProductAttributeValueLink(UUID attributeId, UUID attributeValueId) {}
+
+    public void replaceProductAttributeValues(
+            UUID tenantId, UUID productId, List<ProductAttributeValueLink> links, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        jdbcClient
+                .sql(
+                        "DELETE FROM public.product_attribute_values WHERE tenant_id = :tenantId AND product_id = :productId")
+                .param("tenantId", tenantId)
+                .param("productId", productId)
+                .update();
+        if (links == null || links.isEmpty()) {
+            return;
+        }
+        OffsetDateTime createdAt = toUtcOffset(now);
+        for (ProductAttributeValueLink link : links) {
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.product_attribute_values (
+                                id, tenant_id, product_id, attribute_id, attribute_value_id, is_variant_axis, created_at
+                            ) VALUES (
+                                :id, :tenantId, :productId, :attributeId, :attributeValueId, false, :createdAt
+                            )
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tenantId", tenantId)
+                    .param("productId", productId)
+                    .param("attributeId", link.attributeId())
+                    .param("attributeValueId", link.attributeValueId())
+                    .param("createdAt", createdAt)
+                    .update();
+        }
+    }
+
+    public List<ProductAttributeAssignment> findProductAttributes(UUID tenantId, UUID productId) {
+        return findProductAttributesByProductIds(tenantId, List.of(productId)).getOrDefault(productId, List.of());
+    }
+
+    public Map<UUID, List<ProductAttributeAssignment>> findProductAttributesByProductIds(
+            UUID tenantId, List<UUID> productIds) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (productIds == null || productIds.isEmpty()) {
+            return Map.of();
+        }
+        List<ProductAttributeAssignmentRow> rows = jdbcClient
+                .sql("""
+                        SELECT pav.product_id,
+                               a.id AS attribute_id,
+                               a.code AS attribute_code,
+                               a.label AS attribute_label,
+                               a.type AS attribute_type,
+                               a.filterable,
+                               av.id AS attribute_value_id,
+                               av.code AS value_code,
+                               av.label AS value_label
+                        FROM public.product_attribute_values pav
+                        JOIN public.attributes a
+                          ON a.tenant_id = pav.tenant_id AND a.id = pav.attribute_id
+                        JOIN public.attribute_values av
+                          ON av.tenant_id = pav.tenant_id
+                         AND av.attribute_id = pav.attribute_id
+                         AND av.id = pav.attribute_value_id
+                        WHERE pav.tenant_id = :tenantId AND pav.product_id IN (:productIds)
+                        ORDER BY a.code ASC, av.sort_order ASC, av.code ASC
+                        """)
+                .param("tenantId", tenantId)
+                .param("productIds", productIds)
+                .query((rs, rowNum) -> new ProductAttributeAssignmentRow(
+                        rs.getObject("product_id", UUID.class),
+                        new ProductAttributeAssignment(
+                                rs.getObject("attribute_id", UUID.class),
+                                rs.getString("attribute_code"),
+                                rs.getString("attribute_label"),
+                                AttributeType.valueOf(rs.getString("attribute_type")),
+                                rs.getBoolean("filterable"),
+                                rs.getObject("attribute_value_id", UUID.class),
+                                rs.getString("value_code"),
+                                rs.getString("value_label"))))
+                .list();
+        Map<UUID, List<ProductAttributeAssignment>> grouped = new LinkedHashMap<>();
+        for (ProductAttributeAssignmentRow row : rows) {
+            grouped.computeIfAbsent(row.productId(), k -> new ArrayList<>()).add(row.assignment());
+        }
+        return grouped;
+    }
+
+    public List<AttributeDefinition> findFilterableAttributesWithValues(UUID tenantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, code, label, type, filterable, variant_axis,
+                               version, created_at, updated_at
+                        FROM public.attributes
+                        WHERE tenant_id = :tenantId AND filterable = true
+                        ORDER BY code ASC, id ASC
+                        """)
+                .param("tenantId", tenantId)
+                .query(this::mapAttribute)
+                .list();
+    }
+
+    private record ProductAttributeAssignmentRow(UUID productId, ProductAttributeAssignment assignment) {}
 
     public void insertAttributeValue(AttributeValue value) {
         tenantTxExecutor.bindCurrentTransactionToTenant(value.tenantId());

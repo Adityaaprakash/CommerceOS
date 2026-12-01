@@ -89,6 +89,27 @@ public class ProductJdbcRepository {
                 .optional();
     }
 
+    public List<Product> lockForShareByIds(UUID tenantId, List<UUID> sortedProductIds) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (sortedProductIds == null || sortedProductIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, title, slug, description, status, tax_class, hsn_code,
+                               country_of_origin, cod_allowed, size_guide_id, size_guide_override,
+                               published_at, version, created_at, updated_at
+                        FROM public.products
+                        WHERE tenant_id = :tenantId AND id IN (:ids)
+                        ORDER BY id ASC
+                        FOR SHARE
+                        """)
+                .param("tenantId", tenantId)
+                .param("ids", sortedProductIds)
+                .query(this::mapProduct)
+                .list();
+    }
+
     public List<Product> listKeyset(
             UUID tenantId, ProductStatus statusFilter, Instant cursorCreatedAt, UUID cursorId, int limitPlusOne) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
@@ -192,6 +213,24 @@ public class ProductJdbcRepository {
                 .param("sizeGuideOverride", overrideJson)
                 .param("publishedAt", toUtcOffset(updated.publishedAt()))
                 .param("updatedAt", toUtcOffset(updated.updatedAt()))
+                .param("expectedVersion", expectedVersion)
+                .update();
+    }
+
+    public int bumpVersion(UUID tenantId, UUID productId, long expectedVersion, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.products
+                        SET version = version + 1,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :id
+                          AND version = :expectedVersion
+                        """)
+                .param("tenantId", tenantId)
+                .param("id", productId)
+                .param("updatedAt", toUtcOffset(now))
                 .param("expectedVersion", expectedVersion)
                 .update();
     }

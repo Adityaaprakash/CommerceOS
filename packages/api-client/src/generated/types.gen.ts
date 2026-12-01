@@ -95,6 +95,83 @@ export type AttributeValueResponse = {
 };
 
 /**
+ * Keyset-paginated list of merchant categories.
+ */
+export type CategoryPageResponse = {
+  hasMore?: boolean;
+  items?: Array<CategoryResponse>;
+  nextCursor?: string;
+};
+
+/**
+ * Merchant category representation including ancestor-derived effective visibility.
+ */
+export type CategoryResponse = {
+  active?: boolean;
+  createdAt?: string;
+  effectiveActive?: boolean;
+  id?: string;
+  parentId?: string;
+  slug?: string;
+  sortOrder?: number;
+  title?: string;
+  updatedAt?: string;
+  version?: number;
+};
+
+/**
+ * Keyset-paginated merchant collections response.
+ */
+export type CollectionPageResponse = {
+  hasMore?: boolean;
+  items?: Array<CollectionSummaryResponse>;
+  nextCursor?: string;
+};
+
+/**
+ * Ordered product entry inside a merchant collection response.
+ */
+export type CollectionProductItemDto = {
+  position?: number;
+  productId?: string;
+  slug?: string;
+  status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  title?: string;
+};
+
+/**
+ * Detailed merchant collection representation including manually ordered products.
+ */
+export type CollectionResponse = {
+  createdAt?: string;
+  description?: string;
+  id?: string;
+  products?: Array<CollectionProductItemDto>;
+  publishedAt?: string;
+  revision?: number;
+  slug?: string;
+  status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  title?: string;
+  updatedAt?: string;
+  version?: number;
+};
+
+/**
+ * Summary item for keyset-paginated merchant collection listings.
+ */
+export type CollectionSummaryResponse = {
+  createdAt?: string;
+  id?: string;
+  publishedAt?: string;
+  revision?: number;
+  slug?: string;
+  status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  title?: string;
+  updatedAt?: string;
+  version?: number;
+};
+
+/**
  * Request to create a generic tenant-scoped catalog attribute.
  */
 export type CreateAttributeRequest = {
@@ -113,6 +190,26 @@ export type CreateAttributeValueRequest = {
   code: string;
   label: string;
   sortOrder?: number;
+};
+
+/**
+ * Request to create a tenant-scoped catalog category node.
+ */
+export type CreateCategoryRequest = {
+  active?: boolean;
+  parentId?: string;
+  slug: string;
+  sortOrder?: number;
+  title: string;
+};
+
+/**
+ * Request to create a tenant-scoped curated collection in DRAFT status.
+ */
+export type CreateCollectionRequest = {
+  description?: string;
+  slug: string;
+  title: string;
 };
 
 export type CreateInvitationResult = {
@@ -382,12 +479,49 @@ export type PackageDimensionsDto = {
   width: number;
 };
 
+export type PageSeo = {
+  description?: string;
+  title?: string;
+};
+
 /**
  * Single-use password reset completion payload.
  */
 export type PasswordResetRequest = {
   newPassword: string;
   token: string;
+};
+
+/**
+ * Assigned descriptive attribute value summary on a product.
+ */
+export type ProductAttributeAssignmentDto = {
+  attributeCode?: string;
+  attributeId?: string;
+  attributeLabel?: string;
+  attributeType?: string;
+  attributeValueId?: string;
+  filterable?: boolean;
+  valueCode?: string;
+  valueLabel?: string;
+};
+
+/**
+ * Product descriptive attribute assignments response with current product version.
+ */
+export type ProductAttributesResponse = {
+  items?: Array<ProductAttributeAssignmentDto>;
+  productId?: string;
+  productVersion?: number;
+};
+
+/**
+ * Product category assignments response with current product version.
+ */
+export type ProductCategoriesResponse = {
+  items?: Array<CategoryResponse>;
+  productId?: string;
+  productVersion?: number;
 };
 
 /**
@@ -473,6 +607,138 @@ export type ProductSummaryResponse = {
   version?: number;
 };
 
+export type PublicAttributeTag = {
+  attributeCode?: string;
+  attributeLabel?: string;
+  valueCode?: string;
+  valueLabel?: string;
+};
+
+export type PublicCategoryRef = {
+  depth?: number;
+  id?: string;
+  parentId?: string;
+  slug?: string;
+  sortOrder?: number;
+  title?: string;
+};
+
+export type PublicCollectionDetail = {
+  description?: string;
+  hasMore?: boolean;
+  id?: string;
+  nextCursor?: string;
+  products?: Array<PublicProductCard>;
+  publishedAt?: string;
+  revision?: number;
+  slug?: string;
+  title?: string;
+};
+
+export type PublicCollectionPage = {
+  hasMore?: boolean;
+  items?: Array<PublicCollectionSummary>;
+  nextCursor?: string;
+};
+
+export type PublicCollectionSummary = {
+  description?: string;
+  id?: string;
+  publishedAt?: string;
+  revision?: number;
+  slug?: string;
+  title?: string;
+};
+
+export type PublicFilterableAttribute = {
+  code?: string;
+  label?: string;
+  type?: string;
+  values?: Array<PublicFilterableValue>;
+  variantAxis?: boolean;
+};
+
+export type PublicFilterableValue = {
+  code?: string;
+  label?: string;
+  sortOrder?: number;
+};
+
+export type PublicMediaSummary = {
+  altText?: string;
+  contentType?: string;
+  height?: number;
+  mediaId?: string;
+  sortOrder?: number;
+  url?: string;
+  variantId?: string;
+  width?: number;
+};
+
+export type PublicProductCard = {
+  attributes?: Array<PublicAttributeTag>;
+  categories?: Array<PublicCategoryRef>;
+  codAllowed?: boolean;
+  compareAtPaise?: number;
+  currency?: string;
+  description?: string;
+  id?: string;
+  maxPricePaise?: number;
+  minPricePaise?: number;
+  primaryImage?: PublicMediaSummary;
+  publishedAt?: string;
+  slug?: string;
+  title?: string;
+};
+
+export type PublicProductDetail = {
+  attributes?: Array<PublicAttributeTag>;
+  categories?: Array<PublicCategoryRef>;
+  codAllowed?: boolean;
+  compareAtPaise?: number;
+  countryOfOrigin?: string;
+  currency?: string;
+  description?: string;
+  id?: string;
+  images?: Array<PublicMediaSummary>;
+  maxPricePaise?: number;
+  minPricePaise?: number;
+  publishedAt?: string;
+  sizeGuide?: ResolvedSizeGuideDto;
+  slug?: string;
+  title?: string;
+  variants?: Array<PublicVariantDetail>;
+};
+
+export type PublicProductPage = {
+  hasMore?: boolean;
+  items?: Array<PublicProductCard>;
+  nextCursor?: string;
+};
+
+export type PublicSearchSuggestion = {
+  currency?: string;
+  matchedSku?: string;
+  minPricePaise?: number;
+  primaryImage?: PublicMediaSummary;
+  productId?: string;
+  slug?: string;
+  suggestionType?: string;
+  title?: string;
+};
+
+export type PublicVariantDetail = {
+  compareAtPaise?: number;
+  currency?: string;
+  dimensions?: PackageDimensionsDto;
+  id?: string;
+  optionSignature?: string;
+  options?: Array<VariantOptionResponse>;
+  pricePaise?: number;
+  sku?: string;
+  weightG?: number;
+};
+
 /**
  * Regenerated single-use MFA recovery codes (prior codes invalidated).
  */
@@ -488,6 +754,27 @@ export type RegisterRequest = {
   displayName: string;
   email: string;
   password: string;
+};
+
+/**
+ * Ordered product membership replacement command for a manual collection.
+ */
+export type ReplaceCollectionProductsRequest = {
+  productIds: Array<string>;
+};
+
+/**
+ * Atomic full-set replacement of descriptive attribute value IDs on a product.
+ */
+export type ReplaceProductAttributesRequest = {
+  attributeValueIds?: Array<string>;
+};
+
+/**
+ * Atomic full-set replacement of category IDs assigned to a product.
+ */
+export type ReplaceProductCategoriesRequest = {
+  categoryIds?: Array<string>;
 };
 
 /**
@@ -662,6 +949,58 @@ export type StaffMemberSummary = {
   version?: number;
 };
 
+export type StorefrontConfigResponse = {
+  categories?: Array<PublicCategoryRef>;
+  filterableAttributes?: Array<PublicFilterableAttribute>;
+  merchant?: StorefrontMerchantInfo;
+  publishedPageSlugs?: Array<string>;
+  theme?: StorefrontThemeResponse;
+};
+
+export type StorefrontMerchantInfo = {
+  displayName?: string;
+  grievanceOfficerContact?: string;
+  grievanceOfficerName?: string;
+  legalName?: string;
+  slug?: string;
+  supportEmail?: string;
+  supportPhone?: string;
+};
+
+export type StorefrontPageResponse = {
+  bodyText?: string;
+  id?: string;
+  publishedAt?: string;
+  sections?: Array<StorefrontSectionResponse>;
+  seo?: PageSeo;
+  slug?: string;
+  title?: string;
+};
+
+export type StorefrontSectionResponse = {
+  id?: string;
+  position?: number;
+  props?: {
+    [key: string]: unknown;
+  };
+  schemaVersion?: number;
+  type?:
+    | "ANNOUNCEMENT"
+    | "HERO"
+    | "FEATURED_COLLECTIONS"
+    | "NEW_ARRIVALS"
+    | "TRUST_POLICY_STRIP"
+    | "FOOTER";
+};
+
+export type StorefrontThemeResponse = {
+  id?: string;
+  presetCode?: string;
+  publishedAt?: string;
+  revision?: number;
+  settings?: ThemeSettings;
+};
+
 /**
  * Support grant collection response.
  */
@@ -697,11 +1036,70 @@ export type SupportGrantSummary = {
   ticketRef?: string;
 };
 
+export type ThemeFooterConfig = {
+  showPolicyLinks?: boolean;
+  tagline?: string;
+};
+
+export type ThemeNavItem = {
+  href?: string;
+  label?: string;
+};
+
+export type ThemeSettings = {
+  accentColor?: string;
+  brandName?: string;
+  fontPreset?: string;
+  footer?: ThemeFooterConfig;
+  layoutPreset?: string;
+  navigation?: Array<ThemeNavItem>;
+  onAccentColor?: string;
+};
+
 /**
  * 6-digit TOTP authenticator code submission.
  */
 export type TotpCodeRequest = {
   code: string;
+};
+
+/**
+ * Partial update request for an existing attribute definition (requires If-Match).
+ */
+export type UpdateAttributeRequest = {
+  filterable?: boolean;
+  label?: string;
+  variantAxis?: boolean;
+};
+
+/**
+ * Partial update request for an existing attribute value (requires If-Match).
+ */
+export type UpdateAttributeValueRequest = {
+  label?: string;
+  sortOrder?: number;
+};
+
+/**
+ * Partial update request for a catalog category node (requires If-Match).
+ */
+export type UpdateCategoryRequest = {
+  active?: boolean;
+  clearParent?: boolean;
+  parentId?: string;
+  slug?: string;
+  sortOrder?: number;
+  title?: string;
+};
+
+/**
+ * Partial update request for a collection (requires If-Match).
+ */
+export type UpdateCollectionRequest = {
+  clearDescription?: boolean;
+  description?: string;
+  slug?: string;
+  title?: string;
 };
 
 /**
@@ -1118,6 +1516,7 @@ export type ListAttributesData = {
   path?: never;
   query?: {
     variantAxis?: boolean;
+    filterable?: boolean;
     cursor?: string;
     limit?: number;
   };
@@ -1173,6 +1572,28 @@ export type GetAttributeResponses = {
 
 export type GetAttributeResponse = GetAttributeResponses[keyof GetAttributeResponses];
 
+export type UpdateAttributeData = {
+  body: UpdateAttributeRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    attributeId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/attributes/{attributeId}";
+};
+
+export type UpdateAttributeResponses = {
+  /**
+   * OK
+   */
+  200: AttributeResponse;
+};
+
+export type UpdateAttributeResponse = UpdateAttributeResponses[keyof UpdateAttributeResponses];
+
 export type AddAttributeValueData = {
   body: CreateAttributeValueRequest;
   headers: {
@@ -1194,6 +1615,271 @@ export type AddAttributeValueResponses = {
 
 export type AddAttributeValueResponse =
   AddAttributeValueResponses[keyof AddAttributeValueResponses];
+
+export type UpdateAttributeValueData = {
+  body: UpdateAttributeValueRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    attributeId: string;
+    valueId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/attributes/{attributeId}/values/{valueId}";
+};
+
+export type UpdateAttributeValueResponses = {
+  /**
+   * OK
+   */
+  200: AttributeValueResponse;
+};
+
+export type UpdateAttributeValueResponse =
+  UpdateAttributeValueResponses[keyof UpdateAttributeValueResponses];
+
+export type ListCategoriesData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    parentId?: string;
+    rootOnly?: boolean;
+    active?: boolean;
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/merchant/categories";
+};
+
+export type ListCategoriesResponses = {
+  /**
+   * OK
+   */
+  200: CategoryPageResponse;
+};
+
+export type ListCategoriesResponse = ListCategoriesResponses[keyof ListCategoriesResponses];
+
+export type CreateCategoryData = {
+  body: CreateCategoryRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/categories";
+};
+
+export type CreateCategoryResponses = {
+  /**
+   * OK
+   */
+  200: CategoryResponse;
+};
+
+export type CreateCategoryResponse = CreateCategoryResponses[keyof CreateCategoryResponses];
+
+export type GetCategoryData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    categoryId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/categories/{categoryId}";
+};
+
+export type GetCategoryResponses = {
+  /**
+   * OK
+   */
+  200: CategoryResponse;
+};
+
+export type GetCategoryResponse = GetCategoryResponses[keyof GetCategoryResponses];
+
+export type UpdateCategoryData = {
+  body: UpdateCategoryRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    categoryId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/categories/{categoryId}";
+};
+
+export type UpdateCategoryResponses = {
+  /**
+   * OK
+   */
+  200: CategoryResponse;
+};
+
+export type UpdateCategoryResponse = UpdateCategoryResponses[keyof UpdateCategoryResponses];
+
+export type ListCollectionsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/merchant/collections";
+};
+
+export type ListCollectionsResponses = {
+  /**
+   * OK
+   */
+  200: CollectionPageResponse;
+};
+
+export type ListCollectionsResponse = ListCollectionsResponses[keyof ListCollectionsResponses];
+
+export type CreateCollectionData = {
+  body: CreateCollectionRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/collections";
+};
+
+export type CreateCollectionResponses = {
+  /**
+   * OK
+   */
+  200: CollectionResponse;
+};
+
+export type CreateCollectionResponse = CreateCollectionResponses[keyof CreateCollectionResponses];
+
+export type GetCollectionData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    collectionId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/collections/{collectionId}";
+};
+
+export type GetCollectionResponses = {
+  /**
+   * OK
+   */
+  200: CollectionResponse;
+};
+
+export type GetCollectionResponse = GetCollectionResponses[keyof GetCollectionResponses];
+
+export type UpdateCollectionData = {
+  body: UpdateCollectionRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    collectionId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/collections/{collectionId}";
+};
+
+export type UpdateCollectionResponses = {
+  /**
+   * OK
+   */
+  200: CollectionResponse;
+};
+
+export type UpdateCollectionResponse = UpdateCollectionResponses[keyof UpdateCollectionResponses];
+
+export type ArchiveCollectionData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    collectionId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/collections/{collectionId}/archive";
+};
+
+export type ArchiveCollectionResponses = {
+  /**
+   * OK
+   */
+  200: CollectionResponse;
+};
+
+export type ArchiveCollectionResponse =
+  ArchiveCollectionResponses[keyof ArchiveCollectionResponses];
+
+export type ReplaceCollectionProductsData = {
+  body: ReplaceCollectionProductsRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    collectionId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/collections/{collectionId}/products";
+};
+
+export type ReplaceCollectionProductsResponses = {
+  /**
+   * OK
+   */
+  200: CollectionResponse;
+};
+
+export type ReplaceCollectionProductsResponse =
+  ReplaceCollectionProductsResponses[keyof ReplaceCollectionProductsResponses];
+
+export type PublishCollectionData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    collectionId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/collections/{collectionId}/publish";
+};
+
+export type PublishCollectionResponses = {
+  /**
+   * OK
+   */
+  200: CollectionResponse;
+};
+
+export type PublishCollectionResponse =
+  PublishCollectionResponses[keyof PublishCollectionResponses];
 
 export type InitiateUploadData = {
   body: InitiateMediaUploadRequest;
@@ -1364,6 +2050,96 @@ export type ArchiveProductResponses = {
 };
 
 export type ArchiveProductResponse = ArchiveProductResponses[keyof ArchiveProductResponses];
+
+export type GetProductAttributesData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    productId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/products/{productId}/attributes";
+};
+
+export type GetProductAttributesResponses = {
+  /**
+   * OK
+   */
+  200: ProductAttributesResponse;
+};
+
+export type GetProductAttributesResponse =
+  GetProductAttributesResponses[keyof GetProductAttributesResponses];
+
+export type ReplaceProductAttributesData = {
+  body: ReplaceProductAttributesRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    productId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/products/{productId}/attributes";
+};
+
+export type ReplaceProductAttributesResponses = {
+  /**
+   * OK
+   */
+  200: ProductAttributesResponse;
+};
+
+export type ReplaceProductAttributesResponse =
+  ReplaceProductAttributesResponses[keyof ReplaceProductAttributesResponses];
+
+export type GetProductCategoriesData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    productId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/products/{productId}/categories";
+};
+
+export type GetProductCategoriesResponses = {
+  /**
+   * OK
+   */
+  200: ProductCategoriesResponse;
+};
+
+export type GetProductCategoriesResponse =
+  GetProductCategoriesResponses[keyof GetProductCategoriesResponses];
+
+export type ReplaceProductCategoriesData = {
+  body: ReplaceProductCategoriesRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    productId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/products/{productId}/categories";
+};
+
+export type ReplaceProductCategoriesResponses = {
+  /**
+   * OK
+   */
+  200: ProductCategoriesResponse;
+};
+
+export type ReplaceProductCategoriesResponse =
+  ReplaceProductCategoriesResponses[keyof ReplaceProductCategoriesResponses];
 
 export type ListProductImagesData = {
   body?: never;
@@ -1833,3 +2609,160 @@ export type RevokeGrantResponses = {
 };
 
 export type RevokeGrantResponse = RevokeGrantResponses[keyof RevokeGrantResponses];
+
+export type ListCollections1Data = {
+  body?: never;
+  path?: never;
+  query?: {
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/storefront/collections";
+};
+
+export type ListCollections1Responses = {
+  /**
+   * OK
+   */
+  200: PublicCollectionPage;
+};
+
+export type ListCollections1Response = ListCollections1Responses[keyof ListCollections1Responses];
+
+export type GetCollection1Data = {
+  body?: never;
+  path: {
+    slug: string;
+  };
+  query?: {
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/storefront/collections/{slug}";
+};
+
+export type GetCollection1Responses = {
+  /**
+   * OK
+   */
+  200: PublicCollectionDetail;
+};
+
+export type GetCollection1Response = GetCollection1Responses[keyof GetCollection1Responses];
+
+export type GetConfigData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/storefront/config";
+};
+
+export type GetConfigResponses = {
+  /**
+   * OK
+   */
+  200: StorefrontConfigResponse;
+};
+
+export type GetConfigResponse = GetConfigResponses[keyof GetConfigResponses];
+
+export type GetMediaData = {
+  body?: never;
+  path: {
+    mediaId: string;
+  };
+  query?: never;
+  url: "/api/v1/storefront/media/{mediaId}";
+};
+
+export type GetMediaResponses = {
+  /**
+   * OK
+   */
+  200: string;
+};
+
+export type GetMediaResponse = GetMediaResponses[keyof GetMediaResponses];
+
+export type GetPageData = {
+  body?: never;
+  path: {
+    slug: string;
+  };
+  query?: never;
+  url: "/api/v1/storefront/pages/{slug}";
+};
+
+export type GetPageResponses = {
+  /**
+   * OK
+   */
+  200: StorefrontPageResponse;
+};
+
+export type GetPageResponse = GetPageResponses[keyof GetPageResponses];
+
+export type SearchProductsData = {
+  body?: never;
+  path?: never;
+  query?: {
+    q?: string;
+    category?: string;
+    collection?: string;
+    attr?: Array<string>;
+    minPrice?: number;
+    maxPrice?: number;
+    sort?: string;
+    cursor?: string;
+    limit?: number;
+    availability?: string;
+    inStock?: boolean;
+  };
+  url: "/api/v1/storefront/products";
+};
+
+export type SearchProductsResponses = {
+  /**
+   * OK
+   */
+  200: PublicProductPage;
+};
+
+export type SearchProductsResponse = SearchProductsResponses[keyof SearchProductsResponses];
+
+export type GetProduct1Data = {
+  body?: never;
+  path: {
+    slug: string;
+  };
+  query?: never;
+  url: "/api/v1/storefront/products/{slug}";
+};
+
+export type GetProduct1Responses = {
+  /**
+   * OK
+   */
+  200: PublicProductDetail;
+};
+
+export type GetProduct1Response = GetProduct1Responses[keyof GetProduct1Responses];
+
+export type SuggestProductsData = {
+  body?: never;
+  path?: never;
+  query: {
+    q: string;
+    limit?: number;
+  };
+  url: "/api/v1/storefront/search/suggestions";
+};
+
+export type SuggestProductsResponses = {
+  /**
+   * OK
+   */
+  200: Array<PublicSearchSuggestion>;
+};
+
+export type SuggestProductsResponse = SuggestProductsResponses[keyof SuggestProductsResponses];

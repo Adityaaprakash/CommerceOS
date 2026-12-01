@@ -154,6 +154,14 @@ public final class IsolationTestSupport {
                 Statement st = conn.createStatement()) {
             st.execute("""
                     TRUNCATE TABLE
+                        public.page_sections,
+                        public.pages,
+                        public.themes,
+                        public.collection_products,
+                        public.collections,
+                        public.product_categories,
+                        public.categories,
+                        public.product_attribute_values,
                         public.product_images,
                         public.variant_attribute_values,
                         public.product_variants,

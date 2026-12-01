@@ -10,6 +10,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.List;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -58,16 +59,26 @@ class CatalogMigrationUpgradeIntegrationTest {
         UUID loomProductId = UUID.randomUUID();
         verifyAndPopulateV013(kitId, loomId, kitProductId, loomProductId);
 
+        Flyway v016Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("016")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v016Flyway.migrate().migrationsExecuted).isEqualTo(3);
+
+        verifyPhase3BUpgradeV016(kitId, loomId, kitProductId, loomProductId);
+
         Flyway latestFlyway = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
                 .locations("classpath:db/migration")
                 .validateOnMigrate(true)
                 .load();
-        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(3);
+        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(5);
         assertThat(latestFlyway.migrate().migrationsExecuted).isZero();
         latestFlyway.validate();
 
-        verifyPhase3BUpgradeV016(kitId, loomId, kitProductId, loomProductId);
+        verifyPhase3CUpgradeV021(kitId, loomId, kitProductId, loomProductId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -254,6 +265,56 @@ class CatalogMigrationUpgradeIntegrationTest {
                     })
                     .isInstanceOf(SQLException.class);
             appConn.rollback();
+        }
+    }
+
+    private void verifyPhase3CUpgradeV021(UUID kitId, UUID loomId, UUID kitProductId, UUID loomProductId)
+            throws SQLException {
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+
+            try (Statement st = appConn.createStatement();
+                    ResultSet rs =
+                            st.executeQuery("SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm')")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getBoolean(1)).isTrue();
+            }
+            for (String idx :
+                    List.of("idx_products_search_vector", "idx_products_title_trgm", "idx_product_variants_sku_trgm")) {
+                try (PreparedStatement ps = appConn.prepareStatement(
+                        "SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = ?)")) {
+                    ps.setString(1, idx);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        assertThat(rs.next()).isTrue();
+                        assertThat(rs.getBoolean(1)).as("Index %s exists", idx).isTrue();
+                    }
+                }
+            }
+
+            setTenant(appConn, kitId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.products WHERE search_vector IS NOT NULL"))
+                    .isEqualTo(1);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.themes WHERE status = 'PUBLISHED'"))
+                    .isEqualTo(1);
+            assertThat(countRows(
+                            appConn, "SELECT count(*) FROM public.pages WHERE slug = 'home' AND status = 'PUBLISHED'"))
+                    .isEqualTo(1);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.pages WHERE slug <> 'home'"))
+                    .isZero();
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.page_sections"))
+                    .isEqualTo(6);
+            appConn.commit();
+
+            setTenant(appConn, loomId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.products WHERE search_vector IS NOT NULL"))
+                    .isEqualTo(1);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.themes WHERE status = 'PUBLISHED'"))
+                    .isEqualTo(1);
+            assertThat(countRows(
+                            appConn, "SELECT count(*) FROM public.pages WHERE slug = 'home' AND status = 'PUBLISHED'"))
+                    .isEqualTo(1);
+            appConn.commit();
         }
     }
 

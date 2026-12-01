@@ -171,6 +171,197 @@
         },
         "type": "object"
       },
+      "CategoryPageResponse": {
+        "description": "Keyset-paginated list of merchant categories.",
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryResponse"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CategoryResponse": {
+        "description": "Merchant category representation including ancestor-derived effective visibility.",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "effectiveActive": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "parentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CollectionPageResponse": {
+        "description": "Keyset-paginated merchant collections response.",
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionSummaryResponse"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CollectionProductItemDto": {
+        "description": "Ordered product entry inside a merchant collection response.",
+        "properties": {
+          "position": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CollectionResponse": {
+        "description": "Detailed merchant collection representation including manually ordered products.",
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionProductItemDto"
+            },
+            "type": "array"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CollectionSummaryResponse": {
+        "description": "Summary item for keyset-paginated merchant collection listings.",
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "CreateAttributeRequest": {
         "description": "Request to create a generic tenant-scoped catalog attribute.",
         "properties": {
@@ -225,6 +416,56 @@
           }
         },
         "required": ["code", "label"],
+        "type": "object"
+      },
+      "CreateCategoryRequest": {
+        "description": "Request to create a tenant-scoped catalog category node.",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "parentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 160,
+            "minLength": 2,
+            "type": "string"
+          },
+          "sortOrder": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "maxLength": 160,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["slug", "title"],
+        "type": "object"
+      },
+      "CreateCollectionRequest": {
+        "description": "Request to create a tenant-scoped curated collection in DRAFT status.",
+        "properties": {
+          "description": {
+            "maxLength": 2000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 160,
+            "minLength": 2,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["slug", "title"],
         "type": "object"
       },
       "CreateInvitationResult": {
@@ -802,6 +1043,17 @@
         "required": ["height", "length", "unit", "width"],
         "type": "object"
       },
+      "PageSeo": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PasswordResetRequest": {
         "description": "Single-use password reset completion payload.",
         "properties": {
@@ -817,6 +1069,78 @@
           }
         },
         "required": ["newPassword", "token"],
+        "type": "object"
+      },
+      "ProductAttributeAssignmentDto": {
+        "description": "Assigned descriptive attribute value summary on a product.",
+        "properties": {
+          "attributeCode": {
+            "type": "string"
+          },
+          "attributeId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "attributeLabel": {
+            "type": "string"
+          },
+          "attributeType": {
+            "type": "string"
+          },
+          "attributeValueId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "filterable": {
+            "type": "boolean"
+          },
+          "valueCode": {
+            "type": "string"
+          },
+          "valueLabel": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ProductAttributesResponse": {
+        "description": "Product descriptive attribute assignments response with current product version.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProductAttributeAssignmentDto"
+            },
+            "type": "array"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "productVersion": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ProductCategoriesResponse": {
+        "description": "Product category assignments response with current product version.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryResponse"
+            },
+            "type": "array"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "productVersion": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "ProductImageListResponse": {
@@ -1042,6 +1366,415 @@
         },
         "type": "object"
       },
+      "PublicAttributeTag": {
+        "properties": {
+          "attributeCode": {
+            "type": "string"
+          },
+          "attributeLabel": {
+            "type": "string"
+          },
+          "valueCode": {
+            "type": "string"
+          },
+          "valueLabel": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PublicCategoryRef": {
+        "properties": {
+          "depth": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "parentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PublicCollectionDetail": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/PublicProductCard"
+            },
+            "type": "array"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PublicCollectionPage": {
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicCollectionSummary"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PublicCollectionSummary": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PublicFilterableAttribute": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/PublicFilterableValue"
+            },
+            "type": "array"
+          },
+          "variantAxis": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "PublicFilterableValue": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PublicMediaSummary": {
+        "properties": {
+          "altText": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "height": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "mediaId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sortOrder": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "width": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PublicProductCard": {
+        "properties": {
+          "attributes": {
+            "items": {
+              "$ref": "#/components/schemas/PublicAttributeTag"
+            },
+            "type": "array"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/PublicCategoryRef"
+            },
+            "type": "array"
+          },
+          "codAllowed": {
+            "type": "boolean"
+          },
+          "compareAtPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "primaryImage": {
+            "$ref": "#/components/schemas/PublicMediaSummary"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PublicProductDetail": {
+        "properties": {
+          "attributes": {
+            "items": {
+              "$ref": "#/components/schemas/PublicAttributeTag"
+            },
+            "type": "array"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/PublicCategoryRef"
+            },
+            "type": "array"
+          },
+          "codAllowed": {
+            "type": "boolean"
+          },
+          "compareAtPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "countryOfOrigin": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/PublicMediaSummary"
+            },
+            "type": "array"
+          },
+          "maxPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sizeGuide": {
+            "$ref": "#/components/schemas/ResolvedSizeGuideDto"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/PublicVariantDetail"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PublicProductPage": {
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicProductCard"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PublicSearchSuggestion": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "matchedSku": {
+            "type": "string"
+          },
+          "minPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "primaryImage": {
+            "$ref": "#/components/schemas/PublicMediaSummary"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "suggestionType": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PublicVariantDetail": {
+        "properties": {
+          "compareAtPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "dimensions": {
+            "$ref": "#/components/schemas/PackageDimensionsDto"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "optionSignature": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/VariantOptionResponse"
+            },
+            "type": "array"
+          },
+          "pricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "weightG": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "RecoveryCodesResponse": {
         "description": "Regenerated single-use MFA recovery codes (prior codes invalidated).",
         "properties": {
@@ -1077,6 +1810,52 @@
           }
         },
         "required": ["displayName", "email", "password"],
+        "type": "object"
+      },
+      "ReplaceCollectionProductsRequest": {
+        "description": "Ordered product membership replacement command for a manual collection.",
+        "properties": {
+          "productIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": ["productIds"],
+        "type": "object"
+      },
+      "ReplaceProductAttributesRequest": {
+        "description": "Atomic full-set replacement of descriptive attribute value IDs on a product.",
+        "properties": {
+          "attributeValueIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ReplaceProductCategoriesRequest": {
+        "description": "Atomic full-set replacement of category IDs assigned to a product.",
+        "properties": {
+          "categoryIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
         "type": "object"
       },
       "ResolvedSizeGuideDto": {
@@ -1427,6 +2206,147 @@
         },
         "type": "object"
       },
+      "StorefrontConfigResponse": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/PublicCategoryRef"
+            },
+            "type": "array"
+          },
+          "filterableAttributes": {
+            "items": {
+              "$ref": "#/components/schemas/PublicFilterableAttribute"
+            },
+            "type": "array"
+          },
+          "merchant": {
+            "$ref": "#/components/schemas/StorefrontMerchantInfo"
+          },
+          "publishedPageSlugs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "theme": {
+            "$ref": "#/components/schemas/StorefrontThemeResponse"
+          }
+        },
+        "type": "object"
+      },
+      "StorefrontMerchantInfo": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "grievanceOfficerContact": {
+            "type": "string"
+          },
+          "grievanceOfficerName": {
+            "type": "string"
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "supportEmail": {
+            "type": "string"
+          },
+          "supportPhone": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StorefrontPageResponse": {
+        "properties": {
+          "bodyText": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/StorefrontSectionResponse"
+            },
+            "type": "array"
+          },
+          "seo": {
+            "$ref": "#/components/schemas/PageSeo"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StorefrontSectionResponse": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "position": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "props": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "schemaVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "ANNOUNCEMENT",
+              "HERO",
+              "FEATURED_COLLECTIONS",
+              "NEW_ARRIVALS",
+              "TRUST_POLICY_STRIP",
+              "FOOTER"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StorefrontThemeResponse": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "presetCode": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ThemeSettings"
+          }
+        },
+        "type": "object"
+      },
       "SupportGrantListResponse": {
         "description": "Support grant collection response.",
         "properties": {
@@ -1512,6 +2432,57 @@
         },
         "type": "object"
       },
+      "ThemeFooterConfig": {
+        "properties": {
+          "showPolicyLinks": {
+            "type": "boolean"
+          },
+          "tagline": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ThemeNavItem": {
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ThemeSettings": {
+        "properties": {
+          "accentColor": {
+            "type": "string"
+          },
+          "brandName": {
+            "type": "string"
+          },
+          "fontPreset": {
+            "type": "string"
+          },
+          "footer": {
+            "$ref": "#/components/schemas/ThemeFooterConfig"
+          },
+          "layoutPreset": {
+            "type": "string"
+          },
+          "navigation": {
+            "items": {
+              "$ref": "#/components/schemas/ThemeNavItem"
+            },
+            "type": "array"
+          },
+          "onAccentColor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "TotpCodeRequest": {
         "description": "6-digit TOTP authenticator code submission.",
         "properties": {
@@ -1522,6 +2493,92 @@
           }
         },
         "required": ["code"],
+        "type": "object"
+      },
+      "UpdateAttributeRequest": {
+        "description": "Partial update request for an existing attribute definition (requires If-Match).",
+        "properties": {
+          "filterable": {
+            "type": "boolean"
+          },
+          "label": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "variantAxis": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateAttributeValueRequest": {
+        "description": "Partial update request for an existing attribute value (requires If-Match).",
+        "properties": {
+          "label": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "sortOrder": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateCategoryRequest": {
+        "description": "Partial update request for a catalog category node (requires If-Match).",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "clearParent": {
+            "type": "boolean"
+          },
+          "parentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 160,
+            "minLength": 2,
+            "type": "string"
+          },
+          "sortOrder": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "maxLength": 160,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateCollectionRequest": {
+        "description": "Partial update request for a collection (requires If-Match).",
+        "properties": {
+          "clearDescription": {
+            "type": "boolean"
+          },
+          "description": {
+            "maxLength": 2000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 160,
+            "minLength": 2,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UpdateProductImageRequest": {
@@ -2304,6 +3361,14 @@
           },
           {
             "in": "query",
+            "name": "filterable",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "cursor",
             "required": false,
             "schema": {
@@ -2411,6 +3476,61 @@
         },
         "summary": "Retrieve a single attribute definition with its allowed option values",
         "tags": ["Merchant Attributes"]
+      },
+      "patch": {
+        "operationId": "updateAttribute",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attributeId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAttributeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttributeResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Update a catalog attribute label, filterable flag, or variant-axis mode (requires If-Match)",
+        "tags": ["Merchant Attributes"]
       }
     },
     "/api/v1/merchant/attributes/{attributeId}/values": {
@@ -2460,6 +3580,615 @@
         },
         "summary": "Add an allowed option value to an existing tenant attribute",
         "tags": ["Merchant Attributes"]
+      }
+    },
+    "/api/v1/merchant/attributes/{attributeId}/values/{valueId}": {
+      "patch": {
+        "operationId": "updateAttributeValue",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attributeId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "valueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAttributeValueRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttributeValueResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Update an allowed option value label or sort order (requires If-Match)",
+        "tags": ["Merchant Attributes"]
+      }
+    },
+    "/api/v1/merchant/categories": {
+      "get": {
+        "operationId": "listCategories",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "parentId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rootOnly",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "active",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List tenant-scoped catalog categories with keyset pagination",
+        "tags": ["Merchant Categories"]
+      },
+      "post": {
+        "operationId": "createCategory",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCategoryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create a tenant-scoped catalog category",
+        "tags": ["Merchant Categories"]
+      }
+    },
+    "/api/v1/merchant/categories/{categoryId}": {
+      "get": {
+        "operationId": "getCategory",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "categoryId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve a single tenant-scoped category",
+        "tags": ["Merchant Categories"]
+      },
+      "patch": {
+        "operationId": "updateCategory",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "categoryId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCategoryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Update, move, or toggle activation of a category (requires If-Match)",
+        "tags": ["Merchant Categories"]
+      }
+    },
+    "/api/v1/merchant/collections": {
+      "get": {
+        "operationId": "listCollections",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List tenant-scoped collections with keyset pagination",
+        "tags": ["Merchant Collections"]
+      },
+      "post": {
+        "operationId": "createCollection",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCollectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create a manually curated collection in DRAFT status",
+        "tags": ["Merchant Collections"]
+      }
+    },
+    "/api/v1/merchant/collections/{collectionId}": {
+      "get": {
+        "operationId": "getCollection",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "collectionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve a single collection and its manually ordered products",
+        "tags": ["Merchant Collections"]
+      },
+      "patch": {
+        "operationId": "updateCollection",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "collectionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCollectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Update collection metadata (requires If-Match; slug immutable once PUBLISHED)",
+        "tags": ["Merchant Collections"]
+      }
+    },
+    "/api/v1/merchant/collections/{collectionId}/archive": {
+      "post": {
+        "operationId": "archiveCollection",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "collectionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Archive a collection without deleting assigned products (requires If-Match)",
+        "tags": ["Merchant Collections"]
+      }
+    },
+    "/api/v1/merchant/collections/{collectionId}/products": {
+      "put": {
+        "operationId": "replaceCollectionProducts",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "collectionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceCollectionProductsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Atomically replace and reorder products belonging to a collection (requires If-Match)",
+        "tags": ["Merchant Collections"]
+      }
+    },
+    "/api/v1/merchant/collections/{collectionId}/publish": {
+      "post": {
+        "operationId": "publishCollection",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "collectionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Validate and publish a DRAFT collection (requires ACTIVE tenant & If-Match)",
+        "tags": ["Merchant Collections"]
       }
     },
     "/api/v1/merchant/media/uploads": {
@@ -2820,6 +4549,194 @@
           }
         },
         "summary": "Archive a product while preserving historical metadata (requires If-Match)",
+        "tags": ["Merchant Products"]
+      }
+    },
+    "/api/v1/merchant/products/{productId}/attributes": {
+      "get": {
+        "operationId": "getProductAttributes",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductAttributesResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List descriptive attribute values assigned to a product",
+        "tags": ["Merchant Products"]
+      },
+      "put": {
+        "operationId": "replaceProductAttributes",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceProductAttributesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductAttributesResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Atomically replace descriptive attribute values on a product (requires If-Match)",
+        "tags": ["Merchant Products"]
+      }
+    },
+    "/api/v1/merchant/products/{productId}/categories": {
+      "get": {
+        "operationId": "getProductCategories",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductCategoriesResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List categories assigned to a product",
+        "tags": ["Merchant Products"]
+      },
+      "put": {
+        "operationId": "replaceProductCategories",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceProductCategoriesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductCategoriesResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Atomically replace categories assigned to a product (requires If-Match)",
         "tags": ["Merchant Products"]
       }
     },
@@ -3794,6 +5711,354 @@
         "summary": "Revoke an active or pending support grant immediately",
         "tags": ["Platform Support Grants"]
       }
+    },
+    "/api/v1/storefront/collections": {
+      "get": {
+        "operationId": "listCollections_1",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCollectionPage"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List published collections with keyset pagination",
+        "tags": ["Public Storefront"]
+      }
+    },
+    "/api/v1/storefront/collections/{slug}": {
+      "get": {
+        "operationId": "getCollection_1",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCollectionDetail"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Get published collection detail and ordered published products",
+        "tags": ["Public Storefront"]
+      }
+    },
+    "/api/v1/storefront/config": {
+      "get": {
+        "operationId": "getConfig",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontConfigResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Get active published storefront theme, merchant public profile, categories, and filters",
+        "tags": ["Public Storefront"]
+      }
+    },
+    "/api/v1/storefront/media/{mediaId}": {
+      "get": {
+        "operationId": "getMedia",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mediaId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "byte",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Stream sanitized published product media derivative bytes safely",
+        "tags": ["Public Storefront"]
+      }
+    },
+    "/api/v1/storefront/pages/{slug}": {
+      "get": {
+        "operationId": "getPage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Get published storefront page and validated section blocks",
+        "tags": ["Public Storefront"]
+      }
+    },
+    "/api/v1/storefront/products": {
+      "get": {
+        "operationId": "searchProducts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "collection",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attr",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "minPrice",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maxPrice",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "availability",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "inStock",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProductPage"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Search and filter published storefront products with tenant-bound keyset pagination",
+        "tags": ["Public Storefront"]
+      }
+    },
+    "/api/v1/storefront/products/{slug}": {
+      "get": {
+        "operationId": "getProduct_1",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProductDetail"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Get published product detail, active variants, size guide, and sanitized media",
+        "tags": ["Public Storefront"]
+      }
+    },
+    "/api/v1/storefront/search/suggestions": {
+      "get": {
+        "operationId": "suggestProducts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PublicSearchSuggestion"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Rate-limited trigram and prefix autocomplete suggestions for published products",
+        "tags": ["Public Storefront"]
+      }
     }
   },
   "servers": [
@@ -3804,10 +6069,6 @@
   ],
   "tags": [
     {
-      "description": "Domain-neutral attribute and option-value management APIs",
-      "name": "Merchant Attributes"
-    },
-    {
       "description": "Domain-neutral SKU variant, option combination, and pricing APIs",
       "name": "Merchant Variants"
     },
@@ -3816,16 +6077,40 @@
       "name": "Authentication"
     },
     {
+      "description": "Dual-control time-bounded platform support grant workflows",
+      "name": "Platform Support Grants"
+    },
+    {
+      "description": "Identity, session, and workspace discovery endpoints",
+      "name": "Authentication"
+    },
+    {
+      "description": "Tenant-scoped anonymous storefront catalog, theme, and search APIs",
+      "name": "Public Storefront"
+    },
+    {
+      "description": "Domain-neutral attribute and option-value management APIs",
+      "name": "Merchant Attributes"
+    },
+    {
+      "description": "Acyclic tenant-scoped category tree management APIs",
+      "name": "Merchant Categories"
+    },
+    {
       "description": "Secure quarantine upload and sanitized product image APIs",
       "name": "Merchant Media"
+    },
+    {
+      "description": "Domain-neutral merchant catalog management APIs",
+      "name": "Merchant Products"
     },
     {
       "description": "Workspace membership, RBAC roles, extra grants, and staff invitations",
       "name": "Merchant Staff"
     },
     {
-      "description": "Dual-control time-bounded platform support grant workflows",
-      "name": "Platform Support Grants"
+      "description": "Manually curated ordered collection lifecycle APIs",
+      "name": "Merchant Collections"
     },
     {
       "description": "Domain-neutral reusable size-guide template APIs",
@@ -3834,10 +6119,6 @@
     {
       "description": "Domain-neutral product catalog, metadata, and lifecycle APIs",
       "name": "Merchant Products"
-    },
-    {
-      "description": "Identity, session, and workspace discovery endpoints",
-      "name": "Authentication"
     }
   ]
 }

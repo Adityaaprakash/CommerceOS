@@ -4,6 +4,7 @@ import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import com.commerceos.tenancy.application.TenantModels.DomainStatus;
 import com.commerceos.tenancy.application.TenantModels.DomainType;
 import com.commerceos.tenancy.application.TenantModels.GstRegistrationType;
+import com.commerceos.tenancy.application.TenantModels.PublicTenantProfile;
 import com.commerceos.tenancy.application.TenantModels.TenantDomainRecord;
 import com.commerceos.tenancy.application.TenantModels.TenantRecord;
 import com.commerceos.tenancy.application.TenantModels.TenantStatus;
@@ -293,6 +294,39 @@ public class TenancyJdbcRepository {
                 .sql("SELECT gst_registration_type FROM public.tenant_settings WHERE tenant_id = :tenantId")
                 .param("tenantId", tenantId)
                 .query((rs, rowNum) -> GstRegistrationType.valueOf(rs.getString("gst_registration_type")))
+                .optional();
+    }
+
+    public Optional<PublicTenantProfile> findPublicTenantProfile(UUID tenantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT t.id AS tenant_id,
+                               t.slug,
+                               t.name AS display_name,
+                               t.status,
+                               t.storefront_published,
+                               ts.legal_name,
+                               ts.support_email,
+                               ts.support_phone,
+                               ts.grievance_officer_name,
+                               ts.grievance_officer_contact
+                        FROM public.tenants t
+                        LEFT JOIN public.tenant_settings ts ON ts.tenant_id = t.id
+                        WHERE t.id = :tenantId
+                        """)
+                .param("tenantId", tenantId)
+                .query((rs, rowNum) -> new PublicTenantProfile(
+                        rs.getObject("tenant_id", UUID.class),
+                        rs.getString("slug"),
+                        rs.getString("display_name"),
+                        rs.getString("legal_name"),
+                        rs.getString("support_email"),
+                        rs.getString("support_phone"),
+                        rs.getString("grievance_officer_name"),
+                        rs.getString("grievance_officer_contact"),
+                        TenantStatus.valueOf(rs.getString("status")),
+                        rs.getBoolean("storefront_published")))
                 .optional();
     }
 

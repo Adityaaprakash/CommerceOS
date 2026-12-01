@@ -51,7 +51,7 @@ REVOKE ALL ON SCHEMA public FROM PUBLIC;
 SELECT format('ALTER SCHEMA public OWNER TO %I', :'migration_user') \gexec
 
 -- 4. Grant minimal database and schema privileges per role boundary.
-SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'db_name', :'migration_user') \gexec
+SELECT format('GRANT CONNECT, CREATE ON DATABASE %I TO %I', :'db_name', :'migration_user') \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'db_name', :'runtime_user') \gexec
 
 SELECT format('GRANT USAGE, CREATE ON SCHEMA public TO %I, %I', :'migration_user', :'lookup_user') \gexec

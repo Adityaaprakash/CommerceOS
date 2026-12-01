@@ -17,6 +17,7 @@ import com.commerceos.catalog.internal.entitlement.CatalogEntitlementPolicy;
 import com.commerceos.catalog.internal.persistence.CatalogCursorCodec;
 import com.commerceos.catalog.internal.persistence.CatalogCursorCodec.DecodedCursor;
 import com.commerceos.catalog.internal.persistence.ProductJdbcRepository;
+import com.commerceos.catalog.internal.persistence.ProductSearchRepository;
 import com.commerceos.catalog.internal.persistence.SizeGuideJdbcRepository;
 import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
@@ -63,6 +64,7 @@ public class ProductService {
     private final TenantDirectory tenantDirectory;
     private final ProductJdbcRepository productRepository;
     private final SizeGuideJdbcRepository sizeGuideRepository;
+    private final ProductSearchRepository searchRepository;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final CatalogCursorCodec cursorCodec;
     private final CatalogEntitlementPolicy entitlementPolicy;
@@ -76,6 +78,7 @@ public class ProductService {
             TenantDirectory tenantDirectory,
             ProductJdbcRepository productRepository,
             SizeGuideJdbcRepository sizeGuideRepository,
+            ProductSearchRepository searchRepository,
             TenantTransactionExecutor tenantTxExecutor,
             CatalogCursorCodec cursorCodec,
             CatalogEntitlementPolicy entitlementPolicy,
@@ -87,6 +90,7 @@ public class ProductService {
         this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.productRepository = Objects.requireNonNull(productRepository, "productRepository must not be null");
         this.sizeGuideRepository = Objects.requireNonNull(sizeGuideRepository, "sizeGuideRepository must not be null");
+        this.searchRepository = Objects.requireNonNull(searchRepository, "searchRepository must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.cursorCodec = Objects.requireNonNull(cursorCodec, "cursorCodec must not be null");
         this.entitlementPolicy = Objects.requireNonNull(entitlementPolicy, "entitlementPolicy must not be null");
@@ -161,6 +165,7 @@ public class ProductService {
             SizeGuide template = resolveRequiredActiveSizeGuide(tenantId, draft.sizeGuideId());
             try {
                 productRepository.insert(draft);
+                searchRepository.refreshProductSearchVector(tenantId, draft.id());
             } catch (DuplicateKeyException ex) {
                 throw CommerceOsException.conflict("A product with this slug already exists in this workspace.");
             }
@@ -230,6 +235,7 @@ public class ProductService {
                 if (rows != 1) {
                     throw CommerceOsException.of(ApiErrorCode.PRECONDITION_FAILED, "Concurrent modification detected.");
                 }
+                searchRepository.refreshProductSearchVector(tenantId, productId);
             } catch (DuplicateKeyException ex) {
                 throw CommerceOsException.conflict("A product with this slug already exists in this workspace.");
             }
@@ -306,6 +312,7 @@ public class ProductService {
             if (rows != 1) {
                 throw CommerceOsException.of(ApiErrorCode.PRECONDITION_FAILED, "Concurrent modification detected.");
             }
+            searchRepository.refreshProductSearchVector(tenantId, productId);
 
             recordAudit(
                     tenantId,
@@ -365,6 +372,7 @@ public class ProductService {
             if (rows != 1) {
                 throw CommerceOsException.of(ApiErrorCode.PRECONDITION_FAILED, "Concurrent modification detected.");
             }
+            searchRepository.refreshProductSearchVector(tenantId, productId);
 
             SizeGuide template = existing.sizeGuideId() == null
                     ? null

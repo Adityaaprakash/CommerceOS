@@ -1,5 +1,14 @@
 package com.commerceos.catalog.application;
 
+import com.commerceos.catalog.application.PublicCatalogModels.PublicCategoryRef;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicCollectionDetail;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicCollectionPage;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicFilterableAttribute;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicMediaBinary;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicProductDetail;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicProductPage;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicProductQuery;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicSearchSuggestion;
 import com.commerceos.catalog.domain.Product;
 import com.commerceos.catalog.domain.ProductStatus;
 import com.commerceos.catalog.domain.ProductTaxClass;
@@ -7,6 +16,7 @@ import com.commerceos.catalog.domain.ProductVariant;
 import com.commerceos.catalog.internal.persistence.ProductJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductVariantJdbcRepository;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,14 +31,18 @@ public class CatalogReadFacade {
 
     private final ProductJdbcRepository productRepository;
     private final ProductVariantJdbcRepository variantRepository;
+    private final PublicCatalogService publicCatalogService;
     private final TenantTransactionExecutor tenantTxExecutor;
 
     public CatalogReadFacade(
             ProductJdbcRepository productRepository,
             ProductVariantJdbcRepository variantRepository,
+            PublicCatalogService publicCatalogService,
             TenantTransactionExecutor tenantTxExecutor) {
         this.productRepository = Objects.requireNonNull(productRepository, "productRepository must not be null");
         this.variantRepository = Objects.requireNonNull(variantRepository, "variantRepository must not be null");
+        this.publicCatalogService =
+                Objects.requireNonNull(publicCatalogService, "publicCatalogService must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
     }
 
@@ -73,6 +87,39 @@ public class CatalogReadFacade {
         return findProductSnapshot(tenantId, productId)
                 .map(p -> p.status() == ProductStatus.PUBLISHED)
                 .orElse(false);
+    }
+
+    public PublicProductPage searchPublicProducts(UUID tenantId, PublicProductQuery query) {
+        return publicCatalogService.searchPublicProducts(tenantId, query);
+    }
+
+    public Optional<PublicProductDetail> findPublicProductBySlug(UUID tenantId, String slug) {
+        return publicCatalogService.findPublicProductDetailBySlug(tenantId, slug);
+    }
+
+    public PublicCollectionPage listPublicCollections(UUID tenantId, String cursor, Integer limit) {
+        return publicCatalogService.listPublicCollections(tenantId, cursor, limit);
+    }
+
+    public Optional<PublicCollectionDetail> findPublicCollectionBySlug(
+            UUID tenantId, String slug, String cursor, Integer limit) {
+        return publicCatalogService.findPublicCollectionBySlug(tenantId, slug, cursor, limit);
+    }
+
+    public List<PublicSearchSuggestion> suggestPublicProducts(UUID tenantId, String query, Integer limit) {
+        return publicCatalogService.suggestPublicProducts(tenantId, query, limit);
+    }
+
+    public List<PublicCategoryRef> listVisibleCategories(UUID tenantId) {
+        return publicCatalogService.listVisibleCategories(tenantId);
+    }
+
+    public List<PublicFilterableAttribute> listFilterableAttributes(UUID tenantId) {
+        return publicCatalogService.listFilterableAttributes(tenantId);
+    }
+
+    public Optional<PublicMediaBinary> fetchPublicMediaBinary(UUID tenantId, UUID mediaId) {
+        return publicCatalogService.fetchPublicMediaBinary(tenantId, mediaId);
     }
 
     private static ProductSnapshot toSnapshot(Product p) {

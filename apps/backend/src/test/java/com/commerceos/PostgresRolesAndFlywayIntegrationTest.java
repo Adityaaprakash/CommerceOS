@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(14);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("016");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(19);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("021");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(16);
+        assertThat(fullMigrate.info().applied()).hasSize(21);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -178,6 +178,11 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[13].getScript()).isEqualTo("V014__catalog_attributes.sql");
         assertThat(fullMigrate.info().applied()[14].getScript()).isEqualTo("V015__catalog_variants.sql");
         assertThat(fullMigrate.info().applied()[15].getScript()).isEqualTo("V016__catalog_product_images.sql");
+        assertThat(fullMigrate.info().applied()[16].getScript()).isEqualTo("V017__catalog_product_attributes.sql");
+        assertThat(fullMigrate.info().applied()[17].getScript()).isEqualTo("V018__catalog_categories.sql");
+        assertThat(fullMigrate.info().applied()[18].getScript()).isEqualTo("V019__catalog_collections.sql");
+        assertThat(fullMigrate.info().applied()[19].getScript()).isEqualTo("V020__catalog_search_and_trgm.sql");
+        assertThat(fullMigrate.info().applied()[20].getScript()).isEqualTo("V021__storefront_themes_and_pages.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
@@ -494,14 +499,19 @@ class PostgresRolesAndFlywayIntegrationTest {
                         .isTrue();
             }
 
-            // Phase 3A & 3B catalog tables enforce FORCE RLS + least-privilege grants for app_runtime.
+            // Phase 3A, 3B & 3C catalog and storefront tables enforce FORCE RLS + least-privilege grants.
             String[] catalogTablesNoDelete = {
                 "public.size_guides",
                 "public.products",
                 "public.attributes",
                 "public.attribute_values",
                 "public.product_variants",
-                "public.product_images"
+                "public.product_images",
+                "public.categories",
+                "public.collections",
+                "public.themes",
+                "public.pages",
+                "public.page_sections"
             };
             for (String table : catalogTablesNoDelete) {
                 for (String priv : new String[] {"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"}) {
@@ -519,14 +529,28 @@ class PostgresRolesAndFlywayIntegrationTest {
                 assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'TRUNCATE')", table))
                         .isFalse();
             }
-            assertThat(queryBoolean(
-                            migConn,
-                            "SELECT has_table_privilege('app_runtime', 'public.variant_attribute_values', 'DELETE')"))
+            for (String linkTable : new String[] {
+                "public.variant_attribute_values",
+                "public.product_attribute_values",
+                "public.product_categories",
+                "public.collection_products"
+            }) {
+                for (String priv : new String[] {"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"}) {
+                    assertThat(queryBoolean(migConn, "SELECT has_table_privilege('public', ?, ?)", linkTable, priv))
+                            .isFalse();
+                }
+                assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'DELETE')", linkTable))
+                        .isTrue();
+                assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'TRUNCATE')", linkTable))
+                        .isFalse();
+            }
+            assertThat(queryBoolean(migConn, "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm')"))
                     .isTrue();
-            assertThat(queryBoolean(
-                            migConn,
-                            "SELECT has_table_privilege('app_runtime', 'public.variant_attribute_values', 'TRUNCATE')"))
+            assertThat(queryBoolean(migConn, "SELECT has_database_privilege('app_runtime', 'commerceos', 'CREATE')"))
                     .isFalse();
+        }
+        try (Connection appConn = connect(RUNTIME_USER, RUNTIME_PW)) {
+            assertSqlDenied(appConn, "CREATE EXTENSION citext");
         }
     }
 

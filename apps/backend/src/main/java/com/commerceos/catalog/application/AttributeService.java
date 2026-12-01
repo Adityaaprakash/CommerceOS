@@ -5,6 +5,8 @@ import com.commerceos.catalog.application.CatalogVariantDtos.AttributeResponse;
 import com.commerceos.catalog.application.CatalogVariantDtos.AttributeValueResponse;
 import com.commerceos.catalog.application.CatalogVariantDtos.CreateAttributeRequest;
 import com.commerceos.catalog.application.CatalogVariantDtos.CreateAttributeValueRequest;
+import com.commerceos.catalog.application.CatalogVariantDtos.UpdateAttributeRequest;
+import com.commerceos.catalog.application.CatalogVariantDtos.UpdateAttributeValueRequest;
 import com.commerceos.catalog.domain.AttributeDefinition;
 import com.commerceos.catalog.domain.AttributeValue;
 import com.commerceos.catalog.domain.CatalogInputPolicy;
@@ -12,10 +14,12 @@ import com.commerceos.catalog.domain.VariantInputPolicy;
 import com.commerceos.catalog.internal.persistence.AttributeJdbcRepository;
 import com.commerceos.catalog.internal.persistence.CatalogCursorCodec;
 import com.commerceos.catalog.internal.persistence.CatalogCursorCodec.DecodedCursor;
+import com.commerceos.catalog.internal.persistence.ProductSearchRepository;
 import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.AuditResult;
 import com.commerceos.shared.audit.TenantAuditEntry;
+import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
 import com.commerceos.shared.security.AuthenticatedActor;
@@ -52,6 +56,7 @@ public class AttributeService {
 
     private final MerchantAuthorizationGuard authorizationGuard;
     private final AttributeJdbcRepository attributeRepository;
+    private final ProductSearchRepository searchRepository;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final CatalogCursorCodec cursorCodec;
     private final AuditRecorder auditRecorder;
@@ -61,6 +66,7 @@ public class AttributeService {
     public AttributeService(
             MerchantAuthorizationGuard authorizationGuard,
             AttributeJdbcRepository attributeRepository,
+            ProductSearchRepository searchRepository,
             TenantTransactionExecutor tenantTxExecutor,
             CatalogCursorCodec cursorCodec,
             AuditRecorder auditRecorder,
@@ -68,6 +74,7 @@ public class AttributeService {
             PlatformTransactionManager transactionManager) {
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
         this.attributeRepository = Objects.requireNonNull(attributeRepository, "attributeRepository must not be null");
+        this.searchRepository = Objects.requireNonNull(searchRepository, "searchRepository must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.cursorCodec = Objects.requireNonNull(cursorCodec, "cursorCodec must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
@@ -78,9 +85,19 @@ public class AttributeService {
 
     public AttributePageResponse listAttributes(
             AuthenticatedActor actor, UUID tenantId, Boolean variantAxis, String cursor, Integer limit) {
+        return listAttributes(actor, tenantId, variantAxis, null, cursor, limit);
+    }
+
+    public AttributePageResponse listAttributes(
+            AuthenticatedActor actor,
+            UUID tenantId,
+            Boolean variantAxis,
+            Boolean filterable,
+            String cursor,
+            Integer limit) {
         authorizationGuard.requirePermission(actor, tenantId, WorkspacePermission.CATALOG_READ);
         int pageSize = normalizeLimit(limit);
-        String filterFingerprint = "variantAxis=" + variantAxis;
+        String filterFingerprint = "variantAxis=" + variantAxis + ";filterable=" + filterable;
         DecodedCursor decoded = cursor == null || cursor.isBlank()
                 ? null
                 : cursorCodec.decodeAndVerify(cursor, tenantId, CURSOR_SCOPE, filterFingerprint);
@@ -89,6 +106,7 @@ public class AttributeService {
             List<AttributeDefinition> rows = attributeRepository.listKeyset(
                     tenantId,
                     variantAxis,
+                    filterable,
                     decoded == null ? null : decoded.createdAt(),
                     decoded == null ? null : decoded.id(),
                     pageSize + 1);
@@ -224,6 +242,179 @@ public class AttributeService {
                     Map.of("attributeId", attributeId.toString(), "code", value.code()),
                     now);
             return toValueResponse(value);
+        });
+    }
+
+    private void validateAttributeAxisTransition(
+            UUID tenantId, UUID attributeId, boolean currentlyVariantAxis, boolean nextVariantAxis) {
+        if (currentlyVariantAxis
+                && !nextVariantAxis
+                && attributeRepository.hasVariantReferences(tenantId, attributeId)) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION,
+                    "Attribute cannot stop being a variant axis while SKU variants reference it.");
+        }
+        if (!currentlyVariantAxis
+                && nextVariantAxis
+                && attributeRepository.hasProductReferences(tenantId, attributeId)) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION,
+                    "Descriptive attribute cannot become a variant axis while products reference it.");
+        }
+    }
+
+    public AttributeResponse updateAttribute(
+            AuthenticatedActor actor,
+            UUID tenantId,
+            UUID attributeId,
+            long expectedVersion,
+            UpdateAttributeRequest request) {
+        Objects.requireNonNull(attributeId, "attributeId must not be null");
+        Objects.requireNonNull(request, "request must not be null");
+        AuthorizedMerchantWorkspace workspace =
+                authorizationGuard.requirePermission(actor, tenantId, WorkspacePermission.CATALOG_WRITE);
+        Instant now = clock.instant();
+
+        return txTemplate.execute(status -> {
+            authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
+                    tenantId, workspace.merchantUserId(), WorkspacePermission.CATALOG_WRITE);
+
+            AttributeDefinition existing = attributeRepository
+                    .lockAttributeById(tenantId, attributeId)
+                    .orElseThrow(() -> CommerceOsException.notFound("Attribute was not found."));
+            if (existing.version() != expectedVersion) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.PRECONDITION_FAILED, "Attribute ETag version mismatch; reload and retry.");
+            }
+
+            List<FieldViolation> violations = new ArrayList<>();
+            String nextLabel = existing.label();
+            if (request.label() != null) {
+                nextLabel = CatalogInputPolicy.normalizeSingleLineText(
+                        request.label(),
+                        "/label",
+                        "Attribute label",
+                        VariantInputPolicy.MAX_ATTR_LABEL_LENGTH,
+                        true,
+                        violations);
+            }
+            if (!violations.isEmpty()) {
+                throw CommerceOsException.validationFailed("Attribute validation failed.", violations);
+            }
+
+            boolean nextFilterable = request.filterable() != null ? request.filterable() : existing.filterable();
+            boolean nextVariantAxis = request.variantAxis() != null ? request.variantAxis() : existing.variantAxis();
+            validateAttributeAxisTransition(tenantId, attributeId, existing.variantAxis(), nextVariantAxis);
+
+            AttributeDefinition updated = new AttributeDefinition(
+                    existing.id(),
+                    existing.tenantId(),
+                    existing.code(),
+                    nextLabel,
+                    existing.type(),
+                    nextFilterable,
+                    nextVariantAxis,
+                    existing.version() + 1L,
+                    existing.createdAt(),
+                    now);
+            int rows = attributeRepository.updateAttributeWithVersion(updated, expectedVersion);
+            if (rows != 1) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.PRECONDITION_FAILED, "Concurrent attribute modification detected.");
+            }
+            if (!Objects.equals(existing.label(), nextLabel) && !nextVariantAxis) {
+                searchRepository.refreshSearchVectorsForAttribute(tenantId, attributeId);
+            }
+            recordAudit(
+                    tenantId,
+                    workspace.merchantUserId(),
+                    "ATTRIBUTE_UPDATED",
+                    "attribute:" + attributeId,
+                    Map.of(
+                            "code", updated.code(),
+                            "filterable", updated.filterable(),
+                            "variantAxis", updated.variantAxis(),
+                            "version", updated.version()),
+                    now);
+            List<AttributeValue> values = attributeRepository.findValuesByAttributeId(tenantId, attributeId);
+            return toResponse(updated, values);
+        });
+    }
+
+    public AttributeValueResponse updateAttributeValue(
+            AuthenticatedActor actor,
+            UUID tenantId,
+            UUID attributeId,
+            UUID valueId,
+            long expectedVersion,
+            UpdateAttributeValueRequest request) {
+        Objects.requireNonNull(attributeId, "attributeId must not be null");
+        Objects.requireNonNull(valueId, "valueId must not be null");
+        Objects.requireNonNull(request, "request must not be null");
+        AuthorizedMerchantWorkspace workspace =
+                authorizationGuard.requirePermission(actor, tenantId, WorkspacePermission.CATALOG_WRITE);
+        Instant now = clock.instant();
+
+        return txTemplate.execute(status -> {
+            authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
+                    tenantId, workspace.merchantUserId(), WorkspacePermission.CATALOG_WRITE);
+
+            AttributeDefinition def = attributeRepository
+                    .lockAttributeById(tenantId, attributeId)
+                    .orElseThrow(() -> CommerceOsException.notFound("Attribute was not found."));
+            AttributeValue existing = attributeRepository
+                    .lockAttributeValueById(tenantId, attributeId, valueId)
+                    .orElseThrow(() -> CommerceOsException.notFound("Attribute value was not found."));
+            if (existing.version() != expectedVersion) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.PRECONDITION_FAILED, "Attribute value ETag version mismatch; reload and retry.");
+            }
+
+            List<FieldViolation> violations = new ArrayList<>();
+            String nextLabel = existing.label();
+            if (request.label() != null) {
+                nextLabel = CatalogInputPolicy.normalizeSingleLineText(
+                        request.label(),
+                        "/label",
+                        "Option value label",
+                        VariantInputPolicy.MAX_ATTR_LABEL_LENGTH,
+                        true,
+                        violations);
+            }
+            int nextSortOrder = request.sortOrder() != null ? request.sortOrder() : existing.sortOrder();
+            if (nextSortOrder < 0) {
+                violations.add(new FieldViolation("/sortOrder", "Sort order must be >= 0.", "OUT_OF_RANGE"));
+            }
+            if (!violations.isEmpty()) {
+                throw CommerceOsException.validationFailed("Attribute value validation failed.", violations);
+            }
+
+            AttributeValue updated = new AttributeValue(
+                    existing.id(),
+                    existing.tenantId(),
+                    existing.attributeId(),
+                    existing.code(),
+                    nextLabel,
+                    nextSortOrder,
+                    existing.version() + 1L,
+                    existing.createdAt(),
+                    now);
+            int rows = attributeRepository.updateAttributeValueWithVersion(updated, expectedVersion);
+            if (rows != 1) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.PRECONDITION_FAILED, "Concurrent attribute value modification detected.");
+            }
+            if (!Objects.equals(existing.label(), nextLabel) && !def.variantAxis()) {
+                searchRepository.refreshSearchVectorsForAttribute(tenantId, attributeId);
+            }
+            recordAudit(
+                    tenantId,
+                    workspace.merchantUserId(),
+                    "ATTRIBUTE_VALUE_UPDATED",
+                    "attribute_value:" + valueId,
+                    Map.of("attributeId", attributeId.toString(), "code", updated.code(), "version", updated.version()),
+                    now);
+            return toValueResponse(updated);
         });
     }
 

@@ -4,9 +4,13 @@ import {
   IF_MATCH_HEADER_NAME,
   TENANT_HEADER_NAME,
   buildPresignedUploadRequest,
+  buildStorefrontProductsQuery,
   createApiClientConfig,
   createCredentialedRequestInit,
+  createPublicStorefrontRequestInit,
   hasWorkspacePermission,
+  type CategoryResponse,
+  type CollectionResponse,
   type CreateAttributeRequest,
   type CreateProductRequest,
   type CreateSizeGuideRequest,
@@ -16,6 +20,9 @@ import {
   type MerchantWorkspaceSummary,
   type ProblemDetails,
   type ProductPageResponse,
+  type PublicProductPage,
+  type StorefrontConfigResponse,
+  type StorefrontPageResponse,
   type UploadAuthorizationDto,
 } from "../index";
 
@@ -226,5 +233,47 @@ describe("@commerceos/api-client foundation", () => {
         delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
       }
     }
+  });
+
+  it("serializes storefront search parameters and anonymous GET options without tenant headers", () => {
+    const query = buildStorefrontProductsQuery({
+      q: "  linen  ",
+      category: "home",
+      attr: ["material:linen", "size:m"],
+      minPrice: 50000,
+      maxPrice: 250000,
+      sort: "PRICE_ASC",
+      limit: 12,
+    });
+    expect(query).toBe(
+      "q=linen&category=home&attr=material%3Alinen&attr=size%3Am&minPrice=50000&maxPrice=250000&sort=PRICE_ASC&limit=12",
+    );
+    const reqInit = createPublicStorefrontRequestInit();
+    expect(reqInit.method).toBe("GET");
+    expect(reqInit.credentials).toBe("omit");
+    expect(reqInit.cache).toBe("no-store");
+
+    const catCheck: CategoryResponse = {
+      id: "c1",
+      slug: "apparel",
+      title: "Apparel",
+      active: true,
+      effectiveActive: true,
+    };
+    const colCheck: CollectionResponse = {
+      id: "k1",
+      slug: "featured",
+      title: "Featured",
+      status: "PUBLISHED",
+      revision: 2,
+    };
+    const cfgCheck: StorefrontConfigResponse = { publishedPageSlugs: ["about"] };
+    const pageCheck: StorefrontPageResponse = { slug: "home", title: "Home", sections: [] };
+    const prodPageCheck: PublicProductPage = { hasMore: false, items: [] };
+    expect(catCheck.slug).toBe("apparel");
+    expect(colCheck.status).toBe("PUBLISHED");
+    expect(cfgCheck.publishedPageSlugs).toEqual(["about"]);
+    expect(pageCheck.slug).toBe("home");
+    expect(prodPageCheck.hasMore).toBe(false);
   });
 });

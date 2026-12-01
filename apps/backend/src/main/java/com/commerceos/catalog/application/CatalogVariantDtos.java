@@ -67,6 +67,21 @@ public final class CatalogVariantDtos {
     @Schema(description = "Keyset-paginated list of tenant attributes.")
     public record AttributePageResponse(List<AttributeResponse> items, String nextCursor, boolean hasMore) {}
 
+    @Schema(description = "Partial update request for an existing attribute definition (requires If-Match).")
+    public record UpdateAttributeRequest(
+            @Size(max = 120, message = "Attribute label must not exceed 120 characters.")
+            String label,
+
+            Boolean filterable,
+            Boolean variantAxis) {}
+
+    @Schema(description = "Partial update request for an existing attribute value (requires If-Match).")
+    public record UpdateAttributeValueRequest(
+            @Size(max = 120, message = "Option value label must not exceed 120 characters.")
+            String label,
+
+            Integer sortOrder) {}
+
     @Schema(description = "Physical parcel dimensions in explicit engineering units.")
     public record PackageDimensionsDto(
             @NotNull(message = "Dimension unit is required.")

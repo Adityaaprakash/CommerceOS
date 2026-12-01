@@ -22,6 +22,10 @@ public class CatalogSecurityConfigurer {
                         "/api/v1/merchant/size-guides/**",
                         "/api/v1/merchant/attributes",
                         "/api/v1/merchant/attributes/**",
+                        "/api/v1/merchant/categories",
+                        "/api/v1/merchant/categories/**",
+                        "/api/v1/merchant/collections",
+                        "/api/v1/merchant/collections/**",
                         "/api/v1/merchant/media/**")
                 .hasRole("MERCHANT"));
     }

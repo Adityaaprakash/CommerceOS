@@ -33,6 +33,11 @@ commerceos:
     merchant-portal-origin: ${COMMERCEOS_TENANCY_MERCHANT_ORIGIN:http://localhost:5173}
   catalog:
     seed-demo-catalog: ${COMMERCEOS_CATALOG_SEED_DEMO_CATALOG:true}
+  storefront:
+    seed-demo-storefront: ${COMMERCEOS_STOREFRONT_SEED_DEMO_STOREFRONT:true}
+    search:
+      rate-limit:
+        redis-outage-policy: ${COMMERCEOS_STOREFRONT_RATE_LIMIT_OUTAGE_POLICY:LOCAL_FALLBACK}
   auth:
     cookie:
       secure: ${COMMERCEOS_AUTH_COOKIE_SECURE:false}

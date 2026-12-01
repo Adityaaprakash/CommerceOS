@@ -106,4 +106,16 @@ public final class TenantModels {
 
     public record TlsEligibilityDecision(
             boolean eligible, String normalizedHost, UUID tenantId, TlsStatus tlsStatus, String reason) {}
+
+    public record PublicTenantProfile(
+            UUID tenantId,
+            String slug,
+            String displayName,
+            String legalName,
+            String supportEmail,
+            String supportPhone,
+            String grievanceOfficerName,
+            String grievanceOfficerContact,
+            TenantStatus status,
+            boolean storefrontPublished) {}
 }

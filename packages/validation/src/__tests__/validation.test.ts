@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  attributeFilterTokenSchema,
+  categoryInputSchema,
+  collectionInputSchema,
   countryCodeSchema,
   formatInrFromMinor,
   hsnCodeSchema,
@@ -7,10 +10,13 @@ import {
   minorMoneySchema,
   packageDimensionsSchema,
   productSlugSchema,
+  publicProductSearchParamsSchema,
+  searchSuggestionQuerySchema,
   sizeGuideMeasurementsSchema,
   sizeGuideOverrideSchema,
-  variantPricingSchema,
+  themeSettingsSchema,
   variantSkuSchema,
+  variantPricingSchema,
   variantWeightGSchema,
 } from "../index";
 
@@ -109,6 +115,56 @@ describe("@commerceos/validation foundation", () => {
         contentType: "image/png",
         sizeBytes: 10 * 1024 * 1024 + 1,
         altText: "Too big",
+      }),
+    ).toThrow();
+  });
+
+  it("validates Phase 3C category, collection, search filter, and storefront theme schemas", () => {
+    expect(categoryInputSchema.parse({ slug: "Home-Goods", title: "Home Goods" }).slug).toBe(
+      "home-goods",
+    );
+    expect(
+      collectionInputSchema.parse({ slug: "seasonal-edit", title: "Seasonal Edit" }).slug,
+    ).toBe("seasonal-edit");
+    expect(attributeFilterTokenSchema.parse("size:s,m")).toBe("size:s,m");
+    expect(() => attributeFilterTokenSchema.parse("size:")).toThrow();
+
+    const parsedSearch = publicProductSearchParamsSchema.parse({
+      q: "linen",
+      attr: ["fabric:cotton"],
+      minPrice: 10000,
+      maxPrice: 50000,
+      sort: "PRICE_ASC",
+      limit: 20,
+    });
+    expect(parsedSearch.sort).toBe("PRICE_ASC");
+    expect(() =>
+      publicProductSearchParamsSchema.parse({ minPrice: 50000, maxPrice: 10000 }),
+    ).toThrow();
+
+    expect(searchSuggestionQuerySchema.parse({ q: "  cup  " }).q).toBe("cup");
+    expect(() => searchSuggestionQuerySchema.parse({ q: "a" })).toThrow();
+
+    expect(
+      themeSettingsSchema.parse({
+        brandName: "Nordic Craft",
+        accentColor: "#171717",
+        onAccentColor: "#FFFFFF",
+        fontPreset: "GEIST",
+        layoutPreset: "EDITORIAL",
+        navigation: [{ label: "Shop", href: "/products" }],
+        footer: { tagline: "Demo", showPolicyLinks: true },
+      }).fontPreset,
+    ).toBe("GEIST");
+    expect(() =>
+      themeSettingsSchema.parse({
+        brandName: "Brand",
+        accentColor: "#171717",
+        onAccentColor: "#FFFFFF",
+        fontPreset: "GEIST",
+        layoutPreset: "EDITORIAL",
+        navigation: [{ label: "Phish", href: "//evil.example" }],
+        footer: { tagline: "Demo", showPolicyLinks: true },
       }),
     ).toThrow();
   });

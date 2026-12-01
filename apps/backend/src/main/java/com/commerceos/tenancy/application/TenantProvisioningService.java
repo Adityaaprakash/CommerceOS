@@ -9,6 +9,7 @@ import com.commerceos.shared.audit.PlatformAuditEntry;
 import com.commerceos.shared.audit.TenantAuditEntry;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
+import com.commerceos.shared.tenancy.TenantProvisionedEvent;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import com.commerceos.tenancy.application.MembershipModels.MembershipRecord;
 import com.commerceos.tenancy.application.MembershipModels.MembershipStatus;
@@ -47,6 +48,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.slf4j.MDC;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -74,6 +76,7 @@ public class TenantProvisioningService {
     private final TenancyProperties properties;
     private final JsonMapper jsonMapper;
     private final Clock clock;
+    private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate txTemplate;
 
     public TenantProvisioningService(
@@ -85,6 +88,7 @@ public class TenantProvisioningService {
             TenancyProperties properties,
             JsonMapper jsonMapper,
             Clock clock,
+            ApplicationEventPublisher eventPublisher,
             PlatformTransactionManager transactionManager) {
         this.repository = Objects.requireNonNull(repository, "repository must not be null");
         this.rbacRepository = Objects.requireNonNull(rbacRepository, "rbacRepository must not be null");
@@ -95,6 +99,7 @@ public class TenantProvisioningService {
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.jsonMapper = Objects.requireNonNull(jsonMapper, "jsonMapper must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher must not be null");
         this.txTemplate = new TransactionTemplate(
                 Objects.requireNonNull(transactionManager, "transactionManager must not be null"));
     }
@@ -210,6 +215,8 @@ public class TenantProvisioningService {
             }
 
             repository.completePlatformIdempotency(idemId, tenantId, "PROVISIONED");
+            eventPublisher.publishEvent(
+                    new TenantProvisionedEvent(tenantId, slug, cleanName, supportEmail, legalName, brandTagline, now));
             recordDualProvisionAudit(tenantId, slug, primaryHost, now);
 
             return new ProvisionTenantResult(tenantId, slug, primaryHost, TenantStatus.ACTIVE, false, false);

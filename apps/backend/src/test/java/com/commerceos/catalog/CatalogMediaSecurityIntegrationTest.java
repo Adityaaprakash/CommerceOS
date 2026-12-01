@@ -148,7 +148,7 @@ class CatalogMediaSecurityIntegrationTest {
     void resetState() throws Exception {
         entitlementFixture.clearOverrides();
         MEDIA_INFRA.clearBuckets();
-        suite.resetTransientHarnessState(Instant.parse("2026-12-01T14:00:00Z"));
+        suite.resetTransientHarnessState(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
 

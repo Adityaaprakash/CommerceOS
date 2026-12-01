@@ -19,6 +19,7 @@ import com.commerceos.catalog.domain.VariantInputPolicy.OptionSelectionPair;
 import com.commerceos.catalog.internal.entitlement.CatalogEntitlementPolicy;
 import com.commerceos.catalog.internal.persistence.AttributeJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductJdbcRepository;
+import com.commerceos.catalog.internal.persistence.ProductSearchRepository;
 import com.commerceos.catalog.internal.persistence.ProductVariantJdbcRepository;
 import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
@@ -58,6 +59,7 @@ public class VariantService {
     private final ProductJdbcRepository productRepository;
     private final ProductVariantJdbcRepository variantRepository;
     private final AttributeJdbcRepository attributeRepository;
+    private final ProductSearchRepository searchRepository;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final CatalogEntitlementPolicy entitlementPolicy;
     private final AuditRecorder auditRecorder;
@@ -69,6 +71,7 @@ public class VariantService {
             ProductJdbcRepository productRepository,
             ProductVariantJdbcRepository variantRepository,
             AttributeJdbcRepository attributeRepository,
+            ProductSearchRepository searchRepository,
             TenantTransactionExecutor tenantTxExecutor,
             CatalogEntitlementPolicy entitlementPolicy,
             AuditRecorder auditRecorder,
@@ -78,6 +81,7 @@ public class VariantService {
         this.productRepository = Objects.requireNonNull(productRepository, "productRepository must not be null");
         this.variantRepository = Objects.requireNonNull(variantRepository, "variantRepository must not be null");
         this.attributeRepository = Objects.requireNonNull(attributeRepository, "attributeRepository must not be null");
+        this.searchRepository = Objects.requireNonNull(searchRepository, "searchRepository must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.entitlementPolicy = Objects.requireNonNull(entitlementPolicy, "entitlementPolicy must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
@@ -153,6 +157,7 @@ public class VariantService {
             try {
                 variantRepository.insertVariant(variant);
                 variantRepository.replaceVariantOptionSelections(tenantId, variant.id(), validated.optionPairs(), now);
+                searchRepository.refreshProductSearchVector(tenantId, productId);
             } catch (DuplicateKeyException ex) {
                 throw mapVariantConflict(ex);
             }
@@ -244,6 +249,7 @@ public class VariantService {
                 if (updatedPairs != null) {
                     variantRepository.replaceVariantOptionSelections(tenantId, variantId, updatedPairs, now);
                 }
+                searchRepository.refreshProductSearchVector(tenantId, productId);
             } catch (DuplicateKeyException ex) {
                 throw mapVariantConflict(ex);
             }

@@ -1,0 +1,163 @@
+package com.commerceos.storefront.application;
+
+import com.commerceos.catalog.application.CatalogReadFacade;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicCategoryRef;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicCollectionDetail;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicCollectionPage;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicFilterableAttribute;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicMediaBinary;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicProductDetail;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicProductPage;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicProductQuery;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicSearchSuggestion;
+import com.commerceos.shared.error.ApiErrorCode;
+import com.commerceos.shared.error.CommerceOsException;
+import com.commerceos.shared.ratelimit.PublicRateLimiter;
+import com.commerceos.shared.tenancy.TenantContextHolder;
+import com.commerceos.shared.tenancy.TenantTransactionExecutor;
+import com.commerceos.storefront.application.StorefrontDtos.StorefrontConfigResponse;
+import com.commerceos.storefront.application.StorefrontDtos.StorefrontMerchantInfo;
+import com.commerceos.storefront.application.StorefrontDtos.StorefrontPageResponse;
+import com.commerceos.storefront.application.StorefrontDtos.StorefrontSectionResponse;
+import com.commerceos.storefront.application.StorefrontDtos.StorefrontThemeResponse;
+import com.commerceos.storefront.domain.PageSection;
+import com.commerceos.storefront.domain.StorefrontPage;
+import com.commerceos.storefront.domain.StorefrontSchemaPolicy;
+import com.commerceos.storefront.domain.StorefrontTheme;
+import com.commerceos.storefront.internal.config.StorefrontProperties;
+import com.commerceos.storefront.internal.persistence.StorefrontJdbcRepository;
+import com.commerceos.tenancy.application.TenantDirectory;
+import com.commerceos.tenancy.application.TenantModels.PublicTenantProfile;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+
+/**
+ * Application service orchestrating anonymous, tenant-isolated public storefront reads,
+ * rate-limited search suggestions, and sanitized derivative delivery.
+ */
+@Service
+public class StorefrontReadService {
+
+    private static final String SUGGEST_RATE_LIMIT_SCOPE = "storefront-suggest";
+
+    private final TenantDirectory tenantDirectory;
+    private final StorefrontJdbcRepository storefrontRepository;
+    private final CatalogReadFacade catalogReadFacade;
+    private final TenantTransactionExecutor tenantTxExecutor;
+    private final PublicRateLimiter publicRateLimiter;
+    private final StorefrontProperties properties;
+
+    public StorefrontReadService(
+            TenantDirectory tenantDirectory,
+            StorefrontJdbcRepository storefrontRepository,
+            CatalogReadFacade catalogReadFacade,
+            TenantTransactionExecutor tenantTxExecutor,
+            PublicRateLimiter publicRateLimiter,
+            StorefrontProperties properties) {
+        this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
+        this.storefrontRepository =
+                Objects.requireNonNull(storefrontRepository, "storefrontRepository must not be null");
+        this.catalogReadFacade = Objects.requireNonNull(catalogReadFacade, "catalogReadFacade must not be null");
+        this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
+        this.publicRateLimiter = Objects.requireNonNull(publicRateLimiter, "publicRateLimiter must not be null");
+        this.properties = Objects.requireNonNull(properties, "properties must not be null");
+    }
+
+    public StorefrontConfigResponse getConfig() {
+        UUID tenantId = TenantContextHolder.requireCurrentTenantId();
+        var configData = tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            PublicTenantProfile profile = tenantDirectory
+                    .findPublicTenantProfile(tenantId)
+                    .orElseThrow(() -> CommerceOsException.of(ApiErrorCode.TENANCY_NOT_RESOLVED, "Tenant not found."));
+            StorefrontTheme theme = storefrontRepository
+                    .findPublishedTheme(tenantId)
+                    .orElseThrow(() ->
+                            CommerceOsException.of(ApiErrorCode.NOT_FOUND, "Published storefront theme not found."));
+            List<String> publishedPageSlugs = storefrontRepository.listPublishedPageSlugsExcluding(tenantId, "home");
+            return new Object[] {profile, theme, publishedPageSlugs};
+        });
+        PublicTenantProfile profile = (PublicTenantProfile) configData[0];
+        StorefrontTheme theme = (StorefrontTheme) configData[1];
+        @SuppressWarnings("unchecked")
+        List<String> publishedPageSlugs = (List<String>) configData[2];
+        List<PublicCategoryRef> categories = catalogReadFacade.listVisibleCategories(tenantId);
+        List<PublicFilterableAttribute> filterableAttributes = catalogReadFacade.listFilterableAttributes(tenantId);
+
+        StorefrontMerchantInfo merchant = new StorefrontMerchantInfo(
+                profile.slug(),
+                profile.displayName(),
+                profile.legalName(),
+                profile.supportEmail(),
+                profile.supportPhone(),
+                profile.grievanceOfficerName(),
+                profile.grievanceOfficerContact());
+        StorefrontThemeResponse themeResponse = new StorefrontThemeResponse(
+                theme.id(), theme.presetCode(), theme.revision(), theme.settings(), theme.publishedAt());
+        return new StorefrontConfigResponse(
+                merchant, themeResponse, publishedPageSlugs, categories, filterableAttributes);
+    }
+
+    public StorefrontPageResponse getPage(String rawSlug) {
+        UUID tenantId = TenantContextHolder.requireCurrentTenantId();
+        String slug = StorefrontSchemaPolicy.normalizePageSlug(rawSlug);
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            StorefrontPage page = storefrontRepository
+                    .findPublishedPageBySlug(tenantId, slug)
+                    .orElseThrow(() -> CommerceOsException.of(ApiErrorCode.NOT_FOUND, "Storefront page not found."));
+            List<PageSection> sections = storefrontRepository.findSectionsByPageId(tenantId, page.id());
+            List<StorefrontSectionResponse> sectionDtos = sections.stream()
+                    .map(s ->
+                            new StorefrontSectionResponse(s.id(), s.type(), s.position(), s.props(), s.schemaVersion()))
+                    .toList();
+            return new StorefrontPageResponse(
+                    page.id(), page.slug(), page.title(), page.seo(), page.bodyText(), page.publishedAt(), sectionDtos);
+        });
+    }
+
+    public PublicProductPage searchProducts(PublicProductQuery query) {
+        UUID tenantId = TenantContextHolder.requireCurrentTenantId();
+        return catalogReadFacade.searchPublicProducts(tenantId, query);
+    }
+
+    public PublicProductDetail getProductBySlug(String slug) {
+        UUID tenantId = TenantContextHolder.requireCurrentTenantId();
+        return catalogReadFacade
+                .findPublicProductBySlug(tenantId, slug)
+                .orElseThrow(() -> CommerceOsException.of(ApiErrorCode.NOT_FOUND, "Product not found."));
+    }
+
+    public PublicCollectionPage listCollections(String cursor, Integer limit) {
+        UUID tenantId = TenantContextHolder.requireCurrentTenantId();
+        return catalogReadFacade.listPublicCollections(tenantId, cursor, limit);
+    }
+
+    public PublicCollectionDetail getCollectionBySlug(String slug, String cursor, Integer limit) {
+        UUID tenantId = TenantContextHolder.requireCurrentTenantId();
+        return catalogReadFacade
+                .findPublicCollectionBySlug(tenantId, slug, cursor, limit)
+                .orElseThrow(() -> CommerceOsException.of(ApiErrorCode.NOT_FOUND, "Collection not found."));
+    }
+
+    public List<PublicSearchSuggestion> suggestProducts(String query, Integer limit, HttpServletRequest request) {
+        UUID tenantId = TenantContextHolder.requireCurrentTenantId();
+        StorefrontProperties.RateLimitProperties rateLimit = properties.search().rateLimit();
+        publicRateLimiter.checkTenantIpLimit(
+                SUGGEST_RATE_LIMIT_SCOPE,
+                tenantId,
+                request,
+                rateLimit.suggestionsMaxPerIp(),
+                rateLimit.window(),
+                rateLimit.redisOutagePolicy());
+        return catalogReadFacade.suggestPublicProducts(tenantId, query, limit);
+    }
+
+    public PublicMediaBinary getMediaBinary(UUID mediaId) {
+        UUID tenantId = TenantContextHolder.requireCurrentTenantId();
+        return catalogReadFacade
+                .fetchPublicMediaBinary(tenantId, mediaId)
+                .orElseThrow(() -> CommerceOsException.of(ApiErrorCode.NOT_FOUND, "Published media not found."));
+    }
+}

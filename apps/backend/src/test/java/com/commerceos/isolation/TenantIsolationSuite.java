@@ -722,6 +722,16 @@ public final class TenantIsolationSuite {
                     queryCount(conn, "SELECT count(*) FROM public.product_images WHERE tenant_id = ?", tenantId);
             long imageVersionSum = queryLong(
                     conn, "SELECT COALESCE(sum(version), 0) FROM public.product_images WHERE tenant_id = ?", tenantId);
+            int categoryCount =
+                    queryCount(conn, "SELECT count(*) FROM public.categories WHERE tenant_id = ?", tenantId);
+            long categoryVersionSum = queryLong(
+                    conn, "SELECT COALESCE(sum(version), 0) FROM public.categories WHERE tenant_id = ?", tenantId);
+            int collectionCount =
+                    queryCount(conn, "SELECT count(*) FROM public.collections WHERE tenant_id = ?", tenantId);
+            long collectionVersionSum = queryLong(
+                    conn, "SELECT COALESCE(sum(version), 0) FROM public.collections WHERE tenant_id = ?", tenantId);
+            int themeCount = queryCount(conn, "SELECT count(*) FROM public.themes WHERE tenant_id = ?", tenantId);
+            int pageCount = queryCount(conn, "SELECT count(*) FROM public.pages WHERE tenant_id = ?", tenantId);
             int auditCount = queryCount(conn, "SELECT count(*) FROM public.audit_logs WHERE tenant_id = ?", tenantId);
             return new CatalogTenantDbSnapshot(
                     tenantId,
@@ -734,6 +744,12 @@ public final class TenantIsolationSuite {
                     variantVersionSum,
                     imageCount,
                     imageVersionSum,
+                    categoryCount,
+                    categoryVersionSum,
+                    collectionCount,
+                    collectionVersionSum,
+                    themeCount,
+                    pageCount,
                     auditCount);
         }
     }
@@ -749,6 +765,12 @@ public final class TenantIsolationSuite {
         assertThat(after.variantVersionSum()).isEqualTo(before.variantVersionSum());
         assertThat(after.imageCount()).isEqualTo(before.imageCount());
         assertThat(after.imageVersionSum()).isEqualTo(before.imageVersionSum());
+        assertThat(after.categoryCount()).isEqualTo(before.categoryCount());
+        assertThat(after.categoryVersionSum()).isEqualTo(before.categoryVersionSum());
+        assertThat(after.collectionCount()).isEqualTo(before.collectionCount());
+        assertThat(after.collectionVersionSum()).isEqualTo(before.collectionVersionSum());
+        assertThat(after.themeCount()).isEqualTo(before.themeCount());
+        assertThat(after.pageCount()).isEqualTo(before.pageCount());
     }
 
     public <T> List<T> runConcurrently(List<Callable<T>> tasks, Duration timeout) throws Exception {
@@ -1131,6 +1153,12 @@ public final class TenantIsolationSuite {
             long variantVersionSum,
             int imageCount,
             long imageVersionSum,
+            int categoryCount,
+            long categoryVersionSum,
+            int collectionCount,
+            long collectionVersionSum,
+            int themeCount,
+            int pageCount,
             int auditCount) {}
 
     public record SchemaRlsRow(String tableName, boolean rlsEnabled, boolean forceRls, String tableOwner) {}

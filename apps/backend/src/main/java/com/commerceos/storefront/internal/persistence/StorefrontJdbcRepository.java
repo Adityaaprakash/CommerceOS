@@ -1,0 +1,399 @@
+package com.commerceos.storefront.internal.persistence;
+
+import com.commerceos.shared.tenancy.TenantTransactionExecutor;
+import com.commerceos.storefront.domain.PageSection;
+import com.commerceos.storefront.domain.PageSectionType;
+import com.commerceos.storefront.domain.PageSeo;
+import com.commerceos.storefront.domain.PageStatus;
+import com.commerceos.storefront.domain.StorefrontPage;
+import com.commerceos.storefront.domain.StorefrontSchemaPolicy;
+import com.commerceos.storefront.domain.StorefrontTheme;
+import com.commerceos.storefront.domain.ThemeFooterConfig;
+import com.commerceos.storefront.domain.ThemeNavItem;
+import com.commerceos.storefront.domain.ThemeSettings;
+import com.commerceos.storefront.domain.ThemeStatus;
+import java.nio.charset.StandardCharsets;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * JDBC repository for tenant-scoped {@code themes}, {@code pages}, and {@code page_sections}
+ * protected by PostgreSQL {@code FORCE RLS}.
+ */
+@Repository
+public class StorefrontJdbcRepository {
+
+    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
+
+    private final JdbcClient jdbcClient;
+    private final TenantTransactionExecutor tenantTxExecutor;
+    private final JsonMapper jsonMapper;
+
+    public StorefrontJdbcRepository(
+            JdbcClient jdbcClient, TenantTransactionExecutor tenantTxExecutor, JsonMapper jsonMapper) {
+        this.jdbcClient = Objects.requireNonNull(jdbcClient, "jdbcClient must not be null");
+        this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
+        this.jsonMapper = Objects.requireNonNull(jsonMapper, "jsonMapper must not be null");
+    }
+
+    public boolean hasAnyTheme(UUID tenantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Integer count = jdbcClient
+                .sql("SELECT COUNT(*)::int FROM public.themes WHERE tenant_id = :tenantId")
+                .param("tenantId", tenantId)
+                .query(Integer.class)
+                .single();
+        return count != null && count > 0;
+    }
+
+    public Optional<StorefrontTheme> findPublishedTheme(UUID tenantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, preset_code, revision, status, settings,
+                               published_at, version, created_at, updated_at
+                        FROM public.themes
+                        WHERE tenant_id = :tenantId
+                          AND status = 'PUBLISHED'
+                        ORDER BY revision DESC, id DESC
+                        LIMIT 1
+                        """)
+                .param("tenantId", tenantId)
+                .query(this::mapTheme)
+                .optional();
+    }
+
+    public Optional<StorefrontPage> findPublishedPageBySlug(UUID tenantId, String slug) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, slug, revision_id, title, seo, body_text,
+                               status, published_at, version, created_at, updated_at
+                        FROM public.pages
+                        WHERE tenant_id = :tenantId
+                          AND slug = :slug
+                          AND status = 'PUBLISHED'
+                        LIMIT 1
+                        """)
+                .param("tenantId", tenantId)
+                .param("slug", slug)
+                .query(this::mapPage)
+                .optional();
+    }
+
+    public List<String> listPublishedPageSlugsExcluding(UUID tenantId, String excludedSlug) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT slug
+                        FROM public.pages
+                        WHERE tenant_id = :tenantId
+                          AND status = 'PUBLISHED'
+                          AND slug <> :excludedSlug
+                        ORDER BY slug ASC
+                        """)
+                .param("tenantId", tenantId)
+                .param("excludedSlug", excludedSlug)
+                .query(String.class)
+                .list();
+    }
+
+    public List<PageSection> findSectionsByPageId(UUID tenantId, UUID pageId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, page_id, type, position, props, schema_version, created_at, updated_at
+                        FROM public.page_sections
+                        WHERE tenant_id = :tenantId
+                          AND page_id = :pageId
+                        ORDER BY position ASC, id ASC
+                        """)
+                .param("tenantId", tenantId)
+                .param("pageId", pageId)
+                .query(this::mapSection)
+                .list();
+    }
+
+    public void insertTheme(StorefrontTheme theme) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(theme.tenantId());
+        String settingsJson = writeJson(theme.settings());
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.themes (
+                            id, tenant_id, preset_code, revision, status, settings,
+                            published_at, version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tenantId, :presetCode, :revision, :status, CAST(:settings AS jsonb),
+                            :publishedAt, :version, :createdAt, :updatedAt
+                        )
+                        """)
+                .param("id", theme.id())
+                .param("tenantId", theme.tenantId())
+                .param("presetCode", theme.presetCode())
+                .param("revision", theme.revision())
+                .param("status", theme.status().name())
+                .param("settings", settingsJson)
+                .param("publishedAt", toUtcOffset(theme.publishedAt()))
+                .param("version", theme.version())
+                .param("createdAt", toUtcOffset(theme.createdAt()))
+                .param("updatedAt", toUtcOffset(theme.updatedAt()))
+                .update();
+    }
+
+    public void insertPage(StorefrontPage page) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(page.tenantId());
+        String seoJson = writeJson(page.seo());
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.pages (
+                            id, tenant_id, slug, revision_id, title, seo, body_text,
+                            status, published_at, version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tenantId, :slug, :revisionId, :title, CAST(:seo AS jsonb), :bodyText,
+                            :status, :publishedAt, :version, :createdAt, :updatedAt
+                        )
+                        """)
+                .param("id", page.id())
+                .param("tenantId", page.tenantId())
+                .param("slug", page.slug())
+                .param("revisionId", page.revisionId())
+                .param("title", page.title())
+                .param("seo", seoJson)
+                .param("bodyText", page.bodyText())
+                .param("status", page.status().name())
+                .param("publishedAt", toUtcOffset(page.publishedAt()))
+                .param("version", page.version())
+                .param("createdAt", toUtcOffset(page.createdAt()))
+                .param("updatedAt", toUtcOffset(page.updatedAt()))
+                .update();
+    }
+
+    public void insertPageSection(PageSection section) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(section.tenantId());
+        String propsJson = writeJson(section.props());
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.page_sections (
+                            id, tenant_id, page_id, type, position, props, schema_version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tenantId, :pageId, :type, :position, CAST(:props AS jsonb),
+                            :schemaVersion, :createdAt, :updatedAt
+                        )
+                        """)
+                .param("id", section.id())
+                .param("tenantId", section.tenantId())
+                .param("pageId", section.pageId())
+                .param("type", section.type().name())
+                .param("position", section.position())
+                .param("props", propsJson)
+                .param("schemaVersion", section.schemaVersion())
+                .param("createdAt", toUtcOffset(section.createdAt()))
+                .param("updatedAt", toUtcOffset(section.updatedAt()))
+                .update();
+    }
+
+    /**
+     * Ensures newly provisioned or uninitialized tenants receive safe domain-neutral defaults
+     * without overwriting any existing storefront configuration and without publishing fabricated
+     * legal/policy pages.
+     */
+    public boolean ensureInitialStorefrontDefaults(
+            UUID tenantId, String displayName, String brandTagline, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (hasAnyTheme(tenantId)) {
+            return false;
+        }
+        String safeBrandName = StorefrontSchemaPolicy.requirePlainText(
+                displayName == null || displayName.isBlank() ? "Storefront" : displayName, "brandName", 1, 120);
+        String safeTagline = brandTagline == null || brandTagline.isBlank()
+                ? "Curated commerce storefront"
+                : StorefrontSchemaPolicy.sanitizeOptionalText(brandTagline, "brandTagline", 160);
+
+        UUID themeId = UUID.nameUUIDFromBytes((tenantId + ":theme:1").getBytes(StandardCharsets.UTF_8));
+        ThemeSettings settings = StorefrontSchemaPolicy.validateThemeSettings(new ThemeSettings(
+                safeBrandName,
+                "#171717",
+                "#FFFFFF",
+                "GEIST",
+                "EDITORIAL",
+                List.of(new ThemeNavItem("Shop", "/products"), new ThemeNavItem("Collections", "/collections")),
+                new ThemeFooterConfig(safeTagline, true)));
+        insertTheme(new StorefrontTheme(
+                themeId, tenantId, "EDITORIAL_DEFAULT", 1L, ThemeStatus.PUBLISHED, settings, now, 1L, now, now));
+
+        if (findPublishedPageBySlug(tenantId, "home").isEmpty()) {
+            UUID homeId = UUID.nameUUIDFromBytes((tenantId + ":page:home:1").getBytes(StandardCharsets.UTF_8));
+            StorefrontPage homePage = new StorefrontPage(
+                    homeId,
+                    tenantId,
+                    "home",
+                    themeId,
+                    safeBrandName,
+                    StorefrontSchemaPolicy.validateSeo(
+                            new PageSeo(safeBrandName, "Storefront catalog and collections")),
+                    null,
+                    PageStatus.PUBLISHED,
+                    now,
+                    1L,
+                    now,
+                    now);
+            insertPage(homePage);
+
+            List<PageSection> sections = List.of(
+                    section(
+                            homeId,
+                            tenantId,
+                            PageSectionType.ANNOUNCEMENT,
+                            0,
+                            Map.of("text", "Welcome to " + safeBrandName, "href", "/products"),
+                            now),
+                    section(
+                            homeId,
+                            tenantId,
+                            PageSectionType.HERO,
+                            1,
+                            Map.of(
+                                    "heading",
+                                    safeBrandName,
+                                    "subheading",
+                                    safeTagline,
+                                    "ctaLabel",
+                                    "Browse Catalog",
+                                    "ctaHref",
+                                    "/products"),
+                            now),
+                    section(
+                            homeId,
+                            tenantId,
+                            PageSectionType.FEATURED_COLLECTIONS,
+                            2,
+                            Map.of("heading", "Featured Collections", "maxItems", 4),
+                            now),
+                    section(
+                            homeId,
+                            tenantId,
+                            PageSectionType.NEW_ARRIVALS,
+                            3,
+                            Map.of("heading", "New Arrivals", "maxItems", 8),
+                            now),
+                    section(
+                            homeId,
+                            tenantId,
+                            PageSectionType.TRUST_POLICY_STRIP,
+                            4,
+                            Map.of("items", List.of("Transparent Pricing", "Verified Checkout")),
+                            now),
+                    section(homeId, tenantId, PageSectionType.FOOTER, 5, Map.of("copyright", safeBrandName), now));
+            StorefrontSchemaPolicy.validateSections(sections);
+            for (PageSection sec : sections) {
+                insertPageSection(sec);
+            }
+        }
+        return true;
+    }
+
+    private static PageSection section(
+            UUID pageId, UUID tenantId, PageSectionType type, int pos, Map<String, Object> props, Instant now) {
+        UUID sectionId = UUID.nameUUIDFromBytes((pageId + ":" + pos).getBytes(StandardCharsets.UTF_8));
+        return new PageSection(
+                sectionId,
+                tenantId,
+                pageId,
+                type,
+                pos,
+                StorefrontSchemaPolicy.validateSectionProps(type, props),
+                1,
+                now,
+                now);
+    }
+
+    private StorefrontTheme mapTheme(ResultSet rs, int rowNum) throws SQLException {
+        ThemeSettings settings;
+        try {
+            settings = jsonMapper.readValue(rs.getString("settings"), ThemeSettings.class);
+        } catch (JacksonException ex) {
+            throw new SQLException("Corrupted theme settings JSON in database", ex);
+        }
+        return new StorefrontTheme(
+                rs.getObject("id", UUID.class),
+                rs.getObject("tenant_id", UUID.class),
+                rs.getString("preset_code"),
+                rs.getLong("revision"),
+                ThemeStatus.valueOf(rs.getString("status")),
+                settings,
+                toInstant(rs.getObject("published_at", OffsetDateTime.class)),
+                rs.getLong("version"),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                rs.getObject("updated_at", OffsetDateTime.class).toInstant());
+    }
+
+    private StorefrontPage mapPage(ResultSet rs, int rowNum) throws SQLException {
+        PageSeo seo;
+        try {
+            seo = jsonMapper.readValue(rs.getString("seo"), PageSeo.class);
+        } catch (JacksonException ex) {
+            throw new SQLException("Corrupted page SEO JSON in database", ex);
+        }
+        return new StorefrontPage(
+                rs.getObject("id", UUID.class),
+                rs.getObject("tenant_id", UUID.class),
+                rs.getString("slug"),
+                rs.getObject("revision_id", UUID.class),
+                rs.getString("title"),
+                seo,
+                rs.getString("body_text"),
+                PageStatus.valueOf(rs.getString("status")),
+                toInstant(rs.getObject("published_at", OffsetDateTime.class)),
+                rs.getLong("version"),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                rs.getObject("updated_at", OffsetDateTime.class).toInstant());
+    }
+
+    private PageSection mapSection(ResultSet rs, int rowNum) throws SQLException {
+        Map<String, Object> props;
+        try {
+            props = jsonMapper.readValue(rs.getString("props"), MAP_TYPE);
+        } catch (JacksonException ex) {
+            throw new SQLException("Corrupted page section props JSON in database", ex);
+        }
+        return new PageSection(
+                rs.getObject("id", UUID.class),
+                rs.getObject("tenant_id", UUID.class),
+                rs.getObject("page_id", UUID.class),
+                PageSectionType.valueOf(rs.getString("type")),
+                rs.getInt("position"),
+                props,
+                rs.getInt("schema_version"),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                rs.getObject("updated_at", OffsetDateTime.class).toInstant());
+    }
+
+    private String writeJson(Object value) {
+        try {
+            return jsonMapper.writeValueAsString(value);
+        } catch (JacksonException ex) {
+            throw new IllegalStateException("Failed to serialize storefront JSON", ex);
+        }
+    }
+
+    private static Instant toInstant(OffsetDateTime odt) {
+        return odt == null ? null : odt.toInstant();
+    }
+
+    private static OffsetDateTime toUtcOffset(Instant instant) {
+        return instant == null ? null : OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+}

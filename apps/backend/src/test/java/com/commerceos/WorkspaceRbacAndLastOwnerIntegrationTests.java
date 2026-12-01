@@ -71,6 +71,9 @@ class WorkspaceRbacAndLastOwnerIntegrationTests extends AbstractAuthIntegrationT
                 Statement st = conn.createStatement()) {
             st.execute("""
                     TRUNCATE TABLE
+                        public.page_sections,
+                        public.pages,
+                        public.themes,
                         public.audit_logs,
                         public.platform_audit_logs,
                         public.outbox_events,

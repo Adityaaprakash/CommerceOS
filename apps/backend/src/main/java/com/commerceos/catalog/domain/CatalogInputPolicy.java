@@ -89,22 +89,26 @@ public final class CatalogInputPolicy {
     }
 
     public static String normalizeSlug(String raw, String pointer, List<FieldViolation> violations) {
+        return normalizeSlug(raw, pointer, "Product slug", violations);
+    }
+
+    public static String normalizeSlug(String raw, String pointer, String label, List<FieldViolation> violations) {
         if (raw == null || raw.isBlank()) {
-            violations.add(new FieldViolation(pointer, "Product slug is required.", "REQUIRED"));
+            violations.add(new FieldViolation(pointer, label + " is required.", "REQUIRED"));
             return null;
         }
         String candidate = Normalizer.normalize(raw.trim(), Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
         if (candidate.length() < MIN_SLUG_LENGTH || candidate.length() > MAX_SLUG_LENGTH) {
             violations.add(new FieldViolation(
                     pointer,
-                    "Product slug must be between " + MIN_SLUG_LENGTH + " and " + MAX_SLUG_LENGTH + " characters.",
+                    label + " must be between " + MIN_SLUG_LENGTH + " and " + MAX_SLUG_LENGTH + " characters.",
                     "INVALID_LENGTH"));
             return candidate;
         }
         if (!SLUG_PATTERN.matcher(candidate).matches()) {
             violations.add(new FieldViolation(
                     pointer,
-                    "Product slug must contain only lowercase ASCII letters, digits, and single hyphen separators.",
+                    label + " must contain only lowercase ASCII letters, digits, and single hyphen separators.",
                     "INVALID_SLUG"));
         }
         return candidate;

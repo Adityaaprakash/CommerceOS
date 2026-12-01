@@ -120,6 +120,13 @@ commerceos:
   catalog:
     seed-demo-catalog: false
     cursor-hmac-key: ${COMMERCEOS_CATALOG_CURSOR_HMAC_KEY:}
+  storefront:
+    seed-demo-storefront: false
+    search:
+      rate-limit:
+        window: ${COMMERCEOS_STOREFRONT_SEARCH_RATE_LIMIT_WINDOW:1m}
+        suggestions-max-per-ip: ${COMMERCEOS_STOREFRONT_SUGGESTIONS_MAX_PER_IP:30}
+        redis-outage-policy: ${COMMERCEOS_STOREFRONT_RATE_LIMIT_OUTAGE_POLICY:FAIL_CLOSED}
   storage:
     endpoint: ${COMMERCEOS_S3_ENDPOINT:}
     region: ${COMMERCEOS_S3_REGION:ap-south-1}
