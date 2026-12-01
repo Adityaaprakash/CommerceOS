@@ -6,9 +6,12 @@ import {
   createApiClientConfig,
   createCredentialedRequestInit,
   hasWorkspacePermission,
+  type CreateProductRequest,
+  type CreateSizeGuideRequest,
   type LoginRequest,
   type MerchantWorkspaceSummary,
   type ProblemDetails,
+  type ProductPageResponse,
 } from "../index";
 
 describe("@commerceos/api-client foundation", () => {
@@ -137,6 +140,28 @@ describe("@commerceos/api-client foundation", () => {
         violations: [],
       };
       expect(sampleProblem.code).toBe("MEMBERSHIP_REQUIRED");
+
+      const productReq: CreateProductRequest = {
+        title: "Stoneware Vase",
+        slug: "stoneware-vase",
+        taxClass: "STANDARD",
+        hsnCode: "69139000",
+        countryOfOrigin: "IN",
+        codAllowed: true,
+      };
+      const guideReq: CreateSizeGuideRequest = {
+        code: "vase-dims",
+        title: "Vase Dimensions",
+        unitDefault: "CM",
+        measurements: {
+          columns: [{ key: "height", label: "Height" }],
+          rows: [{ label: "Tall", values: { height: 28 } }],
+        },
+      };
+      const emptyPage: ProductPageResponse = { items: [], hasMore: false };
+      expect(productReq.slug).toBe("stoneware-vase");
+      expect(guideReq.unitDefault).toBe("CM");
+      expect(emptyPage.hasMore).toBe(false);
     } finally {
       if (origLocal) {
         Object.defineProperty(globalThis, "localStorage", origLocal);

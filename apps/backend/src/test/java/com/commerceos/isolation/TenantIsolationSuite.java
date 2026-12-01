@@ -699,6 +699,31 @@ public final class TenantIsolationSuite {
         assertThat(after.activeShopperSessions()).isEqualTo(before.activeShopperSessions());
     }
 
+    public CatalogTenantDbSnapshot snapshotCatalogTenantState(String jdbcUrl, String migrationPassword, UUID tenantId)
+            throws Exception {
+        try (Connection conn =
+                DriverManager.getConnection(jdbcUrl, IsolationTestSupport.MIGRATION_USER, migrationPassword)) {
+            int productCount = queryCount(conn, "SELECT count(*) FROM public.products WHERE tenant_id = ?", tenantId);
+            long productVersionSum = queryLong(
+                    conn, "SELECT COALESCE(sum(version), 0) FROM public.products WHERE tenant_id = ?", tenantId);
+            int sizeGuideCount =
+                    queryCount(conn, "SELECT count(*) FROM public.size_guides WHERE tenant_id = ?", tenantId);
+            long sizeGuideVersionSum = queryLong(
+                    conn, "SELECT COALESCE(sum(version), 0) FROM public.size_guides WHERE tenant_id = ?", tenantId);
+            int auditCount = queryCount(conn, "SELECT count(*) FROM public.audit_logs WHERE tenant_id = ?", tenantId);
+            return new CatalogTenantDbSnapshot(
+                    tenantId, productCount, productVersionSum, sizeGuideCount, sizeGuideVersionSum, auditCount);
+        }
+    }
+
+    public void assertCatalogEntityStateUnchanged(CatalogTenantDbSnapshot before, CatalogTenantDbSnapshot after) {
+        assertThat(after.tenantId()).isEqualTo(before.tenantId());
+        assertThat(after.productCount()).isEqualTo(before.productCount());
+        assertThat(after.productVersionSum()).isEqualTo(before.productVersionSum());
+        assertThat(after.sizeGuideCount()).isEqualTo(before.sizeGuideCount());
+        assertThat(after.sizeGuideVersionSum()).isEqualTo(before.sizeGuideVersionSum());
+    }
+
     public <T> List<T> runConcurrently(List<Callable<T>> tasks, Duration timeout) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(tasks.size());
         try {
@@ -1066,6 +1091,14 @@ public final class TenantIsolationSuite {
             int outboxCount,
             int shopperIdentities,
             int activeShopperSessions,
+            int auditCount) {}
+
+    public record CatalogTenantDbSnapshot(
+            UUID tenantId,
+            int productCount,
+            long productVersionSum,
+            int sizeGuideCount,
+            long sizeGuideVersionSum,
             int auditCount) {}
 
     public record SchemaRlsRow(String tableName, boolean rlsEnabled, boolean forceRls, String tableOwner) {}

@@ -88,6 +88,33 @@ export type CreateInvitationResult = {
 };
 
 /**
+ * Request to create a new product in DRAFT status.
+ */
+export type CreateProductRequest = {
+  codAllowed?: boolean;
+  countryOfOrigin?: string;
+  description?: string;
+  hsnCode?: string;
+  sizeGuideId?: string;
+  sizeGuideOverride?: SizeGuideOverrideDto;
+  slug: string;
+  taxClass?: "STANDARD" | "REDUCED" | "EXEMPT" | "ZERO_RATED";
+  title: string;
+};
+
+/**
+ * Request to create a reusable tenant-scoped size-guide template.
+ */
+export type CreateSizeGuideRequest = {
+  active?: boolean;
+  code: string;
+  fitNotes?: string;
+  measurements: SizeGuideMeasurementsDto;
+  title: string;
+  unitDefault: "CM" | "IN";
+};
+
+/**
  * Request to create a single-use, expiring staff invitation email.
  */
 export type CreateStaffInvitationRequest = {
@@ -141,6 +168,24 @@ export type GenericAcceptedResponse = {
 export type LoginRequest = {
   email: string;
   password: string;
+};
+
+/**
+ * Measurement column definition in a size-guide table.
+ */
+export type MeasurementColumnDto = {
+  key: string;
+  label: string;
+};
+
+/**
+ * Single size row mapping column keys to finite decimal measurements.
+ */
+export type MeasurementRowDto = {
+  label: string;
+  values: {
+    [key: string]: number;
+  };
 };
 
 export type MerchantWorkspaceSummary = {
@@ -236,6 +281,57 @@ export type PasswordResetRequest = {
 };
 
 /**
+ * Keyset-paginated list of merchant products.
+ */
+export type ProductPageResponse = {
+  hasMore?: boolean;
+  items?: Array<ProductSummaryResponse>;
+  nextCursor?: string;
+};
+
+/**
+ * Detailed merchant product representation including resolved size-guide view.
+ */
+export type ProductResponse = {
+  codAllowed?: boolean;
+  countryOfOrigin?: string;
+  createdAt?: string;
+  description?: string;
+  hsnCode?: string;
+  id?: string;
+  publishedAt?: string;
+  resolvedSizeGuide?: ResolvedSizeGuideDto;
+  sizeGuideId?: string;
+  sizeGuideOverride?: SizeGuideOverrideDto;
+  slug?: string;
+  status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  taxClass?: "STANDARD" | "REDUCED" | "EXEMPT" | "ZERO_RATED";
+  title?: string;
+  updatedAt?: string;
+  version?: number;
+};
+
+/**
+ * Summary item returned in merchant product keyset listings.
+ */
+export type ProductSummaryResponse = {
+  codAllowed?: boolean;
+  countryOfOrigin?: string;
+  createdAt?: string;
+  hasSizeGuideOverride?: boolean;
+  hsnCode?: string;
+  id?: string;
+  publishedAt?: string;
+  sizeGuideId?: string;
+  slug?: string;
+  status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  taxClass?: "STANDARD" | "REDUCED" | "EXEMPT" | "ZERO_RATED";
+  title?: string;
+  updatedAt?: string;
+  version?: number;
+};
+
+/**
  * Regenerated single-use MFA recovery codes (prior codes invalidated).
  */
 export type RecoveryCodesResponse = {
@@ -250,6 +346,15 @@ export type RegisterRequest = {
   displayName: string;
   email: string;
   password: string;
+};
+
+/**
+ * Deterministically resolved size guide combining template defaults and product override.
+ */
+export type ResolvedSizeGuideDto = {
+  fitNotes?: string;
+  measurements?: SizeGuideMeasurementsDto;
+  unitDefault?: "CM" | "IN";
 };
 
 /**
@@ -276,6 +381,48 @@ export type SessionResponse = {
   mfaVerifiedAt?: string;
   stepUpExpiresAt?: string;
   userId?: string;
+};
+
+/**
+ * Domain-neutral tabular measurement definition.
+ */
+export type SizeGuideMeasurementsDto = {
+  columns: Array<MeasurementColumnDto>;
+  rows: Array<MeasurementRowDto>;
+};
+
+/**
+ * Product-specific size-guide override replacing whole sections deterministically.
+ */
+export type SizeGuideOverrideDto = {
+  fitNotes?: string;
+  measurements?: SizeGuideMeasurementsDto;
+  unitDefault?: "CM" | "IN";
+};
+
+/**
+ * Keyset-paginated list of tenant-scoped size guides.
+ */
+export type SizeGuidePageResponse = {
+  hasMore?: boolean;
+  items?: Array<SizeGuideResponse>;
+  nextCursor?: string;
+};
+
+/**
+ * Tenant-scoped size-guide template representation.
+ */
+export type SizeGuideResponse = {
+  active?: boolean;
+  code?: string;
+  createdAt?: string;
+  fitNotes?: string;
+  id?: string;
+  measurements?: SizeGuideMeasurementsDto;
+  title?: string;
+  unitDefault?: "CM" | "IN";
+  updatedAt?: string;
+  version?: number;
 };
 
 /**
@@ -413,6 +560,38 @@ export type SupportGrantSummary = {
  */
 export type TotpCodeRequest = {
   code: string;
+};
+
+/**
+ * Partial update request for a product (requires If-Match; status transitions use explicit endpoints).
+ */
+export type UpdateProductRequest = {
+  clearDescription?: boolean;
+  clearHsnCode?: boolean;
+  clearSizeGuide?: boolean;
+  clearSizeGuideOverride?: boolean;
+  codAllowed?: boolean;
+  countryOfOrigin?: string;
+  description?: string;
+  hsnCode?: string;
+  sizeGuideId?: string;
+  sizeGuideOverride?: SizeGuideOverrideDto;
+  slug?: string;
+  taxClass?: "STANDARD" | "REDUCED" | "EXEMPT" | "ZERO_RATED";
+  title?: string;
+};
+
+/**
+ * Partial update request for a tenant-scoped size-guide template (requires If-Match).
+ */
+export type UpdateSizeGuideRequest = {
+  active?: boolean;
+  clearFitNotes?: boolean;
+  code?: string;
+  fitNotes?: string;
+  measurements?: SizeGuideMeasurementsDto;
+  title?: string;
+  unitDefault?: "CM" | "IN";
 };
 
 /**
@@ -698,6 +877,220 @@ export type ListAuthorizedWorkspacesResponses = {
 
 export type ListAuthorizedWorkspacesResponse =
   ListAuthorizedWorkspacesResponses[keyof ListAuthorizedWorkspacesResponses];
+
+export type ListProductsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/merchant/products";
+};
+
+export type ListProductsResponses = {
+  /**
+   * OK
+   */
+  200: ProductPageResponse;
+};
+
+export type ListProductsResponse = ListProductsResponses[keyof ListProductsResponses];
+
+export type CreateProductData = {
+  body: CreateProductRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/products";
+};
+
+export type CreateProductResponses = {
+  /**
+   * OK
+   */
+  200: ProductResponse;
+};
+
+export type CreateProductResponse = CreateProductResponses[keyof CreateProductResponses];
+
+export type GetProductData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    productId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/products/{productId}";
+};
+
+export type GetProductResponses = {
+  /**
+   * OK
+   */
+  200: ProductResponse;
+};
+
+export type GetProductResponse = GetProductResponses[keyof GetProductResponses];
+
+export type UpdateProductData = {
+  body: UpdateProductRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    productId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/products/{productId}";
+};
+
+export type UpdateProductResponses = {
+  /**
+   * OK
+   */
+  200: ProductResponse;
+};
+
+export type UpdateProductResponse = UpdateProductResponses[keyof UpdateProductResponses];
+
+export type ArchiveProductData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    productId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/products/{productId}/archive";
+};
+
+export type ArchiveProductResponses = {
+  /**
+   * OK
+   */
+  200: ProductResponse;
+};
+
+export type ArchiveProductResponse = ArchiveProductResponses[keyof ArchiveProductResponses];
+
+export type PublishProductData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    productId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/products/{productId}/publish";
+};
+
+export type PublishProductResponses = {
+  /**
+   * OK
+   */
+  200: ProductResponse;
+};
+
+export type PublishProductResponse = PublishProductResponses[keyof PublishProductResponses];
+
+export type ListSizeGuidesData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    active?: boolean;
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/merchant/size-guides";
+};
+
+export type ListSizeGuidesResponses = {
+  /**
+   * OK
+   */
+  200: SizeGuidePageResponse;
+};
+
+export type ListSizeGuidesResponse = ListSizeGuidesResponses[keyof ListSizeGuidesResponses];
+
+export type CreateSizeGuideData = {
+  body: CreateSizeGuideRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/size-guides";
+};
+
+export type CreateSizeGuideResponses = {
+  /**
+   * OK
+   */
+  200: SizeGuideResponse;
+};
+
+export type CreateSizeGuideResponse = CreateSizeGuideResponses[keyof CreateSizeGuideResponses];
+
+export type GetSizeGuideData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    sizeGuideId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/size-guides/{sizeGuideId}";
+};
+
+export type GetSizeGuideResponses = {
+  /**
+   * OK
+   */
+  200: SizeGuideResponse;
+};
+
+export type GetSizeGuideResponse = GetSizeGuideResponses[keyof GetSizeGuideResponses];
+
+export type UpdateSizeGuideData = {
+  body: UpdateSizeGuideRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    sizeGuideId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/size-guides/{sizeGuideId}";
+};
+
+export type UpdateSizeGuideResponses = {
+  /**
+   * OK
+   */
+  200: SizeGuideResponse;
+};
+
+export type UpdateSizeGuideResponse = UpdateSizeGuideResponses[keyof UpdateSizeGuideResponses];
 
 export type ListStaffData = {
   body?: never;

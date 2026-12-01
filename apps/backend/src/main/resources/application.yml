@@ -117,3 +117,6 @@ commerceos:
     seed-demo-tenants: false
     merchant-portal-origin: ${COMMERCEOS_TENANCY_MERCHANT_ORIGIN:}
     staff-invitation-ttl: 72h
+  catalog:
+    seed-demo-catalog: false
+    cursor-hmac-key: ${COMMERCEOS_CATALOG_CURSOR_HMAC_KEY:}

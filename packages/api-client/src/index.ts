@@ -3,29 +3,46 @@
  * Generated endpoint types and contracts are re-exported from `./generated`.
  */
 
-import type { MerchantWorkspaceSummary, SupportGrantSummary } from "./generated";
+import type {
+  MerchantWorkspaceSummary,
+  ProductResponse,
+  SizeGuideResponse,
+  SupportGrantSummary,
+} from "./generated";
 
 export type {
   AcceptInvitationResult,
   AcceptStaffInvitationRequest,
   ClientOptions as OpenApiClientOptions,
   CreateInvitationResult,
+  CreateProductRequest,
+  CreateSizeGuideRequest,
   CreateStaffInvitationRequest,
   CreateSupportGrantRequest,
   CsrfTokenResponse,
   EmailActionRequest,
   GenericAcceptedResponse,
   LoginRequest,
+  MeasurementColumnDto,
+  MeasurementRowDto,
   MerchantWorkspaceSummary,
   MfaEnrollConfirmResponse,
   MfaEnrollResponse,
   MfaRecoveryRequest,
   MfaStepUpResponse,
   PasswordResetRequest,
+  ProductPageResponse,
+  ProductResponse,
+  ProductSummaryResponse,
   RecoveryCodesResponse,
   RegisterRequest,
+  ResolvedSizeGuideDto,
   RevokeSupportGrantRequest,
   SessionResponse,
+  SizeGuideMeasurementsDto,
+  SizeGuideOverrideDto,
+  SizeGuidePageResponse,
+  SizeGuideResponse,
   StaffInvitationListResponse,
   StaffInvitationSummary,
   StaffListResponse,
@@ -33,6 +50,8 @@ export type {
   SupportGrantListResponse,
   SupportGrantSummary,
   TotpCodeRequest,
+  UpdateProductRequest,
+  UpdateSizeGuideRequest,
   UpdateStaffRoleRequest,
   VerifyEmailRequest,
   WorkspaceListResponse,
@@ -44,6 +63,9 @@ export type WorkspacePermission = NonNullable<
 >[number];
 export type GrantableExtraPermission = "REFUND_INITIATE" | "FINANCE_EXPORT" | "THEME_PUBLISH";
 export type SupportScope = NonNullable<SupportGrantSummary["scopes"]>[number];
+export type ProductStatus = NonNullable<ProductResponse["status"]>;
+export type ProductTaxClass = NonNullable<ProductResponse["taxClass"]>;
+export type MeasurementUnit = NonNullable<SizeGuideResponse["unitDefault"]>;
 
 export const CSRF_HEADER_NAME = "X-CSRF-Token" as const;
 export const TENANT_HEADER_NAME = "X-Tenant-Id" as const;

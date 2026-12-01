@@ -1,5 +1,6 @@
 package com.commerceos.tenancy.application;
 
+import com.commerceos.tenancy.application.TenantModels.GstRegistrationType;
 import com.commerceos.tenancy.application.TenantModels.TenantDomainRecord;
 import com.commerceos.tenancy.application.TenantModels.TenantRecord;
 import com.commerceos.tenancy.internal.persistence.TenancyJdbcRepository;
@@ -11,7 +12,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Public read facade exported by the {@code tenancy} module for downstream platform operations
- * (such as bounded tenant discovery by outbox workers) without leaking persistence internals.
+ * (such as bounded tenant discovery by outbox workers and tenant tax/lifecycle checks) without
+ * leaking persistence internals.
  */
 @Service
 public class TenantDirectory {
@@ -32,6 +34,16 @@ public class TenantDirectory {
     public Optional<TenantRecord> findTenantById(UUID tenantId) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         return repository.findTenantById(tenantId);
+    }
+
+    public Optional<TenantRecord> lockTenantById(UUID tenantId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        return repository.lockTenantById(tenantId);
+    }
+
+    public Optional<GstRegistrationType> findGstRegistrationType(UUID tenantId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        return repository.findGstRegistrationType(tenantId);
     }
 
     public Optional<TenantRecord> findTenantBySlug(String slug) {

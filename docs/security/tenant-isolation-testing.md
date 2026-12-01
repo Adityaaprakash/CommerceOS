@@ -20,9 +20,9 @@ Reusable engineering guide for `TenantIsolationSuite` ([TenantIsolationSuite.jav
 ## 2. Executing the Adversarial & Full Quality Gates
 
 ```powershell
-# Run only the Phase 2D isolation harness suites
+# Run only the Phase 2D + 3A isolation harness suites
 cd apps/backend
-.\mvnw.cmd -B -ntp test "-Dtest=Milestone1AdversarialIsolationIntegrationTest,PostgresRlsAndContextIsolationIntegrationTest,IngressRedisOutboxAndSecretsIsolationIntegrationTest"
+.\mvnw.cmd -B -ntp test "-Dtest=Milestone1AdversarialIsolationIntegrationTest,PostgresRlsAndContextIsolationIntegrationTest,IngressRedisOutboxAndSecretsIsolationIntegrationTest,CatalogIsolationIntegrationTest"
 
 # Full Milestone I+ backend regression (Spotless, Checkstyle, Modulith, ArchUnit, Testcontainers, CycloneDX BOM)
 .\mvnw.cmd -B -ntp spotless:check checkstyle:check clean verify
@@ -46,7 +46,8 @@ Every new tenant-owned table, API endpoint, private resource, Redis cache namesp
    - Define `tenant_id uuid NOT NULL REFERENCES public.tenants(id)` and composite `UNIQUE (tenant_id, id)` + composite child foreign keys `(tenant_id, parent_id)` wherever parent-child relations exist.
    - Enable `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` and `ALTER TABLE ... FORCE ROW LEVEL SECURITY` scoped to `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid`.
    - `REVOKE ALL ON TABLE ... FROM PUBLIC`; grant least-privilege operations only to `app_runtime` (zero `DELETE`/`TRUNCATE` unless explicitly approved; `audit_*` remains append-only).
-   - Add the new table to `PostgresRlsAndContextIsolationIntegrationTest.TenantRlsTable` (`catalogAuditVerifiesAllNineTenantTablesRlsAndRoleBoundaries` dynamically inspects every `public` table containing `tenant_id` and fails the gate if `ENABLE/FORCE RLS` is missing).
+   - Add the new table to `PostgresRlsAndContextIsolationIntegrationTest.TenantRlsTable` (`catalogAuditVerifiesAllNineTenantTablesRlsAndRoleBoundaries` dynamically inspects every `public` table containing `tenant_id` and fails the gate if `ENABLE/FORCE RLS` is missing — currently covering all **11** Milestone I + Phase 3A tenant tables, including `size_guides` and `products` + `fk_products_tenant_size_guide`).
+   - Phase 3A catalog isolation extensions (`CatalogIsolationIntegrationTest` + `TenantIsolationSuite.snapshotCatalogTenantState` / `assertCatalogEntityStateUnchanged`) verify same-slug/same-code isolation, cross-tenant product/size-guide ID rejection (`404`/`422`), zero unauthorized DB mutations, `tenants` `FOR UPDATE` + `size_guides` `FOR SHARE` serialization against concurrent deactivation/lifecycle updates, `prod` fail-closed `commerceos.catalog.cursor-hmac-key` enforcement, strong `If-Match` ETag preconditions, and concurrent multi-tab shared-merchant permission isolation across Kitroom and Loomcraft.
 3. **Background Jobs & Transactional Outbox Handlers:**
    - Execute tenant handlers inside `TenantContextHolder` / `TenantTransactionExecutor`; clear thread-local context in `finally` on both success and failure.
    - Verify outbox `claim_token` fencing rejects stale/cross-tenant `OutboxClaim` completions/retries without mutating target tenant rows.

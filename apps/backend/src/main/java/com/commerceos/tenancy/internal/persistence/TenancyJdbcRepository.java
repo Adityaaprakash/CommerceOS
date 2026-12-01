@@ -287,6 +287,15 @@ public class TenancyJdbcRepository {
                 .optional();
     }
 
+    public Optional<GstRegistrationType> findGstRegistrationType(UUID tenantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT gst_registration_type FROM public.tenant_settings WHERE tenant_id = :tenantId")
+                .param("tenantId", tenantId)
+                .query((rs, rowNum) -> GstRegistrationType.valueOf(rs.getString("gst_registration_type")))
+                .optional();
+    }
+
     public Optional<TenantDomainRecord> findDomainById(UUID domainId) {
         return jdbcClient
                 .sql("SELECT * FROM public.tenant_domains WHERE id = :domainId")

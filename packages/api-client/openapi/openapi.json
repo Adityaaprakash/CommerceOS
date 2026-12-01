@@ -139,6 +139,84 @@
         },
         "type": "object"
       },
+      "CreateProductRequest": {
+        "description": "Request to create a new product in DRAFT status.",
+        "properties": {
+          "codAllowed": {
+            "type": "boolean"
+          },
+          "countryOfOrigin": {
+            "maxLength": 2,
+            "minLength": 2,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 10000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "hsnCode": {
+            "maxLength": 8,
+            "minLength": 0,
+            "type": "string"
+          },
+          "sizeGuideId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sizeGuideOverride": {
+            "$ref": "#/components/schemas/SizeGuideOverrideDto"
+          },
+          "slug": {
+            "maxLength": 160,
+            "minLength": 2,
+            "type": "string"
+          },
+          "taxClass": {
+            "enum": ["STANDARD", "REDUCED", "EXEMPT", "ZERO_RATED"],
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["slug", "title"],
+        "type": "object"
+      },
+      "CreateSizeGuideRequest": {
+        "description": "Request to create a reusable tenant-scoped size-guide template.",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "code": {
+            "maxLength": 64,
+            "minLength": 2,
+            "type": "string"
+          },
+          "fitNotes": {
+            "maxLength": 1000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "measurements": {
+            "$ref": "#/components/schemas/SizeGuideMeasurementsDto"
+          },
+          "title": {
+            "maxLength": 160,
+            "minLength": 0,
+            "type": "string"
+          },
+          "unitDefault": {
+            "enum": ["CM", "IN"],
+            "type": "string"
+          }
+        },
+        "required": ["code", "measurements", "title", "unitDefault"],
+        "type": "object"
+      },
       "CreateStaffInvitationRequest": {
         "description": "Request to create a single-use, expiring staff invitation email.",
         "properties": {
@@ -257,6 +335,41 @@
           }
         },
         "required": ["email", "password"],
+        "type": "object"
+      },
+      "MeasurementColumnDto": {
+        "description": "Measurement column definition in a size-guide table.",
+        "properties": {
+          "key": {
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 80,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["key", "label"],
+        "type": "object"
+      },
+      "MeasurementRowDto": {
+        "description": "Single size row mapping column keys to finite decimal measurements.",
+        "properties": {
+          "label": {
+            "maxLength": 60,
+            "minLength": 0,
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          }
+        },
+        "required": ["label", "values"],
         "type": "object"
       },
       "MerchantWorkspaceSummary": {
@@ -421,6 +534,142 @@
         "required": ["newPassword", "token"],
         "type": "object"
       },
+      "ProductPageResponse": {
+        "description": "Keyset-paginated list of merchant products.",
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProductSummaryResponse"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ProductResponse": {
+        "description": "Detailed merchant product representation including resolved size-guide view.",
+        "properties": {
+          "codAllowed": {
+            "type": "boolean"
+          },
+          "countryOfOrigin": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "hsnCode": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "resolvedSizeGuide": {
+            "$ref": "#/components/schemas/ResolvedSizeGuideDto"
+          },
+          "sizeGuideId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sizeGuideOverride": {
+            "$ref": "#/components/schemas/SizeGuideOverrideDto"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"],
+            "type": "string"
+          },
+          "taxClass": {
+            "enum": ["STANDARD", "REDUCED", "EXEMPT", "ZERO_RATED"],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ProductSummaryResponse": {
+        "description": "Summary item returned in merchant product keyset listings.",
+        "properties": {
+          "codAllowed": {
+            "type": "boolean"
+          },
+          "countryOfOrigin": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "hasSizeGuideOverride": {
+            "type": "boolean"
+          },
+          "hsnCode": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sizeGuideId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"],
+            "type": "string"
+          },
+          "taxClass": {
+            "enum": ["STANDARD", "REDUCED", "EXEMPT", "ZERO_RATED"],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "RecoveryCodesResponse": {
         "description": "Regenerated single-use MFA recovery codes (prior codes invalidated).",
         "properties": {
@@ -456,6 +705,22 @@
           }
         },
         "required": ["displayName", "email", "password"],
+        "type": "object"
+      },
+      "ResolvedSizeGuideDto": {
+        "description": "Deterministically resolved size guide combining template defaults and product override.",
+        "properties": {
+          "fitNotes": {
+            "type": "string"
+          },
+          "measurements": {
+            "$ref": "#/components/schemas/SizeGuideMeasurementsDto"
+          },
+          "unitDefault": {
+            "enum": ["CM", "IN"],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RevokeSupportGrantRequest": {
@@ -517,6 +782,106 @@
           "userId": {
             "format": "uuid",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SizeGuideMeasurementsDto": {
+        "description": "Domain-neutral tabular measurement definition.",
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/MeasurementColumnDto"
+            },
+            "maxItems": 20,
+            "minItems": 0,
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/MeasurementRowDto"
+            },
+            "maxItems": 50,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": ["columns", "rows"],
+        "type": "object"
+      },
+      "SizeGuideOverrideDto": {
+        "description": "Product-specific size-guide override replacing whole sections deterministically.",
+        "properties": {
+          "fitNotes": {
+            "maxLength": 1000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "measurements": {
+            "$ref": "#/components/schemas/SizeGuideMeasurementsDto"
+          },
+          "unitDefault": {
+            "enum": ["CM", "IN"],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SizeGuidePageResponse": {
+        "description": "Keyset-paginated list of tenant-scoped size guides.",
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SizeGuideResponse"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SizeGuideResponse": {
+        "description": "Tenant-scoped size-guide template representation.",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "code": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fitNotes": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "measurements": {
+            "$ref": "#/components/schemas/SizeGuideMeasurementsDto"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unitDefault": {
+            "enum": ["CM", "IN"],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -785,6 +1150,97 @@
           }
         },
         "required": ["code"],
+        "type": "object"
+      },
+      "UpdateProductRequest": {
+        "description": "Partial update request for a product (requires If-Match; status transitions use explicit endpoints).",
+        "properties": {
+          "clearDescription": {
+            "type": "boolean"
+          },
+          "clearHsnCode": {
+            "type": "boolean"
+          },
+          "clearSizeGuide": {
+            "type": "boolean"
+          },
+          "clearSizeGuideOverride": {
+            "type": "boolean"
+          },
+          "codAllowed": {
+            "type": "boolean"
+          },
+          "countryOfOrigin": {
+            "maxLength": 2,
+            "minLength": 2,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 10000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "hsnCode": {
+            "maxLength": 8,
+            "minLength": 0,
+            "type": "string"
+          },
+          "sizeGuideId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sizeGuideOverride": {
+            "$ref": "#/components/schemas/SizeGuideOverrideDto"
+          },
+          "slug": {
+            "maxLength": 160,
+            "minLength": 2,
+            "type": "string"
+          },
+          "taxClass": {
+            "enum": ["STANDARD", "REDUCED", "EXEMPT", "ZERO_RATED"],
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateSizeGuideRequest": {
+        "description": "Partial update request for a tenant-scoped size-guide template (requires If-Match).",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "clearFitNotes": {
+            "type": "boolean"
+          },
+          "code": {
+            "maxLength": 64,
+            "minLength": 2,
+            "type": "string"
+          },
+          "fitNotes": {
+            "maxLength": 1000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "measurements": {
+            "$ref": "#/components/schemas/SizeGuideMeasurementsDto"
+          },
+          "title": {
+            "maxLength": 160,
+            "minLength": 0,
+            "type": "string"
+          },
+          "unitDefault": {
+            "enum": ["CM", "IN"],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UpdateStaffRoleRequest": {
@@ -1234,6 +1690,475 @@
         },
         "summary": "List authorized merchant workspaces for the authenticated merchant session",
         "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/merchant/products": {
+      "get": {
+        "operationId": "listProducts",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List products in the selected merchant workspace with keyset pagination",
+        "tags": ["Merchant Products"]
+      },
+      "post": {
+        "operationId": "createProduct",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProductRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create a new product in DRAFT status",
+        "tags": ["Merchant Products"]
+      }
+    },
+    "/api/v1/merchant/products/{productId}": {
+      "get": {
+        "operationId": "getProduct",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve a single product with resolved size-guide view",
+        "tags": ["Merchant Products"]
+      },
+      "patch": {
+        "operationId": "updateProduct",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProductRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Update product metadata and size-guide configuration (requires If-Match)",
+        "tags": ["Merchant Products"]
+      }
+    },
+    "/api/v1/merchant/products/{productId}/archive": {
+      "post": {
+        "operationId": "archiveProduct",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Archive a product while preserving historical metadata (requires If-Match)",
+        "tags": ["Merchant Products"]
+      }
+    },
+    "/api/v1/merchant/products/{productId}/publish": {
+      "post": {
+        "operationId": "publishProduct",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Publish a DRAFT product after centralized publication validation (requires If-Match)",
+        "tags": ["Merchant Products"]
+      }
+    },
+    "/api/v1/merchant/size-guides": {
+      "get": {
+        "operationId": "listSizeGuides",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "active",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SizeGuidePageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List reusable size-guide templates in the selected merchant workspace",
+        "tags": ["Merchant Size Guides"]
+      },
+      "post": {
+        "operationId": "createSizeGuide",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSizeGuideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SizeGuideResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create a reusable tenant-scoped size-guide template",
+        "tags": ["Merchant Size Guides"]
+      }
+    },
+    "/api/v1/merchant/size-guides/{sizeGuideId}": {
+      "get": {
+        "operationId": "getSizeGuide",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sizeGuideId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SizeGuideResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve a single reusable size-guide template",
+        "tags": ["Merchant Size Guides"]
+      },
+      "patch": {
+        "operationId": "updateSizeGuide",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sizeGuideId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSizeGuideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SizeGuideResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Update a reusable size-guide template (requires If-Match)",
+        "tags": ["Merchant Size Guides"]
       }
     },
     "/api/v1/merchant/staff": {
@@ -1690,6 +2615,14 @@
     {
       "description": "Dual-control time-bounded platform support grant workflows",
       "name": "Platform Support Grants"
+    },
+    {
+      "description": "Domain-neutral reusable size-guide template APIs",
+      "name": "Merchant Size Guides"
+    },
+    {
+      "description": "Domain-neutral product catalog, metadata, and lifecycle APIs",
+      "name": "Merchant Products"
     },
     {
       "description": "Identity, session, and workspace discovery endpoints",

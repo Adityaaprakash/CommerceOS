@@ -22,8 +22,10 @@ import java.sql.Savepoint;
 import java.sql.Statement;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -116,7 +118,9 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         AUDIT_LOGS("audit_logs", false, true),
         OUTBOX_EVENTS("outbox_events", true, false),
         MEMBERSHIPS("memberships", true, false),
-        STAFF_INVITATIONS("staff_invitations", true, true);
+        STAFF_INVITATIONS("staff_invitations", true, true),
+        SIZE_GUIDES("size_guides", true, false),
+        PRODUCTS("products", true, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -144,9 +148,11 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "memberships",
             "onboarding_states",
             "outbox_events",
+            "products",
             "shopper_identities",
             "shopper_sessions",
             "shopper_verification_tokens",
+            "size_guides",
             "staff_invitations",
             "tenant_settings");
 
@@ -335,7 +341,14 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         return jdbcClient.sql("SELECT pg_backend_pid()").query(Integer.class).single();
     }
 
+    private final Map<UUID, UUID> seededSizeGuideIds = new ConcurrentHashMap<>();
+
     private void seedExtraCrossTenantRows(DualTenantScenario s) {
+        UUID kitGuideId = UUID.randomUUID();
+        UUID loomGuideId = UUID.randomUUID();
+        seededSizeGuideIds.put(s.kitroom().tenantId(), kitGuideId);
+        seededSizeGuideIds.put(s.loomcraft().tenantId(), loomGuideId);
+
         suite.executeInTrustedTenantTx(s.kitroom().tenantId(), () -> {
             jdbcClient
                     .sql("""
@@ -351,6 +364,34 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     .param("id", UUID.randomUUID())
                     .param("tid", s.kitroom().tenantId())
                     .param("eid", UUID.randomUUID())
+                    .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.size_guides (
+                                id, tenant_id, code, title, unit_default, measurements,
+                                active, version, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, 'kit-guide', 'Kitroom Guide', 'CM',
+                                '{"columns":[{"key":"chest","label":"Chest"}],"rows":[{"label":"M","values":{"chest":100}}]}'::jsonb,
+                                true, 1, now(), now()
+                            )
+                            """)
+                    .param("id", kitGuideId)
+                    .param("tid", s.kitroom().tenantId())
+                    .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.products (
+                                id, tenant_id, title, slug, status, tax_class, country_of_origin,
+                                cod_allowed, size_guide_id, version, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, 'Kit Product', 'kit-product', 'DRAFT', 'STANDARD', 'IN',
+                                true, :sgId, 1, now(), now()
+                            )
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", s.kitroom().tenantId())
+                    .param("sgId", kitGuideId)
                     .update();
             return null;
         });
@@ -369,6 +410,34 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     .param("id", UUID.randomUUID())
                     .param("tid", s.loomcraft().tenantId())
                     .param("eid", UUID.randomUUID())
+                    .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.size_guides (
+                                id, tenant_id, code, title, unit_default, measurements,
+                                active, version, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, 'loom-guide', 'Loomcraft Guide', 'CM',
+                                '{"columns":[{"key":"width","label":"Width"}],"rows":[{"label":"Std","values":{"width":40}}]}'::jsonb,
+                                true, 1, now(), now()
+                            )
+                            """)
+                    .param("id", loomGuideId)
+                    .param("tid", s.loomcraft().tenantId())
+                    .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.products (
+                                id, tenant_id, title, slug, status, tax_class, country_of_origin,
+                                cod_allowed, size_guide_id, version, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, 'Loom Product', 'loom-product', 'DRAFT', 'STANDARD', 'IN',
+                                false, :sgId, 1, now(), now()
+                            )
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", s.loomcraft().tenantId())
+                    .param("sgId", loomGuideId)
                     .update();
             return null;
         });
@@ -418,6 +487,16 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "@x.test', 'CATALOG', '" + s.loomcraftOwner().userId() + "', '"
                         + s.sharedLoomcraftMembershipId()
                         + "', repeat('d', 64), 'PENDING', now() + interval '1 hour', now(), now())";
+            case SIZE_GUIDES ->
+                "INSERT INTO public.size_guides (id, tenant_id, code, title, unit_default, measurements, active, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'probe-"
+                        + rowId.toString().substring(0, 8)
+                        + "', 'Probe Guide', 'CM', '{\"columns\":[{\"key\":\"w\",\"label\":\"W\"}],\"rows\":[{\"label\":\"S\",\"values\":{\"w\":10}}]}'::jsonb, true, 1, now(), now())";
+            case PRODUCTS ->
+                "INSERT INTO public.products (id, tenant_id, title, slug, status, cod_allowed, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'Probe Product', 'probe-"
+                        + rowId.toString().substring(0, 8)
+                        + "', 'DRAFT', false, 1, now(), now())";
         };
         execSql(conn, sql);
     }
@@ -449,6 +528,11 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + s.platformRequester().userId()
                         + "', 'PLATFORM_USER', '" + s.kitroomGrantId()
                         + "', 'CROSS_GRANT_FK', 'res', 'DENIED', '{}'::jsonb, now())";
+            case PRODUCTS ->
+                "INSERT INTO public.products (id, tenant_id, title, slug, status, cod_allowed, size_guide_id, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', 'Cross SG FK', 'cross-sg-"
+                        + rowId.toString().substring(0, 8) + "', 'DRAFT', false, '"
+                        + seededSizeGuideIds.get(s.kitroom().tenantId()) + "', 1, now(), now())";
             default -> throw new IllegalStateException("Unexpected table: " + table);
         };
         execSql(conn, sql);

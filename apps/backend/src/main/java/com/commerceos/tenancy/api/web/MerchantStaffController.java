@@ -183,8 +183,14 @@ public class MerchantStaffController {
             throw CommerceOsException.of(
                     ApiErrorCode.PRECONDITION_FAILED, "If-Match header must specify a concrete numeric ETag version.");
         }
-        if (trimmed.startsWith("W/")) {
-            trimmed = trimmed.substring(2).trim();
+        if (trimmed.contains(",")) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.PRECONDITION_FAILED, "Ambiguous or multiple If-Match headers are not supported.");
+        }
+        if (trimmed.startsWith("W/") || trimmed.startsWith("w/")) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.PRECONDITION_FAILED,
+                    "Weak ETags are not permitted for mutation If-Match preconditions.");
         }
         if (trimmed.length() >= 2 && trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
             trimmed = trimmed.substring(1, trimmed.length() - 1).trim();

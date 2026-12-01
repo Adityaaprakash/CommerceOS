@@ -134,6 +134,39 @@ public class MerchantAuthorizationGuard {
         return workspace;
     }
 
+    /**
+     * Re-verifies tenant lifecycle and live membership permission inside an already-open transaction
+     * (with {@code tenant} locked) to close authorization-to-mutation race windows.
+     */
+    public TenantRecord requireAuthorizedActiveOrRestrictedInTransaction(
+            UUID tenantId, UUID merchantUserId, WorkspacePermission requiredPermission) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(merchantUserId, "merchantUserId must not be null");
+        Objects.requireNonNull(requiredPermission, "requiredPermission must not be null");
+
+        TenantRecord tenant = tenancyRepository
+                .lockTenantById(tenantId)
+                .orElseThrow(() ->
+                        CommerceOsException.of(ApiErrorCode.MEMBERSHIP_REQUIRED, "Workspace tenant was not found."));
+        if (tenant.status() == TenantStatus.ARCHIVED) {
+            throw CommerceOsException.forbidden("Workspace tenant has been archived.");
+        }
+        if (tenant.status() != TenantStatus.ACTIVE && tenant.status() != TenantStatus.RESTRICTED) {
+            throw CommerceOsException.of(ApiErrorCode.TENANT_SUSPENDED, "Workspace tenant is currently suspended.");
+        }
+
+        MembershipRecord membership = rbacRepository
+                .findMembershipByUserAndTenant(tenantId, merchantUserId)
+                .filter(m -> m.status() == MembershipStatus.ACTIVE)
+                .orElseThrow(() -> CommerceOsException.of(
+                        ApiErrorCode.MEMBERSHIP_REQUIRED, "Active workspace membership is required."));
+        if (!PermissionPolicy.hasPermission(
+                membership.status(), membership.systemRole(), membership.extraPermissions(), requiredPermission)) {
+            throw CommerceOsException.forbidden("Missing required workspace permission: " + requiredPermission.name());
+        }
+        return tenant;
+    }
+
     public AuthorizedMerchantWorkspace requireStepUpPermission(
             AuthenticatedActor actor, UUID tenantId, WorkspacePermission requiredPermission) {
         AuthorizedMerchantWorkspace workspace = requirePermission(actor, tenantId, requiredPermission);

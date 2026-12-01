@@ -292,10 +292,9 @@ class StaffInvitationIntegrationTests extends AbstractAuthIntegrationTest {
                         .content(jsonMapper.writeValueAsString(Map.of("token", revokedToken))))
                 .andExpect(status().isNotFound());
 
-        // Expired invitation (created with past clock relative to DB clock_timestamp()).
+        // Expired invitation using fixed testClock creation + explicit persisted past expiry timestamp (no wall clock).
         Instant baseInstant = testClock.instant();
-        testClock.setInstant(Instant.now().minus(Duration.ofHours(80)));
-        mockMvc.perform(post("/api/v1/merchant/staff/invitations")
+        MvcResult expiredCreateRes = mockMvc.perform(post("/api/v1/merchant/staff/invitations")
                         .header("Origin", MERCHANT_ORIGIN)
                         .header("X-Tenant-Id", tenantId.toString())
                         .header("X-CSRF-Token", owner.csrf())
@@ -303,9 +302,32 @@ class StaffInvitationIntegrationTests extends AbstractAuthIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(
                                 Map.of("email", "staff.rev@kitroom.test", "systemRole", "CATALOG"))))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.expiresAt")
+                        .value(baseInstant.plus(Duration.ofHours(72)).toString()))
+                .andReturn();
+        UUID expiredInviteId = UUID.fromString(jsonMapper
+                .readTree(expiredCreateRes.getResponse().getContentAsString())
+                .path("invitationId")
+                .asString());
         String expiredToken = invitationEmails.lastFor("staff.rev@kitroom.test").rawToken();
-        testClock.setInstant(baseInstant);
+
+        try (Connection conn = DriverManager.getConnection(POSTGRES.getJdbcUrl(), "migration_owner", MIGRATION_PW)) {
+            conn.setAutoCommit(false);
+            try (var rls = conn.prepareStatement("SELECT set_config('app.tenant_id', ?, true)")) {
+                rls.setString(1, tenantId.toString());
+                rls.execute();
+            }
+            try (var ps = conn.prepareStatement("UPDATE public.staff_invitations "
+                    + "SET created_at = TIMESTAMPTZ '2020-01-01T00:00:00Z', "
+                    + "    expires_at = TIMESTAMPTZ '2020-01-04T00:00:00Z' "
+                    + "WHERE tenant_id = ? AND id = ?")) {
+                ps.setObject(1, tenantId);
+                ps.setObject(2, expiredInviteId);
+                assertThat(ps.executeUpdate()).isEqualTo(1);
+            }
+            conn.commit();
+        }
 
         mockMvc.perform(post("/api/v1/merchant/staff/invitations/accept")
                         .header("Origin", MERCHANT_ORIGIN)
