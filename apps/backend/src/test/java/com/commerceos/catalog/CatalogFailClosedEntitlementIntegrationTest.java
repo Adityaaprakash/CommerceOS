@@ -33,10 +33,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Verifies production fail-closed behavior of Phase 3A boundaries when no test entitlement or
- * Phase 3B readiness fixture is installed:
+ * Verifies production fail-closed behavior of catalog entitlement and publication readiness
+ * boundaries when no test entitlement fixture is installed:
  * 1) {@link FailClosedEntitlementChecker} blocks product creation until Phase 10E billing/counters.
- * 2) {@code FailClosedProductPublicationReadiness} blocks product publication until Phase 3B variants/media.
+ * 2) {@code RealProductPublicationReadiness} blocks product publication when active SKUs or verified
+ * safe images with alt text are missing.
  */
 @SpringBootTest(classes = CommerceOsApplication.class)
 @ActiveProfiles("test")

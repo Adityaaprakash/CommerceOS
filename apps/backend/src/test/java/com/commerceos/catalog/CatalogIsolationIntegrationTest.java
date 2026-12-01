@@ -8,11 +8,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.commerceos.CommerceOsApplication;
+import com.commerceos.catalog.application.MediaService;
+import com.commerceos.catalog.application.MediaService.ClaimOutcome;
 import com.commerceos.isolation.IsolationTestSupport;
+import com.commerceos.isolation.MediaTestContainers;
 import com.commerceos.isolation.TenantIsolationSuite;
 import com.commerceos.isolation.TenantIsolationSuite.CatalogTenantDbSnapshot;
 import com.commerceos.isolation.TenantIsolationSuite.DualTenantScenario;
 import com.commerceos.isolation.TenantIsolationSuite.MerchantSessionFixture;
+import com.commerceos.shared.storage.StorageBucketPurpose;
+import com.commerceos.shared.storage.StoragePort;
+import com.commerceos.shared.storage.StoredObjectRef;
 import com.commerceos.tenancy.application.SystemRole;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -60,6 +66,7 @@ class CatalogIsolationIntegrationTest {
     static final PostgreSQLContainer POSTGRES =
             IsolationTestSupport.createPostgresContainer(BOOTSTRAP_PW, MIGRATION_PW, RUNTIME_PW);
     static final GenericContainer<?> REDIS = IsolationTestSupport.createRedisContainer();
+    static final MediaTestContainers MEDIA_INFRA = MediaTestContainers.getOrStart();
 
     static {
         POSTGRES.start();
@@ -80,6 +87,7 @@ class CatalogIsolationIntegrationTest {
         registry.add("commerceos.auth.csrf-hmac-key", () -> CSRF_KEY_B64);
         registry.add("commerceos.tenancy.internal-hmac-secret", () -> INTERNAL_HMAC_B64);
         registry.add("commerceos.tenancy.internal-control-token", () -> INTERNAL_CONTROL_TOKEN);
+        MEDIA_INFRA.registerProperties(registry);
     }
 
     @Autowired
@@ -88,8 +96,15 @@ class CatalogIsolationIntegrationTest {
     @Autowired
     private JsonMapper jsonMapper;
 
+    @Autowired
+    private MediaService mediaService;
+
+    @Autowired
+    private StoragePort storagePort;
+
     @BeforeEach
     void resetState() throws Exception {
+        MEDIA_INFRA.clearBuckets();
         suite.resetTransientHarnessState(Instant.parse("2026-12-01T11:00:00Z"));
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
@@ -231,6 +246,271 @@ class CatalogIsolationIntegrationTest {
 
         List<Integer> tabResults = suite.runConcurrently(concurrentTabCalls, Duration.ofSeconds(15));
         assertThat(tabResults).containsExactly(403, 201);
+    }
+
+    @Test
+    void sameSkuAttributeAndSignatureAllowedAcrossTenantsWhileCrossTenantMediaAndVariantIdsAreRejected()
+            throws Exception {
+        DualTenantScenario s = suite.provisionDualTenantScenario("var.iso@commerceos.test");
+        UUID kitId = s.kitroom().tenantId();
+        UUID loomId = s.loomcraft().tenantId();
+
+        UUID kitProd1 = createProductWithoutGuide(s.kitroomOwner(), kitId, "Kit Prod 1", "kit-prod-1");
+        UUID kitProd2 = createProductWithoutGuide(s.kitroomOwner(), kitId, "Kit Prod 2", "kit-prod-2");
+        UUID loomProd = createProductWithoutGuide(s.loomcraftOwner(), loomId, "Loom Prod 1", "loom-prod-1");
+
+        // Same attribute code, value code, SKU, and option combination allowed across Kitroom and Loomcraft!
+        UUID kitAttrId = createAttributeAndReturnFirstValue(s.kitroomOwner(), kitId, "edition", "home");
+        UUID loomAttrPair = createAttributeAndReturnId(s.loomcraftOwner(), loomId, "edition");
+        UUID loomValId = createAttributeAndReturnFirstValue(s.loomcraftOwner(), loomId, loomAttrPair, "home");
+
+        UUID kitVar1 = createVariant(s.kitroomOwner(), kitId, kitProd1, "SHARED-SKU-77", 149900L, 250, List.of());
+        UUID loomVar = createVariant(
+                s.loomcraftOwner(),
+                loomId,
+                loomProd,
+                "SHARED-SKU-77",
+                189900L,
+                300,
+                List.of(Map.of(
+                        "attributeId", loomAttrPair.toString(),
+                        "attributeValueId", loomValId.toString())));
+
+        byte[] png = MediaTestFixtures.validPng(20, 20);
+        UUID loomMediaId = initiateMediaUpload(s.loomcraftOwner(), loomId, loomProd, loomVar, png.length, "Loom view");
+
+        CatalogTenantDbSnapshot loomBefore =
+                suite.snapshotCatalogTenantState(POSTGRES.getJdbcUrl(), MIGRATION_PW, loomId);
+
+        // Cross-tenant attribute/value read & injection rejected -> 404.
+        suite.mockMvc()
+                .perform(get("/api/v1/merchant/attributes/" + loomAttrPair)
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-Tenant-Id", kitId.toString())
+                        .cookie(s.kitroomOwner().sessionCookie()))
+                .andExpect(status().isNotFound());
+        suite.mockMvc()
+                .perform(post("/api/v1/merchant/products/" + kitProd1 + "/variants")
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", s.kitroomOwner().csrfToken())
+                        .header("X-Tenant-Id", kitId.toString())
+                        .cookie(s.kitroomOwner().sessionCookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(Map.of(
+                                "sku",
+                                "CROSS-ATTR-01",
+                                "pricePaise",
+                                100000,
+                                "weightG",
+                                200,
+                                "options",
+                                List.of(Map.of(
+                                        "attributeId", loomAttrPair.toString(),
+                                        "attributeValueId", loomValId.toString()))))))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.violations[0].code").value("ATTRIBUTE_NOT_FOUND"));
+
+        // Cross-tenant variant read/update AND same-tenant cross-product variant access rejected -> 404.
+        suite.mockMvc()
+                .perform(get("/api/v1/merchant/products/" + loomProd + "/variants/" + loomVar)
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-Tenant-Id", kitId.toString())
+                        .cookie(s.kitroomOwner().sessionCookie()))
+                .andExpect(status().isNotFound());
+        suite.mockMvc()
+                .perform(patch("/api/v1/merchant/products/" + kitProd2 + "/variants/" + kitVar1)
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", s.kitroomOwner().csrfToken())
+                        .header("X-Tenant-Id", kitId.toString())
+                        .header("If-Match", "\"1\"")
+                        .cookie(s.kitroomOwner().sessionCookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pricePaise\": 120000}"))
+                .andExpect(status().isNotFound());
+
+        // Cross-tenant media initiation/get/complete/list/update AND same-tenant wrong-product variant rejected -> 404.
+        suite.mockMvc()
+                .perform(post("/api/v1/merchant/media/uploads")
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", s.kitroomOwner().csrfToken())
+                        .header("X-Tenant-Id", kitId.toString())
+                        .cookie(s.kitroomOwner().sessionCookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(Map.of(
+                                "productId",
+                                kitProd2.toString(),
+                                "variantId",
+                                kitVar1.toString(),
+                                "contentType",
+                                "image/png",
+                                "sizeBytes",
+                                png.length,
+                                "altText",
+                                "Wrong variant parent"))))
+                .andExpect(status().isNotFound());
+        suite.mockMvc()
+                .perform(get("/api/v1/merchant/media/uploads/" + loomMediaId)
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-Tenant-Id", kitId.toString())
+                        .cookie(s.kitroomOwner().sessionCookie()))
+                .andExpect(status().isNotFound());
+        suite.mockMvc()
+                .perform(post("/api/v1/merchant/media/uploads/" + loomMediaId + "/complete")
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", s.kitroomOwner().csrfToken())
+                        .header("X-Tenant-Id", kitId.toString())
+                        .header("If-Match", "\"1\"")
+                        .cookie(s.kitroomOwner().sessionCookie()))
+                .andExpect(status().isNotFound());
+        suite.mockMvc()
+                .perform(patch("/api/v1/merchant/products/" + loomProd + "/images/" + loomMediaId)
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", s.kitroomOwner().csrfToken())
+                        .header("X-Tenant-Id", kitId.toString())
+                        .header("If-Match", "\"1\"")
+                        .cookie(s.kitroomOwner().sessionCookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"altText\": \"Hijack alt\"}"))
+                .andExpect(status().isNotFound());
+
+        // Worker claim for Loomcraft's media under Kitroom tenant context fails closed as NOT_FOUND.
+        assertThat(suite.executeInTrustedTenantTx(
+                                kitId,
+                                () -> mediaService.claimForProcessing(
+                                        kitId, loomMediaId, UUID.randomUUID(), Duration.ofSeconds(30)))
+                        .outcome())
+                .isEqualTo(ClaimOutcome.NOT_FOUND);
+
+        // StoragePort presigned authorization keys remain strictly tenant-prefixed.
+        String kitKey = "quarantine/" + kitId + "/" + UUID.randomUUID() + "/u1";
+        var kitAuth = storagePort.createPresignedPostUpload(
+                new StoredObjectRef(StorageBucketPurpose.QUARANTINE, kitKey),
+                "image/png",
+                1024L,
+                Duration.ofMinutes(5),
+                Map.of("tenant-id", kitId.toString()));
+        assertThat(kitAuth.formFields().get("key")).startsWith("quarantine/" + kitId + "/");
+        assertThat(kitAuth.formFields().get("key")).doesNotContain(loomId.toString());
+
+        CatalogTenantDbSnapshot loomAfter =
+                suite.snapshotCatalogTenantState(POSTGRES.getJdbcUrl(), MIGRATION_PW, loomId);
+        suite.assertCatalogEntityStateUnchanged(loomBefore, loomAfter);
+        assertThat(kitAttrId).isNotNull();
+    }
+
+    private UUID createProductWithoutGuide(MerchantSessionFixture actor, UUID tenantId, String title, String slug)
+            throws Exception {
+        MvcResult res = suite.mockMvc()
+                .perform(post("/api/v1/merchant/products")
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", actor.csrfToken())
+                        .header("X-Tenant-Id", tenantId.toString())
+                        .cookie(actor.sessionCookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(Map.of("title", title, "slug", slug))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(jsonMapper
+                .readTree(res.getResponse().getContentAsString())
+                .path("id")
+                .asString());
+    }
+
+    private UUID createAttributeAndReturnId(MerchantSessionFixture actor, UUID tenantId, String code) throws Exception {
+        MvcResult res = suite.mockMvc()
+                .perform(post("/api/v1/merchant/attributes")
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", actor.csrfToken())
+                        .header("X-Tenant-Id", tenantId.toString())
+                        .cookie(actor.sessionCookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(
+                                Map.of("code", code, "label", code, "type", "SELECT", "variantAxis", true))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(jsonMapper
+                .readTree(res.getResponse().getContentAsString())
+                .path("id")
+                .asString());
+    }
+
+    private UUID createAttributeAndReturnFirstValue(
+            MerchantSessionFixture actor, UUID tenantId, String code, String val) throws Exception {
+        UUID attrId = createAttributeAndReturnId(actor, tenantId, code);
+        return createAttributeAndReturnFirstValue(actor, tenantId, attrId, val);
+    }
+
+    private UUID createAttributeAndReturnFirstValue(
+            MerchantSessionFixture actor, UUID tenantId, UUID attrId, String val) throws Exception {
+        MvcResult res = suite.mockMvc()
+                .perform(post("/api/v1/merchant/attributes/" + attrId + "/values")
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", actor.csrfToken())
+                        .header("X-Tenant-Id", tenantId.toString())
+                        .cookie(actor.sessionCookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(Map.of("code", val, "label", val))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(jsonMapper
+                .readTree(res.getResponse().getContentAsString())
+                .path("id")
+                .asString());
+    }
+
+    private UUID createVariant(
+            MerchantSessionFixture actor,
+            UUID tenantId,
+            UUID productId,
+            String sku,
+            long pricePaise,
+            int weightG,
+            List<Map<String, String>> options)
+            throws Exception {
+        MvcResult res = suite.mockMvc()
+                .perform(post("/api/v1/merchant/products/" + productId + "/variants")
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", actor.csrfToken())
+                        .header("X-Tenant-Id", tenantId.toString())
+                        .cookie(actor.sessionCookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(
+                                Map.of("sku", sku, "pricePaise", pricePaise, "weightG", weightG, "options", options))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(jsonMapper
+                .readTree(res.getResponse().getContentAsString())
+                .path("id")
+                .asString());
+    }
+
+    private UUID initiateMediaUpload(
+            MerchantSessionFixture actor, UUID tenantId, UUID productId, UUID variantId, long size, String alt)
+            throws Exception {
+        MvcResult res = suite.mockMvc()
+                .perform(post("/api/v1/merchant/media/uploads")
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", actor.csrfToken())
+                        .header("X-Tenant-Id", tenantId.toString())
+                        .cookie(actor.sessionCookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(Map.of(
+                                "productId",
+                                productId.toString(),
+                                "variantId",
+                                variantId.toString(),
+                                "contentType",
+                                "image/png",
+                                "sizeBytes",
+                                size,
+                                "altText",
+                                alt))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(jsonMapper
+                .readTree(res.getResponse().getContentAsString())
+                .path("mediaId")
+                .asString());
     }
 
     private UUID createSizeGuide(

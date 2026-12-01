@@ -156,3 +156,86 @@ export function hasWorkspacePermission(
 ): boolean {
   return Boolean(workspace.effectivePermissions?.includes(permission));
 }
+
+import type { UploadAuthorizationDto } from "./generated";
+
+export type {
+  AttributePageResponse,
+  AttributeResponse,
+  AttributeValueResponse,
+  CreateAttributeRequest,
+  CreateAttributeValueRequest,
+  CreateVariantRequest,
+  InitiateMediaUploadRequest,
+  InitiateMediaUploadResponse,
+  PackageDimensionsDto,
+  ProductImageListResponse,
+  ProductImageResponse,
+  UpdateProductImageRequest,
+  UpdateVariantRequest,
+  UploadAuthorizationDto,
+  VariantListResponse,
+  VariantOptionResponse,
+  VariantOptionSelectionRequest,
+  VariantResponse,
+} from "./generated";
+
+export interface PresignedUploadRequestInit {
+  url: string;
+  init: RequestInit;
+}
+
+/**
+ * Builds a credential-free multipart/form-data S3 presigned POST request to direct
+ * quarantine object storage. Never forwards cookies, Authorization, CSRF, or tenant headers.
+ */
+export function buildPresignedUploadRequest(
+  authorization: UploadAuthorizationDto,
+  file: Blob,
+  fileName = "upload",
+): PresignedUploadRequestInit {
+  const url = authorization.url?.trim();
+  if (!url) {
+    throw new Error("Presigned upload authorization URL is required");
+  }
+  const method = (authorization.method ?? "POST").toUpperCase();
+  if (method !== "POST") {
+    throw new Error(`Unsupported presigned upload method: ${method}`);
+  }
+  if (authorization.maxBytes !== undefined && file.size > authorization.maxBytes) {
+    throw new Error("Selected file exceeds authorized maxBytes ceiling");
+  }
+
+  const formData = new FormData();
+  const fields = authorization.formFields ?? {};
+  for (const [key, value] of Object.entries(fields)) {
+    formData.append(key, value);
+  }
+  formData.append("file", file, fileName);
+
+  const safeHeaders: Record<string, string> = {};
+  const requiredHeaders = authorization.requiredHeaders ?? {};
+  for (const [name, value] of Object.entries(requiredHeaders)) {
+    const lower = name.toLowerCase();
+    if (
+      lower === "cookie" ||
+      lower === "authorization" ||
+      lower === "x-csrf-token" ||
+      lower === "x-tenant-id"
+    ) {
+      continue;
+    }
+    safeHeaders[name] = value;
+  }
+
+  return {
+    url,
+    init: {
+      method: "POST",
+      credentials: "omit",
+      cache: "no-store",
+      headers: safeHeaders,
+      body: formData,
+    },
+  };
+}

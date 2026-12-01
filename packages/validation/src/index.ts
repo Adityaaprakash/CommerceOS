@@ -117,3 +117,72 @@ export const sizeGuideOverrideSchema = z
   .refine((v) => v.measurements === undefined || v.unitDefault !== undefined, {
     message: "Measurement unit must be specified when supplying override measurements",
   });
+
+export const MAX_SAFE_PAISE = Number.MAX_SAFE_INTEGER;
+export const MAX_VARIANT_WEIGHT_G = 1_000_000;
+export const MAX_MEDIA_UPLOAD_BYTES = 10 * 1024 * 1024;
+export const ALLOWED_MEDIA_CONTENT_TYPES = ["image/jpeg", "image/png"] as const;
+
+export const attributeTypeSchema = z.enum(["SELECT", "TEXT", "NUMBER", "BOOLEAN"]);
+export const dimensionUnitSchema = z.enum(["MM", "CM", "IN"]);
+export const productImageStatusSchema = z.enum([
+  "UPLOADING",
+  "QUARANTINED",
+  "SCANNING",
+  "PUBLISHED",
+  "REJECTED",
+]);
+
+export const variantSkuSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .min(2)
+  .max(64)
+  .regex(
+    /^[A-Z0-9](?:[A-Z0-9._-]{0,62}[A-Z0-9])$/,
+    "SKU must contain uppercase ASCII letters, digits, '.', '-', or '_'",
+  );
+
+export const attributeCodeSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1)
+  .max(64)
+  .regex(
+    /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/,
+    "Code must use lowercase ASCII letters, digits, '-' or '_'",
+  );
+
+export const variantWeightGSchema = z.number().int().min(1).max(MAX_VARIANT_WEIGHT_G);
+
+export const packageDimensionsSchema = z.object({
+  unit: dimensionUnitSchema,
+  length: z.number().finite().positive().max(10000),
+  width: z.number().finite().positive().max(10000),
+  height: z.number().finite().positive().max(10000),
+});
+
+export const variantPricingSchema = z
+  .object({
+    pricePaise: minorAmountSchema,
+    compareAtPaise: minorAmountSchema.nullish(),
+    currency: currencyCodeSchema.default("INR"),
+  })
+  .refine((v) => v.compareAtPaise == null || v.compareAtPaise >= v.pricePaise, {
+    message: "Compare-at price must be greater than or equal to price",
+  });
+
+export const mediaContentTypeSchema = z.enum(ALLOWED_MEDIA_CONTENT_TYPES);
+export const mediaExpectedSizeSchema = z.number().int().min(1).max(MAX_MEDIA_UPLOAD_BYTES);
+export const mediaAltTextSchema = z.string().trim().min(1).max(300);
+
+export const initiateMediaUploadSchema = z.object({
+  productId: z.string().uuid(),
+  variantId: z.string().uuid().optional(),
+  contentType: mediaContentTypeSchema,
+  sizeBytes: mediaExpectedSizeSchema,
+  altText: mediaAltTextSchema,
+  sortOrder: z.number().int().min(0).optional(),
+});

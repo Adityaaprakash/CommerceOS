@@ -17,6 +17,10 @@ import org.springframework.stereotype.Component;
 public class CatalogEntitlementPolicy {
 
     public static final String ENTITLEMENT_MAX_PRODUCTS = "max_products";
+    public static final String ENTITLEMENT_MAX_SKUS = "max_skus";
+    public static final String ENTITLEMENT_MAX_STORAGE_MB = "max_storage_mb";
+
+    private static final long BYTES_PER_MIB = 1_048_576L;
 
     private final EntitlementChecker entitlementChecker;
 
@@ -25,12 +29,27 @@ public class CatalogEntitlementPolicy {
     }
 
     public void checkProductCreationAllowed(UUID tenantId, TenantStatus tenantStatus) {
+        requireActiveTenant(tenantId, tenantStatus, "New product creation");
+        entitlementChecker.requireWithinLimit(tenantId, ENTITLEMENT_MAX_PRODUCTS, 1L);
+    }
+
+    public void checkSkuCreationAllowed(UUID tenantId, TenantStatus tenantStatus) {
+        requireActiveTenant(tenantId, tenantStatus, "New SKU variant creation");
+        entitlementChecker.requireWithinLimit(tenantId, ENTITLEMENT_MAX_SKUS, 1L);
+    }
+
+    public void checkMediaUploadAllowed(UUID tenantId, TenantStatus tenantStatus, long expectedSizeBytes) {
+        requireActiveTenant(tenantId, tenantStatus, "Media upload initiation");
+        long requestedMb = Math.max(1L, (expectedSizeBytes + BYTES_PER_MIB - 1L) / BYTES_PER_MIB);
+        entitlementChecker.requireWithinLimit(tenantId, ENTITLEMENT_MAX_STORAGE_MB, requestedMb);
+    }
+
+    private static void requireActiveTenant(UUID tenantId, TenantStatus tenantStatus, String operation) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(tenantStatus, "tenantStatus must not be null");
         if (tenantStatus != TenantStatus.ACTIVE) {
             throw CommerceOsException.forbidden(
-                    "New product creation is blocked when tenant workspace status is " + tenantStatus.name() + ".");
+                    operation + " is blocked when tenant workspace status is " + tenantStatus.name() + ".");
         }
-        entitlementChecker.requireWithinLimit(tenantId, ENTITLEMENT_MAX_PRODUCTS, 1L);
     }
 }

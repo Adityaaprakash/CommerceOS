@@ -78,11 +78,87 @@ public final class IsolationTestSupport {
         return new GenericContainer<>("redis:7.4.12-alpine").withExposedPorts(6379);
     }
 
+    @SuppressWarnings("resource")
+    public static GenericContainer<?> createS3Container(String accessKey, String secretKey) {
+        return new GenericContainer<>("pgsty/silo:RELEASE.2026-11-12T00-00-00Z")
+                .withExposedPorts(9000)
+                .withEnv("MINIO_ROOT_USER", accessKey)
+                .withEnv("MINIO_ROOT_PASSWORD", secretKey)
+                .withCommand("server", "/data")
+                .waitingFor(org.testcontainers.containers.wait.strategy.Wait.forHttp("/minio/health/live")
+                        .forPort(9000)
+                        .forStatusCode(200)
+                        .withStartupTimeout(java.time.Duration.ofSeconds(90)));
+    }
+
+    @SuppressWarnings("resource")
+    public static GenericContainer<?> createClamAvContainer() {
+        return new GenericContainer<>("clamav/clamav:1.5.5-debian13-slim")
+                .withExposedPorts(3310)
+                // The pinned 1.5.5 image bundles signed bytecode/daily/main databases; keep tests hermetic
+                // and avoid background freshclam reloads interfering with live INSTREAM scans.
+                .withEnv("CLAMAV_NO_FRESHCLAM", "true")
+                .withEnv("CLAMD_STARTUP_TIMEOUT", "180")
+                .waitingFor(org.testcontainers.containers.wait.strategy.Wait.forLogMessage(
+                                ".*socket found, clamd started.*", 1)
+                        .withStartupTimeout(java.time.Duration.ofMinutes(4)));
+    }
+
+    public static void ensurePrivateBucketsExist(
+            String endpoint, String accessKey, String secretKey, String... buckets) {
+        try (software.amazon.awssdk.services.s3.S3Client s3 = buildTestS3Client(endpoint, accessKey, secretKey)) {
+            for (String bucket : buckets) {
+                try {
+                    s3.headBucket(software.amazon.awssdk.services.s3.model.HeadBucketRequest.builder()
+                            .bucket(bucket)
+                            .build());
+                } catch (software.amazon.awssdk.services.s3.model.NoSuchBucketException ex) {
+                    s3.createBucket(software.amazon.awssdk.services.s3.model.CreateBucketRequest.builder()
+                            .bucket(bucket)
+                            .build());
+                }
+            }
+        }
+    }
+
+    public static void clearS3Bucket(String endpoint, String accessKey, String secretKey, String bucket) {
+        try (software.amazon.awssdk.services.s3.S3Client s3 = buildTestS3Client(endpoint, accessKey, secretKey)) {
+            var list = s3.listObjectsV2(software.amazon.awssdk.services.s3.model.ListObjectsV2Request.builder()
+                    .bucket(bucket)
+                    .build());
+            for (var obj : list.contents()) {
+                s3.deleteObject(software.amazon.awssdk.services.s3.model.DeleteObjectRequest.builder()
+                        .bucket(bucket)
+                        .key(obj.key())
+                        .build());
+            }
+        }
+    }
+
+    public static software.amazon.awssdk.services.s3.S3Client buildTestS3Client(
+            String endpoint, String accessKey, String secretKey) {
+        return software.amazon.awssdk.services.s3.S3Client.builder()
+                .endpointOverride(java.net.URI.create(endpoint))
+                .region(software.amazon.awssdk.regions.Region.of("ap-south-1"))
+                .credentialsProvider(software.amazon.awssdk.auth.credentials.StaticCredentialsProvider.create(
+                        software.amazon.awssdk.auth.credentials.AwsBasicCredentials.create(accessKey, secretKey)))
+                .serviceConfiguration(software.amazon.awssdk.services.s3.S3Configuration.builder()
+                        .pathStyleAccessEnabled(true)
+                        .build())
+                .httpClientBuilder(software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient.builder())
+                .build();
+    }
+
     public static void resetAllPhase1And2Tables(String jdbcUrl, String migrationPassword) throws Exception {
         try (Connection conn = DriverManager.getConnection(jdbcUrl, MIGRATION_USER, migrationPassword);
                 Statement st = conn.createStatement()) {
             st.execute("""
                     TRUNCATE TABLE
+                        public.product_images,
+                        public.variant_attribute_values,
+                        public.product_variants,
+                        public.attribute_values,
+                        public.attributes,
                         public.products,
                         public.size_guides,
                         public.audit_logs,

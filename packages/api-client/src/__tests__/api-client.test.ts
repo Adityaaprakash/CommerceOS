@@ -3,15 +3,20 @@ import {
   CSRF_HEADER_NAME,
   IF_MATCH_HEADER_NAME,
   TENANT_HEADER_NAME,
+  buildPresignedUploadRequest,
   createApiClientConfig,
   createCredentialedRequestInit,
   hasWorkspacePermission,
+  type CreateAttributeRequest,
   type CreateProductRequest,
   type CreateSizeGuideRequest,
+  type CreateVariantRequest,
+  type InitiateMediaUploadRequest,
   type LoginRequest,
   type MerchantWorkspaceSummary,
   type ProblemDetails,
   type ProductPageResponse,
+  type UploadAuthorizationDto,
 } from "../index";
 
 describe("@commerceos/api-client foundation", () => {
@@ -162,6 +167,53 @@ describe("@commerceos/api-client foundation", () => {
       expect(productReq.slug).toBe("stoneware-vase");
       expect(guideReq.unitDefault).toBe("CM");
       expect(emptyPage.hasMore).toBe(false);
+
+      const attrReq: CreateAttributeRequest = {
+        code: "capacity",
+        label: "Capacity",
+        type: "SELECT",
+        variantAxis: true,
+      };
+      const variantReq: CreateVariantRequest = {
+        sku: "VES-500-M",
+        pricePaise: 149900,
+        weightG: 420,
+      };
+      const mediaReq: InitiateMediaUploadRequest = {
+        productId: "11111111-1111-1111-1111-111111111111",
+        contentType: "image/jpeg",
+        sizeBytes: 1024,
+        altText: "Studio shot",
+      };
+      expect(attrReq.code).toBe("capacity");
+      expect(variantReq.weightG).toBe(420);
+      expect(mediaReq.contentType).toBe("image/jpeg");
+
+      const auth: UploadAuthorizationDto = {
+        method: "POST",
+        url: "https://s3.example.test/commerceos-quarantine",
+        formFields: {
+          key: "quarantine/tenant-1/media-1/upload-1",
+          "Content-Type": "image/jpeg",
+          Policy: "base64policy",
+          "X-Amz-Signature": "sig123",
+        },
+        requiredHeaders: {
+          Cookie: "__Host-cos_merchant=leaked",
+          Authorization: "Bearer leaked",
+          "X-CSRF-Token": "leaked-csrf",
+          "X-Tenant-Id": "leaked-tenant",
+        },
+        maxBytes: 2048,
+      };
+      const file = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" });
+      const uploadReq = buildPresignedUploadRequest(auth, file, "front.jpg");
+      expect(uploadReq.url).toBe("https://s3.example.test/commerceos-quarantine");
+      expect(uploadReq.init.method).toBe("POST");
+      expect(uploadReq.init.credentials).toBe("omit");
+      expect(uploadReq.init.headers).toEqual({});
+      const entries = Array.from((uploadReq.init.body as FormData).entries());
+      expect(entries[entries.length - 1]?.[0]).toBe("file");
     } finally {
       if (origLocal) {
         Object.defineProperty(globalThis, "localStorage", origLocal);

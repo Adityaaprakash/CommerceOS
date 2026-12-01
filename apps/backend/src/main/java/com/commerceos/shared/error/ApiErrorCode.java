@@ -42,6 +42,7 @@ public enum ApiErrorCode {
             HttpStatus.SERVICE_UNAVAILABLE,
             "Authentication infrastructure unavailable",
             "auth-infrastructure-unavailable"),
+    MEDIA_STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Media storage unavailable", "media-storage-unavailable"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error", "internal-error");
 
     private static final String PROBLEM_TYPE_PREFIX = "https://commerceos.example/problems/";

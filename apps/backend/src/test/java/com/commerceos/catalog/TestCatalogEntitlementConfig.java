@@ -10,9 +10,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
 /**
- * Isolated test-only entitlement fixture used strictly by Phase 3A catalog integration suites
- * to test CRUD, concurrency, and tenant isolation without replacing the fail-closed production
- * {@code FailClosedEntitlementChecker}.
+ * Isolated test-only entitlement fixture used strictly by catalog integration suites
+ * to test CRUD, variant/media flows, concurrency, and tenant isolation without replacing the
+ * fail-closed production {@code FailClosedEntitlementChecker}.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class TestCatalogEntitlementConfig {
@@ -26,28 +26,44 @@ public class TestCatalogEntitlementConfig {
     public static final class TestEntitlementFixture implements EntitlementChecker {
 
         private final Map<UUID, Long> customMaxProducts = new ConcurrentHashMap<>();
+        private final Map<UUID, Long> customMaxSkus = new ConcurrentHashMap<>();
+        private final Map<UUID, Long> customMaxStorageMb = new ConcurrentHashMap<>();
 
         public void setProductLimitOverride(UUID tenantId, long maxUnits) {
             customMaxProducts.put(tenantId, maxUnits);
         }
 
+        public void setSkuLimitOverride(UUID tenantId, long maxUnits) {
+            customMaxSkus.put(tenantId, maxUnits);
+        }
+
+        public void setStorageMbLimitOverride(UUID tenantId, long maxUnits) {
+            customMaxStorageMb.put(tenantId, maxUnits);
+        }
+
         public void clearOverrides() {
             customMaxProducts.clear();
+            customMaxSkus.clear();
+            customMaxStorageMb.clear();
         }
 
         @Override
         public void requireFeatureEnabled(UUID tenantId, String featureCode) {
-            throw CommerceOsException.forbidden("Feature access is not enabled in Phase 3A test fixture.");
+            throw CommerceOsException.forbidden("Feature access is not enabled in catalog test fixture.");
         }
 
         @Override
         public void requireWithinLimit(UUID tenantId, String entitlementKey, long requestedUnits) {
-            if (!"max_products".equals(entitlementKey)) {
-                throw CommerceOsException.forbidden("Unsupported entitlement key in Phase 3A test fixture.");
-            }
-            long limit = customMaxProducts.getOrDefault(tenantId, 100L);
+            long limit = switch (entitlementKey) {
+                case "max_products" -> customMaxProducts.getOrDefault(tenantId, 100L);
+                case "max_skus" -> customMaxSkus.getOrDefault(tenantId, 200L);
+                case "max_storage_mb" -> customMaxStorageMb.getOrDefault(tenantId, 500L);
+                default ->
+                    throw CommerceOsException.forbidden(
+                            "Unsupported entitlement key in catalog test fixture: " + entitlementKey);
+            };
             if (requestedUnits > limit) {
-                throw CommerceOsException.forbidden("Test entitlement limit exceeded for max_products.");
+                throw CommerceOsException.forbidden("Test entitlement limit exceeded for " + entitlementKey + ".");
             }
         }
     }

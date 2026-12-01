@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(11);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("013");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(14);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("016");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(13);
+        assertThat(fullMigrate.info().applied()).hasSize(16);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -175,6 +175,9 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .isEqualTo("V011__audit_support_grant_composite_fk.sql");
         assertThat(fullMigrate.info().applied()[11].getScript()).isEqualTo("V012__catalog_size_guides.sql");
         assertThat(fullMigrate.info().applied()[12].getScript()).isEqualTo("V013__catalog_products.sql");
+        assertThat(fullMigrate.info().applied()[13].getScript()).isEqualTo("V014__catalog_attributes.sql");
+        assertThat(fullMigrate.info().applied()[14].getScript()).isEqualTo("V015__catalog_variants.sql");
+        assertThat(fullMigrate.info().applied()[15].getScript()).isEqualTo("V016__catalog_product_images.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
@@ -490,6 +493,40 @@ class PostgresRolesAndFlywayIntegrationTest {
                                 migConn, "SELECT has_function_privilege('app_runtime', ?, 'EXECUTE')", fnSpec[1]))
                         .isTrue();
             }
+
+            // Phase 3A & 3B catalog tables enforce FORCE RLS + least-privilege grants for app_runtime.
+            String[] catalogTablesNoDelete = {
+                "public.size_guides",
+                "public.products",
+                "public.attributes",
+                "public.attribute_values",
+                "public.product_variants",
+                "public.product_images"
+            };
+            for (String table : catalogTablesNoDelete) {
+                for (String priv : new String[] {"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"}) {
+                    assertThat(queryBoolean(migConn, "SELECT has_table_privilege('public', ?, ?)", table, priv))
+                            .isFalse();
+                }
+                assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'SELECT')", table))
+                        .isTrue();
+                assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'INSERT')", table))
+                        .isTrue();
+                assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'UPDATE')", table))
+                        .isTrue();
+                assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'DELETE')", table))
+                        .isFalse();
+                assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'TRUNCATE')", table))
+                        .isFalse();
+            }
+            assertThat(queryBoolean(
+                            migConn,
+                            "SELECT has_table_privilege('app_runtime', 'public.variant_attribute_values', 'DELETE')"))
+                    .isTrue();
+            assertThat(queryBoolean(
+                            migConn,
+                            "SELECT has_table_privilege('app_runtime', 'public.variant_attribute_values', 'TRUNCATE')"))
+                    .isFalse();
         }
     }
 

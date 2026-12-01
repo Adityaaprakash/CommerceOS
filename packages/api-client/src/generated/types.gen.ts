@@ -58,6 +58,63 @@ export type AcceptStaffInvitationRequest = {
   token: string;
 };
 
+/**
+ * Keyset-paginated list of tenant attributes.
+ */
+export type AttributePageResponse = {
+  hasMore?: boolean;
+  items?: Array<AttributeResponse>;
+  nextCursor?: string;
+};
+
+/**
+ * Tenant-scoped generic attribute with its allowed values.
+ */
+export type AttributeResponse = {
+  code?: string;
+  createdAt?: string;
+  filterable?: boolean;
+  id?: string;
+  label?: string;
+  type?: "TEXT" | "SELECT" | "NUMBER" | "BOOLEAN";
+  updatedAt?: string;
+  values?: Array<AttributeValueResponse>;
+  variantAxis?: boolean;
+  version?: number;
+};
+
+/**
+ * Allowed option value representation.
+ */
+export type AttributeValueResponse = {
+  code?: string;
+  id?: string;
+  label?: string;
+  sortOrder?: number;
+  version?: number;
+};
+
+/**
+ * Request to create a generic tenant-scoped catalog attribute.
+ */
+export type CreateAttributeRequest = {
+  code: string;
+  filterable?: boolean;
+  label: string;
+  type: "TEXT" | "SELECT" | "NUMBER" | "BOOLEAN";
+  values?: Array<CreateAttributeValueRequest>;
+  variantAxis?: boolean;
+};
+
+/**
+ * Initial or appended option value definition for a tenant-scoped attribute.
+ */
+export type CreateAttributeValueRequest = {
+  code: string;
+  label: string;
+  sortOrder?: number;
+};
+
 export type CreateInvitationResult = {
   emailMasked?: string;
   expiresAt?: string;
@@ -136,6 +193,20 @@ export type CreateSupportGrantRequest = {
 };
 
 /**
+ * Request to create a SKU variant under an existing product.
+ */
+export type CreateVariantRequest = {
+  active?: boolean;
+  compareAtPaise?: number;
+  currency?: string;
+  dimensions?: PackageDimensionsDto;
+  options?: Array<VariantOptionSelectionRequest>;
+  pricePaise: number;
+  sku: string;
+  weightG: number;
+};
+
+/**
  * CSRF synchronizer token bound to the current browser/session context.
  */
 export type CsrfTokenResponse = {
@@ -160,6 +231,35 @@ export type EmailActionRequest = {
 export type GenericAcceptedResponse = {
   accepted?: boolean;
   message?: string;
+};
+
+/**
+ * Request to initiate a server-authorized quarantine upload for a product image.
+ */
+export type InitiateMediaUploadRequest = {
+  altText: string;
+  contentType: string;
+  productId: string;
+  sizeBytes: number;
+  sortOrder?: number;
+  variantId?: string;
+};
+
+/**
+ * Response returned after initiating an upload in UPLOADING status.
+ */
+export type InitiateMediaUploadResponse = {
+  altText?: string;
+  createdAt?: string;
+  expectedContentType?: string;
+  expectedSizeBytes?: number;
+  mediaId?: string;
+  productId?: string;
+  sortOrder?: number;
+  status?: "UPLOADING" | "QUARANTINED" | "SCANNING" | "PUBLISHED" | "REJECTED";
+  uploadAuthorization?: UploadAuthorizationDto;
+  variantId?: string;
+  version?: number;
 };
 
 /**
@@ -273,11 +373,53 @@ export type MfaStepUpResponse = {
 };
 
 /**
+ * Physical parcel dimensions in explicit engineering units.
+ */
+export type PackageDimensionsDto = {
+  height: number;
+  length: number;
+  unit: "MM" | "CM" | "IN";
+  width: number;
+};
+
+/**
  * Single-use password reset completion payload.
  */
 export type PasswordResetRequest = {
   newPassword: string;
   token: string;
+};
+
+/**
+ * Active non-rejected gallery images attached to a product.
+ */
+export type ProductImageListResponse = {
+  items?: Array<ProductImageResponse>;
+};
+
+/**
+ * Merchant-safe product image and media processing status representation (never exposes quarantine locations or originals).
+ */
+export type ProductImageResponse = {
+  active?: boolean;
+  altText?: string;
+  checksum?: string;
+  createdAt?: string;
+  derivativeHeight?: number;
+  derivativeWidth?: number;
+  expectedContentType?: string;
+  expectedSizeBytes?: number;
+  id?: string;
+  objectKey?: string;
+  productId?: string;
+  rejectionReason?: string;
+  sortOrder?: number;
+  status?: "UPLOADING" | "QUARANTINED" | "SCANNING" | "PUBLISHED" | "REJECTED";
+  updatedAt?: string;
+  variantId?: string;
+  verifiedContentType?: string;
+  verifiedSizeBytes?: number;
+  version?: number;
 };
 
 /**
@@ -563,6 +705,17 @@ export type TotpCodeRequest = {
 };
 
 /**
+ * Partial update request for product image metadata (requires If-Match; processing states are server-owned).
+ */
+export type UpdateProductImageRequest = {
+  active?: boolean;
+  altText?: string;
+  clearVariant?: boolean;
+  sortOrder?: number;
+  variantId?: string;
+};
+
+/**
  * Partial update request for a product (requires If-Match; status transitions use explicit endpoints).
  */
 export type UpdateProductRequest = {
@@ -600,6 +753,85 @@ export type UpdateSizeGuideRequest = {
 export type UpdateStaffRoleRequest = {
   extraPermissions?: Array<string>;
   systemRole: "OWNER" | "MANAGER" | "CATALOG" | "FULFILMENT" | "FINANCE";
+};
+
+/**
+ * Partial update request for a product variant (requires If-Match).
+ */
+export type UpdateVariantRequest = {
+  active?: boolean;
+  clearCompareAtPrice?: boolean;
+  clearDimensions?: boolean;
+  compareAtPaise?: number;
+  currency?: string;
+  dimensions?: PackageDimensionsDto;
+  options?: Array<VariantOptionSelectionRequest>;
+  pricePaise?: number;
+  sku?: string;
+  weightG?: number;
+};
+
+/**
+ * Short-lived presigned upload authorization scoped strictly to the server-generated quarantine key.
+ */
+export type UploadAuthorizationDto = {
+  expiresAt?: string;
+  formFields?: {
+    [key: string]: string;
+  };
+  maxBytes?: number;
+  method?: string;
+  requiredHeaders?: {
+    [key: string]: string;
+  };
+  url?: string;
+};
+
+/**
+ * List of variants belonging to a product.
+ */
+export type VariantListResponse = {
+  items?: Array<VariantResponse>;
+};
+
+/**
+ * Resolved option axis and value returned for a variant.
+ */
+export type VariantOptionResponse = {
+  attributeCode?: string;
+  attributeId?: string;
+  attributeLabel?: string;
+  attributeValueId?: string;
+  valueCode?: string;
+  valueLabel?: string;
+};
+
+/**
+ * Validated option axis and value selection for a product variant.
+ */
+export type VariantOptionSelectionRequest = {
+  attributeId: string;
+  attributeValueId: string;
+};
+
+/**
+ * Merchant variant representation.
+ */
+export type VariantResponse = {
+  active?: boolean;
+  compareAtPaise?: number;
+  createdAt?: string;
+  currency?: string;
+  dimensions?: PackageDimensionsDto;
+  id?: string;
+  optionSignature?: string;
+  options?: Array<VariantOptionResponse>;
+  pricePaise?: number;
+  productId?: string;
+  sku?: string;
+  updatedAt?: string;
+  version?: number;
+  weightG?: number;
 };
 
 /**
@@ -878,6 +1110,154 @@ export type ListAuthorizedWorkspacesResponses = {
 export type ListAuthorizedWorkspacesResponse =
   ListAuthorizedWorkspacesResponses[keyof ListAuthorizedWorkspacesResponses];
 
+export type ListAttributesData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    variantAxis?: boolean;
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/merchant/attributes";
+};
+
+export type ListAttributesResponses = {
+  /**
+   * OK
+   */
+  200: AttributePageResponse;
+};
+
+export type ListAttributesResponse = ListAttributesResponses[keyof ListAttributesResponses];
+
+export type CreateAttributeData = {
+  body: CreateAttributeRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/attributes";
+};
+
+export type CreateAttributeResponses = {
+  /**
+   * OK
+   */
+  200: AttributeResponse;
+};
+
+export type CreateAttributeResponse = CreateAttributeResponses[keyof CreateAttributeResponses];
+
+export type GetAttributeData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    attributeId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/attributes/{attributeId}";
+};
+
+export type GetAttributeResponses = {
+  /**
+   * OK
+   */
+  200: AttributeResponse;
+};
+
+export type GetAttributeResponse = GetAttributeResponses[keyof GetAttributeResponses];
+
+export type AddAttributeValueData = {
+  body: CreateAttributeValueRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    attributeId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/attributes/{attributeId}/values";
+};
+
+export type AddAttributeValueResponses = {
+  /**
+   * OK
+   */
+  200: AttributeValueResponse;
+};
+
+export type AddAttributeValueResponse =
+  AddAttributeValueResponses[keyof AddAttributeValueResponses];
+
+export type InitiateUploadData = {
+  body: InitiateMediaUploadRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/media/uploads";
+};
+
+export type InitiateUploadResponses = {
+  /**
+   * OK
+   */
+  200: InitiateMediaUploadResponse;
+};
+
+export type InitiateUploadResponse = InitiateUploadResponses[keyof InitiateUploadResponses];
+
+export type GetMediaUploadStatusData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    mediaId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/media/uploads/{mediaId}";
+};
+
+export type GetMediaUploadStatusResponses = {
+  /**
+   * OK
+   */
+  200: ProductImageResponse;
+};
+
+export type GetMediaUploadStatusResponse =
+  GetMediaUploadStatusResponses[keyof GetMediaUploadStatusResponses];
+
+export type CompleteUploadData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    mediaId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/media/uploads/{mediaId}/complete";
+};
+
+export type CompleteUploadResponses = {
+  /**
+   * OK
+   */
+  200: ProductImageResponse;
+};
+
+export type CompleteUploadResponse = CompleteUploadResponses[keyof CompleteUploadResponses];
+
 export type ListProductsData = {
   body?: never;
   headers: {
@@ -985,6 +1365,52 @@ export type ArchiveProductResponses = {
 
 export type ArchiveProductResponse = ArchiveProductResponses[keyof ArchiveProductResponses];
 
+export type ListProductImagesData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    productId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/products/{productId}/images";
+};
+
+export type ListProductImagesResponses = {
+  /**
+   * OK
+   */
+  200: ProductImageListResponse;
+};
+
+export type ListProductImagesResponse =
+  ListProductImagesResponses[keyof ListProductImagesResponses];
+
+export type UpdateProductImageData = {
+  body: UpdateProductImageRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    productId: string;
+    mediaId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/products/{productId}/images/{mediaId}";
+};
+
+export type UpdateProductImageResponses = {
+  /**
+   * OK
+   */
+  200: ProductImageResponse;
+};
+
+export type UpdateProductImageResponse =
+  UpdateProductImageResponses[keyof UpdateProductImageResponses];
+
 export type PublishProductData = {
   body?: never;
   headers: {
@@ -1006,6 +1432,93 @@ export type PublishProductResponses = {
 };
 
 export type PublishProductResponse = PublishProductResponses[keyof PublishProductResponses];
+
+export type ListVariantsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    productId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/products/{productId}/variants";
+};
+
+export type ListVariantsResponses = {
+  /**
+   * OK
+   */
+  200: VariantListResponse;
+};
+
+export type ListVariantsResponse = ListVariantsResponses[keyof ListVariantsResponses];
+
+export type CreateVariantData = {
+  body: CreateVariantRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    productId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/products/{productId}/variants";
+};
+
+export type CreateVariantResponses = {
+  /**
+   * OK
+   */
+  200: VariantResponse;
+};
+
+export type CreateVariantResponse = CreateVariantResponses[keyof CreateVariantResponses];
+
+export type GetVariantData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    productId: string;
+    variantId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/products/{productId}/variants/{variantId}";
+};
+
+export type GetVariantResponses = {
+  /**
+   * OK
+   */
+  200: VariantResponse;
+};
+
+export type GetVariantResponse = GetVariantResponses[keyof GetVariantResponses];
+
+export type UpdateVariantData = {
+  body: UpdateVariantRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    productId: string;
+    variantId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/products/{productId}/variants/{variantId}";
+};
+
+export type UpdateVariantResponses = {
+  /**
+   * OK
+   */
+  200: VariantResponse;
+};
+
+export type UpdateVariantResponse = UpdateVariantResponses[keyof UpdateVariantResponses];
 
 export type ListSizeGuidesData = {
   body?: never;

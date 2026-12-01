@@ -6,10 +6,10 @@ Reusable engineering guide for `TenantIsolationSuite` ([TenantIsolationSuite.jav
 
 `TenantIsolationSuite` provides composition-based (non-inheritance) adversarial test fixtures running against real **PostgreSQL 16.15** (`app_runtime` runtime role + `migration_owner` Flyway migrations), real **Redis 7.4.12**, live Spring Security chains, live `TenantHostResolver` + HMAC signed ingress, and deterministic clocks/concurrency barriers:
 
-- **`IsolationTestSupport`** ([IsolationTestSupport.java](../../apps/backend/src/test/java/com/commerceos/isolation/IsolationTestSupport.java)):
-  - Spawns isolated PostgreSQL/Redis Testcontainers using `01-init-roles.sh`.
+- **`IsolationTestSupport`** ([IsolationTestSupport.java](../../apps/backend/src/test/java/com/commerceos/isolation/IsolationTestSupport.java)) and **`MediaTestContainers`** ([MediaTestContainers.java](../../apps/backend/src/test/java/com/commerceos/isolation/MediaTestContainers.java)):
+  - Spawns isolated PostgreSQL/Redis Testcontainers using `01-init-roles.sh`, plus shared JVM-scoped private `pgsty/silo` (`S3`) and `clamav/clamav:1.5.5-debian13-slim` (`clamd`) containers for real-provider media verification.
   - Provides `@TestConfiguration HarnessBeansConfig`: `MutableIsolationClock`, `CapturingAuthEmailBus`, `CapturingInvitationEmailBus`.
-  - Resets transient tables deterministically between test methods via `resetAllPhase1And2Tables`.
+  - Resets transient tables deterministically between test methods via `resetAllPhase1And2Tables` and clears test S3 buckets via `clearS3Bucket`.
 - **`TenantIsolationSuite`** (`@Import({IsolationTestSupport.HarnessBeansConfig.class, TenantIsolationSuite.Config.class})`):
   - **Reference Dual Tenants (`provisionDualTenantScenario`)**: provisions fictional independent stores **Kitroom** (`Tenant A`) and **Loomcraft** (`Tenant B`) with published verified domains, independent OWNERs, asymmetric shared merchant roles (`OWNER` on Kitroom, `CATALOG` on Loomcraft), same-normalized-email shoppers with distinct passwords/sessions, pending/active staff invitations, platform operator requester/approver pair, and approved four-eyes `support_grants`.
   - **Runtime SQL & PID Inspection**: `executeAsAppRuntime(...)`, `queryBackendPid(...)`, and `discoverAndVerifyAllTenantRlsTables(...)`.
@@ -20,9 +20,9 @@ Reusable engineering guide for `TenantIsolationSuite` ([TenantIsolationSuite.jav
 ## 2. Executing the Adversarial & Full Quality Gates
 
 ```powershell
-# Run only the Phase 2D + 3A isolation harness suites
+# Run only the Phase 2D + 3A + 3B isolation harness suites
 cd apps/backend
-.\mvnw.cmd -B -ntp test "-Dtest=Milestone1AdversarialIsolationIntegrationTest,PostgresRlsAndContextIsolationIntegrationTest,IngressRedisOutboxAndSecretsIsolationIntegrationTest,CatalogIsolationIntegrationTest"
+.\mvnw.cmd -B -ntp test "-Dtest=Milestone1AdversarialIsolationIntegrationTest,PostgresRlsAndContextIsolationIntegrationTest,IngressRedisOutboxAndSecretsIsolationIntegrationTest,CatalogIsolationIntegrationTest,CatalogMediaSecurityIntegrationTest,CatalogRealPublicationIntegrationTest"
 
 # Full Milestone I+ backend regression (Spotless, Checkstyle, Modulith, ArchUnit, Testcontainers, CycloneDX BOM)
 .\mvnw.cmd -B -ntp spotless:check checkstyle:check clean verify
@@ -46,8 +46,8 @@ Every new tenant-owned table, API endpoint, private resource, Redis cache namesp
    - Define `tenant_id uuid NOT NULL REFERENCES public.tenants(id)` and composite `UNIQUE (tenant_id, id)` + composite child foreign keys `(tenant_id, parent_id)` wherever parent-child relations exist.
    - Enable `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` and `ALTER TABLE ... FORCE ROW LEVEL SECURITY` scoped to `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid`.
    - `REVOKE ALL ON TABLE ... FROM PUBLIC`; grant least-privilege operations only to `app_runtime` (zero `DELETE`/`TRUNCATE` unless explicitly approved; `audit_*` remains append-only).
-   - Add the new table to `PostgresRlsAndContextIsolationIntegrationTest.TenantRlsTable` (`catalogAuditVerifiesAllNineTenantTablesRlsAndRoleBoundaries` dynamically inspects every `public` table containing `tenant_id` and fails the gate if `ENABLE/FORCE RLS` is missing — currently covering all **11** Milestone I + Phase 3A tenant tables, including `size_guides` and `products` + `fk_products_tenant_size_guide`).
-   - Phase 3A catalog isolation extensions (`CatalogIsolationIntegrationTest` + `TenantIsolationSuite.snapshotCatalogTenantState` / `assertCatalogEntityStateUnchanged`) verify same-slug/same-code isolation, cross-tenant product/size-guide ID rejection (`404`/`422`), zero unauthorized DB mutations, `tenants` `FOR UPDATE` + `size_guides` `FOR SHARE` serialization against concurrent deactivation/lifecycle updates, `prod` fail-closed `commerceos.catalog.cursor-hmac-key` enforcement, strong `If-Match` ETag preconditions, and concurrent multi-tab shared-merchant permission isolation across Kitroom and Loomcraft.
+   - Add the new table to `PostgresRlsAndContextIsolationIntegrationTest.TenantRlsTable` (`catalogAuditVerifiesAllNineTenantTablesRlsAndRoleBoundaries` dynamically inspects every `public` table containing `tenant_id` and fails the gate if `ENABLE/FORCE RLS` is missing — currently covering all **16** Milestone I + Phase 3A + Phase 3B tenant tables, adding `attributes`, `attribute_values`, `product_variants`, `variant_attribute_values` with `DELETE` under `FORCE RLS`, and `product_images` + composite tenant FKs).
+   - Phase 3A & 3B catalog isolation extensions (`CatalogIsolationIntegrationTest`, `CatalogMediaSecurityIntegrationTest`, `CatalogRealPublicationIntegrationTest` + `TenantIsolationSuite.snapshotCatalogTenantState` / `assertCatalogEntityStateUnchanged`) verify same-slug/code/attribute/SKU/option-signature isolation, cross-tenant product/size-guide/attribute/variant/media ID rejection (`404`/`422`), zero unauthorized DB mutations, `tenants` `FOR UPDATE` -> `products` -> `product_variants` -> `product_images` -> `size_guides` canonical lock order, real `pgsty/silo` presigned POST policy enforcement + private bucket `403` isolation, real ClamAV 1.5.5 malware rejection (`EICAR`), TwelveMonkeys EXIF stripping, immutable `staging/` anti-replacement snapshots, `processing_attempt_id` fencing, and multi-tab shared-merchant permission isolation. See also [media-processing.md](media-processing.md).
 3. **Background Jobs & Transactional Outbox Handlers:**
    - Execute tenant handlers inside `TenantContextHolder` / `TenantTransactionExecutor`; clear thread-local context in `finally` on both success and failure.
    - Verify outbox `claim_token` fencing rejects stale/cross-tenant `OutboxClaim` completions/retries without mutating target tenant rows.

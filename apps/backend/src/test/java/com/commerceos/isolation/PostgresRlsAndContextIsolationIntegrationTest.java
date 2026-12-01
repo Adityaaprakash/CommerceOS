@@ -120,7 +120,12 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         MEMBERSHIPS("memberships", true, false),
         STAFF_INVITATIONS("staff_invitations", true, true),
         SIZE_GUIDES("size_guides", true, false),
-        PRODUCTS("products", true, true);
+        PRODUCTS("products", true, true),
+        ATTRIBUTES("attributes", true, false),
+        ATTRIBUTE_VALUES("attribute_values", true, true),
+        PRODUCT_VARIANTS("product_variants", true, true),
+        VARIANT_ATTRIBUTE_VALUES("variant_attribute_values", true, true),
+        PRODUCT_IMAGES("product_images", true, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -144,17 +149,22 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     }
 
     private static final Set<String> EXPECTED_TENANT_SCOPED_TABLES = Set.of(
+            "attributes",
+            "attribute_values",
             "audit_logs",
             "memberships",
             "onboarding_states",
             "outbox_events",
+            "product_images",
+            "product_variants",
             "products",
             "shopper_identities",
             "shopper_sessions",
             "shopper_verification_tokens",
             "size_guides",
             "staff_invitations",
-            "tenant_settings");
+            "tenant_settings",
+            "variant_attribute_values");
 
     @Test
     void catalogAuditVerifiesAllNineTenantTablesRlsAndRuntimeRoleBoundaries() throws Exception {
@@ -203,7 +213,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                             appConn, "SELECT count(*) FROM public." + table.tableName + " WHERE tenant_id = ?", loomId))
                     .isZero();
             assertSqlThrowsUnderSavepoint(appConn, () -> insertSyntheticRow(appConn, table, s, loomId));
-            assertDeleteTruncateDenied(appConn, table.tableName);
+            assertDeleteTruncateIsolation(appConn, table, loomId);
             verifyUpdateAndReassignmentIsolation(appConn, table, kitId, loomId);
             return null;
         });
@@ -342,14 +352,31 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     }
 
     private final Map<UUID, UUID> seededSizeGuideIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededProductIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededAttributeIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededAttributeValueIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededVariantIds = new ConcurrentHashMap<>();
 
     private void seedExtraCrossTenantRows(DualTenantScenario s) {
-        UUID kitGuideId = UUID.randomUUID();
-        UUID loomGuideId = UUID.randomUUID();
-        seededSizeGuideIds.put(s.kitroom().tenantId(), kitGuideId);
-        seededSizeGuideIds.put(s.loomcraft().tenantId(), loomGuideId);
+        seedTenantExtraRows(s.kitroom().tenantId(), "kit");
+        seedTenantExtraRows(s.loomcraft().tenantId(), "loom");
+    }
 
-        suite.executeInTrustedTenantTx(s.kitroom().tenantId(), () -> {
+    private void seedTenantExtraRows(UUID tenantId, String prefix) {
+        UUID guideId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        UUID attrId = UUID.randomUUID();
+        UUID valId = UUID.randomUUID();
+        UUID variantId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+
+        seededSizeGuideIds.put(tenantId, guideId);
+        seededProductIds.put(tenantId, productId);
+        seededAttributeIds.put(tenantId, attrId);
+        seededAttributeValueIds.put(tenantId, valId);
+        seededVariantIds.put(tenantId, variantId);
+
+        suite.executeInTrustedTenantTx(tenantId, () -> {
             jdbcClient
                     .sql("""
                             INSERT INTO public.outbox_events (
@@ -357,13 +384,15 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                                 aggregate_version, type, schema_version, safe_payload,
                                 created_at, available_at, state, attempts, max_attempts
                             ) VALUES (
-                                :id, :tid, :eid, 'Test', 'agg-kit', 1, 'test.kit',
+                                :id, :tid, :eid, 'Test', :agg, 1, :evtType,
                                 1, '{}'::jsonb, now(), now(), 'PENDING', 0, 3
                             )
                             """)
                     .param("id", UUID.randomUUID())
-                    .param("tid", s.kitroom().tenantId())
+                    .param("tid", tenantId)
                     .param("eid", UUID.randomUUID())
+                    .param("agg", "agg-" + prefix)
+                    .param("evtType", "test." + prefix)
                     .update();
             jdbcClient
                     .sql("""
@@ -371,13 +400,15 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                                 id, tenant_id, code, title, unit_default, measurements,
                                 active, version, created_at, updated_at
                             ) VALUES (
-                                :id, :tid, 'kit-guide', 'Kitroom Guide', 'CM',
+                                :id, :tid, :code, :title, 'CM',
                                 '{"columns":[{"key":"chest","label":"Chest"}],"rows":[{"label":"M","values":{"chest":100}}]}'::jsonb,
                                 true, 1, now(), now()
                             )
                             """)
-                    .param("id", kitGuideId)
-                    .param("tid", s.kitroom().tenantId())
+                    .param("id", guideId)
+                    .param("tid", tenantId)
+                    .param("code", prefix + "-guide")
+                    .param("title", prefix + " Guide")
                     .update();
             jdbcClient
                     .sql("""
@@ -385,59 +416,93 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                                 id, tenant_id, title, slug, status, tax_class, country_of_origin,
                                 cod_allowed, size_guide_id, version, created_at, updated_at
                             ) VALUES (
-                                :id, :tid, 'Kit Product', 'kit-product', 'DRAFT', 'STANDARD', 'IN',
+                                :id, :tid, :title, :slug, 'DRAFT', 'STANDARD', 'IN',
                                 true, :sgId, 1, now(), now()
                             )
                             """)
-                    .param("id", UUID.randomUUID())
-                    .param("tid", s.kitroom().tenantId())
-                    .param("sgId", kitGuideId)
-                    .update();
-            return null;
-        });
-        suite.executeInTrustedTenantTx(s.loomcraft().tenantId(), () -> {
-            jdbcClient
-                    .sql("""
-                            INSERT INTO public.outbox_events (
-                                id, tenant_id, event_id, aggregate_type, aggregate_id,
-                                aggregate_version, type, schema_version, safe_payload,
-                                created_at, available_at, state, attempts, max_attempts
-                            ) VALUES (
-                                :id, :tid, :eid, 'Test', 'agg-loom', 1, 'test.loom',
-                                1, '{}'::jsonb, now(), now(), 'PENDING', 0, 3
-                            )
-                            """)
-                    .param("id", UUID.randomUUID())
-                    .param("tid", s.loomcraft().tenantId())
-                    .param("eid", UUID.randomUUID())
+                    .param("id", productId)
+                    .param("tid", tenantId)
+                    .param("title", prefix + " Product")
+                    .param("slug", prefix + "-product")
+                    .param("sgId", guideId)
                     .update();
             jdbcClient
                     .sql("""
-                            INSERT INTO public.size_guides (
-                                id, tenant_id, code, title, unit_default, measurements,
-                                active, version, created_at, updated_at
+                            INSERT INTO public.attributes (
+                                id, tenant_id, code, label, type, filterable, variant_axis,
+                                version, created_at, updated_at
                             ) VALUES (
-                                :id, :tid, 'loom-guide', 'Loomcraft Guide', 'CM',
-                                '{"columns":[{"key":"width","label":"Width"}],"rows":[{"label":"Std","values":{"width":40}}]}'::jsonb,
-                                true, 1, now(), now()
+                                :id, :tid, :code, :label, 'SELECT', true, true, 1, now(), now()
                             )
                             """)
-                    .param("id", loomGuideId)
-                    .param("tid", s.loomcraft().tenantId())
+                    .param("id", attrId)
+                    .param("tid", tenantId)
+                    .param("code", prefix + "_axis")
+                    .param("label", prefix + " Axis")
                     .update();
             jdbcClient
                     .sql("""
-                            INSERT INTO public.products (
-                                id, tenant_id, title, slug, status, tax_class, country_of_origin,
-                                cod_allowed, size_guide_id, version, created_at, updated_at
+                            INSERT INTO public.attribute_values (
+                                id, tenant_id, attribute_id, code, label, sort_order,
+                                version, created_at, updated_at
                             ) VALUES (
-                                :id, :tid, 'Loom Product', 'loom-product', 'DRAFT', 'STANDARD', 'IN',
-                                false, :sgId, 1, now(), now()
+                                :id, :tid, :attrId, 'std', 'Standard', 1, 1, now(), now()
+                            )
+                            """)
+                    .param("id", valId)
+                    .param("tid", tenantId)
+                    .param("attrId", attrId)
+                    .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.product_variants (
+                                id, tenant_id, product_id, sku, option_signature,
+                                price_paise, currency, active, weight_g, version, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, :pid, :sku, :sig, 100000, 'INR', true, 200, 1, now(), now()
+                            )
+                            """)
+                    .param("id", variantId)
+                    .param("tid", tenantId)
+                    .param("pid", productId)
+                    .param("sku", prefix.toUpperCase(java.util.Locale.ROOT) + "-SKU-1")
+                    .param("sig", attrId + "=" + valId)
+                    .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.variant_attribute_values (
+                                id, tenant_id, variant_id, attribute_id, attribute_value_id,
+                                is_variant_axis, created_at
+                            ) VALUES (
+                                :id, :tid, :vid, :aid, :avid, true, now()
                             )
                             """)
                     .param("id", UUID.randomUUID())
-                    .param("tid", s.loomcraft().tenantId())
-                    .param("sgId", loomGuideId)
+                    .param("tid", tenantId)
+                    .param("vid", variantId)
+                    .param("aid", attrId)
+                    .param("avid", valId)
+                    .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.product_images (
+                                id, tenant_id, product_id, variant_id, upload_id,
+                                quarantine_key, alt_text, sort_order, status, active,
+                                expected_content_type, expected_size_bytes, upload_expires_at,
+                                version, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, :pid, :vid, :uid,
+                                :qkey, 'Seeded alt', 0, 'UPLOADING', true,
+                                'image/jpeg', 1024, now() + interval '10 minutes',
+                                1, now(), now()
+                            )
+                            """)
+                    .param("id", mediaId)
+                    .param("tid", tenantId)
+                    .param("pid", productId)
+                    .param("vid", variantId)
+                    .param("uid", UUID.randomUUID())
+                    .param("qkey", "quarantine/" + tenantId + "/" + mediaId + "/init")
                     .update();
             return null;
         });
@@ -447,6 +512,15 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             throws SQLException {
         UUID rowId = UUID.randomUUID();
         String sql = switch (table) {
+            case ATTRIBUTES, ATTRIBUTE_VALUES, PRODUCT_VARIANTS, VARIANT_ATTRIBUTE_VALUES, PRODUCT_IMAGES ->
+                buildCatalogSyntheticSql(table, s, targetTenantId, rowId);
+            default -> buildCoreSyntheticSql(table, s, targetTenantId, rowId);
+        };
+        execSql(conn, sql);
+    }
+
+    private String buildCoreSyntheticSql(TenantRlsTable table, DualTenantScenario s, UUID targetTenantId, UUID rowId) {
+        return switch (table) {
             case TENANT_SETTINGS ->
                 "INSERT INTO public.tenant_settings (id, tenant_id, created_at, updated_at) VALUES ('" + rowId + "', '"
                         + targetTenantId + "', now(), now())";
@@ -497,13 +571,45 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'Probe Product', 'probe-"
                         + rowId.toString().substring(0, 8)
                         + "', 'DRAFT', false, 1, now(), now())";
+            default -> throw new IllegalStateException("Unexpected core table: " + table);
         };
-        execSql(conn, sql);
+    }
+
+    private String buildCatalogSyntheticSql(
+            TenantRlsTable table, DualTenantScenario s, UUID targetTenantId, UUID rowId) {
+        UUID loomId = s.loomcraft().tenantId();
+        return switch (table) {
+            case ATTRIBUTES ->
+                "INSERT INTO public.attributes (id, tenant_id, code, label, type, filterable, variant_axis, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'probe_"
+                        + rowId.toString().substring(0, 8) + "', 'Probe Attr', 'SELECT', false, true, 1, now(), now())";
+            case ATTRIBUTE_VALUES ->
+                "INSERT INTO public.attribute_values (id, tenant_id, attribute_id, code, label, sort_order, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededAttributeIds.get(loomId)
+                        + "', 'pv-" + rowId.toString().substring(0, 8) + "', 'Probe Val', 1, 1, now(), now())";
+            case PRODUCT_VARIANTS ->
+                "INSERT INTO public.product_variants (id, tenant_id, product_id, sku, option_signature, price_paise, currency, active, weight_g, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededProductIds.get(loomId)
+                        + "', 'PSKU-" + rowId.toString().substring(0, 8) + "', 'SIG-" + rowId
+                        + "', 1000, 'INR', true, 100, 1, now(), now())";
+            case VARIANT_ATTRIBUTE_VALUES ->
+                "INSERT INTO public.variant_attribute_values (id, tenant_id, variant_id, attribute_id, attribute_value_id, is_variant_axis, created_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededVariantIds.get(loomId)
+                        + "', '" + seededAttributeIds.get(loomId) + "', '" + seededAttributeValueIds.get(loomId)
+                        + "', true, now())";
+            case PRODUCT_IMAGES ->
+                "INSERT INTO public.product_images (id, tenant_id, product_id, upload_id, quarantine_key, alt_text, sort_order, status, active, expected_content_type, expected_size_bytes, upload_expires_at, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededProductIds.get(loomId)
+                        + "', '" + UUID.randomUUID() + "', 'quarantine/" + targetTenantId + "/" + rowId
+                        + "/u1', 'Probe alt', 0, 'UPLOADING', true, 'image/jpeg', 1024, now() + interval '10 minutes', 1, now(), now())";
+            default -> throw new IllegalStateException("Unexpected catalog table: " + table);
+        };
     }
 
     private void insertCrossTenantCompositeFkViolation(Connection conn, TenantRlsTable table, DualTenantScenario s)
             throws SQLException {
         UUID loomId = s.loomcraft().tenantId();
+        UUID kitId = s.kitroom().tenantId();
         UUID rowId = UUID.randomUUID();
         String sql = switch (table) {
             case SHOPPER_SESSIONS ->
@@ -532,7 +638,26 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 "INSERT INTO public.products (id, tenant_id, title, slug, status, cod_allowed, size_guide_id, version, created_at, updated_at) "
                         + "VALUES ('" + rowId + "', '" + loomId + "', 'Cross SG FK', 'cross-sg-"
                         + rowId.toString().substring(0, 8) + "', 'DRAFT', false, '"
-                        + seededSizeGuideIds.get(s.kitroom().tenantId()) + "', 1, now(), now())";
+                        + seededSizeGuideIds.get(kitId) + "', 1, now(), now())";
+            case ATTRIBUTE_VALUES ->
+                "INSERT INTO public.attribute_values (id, tenant_id, attribute_id, code, label, sort_order, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededAttributeIds.get(kitId)
+                        + "', 'fk-val', 'FK Val', 1, 1, now(), now())";
+            case PRODUCT_VARIANTS ->
+                "INSERT INTO public.product_variants (id, tenant_id, product_id, sku, option_signature, price_paise, currency, active, weight_g, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededProductIds.get(kitId)
+                        + "', 'FK-SKU-" + rowId.toString().substring(0, 8)
+                        + "', 'DEFAULT', 1000, 'INR', true, 100, 1, now(), now())";
+            case VARIANT_ATTRIBUTE_VALUES ->
+                "INSERT INTO public.variant_attribute_values (id, tenant_id, variant_id, attribute_id, attribute_value_id, is_variant_axis, created_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededVariantIds.get(loomId)
+                        + "', '" + seededAttributeIds.get(kitId) + "', '" + seededAttributeValueIds.get(kitId)
+                        + "', true, now())";
+            case PRODUCT_IMAGES ->
+                "INSERT INTO public.product_images (id, tenant_id, product_id, upload_id, quarantine_key, alt_text, sort_order, status, active, expected_content_type, expected_size_bytes, upload_expires_at, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededProductIds.get(kitId)
+                        + "', '" + UUID.randomUUID() + "', 'quarantine/" + loomId + "/" + rowId
+                        + "/u1', 'FK alt', 0, 'UPLOADING', true, 'image/jpeg', 1024, now() + interval '10 minutes', 1, now(), now())";
             default -> throw new IllegalStateException("Unexpected table: " + table);
         };
         execSql(conn, sql);
@@ -560,9 +685,18 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         });
     }
 
-    private void assertDeleteTruncateDenied(Connection conn, String tableName) throws SQLException {
-        assertSqlThrowsUnderSavepoint(conn, () -> execSql(conn, "DELETE FROM public." + tableName));
-        assertSqlThrowsUnderSavepoint(conn, () -> execSql(conn, "TRUNCATE TABLE public." + tableName));
+    private void assertDeleteTruncateIsolation(Connection conn, TenantRlsTable table, UUID loomId) throws SQLException {
+        if (table == TenantRlsTable.VARIANT_ATTRIBUTE_VALUES) {
+            // Join table grants DELETE under FORCE RLS; cross-tenant DELETE deletes 0 rows.
+            try (PreparedStatement ps =
+                    conn.prepareStatement("DELETE FROM public.variant_attribute_values WHERE tenant_id = ?")) {
+                ps.setObject(1, loomId);
+                assertThat(ps.executeUpdate()).isZero();
+            }
+        } else {
+            assertSqlThrowsUnderSavepoint(conn, () -> execSql(conn, "DELETE FROM public." + table.tableName));
+        }
+        assertSqlThrowsUnderSavepoint(conn, () -> execSql(conn, "TRUNCATE TABLE public." + table.tableName));
     }
 
     @FunctionalInterface
