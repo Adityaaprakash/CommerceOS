@@ -1,6 +1,7 @@
 package com.commerceos;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -78,7 +79,9 @@ class ProblemDetailWebTests {
                 .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
                 .andExpect(jsonPath("$.detail").value("An unexpected error occurred."))
                 .andExpect(jsonPath("$.traceId").isNotEmpty())
-                .andExpect(jsonPath("$.traceId").value(not(containsString("bad"))))
+                .andExpect(jsonPath("$.traceId").value(not(containsString("header"))))
+                .andExpect(jsonPath("$.traceId")
+                        .value(matchesPattern("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")))
                 .andExpect(content().string(not(containsString("jdbc:postgresql"))))
                 .andExpect(content().string(not(containsString("secret_pw"))))
                 .andExpect(content().string(not(containsString("IllegalStateException"))))
