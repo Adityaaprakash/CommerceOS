@@ -63,11 +63,13 @@ public class InventoryQueryService {
             UUID tenantId,
             UUID locationIdFilter,
             UUID variantIdFilter,
+            Boolean lowStockFilter,
             String cursor,
             Integer limit) {
         authorizationGuard.requireAnyPermission(actor, tenantId, StockLocationService.INVENTORY_READ_PERMISSIONS);
         int pageSize = normalizeLimit(limit);
-        String fingerprint = "location=" + locationIdFilter + ";variant=" + variantIdFilter;
+        String fingerprint =
+                "location=" + locationIdFilter + ";variant=" + variantIdFilter + ";lowStock=" + lowStockFilter;
         DecodedCursor decoded = cursor == null || cursor.isBlank()
                 ? null
                 : cursorCodec.decodeAndVerify(cursor, tenantId, INVENTORY_CURSOR_SCOPE, fingerprint);
@@ -77,6 +79,7 @@ public class InventoryQueryService {
                     tenantId,
                     locationIdFilter,
                     variantIdFilter,
+                    lowStockFilter,
                     decoded == null ? null : decoded.timestamp(),
                     decoded == null ? null : decoded.id(),
                     pageSize + 1);
@@ -167,6 +170,8 @@ public class InventoryQueryService {
                 item.available(),
                 item.balance().quarantine(),
                 item.balance().threshold(),
+                item.isLowStock(),
+                item.lowStockAlertActive(),
                 item.version(),
                 item.createdAt(),
                 item.updatedAt());

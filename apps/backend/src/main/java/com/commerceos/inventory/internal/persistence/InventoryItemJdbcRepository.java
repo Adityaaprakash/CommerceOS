@@ -38,14 +38,14 @@ public class InventoryItemJdbcRepository {
                 .sql("""
                         INSERT INTO public.inventory_items (
                             id, tenant_id, variant_id, location_id, on_hand, reserved, allocated,
-                            quarantine, threshold, version, created_at, updated_at
+                            quarantine, threshold, low_stock_alert_active, version, created_at, updated_at
                         ) VALUES (
                             :id, :tenantId, :variantId, :locationId, :onHand, :reserved, :allocated,
-                            :quarantine, :threshold, :version, :createdAt, :updatedAt
+                            :quarantine, :threshold, :lowStockAlertActive, :version, :createdAt, :updatedAt
                         )
                         ON CONFLICT (tenant_id, variant_id, location_id) DO NOTHING
                         RETURNING id, tenant_id, variant_id, location_id, on_hand, reserved, allocated,
-                                  quarantine, threshold, version, created_at, updated_at
+                                  quarantine, threshold, low_stock_alert_active, version, created_at, updated_at
                         """)
                 .param("id", item.id())
                 .param("tenantId", item.tenantId())
@@ -56,6 +56,7 @@ public class InventoryItemJdbcRepository {
                 .param("allocated", item.balance().allocated())
                 .param("quarantine", item.balance().quarantine())
                 .param("threshold", item.balance().threshold())
+                .param("lowStockAlertActive", item.lowStockAlertActive())
                 .param("version", item.version())
                 .param("createdAt", toUtcOffset(item.createdAt()))
                 .param("updatedAt", toUtcOffset(item.updatedAt()))
@@ -68,7 +69,7 @@ public class InventoryItemJdbcRepository {
         return jdbcClient
                 .sql("""
                         SELECT id, tenant_id, variant_id, location_id, on_hand, reserved, allocated,
-                               quarantine, threshold, version, created_at, updated_at
+                               quarantine, threshold, low_stock_alert_active, version, created_at, updated_at
                         FROM public.inventory_items
                         WHERE tenant_id = :tenantId AND id = :id
                         """)
@@ -83,7 +84,8 @@ public class InventoryItemJdbcRepository {
         return jdbcClient
                 .sql("""
                         SELECT ii.id, ii.tenant_id, ii.variant_id, ii.location_id, ii.on_hand, ii.reserved,
-                               ii.allocated, ii.quarantine, ii.threshold, ii.version, ii.created_at, ii.updated_at,
+                               ii.allocated, ii.quarantine, ii.threshold, ii.low_stock_alert_active,
+                               ii.version, ii.created_at, ii.updated_at,
                                sl.code AS location_code, sl.name AS location_name, sl.active AS location_active
                         FROM public.inventory_items ii
                         JOIN public.stock_locations sl
@@ -101,7 +103,7 @@ public class InventoryItemJdbcRepository {
         return jdbcClient
                 .sql("""
                         SELECT id, tenant_id, variant_id, location_id, on_hand, reserved, allocated,
-                               quarantine, threshold, version, created_at, updated_at
+                               quarantine, threshold, low_stock_alert_active, version, created_at, updated_at
                         FROM public.inventory_items
                         WHERE tenant_id = :tenantId AND variant_id = :variantId AND location_id = :locationId
                         """)
@@ -120,7 +122,7 @@ public class InventoryItemJdbcRepository {
         return jdbcClient
                 .sql("""
                         SELECT id, tenant_id, variant_id, location_id, on_hand, reserved, allocated,
-                               quarantine, threshold, version, created_at, updated_at
+                               quarantine, threshold, low_stock_alert_active, version, created_at, updated_at
                         FROM public.inventory_items
                         WHERE tenant_id = :tenantId AND location_id = :locationId AND variant_id IN (:variantIds)
                         """)
@@ -136,7 +138,8 @@ public class InventoryItemJdbcRepository {
         return jdbcClient
                 .sql("""
                         SELECT ii.id, ii.tenant_id, ii.variant_id, ii.location_id, ii.on_hand, ii.reserved,
-                               ii.allocated, ii.quarantine, ii.threshold, ii.version, ii.created_at, ii.updated_at,
+                               ii.allocated, ii.quarantine, ii.threshold, ii.low_stock_alert_active,
+                               ii.version, ii.created_at, ii.updated_at,
                                sl.code AS location_code, sl.name AS location_name, sl.active AS location_active
                         FROM public.inventory_items ii
                         JOIN public.stock_locations sl
@@ -161,7 +164,7 @@ public class InventoryItemJdbcRepository {
         return jdbcClient
                 .sql("""
                         SELECT id, tenant_id, variant_id, location_id, on_hand, reserved, allocated,
-                               quarantine, threshold, version, created_at, updated_at
+                               quarantine, threshold, low_stock_alert_active, version, created_at, updated_at
                         FROM public.inventory_items
                         WHERE tenant_id = :tenantId AND id IN (:ids)
                         ORDER BY id ASC
@@ -177,13 +180,15 @@ public class InventoryItemJdbcRepository {
             UUID tenantId,
             UUID locationIdFilter,
             UUID variantIdFilter,
+            Boolean lowStockFilter,
             Instant cursorCreatedAt,
             UUID cursorId,
             int limitPlusOne) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         StringBuilder sql = new StringBuilder("""
                 SELECT ii.id, ii.tenant_id, ii.variant_id, ii.location_id, ii.on_hand, ii.reserved,
-                       ii.allocated, ii.quarantine, ii.threshold, ii.version, ii.created_at, ii.updated_at,
+                       ii.allocated, ii.quarantine, ii.threshold, ii.low_stock_alert_active,
+                       ii.version, ii.created_at, ii.updated_at,
                        sl.code AS location_code, sl.name AS location_name, sl.active AS location_active
                 FROM public.inventory_items ii
                 JOIN public.stock_locations sl
@@ -195,6 +200,12 @@ public class InventoryItemJdbcRepository {
         }
         if (variantIdFilter != null) {
             sql.append(" AND ii.variant_id = :variantId");
+        }
+        if (Boolean.TRUE.equals(lowStockFilter)) {
+            sql.append(
+                    " AND (ii.on_hand::bigint - ii.reserved::bigint - ii.allocated::bigint) <= ii.threshold::bigint");
+        } else if (Boolean.FALSE.equals(lowStockFilter)) {
+            sql.append(" AND (ii.on_hand::bigint - ii.reserved::bigint - ii.allocated::bigint) > ii.threshold::bigint");
         }
         if (cursorCreatedAt != null && cursorId != null) {
             sql.append(
@@ -218,7 +229,12 @@ public class InventoryItemJdbcRepository {
     }
 
     public int applyBalanceUpdate(
-            UUID tenantId, UUID inventoryId, long expectedVersion, InventoryBalance nextBalance, Instant now) {
+            UUID tenantId,
+            UUID inventoryId,
+            long expectedVersion,
+            InventoryBalance nextBalance,
+            boolean lowStockAlertActive,
+            Instant now) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient
                 .sql("""
@@ -228,6 +244,7 @@ public class InventoryItemJdbcRepository {
                             allocated = :allocated,
                             quarantine = :quarantine,
                             threshold = :threshold,
+                            low_stock_alert_active = :lowStockAlertActive,
                             version = version + 1,
                             updated_at = :updatedAt
                         WHERE tenant_id = :tenantId
@@ -247,6 +264,7 @@ public class InventoryItemJdbcRepository {
                 .param("allocated", nextBalance.allocated())
                 .param("quarantine", nextBalance.quarantine())
                 .param("threshold", nextBalance.threshold())
+                .param("lowStockAlertActive", lowStockAlertActive)
                 .param("updatedAt", toUtcOffset(now))
                 .update();
     }
@@ -263,6 +281,7 @@ public class InventoryItemJdbcRepository {
                         rs.getInt("allocated"),
                         rs.getInt("quarantine"),
                         rs.getInt("threshold")),
+                rs.getBoolean("low_stock_alert_active"),
                 rs.getLong("version"),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant(),
                 rs.getObject("updated_at", OffsetDateTime.class).toInstant());

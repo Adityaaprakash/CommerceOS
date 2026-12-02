@@ -99,6 +99,16 @@ class CatalogMigrationUpgradeIntegrationTest {
 
         verifyPhase4AUpgradeV026(kitId, loomId, kitProductId, loomProductId);
 
+        Flyway v027Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("027")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v027Flyway.migrate().migrationsExecuted).isEqualTo(1);
+
+        verifyPhase4BUpgradeV027(kitId, loomId);
+
         Flyway latestFlyway = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
                 .locations("classpath:db/migration")
@@ -108,7 +118,7 @@ class CatalogMigrationUpgradeIntegrationTest {
         assertThat(latestFlyway.migrate().migrationsExecuted).isZero();
         latestFlyway.validate();
 
-        verifyPhase4BUpgradeV027(kitId, loomId);
+        verifyPhase4CUpgradeV028(kitId, loomId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -638,6 +648,88 @@ class CatalogMigrationUpgradeIntegrationTest {
             assertThat(countRows(appConn, "SELECT count(*) FROM public.stock_reservation_groups"))
                     .isZero();
             assertThat(countRows(appConn, "SELECT count(*) FROM public.stock_reservations"))
+                    .isZero();
+            appConn.rollback();
+        }
+    }
+
+    private void verifyPhase4CUpgradeV028(UUID kitId, UUID loomId) throws SQLException {
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+
+            for (UUID tenantId : List.of(kitId, loomId)) {
+                setTenant(appConn, tenantId);
+                assertThat(countRows(appConn, "SELECT count(*) FROM public.inventory_adjustments"))
+                        .isZero();
+            }
+
+            // V028 adds low_stock_alert_active DEFAULT false to existing inventory_items cleanly.
+            setTenant(appConn, kitId);
+            assertThat(countRows(
+                            appConn,
+                            "SELECT count(*) FROM public.inventory_items WHERE low_stock_alert_active = false"))
+                    .isEqualTo(1);
+
+            UUID kitInventoryId = queryUuid(appConn, "SELECT id FROM public.inventory_items LIMIT 1");
+            UUID movId = UUID.randomUUID();
+            UUID adjId = UUID.randomUUID();
+            exec(appConn, """
+                    INSERT INTO public.stock_movements (
+                        id, tenant_id, inventory_id, type, delta_on_hand, delta_reserved,
+                        delta_allocated, delta_quarantine, resulting_on_hand, resulting_reserved,
+                        resulting_allocated, resulting_quarantine, reference_type, reference_id,
+                        actor_type, actor_id, operation_key, reason, occurred_at
+                    ) VALUES (
+                        '%s', '%s', '%s', 'RESTOCK', 3, 0, 0, 0, 12, 0, 0, 0,
+                        'INVENTORY_ADJUSTMENT', '%s', 'MERCHANT_USER', 'mig-owner',
+                        'mig-v028-adj-op', 'V028 upgrade probe', now()
+                    )
+                    """.formatted(movId, kitId, kitInventoryId, adjId));
+            exec(appConn, """
+                    INSERT INTO public.inventory_adjustments (
+                        id, tenant_id, inventory_id, movement_id, reason_code, operation_key,
+                        request_hash, actor_id, inventory_version_after, threshold_after,
+                        low_stock_alert_active, low_stock_alert_triggered, low_stock_event_id, created_at
+                    ) VALUES (
+                        '%s', '%s', '%s', '%s', 'RESTOCK', 'mig-v028-adj-op',
+                        repeat('b', 64), 'mig-owner', 2, 4, false, false, NULL, now()
+                    )
+                    """.formatted(adjId, kitId, kitInventoryId, movId));
+            appConn.commit();
+
+            // App runtime cannot UPDATE or DELETE inventory_adjustments, nor violate event consistency.
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(
+                            appConn,
+                            "UPDATE public.inventory_adjustments SET reason_code = 'COUNT_CORRECTION' WHERE id = '"
+                                    + adjId
+                                    + "'"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            setTenant(appConn, kitId);
+            assertThatThrownBy(
+                            () -> exec(appConn, "DELETE FROM public.inventory_adjustments WHERE id = '" + adjId + "'"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(appConn, """
+                    INSERT INTO public.inventory_adjustments (
+                        id, tenant_id, inventory_id, movement_id, reason_code, operation_key,
+                        request_hash, actor_id, inventory_version_after, threshold_after,
+                        low_stock_alert_active, low_stock_alert_triggered, low_stock_event_id, created_at
+                    ) VALUES (
+                        '%s', '%s', '%s', '%s', 'RESTOCK', 'mig-bad-event',
+                        repeat('c', 64), 'mig-owner', 3, 4, true, true, NULL, now()
+                    )
+                    """.formatted(UUID.randomUUID(), kitId, kitInventoryId, movId)))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            setTenant(appConn, loomId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.inventory_adjustments"))
                     .isZero();
             appConn.rollback();
         }

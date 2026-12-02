@@ -156,6 +156,7 @@ public final class IsolationTestSupport {
                     TRUNCATE TABLE
                         public.stock_reservations,
                         public.stock_reservation_groups,
+                        public.inventory_adjustments,
                         public.stock_movements,
                         public.inventory_items,
                         public.stock_locations,

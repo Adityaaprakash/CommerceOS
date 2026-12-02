@@ -136,6 +136,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         STOCK_LOCATIONS("stock_locations", true, false),
         INVENTORY_ITEMS("inventory_items", true, true),
         STOCK_MOVEMENTS("stock_movements", false, true),
+        INVENTORY_ADJUSTMENTS("inventory_adjustments", false, true),
         STOCK_RESERVATION_GROUPS("stock_reservation_groups", true, false),
         STOCK_RESERVATIONS("stock_reservations", true, true),
         THEMES("themes", true, false),
@@ -171,6 +172,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "categories",
             "collection_products",
             "collections",
+            "inventory_adjustments",
             "inventory_items",
             "memberships",
             "onboarding_states",
@@ -393,6 +395,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededAddonIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededLocationIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededInventoryItemIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededInventoryMovementIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededReservationGroupIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededThemeIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededPageIds = new ConcurrentHashMap<>();
@@ -724,6 +727,47 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     .param("lid", locationId)
                     .param("opKey", "rls-seed-" + prefix + "-" + inventoryItemId)
                     .update();
+            UUID movementId = UUID.randomUUID();
+            seededInventoryMovementIds.put(tenantId, movementId);
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.stock_movements (
+                                id, tenant_id, inventory_id, type,
+                                delta_on_hand, delta_reserved, delta_allocated, delta_quarantine,
+                                resulting_on_hand, resulting_reserved, resulting_allocated, resulting_quarantine,
+                                reference_type, reference_id, actor_type, actor_id,
+                                operation_key, reason, occurred_at
+                            ) VALUES (
+                                :id, :tid, :iid, 'RESTOCK',
+                                2, 0, 0, 0, 17, 2, 1, 0,
+                                'INVENTORY_ADJUSTMENT', :adjRefId, 'MERCHANT_USER', 'rls-merchant',
+                                :opKey, 'RLS adjustment seed movement', now()
+                            )
+                            """)
+                    .param("id", movementId)
+                    .param("tid", tenantId)
+                    .param("iid", inventoryItemId)
+                    .param("adjRefId", movementId)
+                    .param("opKey", "rls-adj-mov-" + prefix + "-" + movementId)
+                    .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.inventory_adjustments (
+                                id, tenant_id, inventory_id, movement_id, reason_code, operation_key,
+                                request_hash, actor_id, inventory_version_after, threshold_after,
+                                low_stock_alert_active, low_stock_alert_triggered, low_stock_event_id, created_at
+                            ) VALUES (
+                                :id, :tid, :iid, :mid, 'RESTOCK', :opKey,
+                                repeat('a', 64), 'rls-merchant', 2, 5,
+                                false, false, NULL, now()
+                            )
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", tenantId)
+                    .param("iid", inventoryItemId)
+                    .param("mid", movementId)
+                    .param("opKey", "rls-adj-" + prefix + "-" + movementId)
+                    .update();
             UUID reservationGroupId = UUID.randomUUID();
             seededReservationGroupIds.put(tenantId, reservationGroupId);
             jdbcClient
@@ -856,7 +900,12 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     COLLECTION_PRODUCTS,
                     ADDON_DEFINITIONS,
                     PRODUCT_ADDONS -> buildCatalogSyntheticSql(table, s, targetTenantId, rowId);
-            case STOCK_LOCATIONS, INVENTORY_ITEMS, STOCK_MOVEMENTS, STOCK_RESERVATION_GROUPS, STOCK_RESERVATIONS ->
+            case STOCK_LOCATIONS,
+                    INVENTORY_ITEMS,
+                    STOCK_MOVEMENTS,
+                    INVENTORY_ADJUSTMENTS,
+                    STOCK_RESERVATION_GROUPS,
+                    STOCK_RESERVATIONS ->
                 buildInventorySyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case THEMES, PAGES, PAGE_SECTIONS -> buildStorefrontSyntheticSql(table, s, targetTenantId, rowId);
             default -> buildCoreSyntheticSql(table, s, targetTenantId, rowId);
@@ -989,6 +1038,11 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededInventoryItemIds.get(loomId)
                         + "', 'RESTOCK', 1, 0, 0, 0, 16, 2, 1, 0, 'PROBE', 'SYSTEM', 'probe', 'probe-" + rowId
                         + "', 'Probe adjustment', now())";
+            case INVENTORY_ADJUSTMENTS ->
+                "INSERT INTO public.inventory_adjustments (id, tenant_id, inventory_id, movement_id, reason_code, operation_key, request_hash, actor_id, inventory_version_after, threshold_after, low_stock_alert_active, low_stock_alert_triggered, low_stock_event_id, created_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededInventoryItemIds.get(loomId)
+                        + "', '" + seededInventoryMovementIds.get(loomId) + "', 'RESTOCK', 'probe-adj-" + rowId
+                        + "', repeat('c', 64), 'probe-actor', 2, 5, false, false, NULL, now())";
             case STOCK_RESERVATION_GROUPS ->
                 "INSERT INTO public.stock_reservation_groups (id, tenant_id, operation_key, request_hash, order_id, status, expires_at, resolved_at, created_at, updated_at) "
                         + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'probe-res-grp-" + rowId
@@ -1129,6 +1183,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     PRODUCT_ADDONS,
                     INVENTORY_ITEMS,
                     STOCK_MOVEMENTS,
+                    INVENTORY_ADJUSTMENTS,
                     STOCK_RESERVATIONS,
                     PAGES,
                     PAGE_SECTIONS -> buildAddonAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
@@ -1157,6 +1212,11 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededInventoryItemIds.get(kitId)
                         + "', 'RESTOCK', 1, 0, 0, 0, 16, 2, 1, 0, 'FK_PROBE', 'SYSTEM', 'fk-probe', 'fk-" + rowId
                         + "', 'Cross-tenant FK probe', now())";
+            case INVENTORY_ADJUSTMENTS ->
+                "INSERT INTO public.inventory_adjustments (id, tenant_id, inventory_id, movement_id, reason_code, operation_key, request_hash, actor_id, inventory_version_after, threshold_after, low_stock_alert_active, low_stock_alert_triggered, low_stock_event_id, created_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededInventoryItemIds.get(kitId)
+                        + "', '" + seededInventoryMovementIds.get(kitId) + "', 'RESTOCK', 'fk-adj-" + rowId
+                        + "', repeat('d', 64), 'fk-probe', 2, 5, false, false, NULL, now())";
             case STOCK_RESERVATIONS ->
                 "INSERT INTO public.stock_reservations (id, tenant_id, reservation_id, inventory_id, quantity, status, expires_at, operation_key, created_at, updated_at) "
                         + "VALUES ('" + rowId + "', '" + loomId + "', '"

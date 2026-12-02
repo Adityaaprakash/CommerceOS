@@ -160,7 +160,7 @@ public class MerchantAuthorizationGuard {
         Objects.requireNonNull(requiredPermission, "requiredPermission must not be null");
 
         TenantRecord tenant = tenancyRepository
-                .lockTenantById(tenantId)
+                .lockTenantForAuthorization(tenantId)
                 .orElseThrow(() ->
                         CommerceOsException.of(ApiErrorCode.MEMBERSHIP_REQUIRED, "Workspace tenant was not found."));
         if (tenant.status() == TenantStatus.ARCHIVED) {

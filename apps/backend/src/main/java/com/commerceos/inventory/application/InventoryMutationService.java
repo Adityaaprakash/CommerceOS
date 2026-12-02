@@ -4,6 +4,8 @@ import com.commerceos.inventory.application.InventoryDtos.StockMutationEntry;
 import com.commerceos.inventory.domain.InventoryBalance;
 import com.commerceos.inventory.domain.InventoryInputPolicy;
 import com.commerceos.inventory.domain.InventoryItem;
+import com.commerceos.inventory.domain.LowStockAlertPolicy;
+import com.commerceos.inventory.domain.LowStockAlertPolicy.AlertTransition;
 import com.commerceos.inventory.domain.StockMovement;
 import com.commerceos.inventory.domain.StockMovementDelta;
 import com.commerceos.inventory.internal.persistence.InventoryItemJdbcRepository;
@@ -29,27 +31,34 @@ import org.springframework.stereotype.Service;
 
 /**
  * Internal atomic stock mutation engine pairing deterministic ascending {@code FOR UPDATE} row
- * locks with conditional balance updates and immutable {@code stock_movements} ledger inserts in
- * one PostgreSQL transaction. Does not expose HTTP adjustment or reservation endpoints directly.
+ * locks with conditional balance updates, immutable {@code stock_movements} ledger inserts, and
+ * centralized low-stock outbox alert evaluation in one PostgreSQL transaction.
  */
 @Service
 public class InventoryMutationService {
 
     private final InventoryItemJdbcRepository itemRepository;
     private final StockMovementJdbcRepository movementRepository;
+    private final LowStockAlertCoordinator lowStockAlertCoordinator;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final Clock clock;
 
     public InventoryMutationService(
             InventoryItemJdbcRepository itemRepository,
             StockMovementJdbcRepository movementRepository,
+            LowStockAlertCoordinator lowStockAlertCoordinator,
             TenantTransactionExecutor tenantTxExecutor,
             Clock clock) {
         this.itemRepository = Objects.requireNonNull(itemRepository, "itemRepository must not be null");
         this.movementRepository = Objects.requireNonNull(movementRepository, "movementRepository must not be null");
+        this.lowStockAlertCoordinator =
+                Objects.requireNonNull(lowStockAlertCoordinator, "lowStockAlertCoordinator must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
+
+    public record AppliedStockMutation(
+            InventoryItem updatedItem, StockMovement movement, boolean lowStockAlertTriggered, UUID lowStockEventId) {}
 
     public InventoryItem applyMutation(UUID tenantId, ActorType actorType, String actorId, StockMutationEntry entry) {
         Objects.requireNonNull(entry, "entry must not be null");
@@ -59,9 +68,17 @@ public class InventoryMutationService {
 
     /**
      * Applies one or more stock mutations atomically using canonical ascending {@code inventoryId}
-     * {@code FOR UPDATE} row locks. Rejecting any item rolls back all balances and ledger entries.
+     * {@code FOR UPDATE} row locks. Rejecting any item rolls back all balances, ledger entries, and
+     * outbox alert events.
      */
     public List<InventoryItem> applyMutationsAtomically(
+            UUID tenantId, ActorType actorType, String actorId, List<StockMutationEntry> entries) {
+        return applyMutationsWithDetailsAtomically(tenantId, actorType, actorId, entries).stream()
+                .map(AppliedStockMutation::updatedItem)
+                .toList();
+    }
+
+    public List<AppliedStockMutation> applyMutationsWithDetailsAtomically(
             UUID tenantId, ActorType actorType, String actorId, List<StockMutationEntry> entries) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(actorType, "actorType must not be null");
@@ -90,18 +107,19 @@ public class InventoryMutationService {
             }
 
             Instant now = clock.instant();
-            List<InventoryItem> updatedResults = new ArrayList<>(entries.size());
+            List<AppliedStockMutation> updatedResults = new ArrayList<>(entries.size());
             for (StockMutationEntry entry : entries) {
                 InventoryItem current = currentById.get(entry.inventoryId());
-                InventoryItem updated = executeSingleLockedStep(tenantId, current, entry, actorType, cleanActorId, now);
-                currentById.put(entry.inventoryId(), updated);
-                updatedResults.add(updated);
+                AppliedStockMutation applied =
+                        executeSingleLockedStep(tenantId, current, entry, actorType, cleanActorId, now);
+                currentById.put(entry.inventoryId(), applied.updatedItem());
+                updatedResults.add(applied);
             }
             return List.copyOf(updatedResults);
         });
     }
 
-    private InventoryItem executeSingleLockedStep(
+    private AppliedStockMutation executeSingleLockedStep(
             UUID tenantId,
             InventoryItem current,
             StockMutationEntry entry,
@@ -112,15 +130,17 @@ public class InventoryMutationService {
                 entry.deltaOnHand(), entry.deltaReserved(), entry.deltaAllocated(), entry.deltaQuarantine());
         delta.validateForType(entry.type());
         InventoryBalance nextBalance = current.balance().applyDelta(delta);
+        AlertTransition transition = LowStockAlertPolicy.evaluateTransition(current.lowStockAlertActive(), nextBalance);
 
-        int updatedRows =
-                itemRepository.applyBalanceUpdate(tenantId, current.id(), current.version(), nextBalance, now);
+        int updatedRows = itemRepository.applyBalanceUpdate(
+                tenantId, current.id(), current.version(), nextBalance, transition.nextAlertActive(), now);
         if (updatedRows != 1) {
             throw CommerceOsException.of(
                     ApiErrorCode.STOCK_UNAVAILABLE,
                     "Inventory balance update failed availability or version check for " + current.id() + ".");
         }
 
+        String opKey = entry.operationKey().trim();
         StockMovement movement = new StockMovement(
                 UUID.randomUUID(),
                 tenantId,
@@ -135,25 +155,35 @@ public class InventoryMutationService {
                 entry.referenceId(),
                 actorType,
                 cleanActorId,
-                entry.operationKey().trim(),
+                opKey,
                 entry.reason().trim(),
                 now);
         try {
             movementRepository.insert(movement);
         } catch (DuplicateKeyException ex) {
-            throw CommerceOsException.conflict(
-                    "Duplicate inventory operation key '" + entry.operationKey().trim() + "'.");
+            throw CommerceOsException.conflict("Duplicate inventory operation key '" + opKey + "'.");
         }
 
-        return new InventoryItem(
+        InventoryItem updatedItem = new InventoryItem(
                 current.id(),
                 current.tenantId(),
                 current.variantId(),
                 current.locationId(),
                 nextBalance,
+                transition.nextAlertActive(),
                 current.version() + 1L,
                 current.createdAt(),
                 now);
+        UUID eventId = lowStockAlertCoordinator
+                .recordTransition(
+                        tenantId,
+                        current.lowStockAlertActive(),
+                        updatedItem,
+                        entry.type().name(),
+                        opKey,
+                        now)
+                .orElse(null);
+        return new AppliedStockMutation(updatedItem, movement, transition.triggered(), eventId);
     }
 
     private static String validateMutationBatchInputs(String actorId, List<StockMutationEntry> entries) {

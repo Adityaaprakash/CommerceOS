@@ -288,6 +288,20 @@ public class TenancyJdbcRepository {
                 .optional();
     }
 
+    /**
+     * Acquires a PostgreSQL {@code FOR SHARE} row lock on {@code tenants} so concurrent tenant
+     * suspension/archival updates ({@code FOR NO KEY UPDATE}/{@code FOR UPDATE}) serialize with
+     * authorization checks while remaining compatible with concurrent SKU operations and child FK
+     * {@code FOR KEY SHARE} inserts ({@code outbox_events}, {@code audit_logs}, reservations).
+     */
+    public Optional<TenantRecord> lockTenantForAuthorization(UUID tenantId) {
+        return jdbcClient
+                .sql("SELECT * FROM public.tenants WHERE id = :tenantId FOR SHARE")
+                .param("tenantId", tenantId)
+                .query((rs, rowNum) -> mapTenant(rs))
+                .optional();
+    }
+
     public Optional<GstRegistrationType> findGstRegistrationType(UUID tenantId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient

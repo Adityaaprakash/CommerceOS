@@ -42,6 +42,7 @@ public class InventoryInitializationService {
     private final StockLocationJdbcRepository locationRepository;
     private final InventoryItemJdbcRepository itemRepository;
     private final StockMovementJdbcRepository movementRepository;
+    private final LowStockAlertCoordinator lowStockAlertCoordinator;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final AuditRecorder auditRecorder;
     private final Clock clock;
@@ -51,6 +52,7 @@ public class InventoryInitializationService {
             StockLocationJdbcRepository locationRepository,
             InventoryItemJdbcRepository itemRepository,
             StockMovementJdbcRepository movementRepository,
+            LowStockAlertCoordinator lowStockAlertCoordinator,
             TenantTransactionExecutor tenantTxExecutor,
             AuditRecorder auditRecorder,
             Clock clock) {
@@ -58,6 +60,8 @@ public class InventoryInitializationService {
         this.locationRepository = Objects.requireNonNull(locationRepository, "locationRepository must not be null");
         this.itemRepository = Objects.requireNonNull(itemRepository, "itemRepository must not be null");
         this.movementRepository = Objects.requireNonNull(movementRepository, "movementRepository must not be null");
+        this.lowStockAlertCoordinator =
+                Objects.requireNonNull(lowStockAlertCoordinator, "lowStockAlertCoordinator must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
@@ -195,15 +199,10 @@ public class InventoryInitializationService {
                                 "/locationId", "Stock location not found in tenant.", "LOCATION_NOT_FOUND"))));
 
         Instant now = clock.instant();
+        InventoryBalance initialBalance = new InventoryBalance(openingOnHand, 0, 0, 0, threshold);
+        boolean initialLowStockAlert = threshold > 0 && openingOnHand > 0 && openingOnHand <= threshold;
         InventoryItem candidate = new InventoryItem(
-                UUID.randomUUID(),
-                tenantId,
-                variantId,
-                locationId,
-                new InventoryBalance(openingOnHand, 0, 0, 0, threshold),
-                1L,
-                now,
-                now);
+                UUID.randomUUID(), tenantId, variantId, locationId, initialBalance, initialLowStockAlert, 1L, now, now);
 
         Optional<InventoryItem> insertedOpt = itemRepository.insertIfAbsent(candidate);
         if (insertedOpt.isPresent()) {
@@ -226,6 +225,10 @@ public class InventoryInitializationService {
                     opKey,
                     reason,
                     now));
+            if (initialLowStockAlert) {
+                lowStockAlertCoordinator.recordTransition(
+                        tenantId, false, inserted, StockMovementType.INITIALIZE.name(), opKey, now);
+            }
             auditRecorder.recordTenant(new TenantAuditEntry(
                     tenantId,
                     actorId,

@@ -772,6 +772,40 @@
         "required": ["email", "systemRole"],
         "type": "object"
       },
+      "CreateStockAdjustmentRequest": {
+        "description": "Request to execute an idempotent reasoned manual inventory adjustment.",
+        "properties": {
+          "bucket": {
+            "description": "Optional target bucket (ON_HAND default; QUARANTINE allowed for DAMAGE_WRITE_OFF).",
+            "enum": ["ON_HAND", "QUARANTINE"],
+            "type": "string"
+          },
+          "inventoryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "operationKey": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          },
+          "quantityDelta": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": "string"
+          },
+          "reasonCode": {
+            "enum": ["RESTOCK", "COUNT_CORRECTION", "DAMAGE_WRITE_OFF", "QUARANTINE_MOVE"],
+            "type": "string"
+          }
+        },
+        "required": ["inventoryId", "operationKey", "quantityDelta", "reason", "reasonCode"],
+        "type": "object"
+      },
       "CreateSupportGrantRequest": {
         "description": "Request to initiate a temporary scoped support grant (<= 60 minutes).",
         "properties": {
@@ -973,6 +1007,106 @@
         },
         "type": "object"
       },
+      "InventoryAdjustmentResponse": {
+        "description": "Result of a manual inventory adjustment including ledger movement and low-stock state.",
+        "properties": {
+          "adjustmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "deltaAllocated": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "deltaOnHand": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "deltaQuarantine": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "deltaReserved": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "inventoryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "locationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lowStock": {
+            "type": "boolean"
+          },
+          "lowStockAlertActive": {
+            "type": "boolean"
+          },
+          "lowStockAlertTriggered": {
+            "type": "boolean"
+          },
+          "lowStockEventId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "movementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "operationKey": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "enum": ["RESTOCK", "COUNT_CORRECTION", "DAMAGE_WRITE_OFF", "QUARANTINE_MOVE"],
+            "type": "string"
+          },
+          "resultingAllocated": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "resultingAvailable": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "resultingOnHand": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "resultingQuarantine": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "resultingReserved": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "threshold": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "InventoryItemResponse": {
         "description": "Authoritative inventory balance snapshot for a tracked catalog variant at a stock location.",
         "properties": {
@@ -1001,6 +1135,12 @@
           },
           "locationName": {
             "type": "string"
+          },
+          "lowStock": {
+            "type": "boolean"
+          },
+          "lowStockAlertActive": {
+            "type": "boolean"
           },
           "onHand": {
             "format": "int32",
@@ -3214,6 +3354,18 @@
         },
         "type": "object"
       },
+      "UpdateInventoryThresholdRequest": {
+        "description": "Request to update an inventory item low-stock threshold (requires If-Match ETag version).",
+        "properties": {
+          "threshold": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["threshold"],
+        "type": "object"
+      },
       "UpdateProductImageRequest": {
         "description": "Partial update request for product image metadata (requires If-Match; processing states are server-owned).",
         "properties": {
@@ -5053,6 +5205,14 @@
           },
           {
             "in": "query",
+            "name": "lowStock",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "cursor",
             "required": false,
             "schema": {
@@ -5081,7 +5241,47 @@
             "description": "OK"
           }
         },
-        "summary": "List tenant inventory balances with deterministic keyset pagination",
+        "summary": "List tenant inventory balances with deterministic keyset pagination and low-stock filtering",
+        "tags": ["Merchant Inventory"]
+      }
+    },
+    "/api/v1/merchant/inventory/adjustments": {
+      "post": {
+        "operationId": "adjustInventory",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStockAdjustmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryAdjustmentResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Execute an idempotent reasoned manual inventory adjustment with commitment-floor enforcement",
         "tags": ["Merchant Inventory"]
       }
     },
@@ -5177,6 +5377,63 @@
           }
         },
         "summary": "List paginated immutable stock movement history for an inventory item",
+        "tags": ["Merchant Inventory"]
+      }
+    },
+    "/api/v1/merchant/inventory/{inventoryId}/threshold": {
+      "patch": {
+        "operationId": "updateThreshold",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "inventoryId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInventoryThresholdRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Update an inventory item's low-stock threshold (requires If-Match ETag version)",
         "tags": ["Merchant Inventory"]
       }
     },
@@ -7198,10 +7455,6 @@
       "name": "Authentication"
     },
     {
-      "description": "Tenant-scoped inventory balances, stock movements, and locations",
-      "name": "Merchant Inventory"
-    },
-    {
       "description": "Dual-control time-bounded platform support grant workflows",
       "name": "Platform Support Grants"
     },
@@ -7248,6 +7501,10 @@
     {
       "description": "Domain-neutral product catalog, metadata, and lifecycle APIs",
       "name": "Merchant Products"
+    },
+    {
+      "description": "Tenant-scoped inventory balances, stock movements, manual adjustments, thresholds, and locations",
+      "name": "Merchant Inventory"
     }
   ]
 }

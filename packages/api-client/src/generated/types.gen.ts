@@ -353,6 +353,21 @@ export type CreateStaffInvitationRequest = {
 };
 
 /**
+ * Request to execute an idempotent reasoned manual inventory adjustment.
+ */
+export type CreateStockAdjustmentRequest = {
+  /**
+   * Optional target bucket (ON_HAND default; QUARANTINE allowed for DAMAGE_WRITE_OFF).
+   */
+  bucket?: "ON_HAND" | "QUARANTINE";
+  inventoryId: string;
+  operationKey: string;
+  quantityDelta: number;
+  reason: string;
+  reasonCode: "RESTOCK" | "COUNT_CORRECTION" | "DAMAGE_WRITE_OFF" | "QUARANTINE_MOVE";
+};
+
+/**
  * Request to initiate a temporary scoped support grant (<= 60 minutes).
  */
 export type CreateSupportGrantRequest = {
@@ -435,6 +450,37 @@ export type InitiateMediaUploadResponse = {
 };
 
 /**
+ * Result of a manual inventory adjustment including ledger movement and low-stock state.
+ */
+export type InventoryAdjustmentResponse = {
+  adjustmentId?: string;
+  deltaAllocated?: number;
+  deltaOnHand?: number;
+  deltaQuarantine?: number;
+  deltaReserved?: number;
+  idempotentReplay?: boolean;
+  inventoryId?: string;
+  locationId?: string;
+  lowStock?: boolean;
+  lowStockAlertActive?: boolean;
+  lowStockAlertTriggered?: boolean;
+  lowStockEventId?: string;
+  movementId?: string;
+  occurredAt?: string;
+  operationKey?: string;
+  reason?: string;
+  reasonCode?: "RESTOCK" | "COUNT_CORRECTION" | "DAMAGE_WRITE_OFF" | "QUARANTINE_MOVE";
+  resultingAllocated?: number;
+  resultingAvailable?: number;
+  resultingOnHand?: number;
+  resultingQuarantine?: number;
+  resultingReserved?: number;
+  threshold?: number;
+  variantId?: string;
+  version?: number;
+};
+
+/**
  * Authoritative inventory balance snapshot for a tracked catalog variant at a stock location.
  */
 export type InventoryItemResponse = {
@@ -445,6 +491,8 @@ export type InventoryItemResponse = {
   locationCode?: string;
   locationId?: string;
   locationName?: string;
+  lowStock?: boolean;
+  lowStockAlertActive?: boolean;
   onHand?: number;
   productId?: string;
   productTitle?: string;
@@ -1376,6 +1424,13 @@ export type UpdateCollectionRequest = {
 };
 
 /**
+ * Request to update an inventory item low-stock threshold (requires If-Match ETag version).
+ */
+export type UpdateInventoryThresholdRequest = {
+  threshold: number;
+};
+
+/**
  * Partial update request for product image metadata (requires If-Match; processing states are server-owned).
  */
 export type UpdateProductImageRequest = {
@@ -2249,6 +2304,7 @@ export type ListInventoryData = {
   query?: {
     locationId?: string;
     variantId?: string;
+    lowStock?: boolean;
     cursor?: string;
     limit?: number;
   };
@@ -2263,6 +2319,25 @@ export type ListInventoryResponses = {
 };
 
 export type ListInventoryResponse = ListInventoryResponses[keyof ListInventoryResponses];
+
+export type AdjustInventoryData = {
+  body: CreateStockAdjustmentRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/inventory/adjustments";
+};
+
+export type AdjustInventoryResponses = {
+  /**
+   * OK
+   */
+  200: InventoryAdjustmentResponse;
+};
+
+export type AdjustInventoryResponse = AdjustInventoryResponses[keyof AdjustInventoryResponses];
 
 export type GetInventoryItemData = {
   body?: never;
@@ -2308,6 +2383,28 @@ export type ListMovementsResponses = {
 };
 
 export type ListMovementsResponse = ListMovementsResponses[keyof ListMovementsResponses];
+
+export type UpdateThresholdData = {
+  body: UpdateInventoryThresholdRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    inventoryId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/inventory/{inventoryId}/threshold";
+};
+
+export type UpdateThresholdResponses = {
+  /**
+   * OK
+   */
+  200: InventoryItemResponse;
+};
+
+export type UpdateThresholdResponse = UpdateThresholdResponses[keyof UpdateThresholdResponses];
 
 export type InitiateUploadData = {
   body: InitiateMediaUploadRequest;
