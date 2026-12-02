@@ -79,16 +79,26 @@ class CatalogMigrationUpgradeIntegrationTest {
 
         verifyPhase3CUpgradeV021(kitId, loomId, kitProductId, loomProductId);
 
+        Flyway v023Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("023")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v023Flyway.migrate().migrationsExecuted).isEqualTo(2);
+
+        verifyPhase3DUpgradeV023(kitId, loomId, kitProductId, loomProductId);
+
         Flyway latestFlyway = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
                 .locations("classpath:db/migration")
                 .validateOnMigrate(true)
                 .load();
-        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(2);
+        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(3);
         assertThat(latestFlyway.migrate().migrationsExecuted).isZero();
         latestFlyway.validate();
 
-        verifyPhase3DUpgradeV023(kitId, loomId, kitProductId, loomProductId);
+        verifyPhase4AUpgradeV026(kitId, loomId, kitProductId, loomProductId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -393,6 +403,120 @@ class CatalogMigrationUpgradeIntegrationTest {
                     .isZero();
             assertThat(countRows(appConn, "SELECT count(*) FROM public.products"))
                     .isZero();
+        }
+    }
+
+    private void verifyPhase4AUpgradeV026(UUID kitId, UUID loomId, UUID kitProductId, UUID loomProductId)
+            throws SQLException {
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+
+            // Migration V024-V026 must NEVER fabricate stock locations, inventory items, or movements.
+            for (UUID tenantId : List.of(kitId, loomId)) {
+                setTenant(appConn, tenantId);
+                assertThat(countRows(appConn, "SELECT count(*) FROM public.products"))
+                        .isEqualTo(1);
+                assertThat(countRows(appConn, "SELECT count(*) FROM public.stock_locations"))
+                        .isZero();
+                assertThat(countRows(appConn, "SELECT count(*) FROM public.inventory_items"))
+                        .isZero();
+                assertThat(countRows(appConn, "SELECT count(*) FROM public.stock_movements"))
+                        .isZero();
+            }
+
+            // Single active stock location per tenant + India address/PIN checks + append-only ledger checks.
+            setTenant(appConn, kitId);
+            UUID kitLocId = UUID.randomUUID();
+            UUID secondLocId = UUID.randomUUID();
+            exec(appConn, """
+                    INSERT INTO public.stock_locations (
+                        id, tenant_id, code, name, address_line1, city, state_code,
+                        postal_code, country_code, active, version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', 'primary', 'Primary WH', '12 Residency Rd', 'Bengaluru', 'KA',
+                        '560025', 'IN', true, 1, now(), now()
+                    )
+                    """.formatted(kitLocId, kitId));
+            appConn.commit();
+
+            // Second active location for same tenant violates uk_stock_locations_single_active.
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(appConn, """
+                    INSERT INTO public.stock_locations (
+                        id, tenant_id, code, name, address_line1, city, state_code,
+                        postal_code, country_code, active, version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', 'secondary', 'Second WH', '13 Residency Rd', 'Bengaluru', 'KA',
+                        '560025', 'IN', true, 1, now(), now()
+                    )
+                    """.formatted(secondLocId, kitId)))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            // Insert a variant for kitProductId and verify inventory_item + stock_movement constraints.
+            setTenant(appConn, kitId);
+            UUID kitVariantId = UUID.randomUUID();
+            exec(appConn, """
+                    INSERT INTO public.product_variants (
+                        id, tenant_id, product_id, sku, option_signature,
+                        price_paise, currency, active, weight_g, version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', '%s', 'KIT-MIG-01', 'DEFAULT',
+                        149900, 'INR', true, 220, 1, now(), now()
+                    )
+                    """.formatted(kitVariantId, kitId, kitProductId));
+            UUID itemId = UUID.randomUUID();
+            exec(appConn, """
+                    INSERT INTO public.inventory_items (
+                        id, tenant_id, variant_id, location_id,
+                        on_hand, reserved, allocated, quarantine, threshold, version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', '%s', '%s', 10, 3, 2, 1, 2, 1, now(), now()
+                    )
+                    """.formatted(itemId, kitId, kitVariantId, kitLocId));
+            UUID movId = UUID.randomUUID();
+            exec(appConn, """
+                    INSERT INTO public.stock_movements (
+                        id, tenant_id, inventory_id, type,
+                        delta_on_hand, delta_reserved, delta_allocated, delta_quarantine,
+                        resulting_on_hand, resulting_reserved, resulting_allocated, resulting_quarantine,
+                        reference_type, actor_type, actor_id, operation_key, reason, occurred_at
+                    ) VALUES (
+                        '%s', '%s', '%s', 'INITIALIZE',
+                        0, 0, 0, 0, 10, 3, 2, 1,
+                        'MIGRATION_TEST', 'SYSTEM', 'upgrade-test', 'mig-v026-op', 'Initial stock record', now()
+                    )
+                    """.formatted(movId, kitId, itemId));
+            appConn.commit();
+
+            // App runtime cannot UPDATE or DELETE stock_movements, nor violate on_hand >= reserved + allocated.
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() ->
+                            exec(appConn, "UPDATE public.inventory_items SET on_hand = 4 WHERE id = '" + itemId + "'"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(
+                            appConn, "UPDATE public.stock_movements SET reason = 'Mutated' WHERE id = '" + movId + "'"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.stock_movements WHERE id = '" + movId + "'"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            // Loomcraft context cannot see Kitroom stock_locations or inventory_items.
+            setTenant(appConn, loomId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.stock_locations"))
+                    .isZero();
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.inventory_items"))
+                    .isZero();
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.stock_movements"))
+                    .isZero();
+            appConn.rollback();
         }
     }
 

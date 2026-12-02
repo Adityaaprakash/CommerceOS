@@ -64,9 +64,9 @@ Status: Phase 0 remediated logical design v0.2 (not executable DDL). Final Flywa
 | `product_categories` | `product_id`, `category_id` scoped FKs; U pair |
 | `collections` | `slug` U, `title`, `description`, `status`, `revision` |
 | `collection_products` | `collection_id`, `product_id` scoped FKs, `position`; U pair |
-| `stock_locations` | `code` U, `name`, `address_line1`, `city`, `state_code`, `postal_code`, `active`; partial U single active in v1 |
+| `stock_locations` | `code` U, `name`, `address_line1`, `address_line2`, `city`, `state_code`, `postal_code`, `country_code` (`'IN'`), `active`, `version`; partial U single active in v1 |
 | `inventory_items` | `variant_id`, `location_id` scoped FKs, `on_hand`, `reserved`, `allocated`, `quarantine`, `threshold`, `version`; U `(tenant_id, variant_id, location_id)`; CHECK `>=0` and `on_hand >= reserved + allocated` |
-| `stock_movements` | `inventory_id` scoped FK, `delta_on_hand`, `delta_reserved`, `delta_allocated`, `delta_quarantine`, `type`, `reference_type`, `reference_id`, `actor`, `operation_key` U, `occurred_at`; append-only |
+| `stock_movements` | `inventory_id` scoped FK, `type`, `delta_on_hand`, `delta_reserved`, `delta_allocated`, `delta_quarantine`, `resulting_on_hand`, `resulting_reserved`, `resulting_allocated`, `resulting_quarantine`, `reference_type`, `reference_id`, `actor_type`, `actor_id`, `operation_key` U, `reason`, `occurred_at`; append-only (`SELECT, INSERT` only for `app_runtime`) |
 | `stock_reservations` | `order_id`, `order_item_id`, `order_item_addon_id` optional scoped FKs, `inventory_id` scoped FK, `quantity` > 0, `status` (`ACTIVE\|ALLOCATED\|RELEASED\|EXPIRED`), `expires_at`, `operation_key` U |
 | `customers` | `shopper_identity_id` optional scoped FK, `normalized_email`, `display_name`, `phone`, `marketing_consent`, `anonymized_at`; partial U `(tenant_id, shopper_identity_id) WHERE shopper_identity_id IS NOT NULL` |
 | `customer_addresses` | `customer_id` scoped FK, `recipient_name`, `phone`, `line1`, `line2`, `city`, `state_code`, `postal_code`, `country` (`'IN'`), `default_flag` |

@@ -18,7 +18,9 @@ import com.commerceos.catalog.domain.ProductVariant;
 import com.commerceos.catalog.internal.persistence.ProductJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductVariantJdbcRepository;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -74,6 +76,14 @@ public class CatalogReadFacade {
             boolean active,
             int weightG) {}
 
+    public record VariantSummary(
+            UUID variantId,
+            UUID productId,
+            String productTitle,
+            String sku,
+            boolean variantActive,
+            ProductStatus productStatus) {}
+
     public Optional<ProductSnapshot> findProductSnapshot(UUID tenantId, UUID productId) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(productId, "productId must not be null");
@@ -87,6 +97,28 @@ public class CatalogReadFacade {
         return tenantTxExecutor.executeInTenantReadOnlyTransaction(
                 tenantId,
                 () -> variantRepository.findById(tenantId, variantId).map(CatalogReadFacade::toVariantSnapshot));
+    }
+
+    public Map<UUID, VariantSummary> findVariantSummariesByIds(UUID tenantId, List<UUID> variantIds) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (variantIds == null || variantIds.isEmpty()) {
+            return Map.of();
+        }
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            Map<UUID, ProductVariantJdbcRepository.VariantMetadataRow> raw =
+                    variantRepository.findVariantMetadataMap(tenantId, variantIds);
+            Map<UUID, VariantSummary> summaries = new LinkedHashMap<>(raw.size());
+            raw.forEach((id, row) -> summaries.put(
+                    id,
+                    new VariantSummary(
+                            row.variantId(),
+                            row.productId(),
+                            row.productTitle(),
+                            row.sku(),
+                            row.variantActive(),
+                            row.productStatus())));
+            return Map.copyOf(summaries);
+        });
     }
 
     public boolean isProductPublished(UUID tenantId, UUID productId) {

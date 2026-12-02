@@ -119,17 +119,32 @@ public class MerchantAuthorizationGuard {
     public AuthorizedMerchantWorkspace requirePermission(
             AuthenticatedActor actor, UUID tenantId, WorkspacePermission requiredPermission) {
         Objects.requireNonNull(requiredPermission, "requiredPermission must not be null");
+        return requireAnyPermission(actor, tenantId, Set.of(requiredPermission));
+    }
+
+    public AuthorizedMerchantWorkspace requireAnyPermission(
+            AuthenticatedActor actor, UUID tenantId, Set<WorkspacePermission> allowedPermissions) {
+        if (allowedPermissions == null || allowedPermissions.isEmpty()) {
+            throw new IllegalArgumentException("allowedPermissions must not be empty");
+        }
         AuthorizedMerchantWorkspace workspace = authorizeWorkspaceAccess(actor, tenantId);
-        if (!workspace.effectivePermissions().contains(requiredPermission)) {
+        boolean permitted = allowedPermissions.stream()
+                .anyMatch(p -> workspace.effectivePermissions().contains(p));
+        if (!permitted) {
             recordDeniedAudit(
                     tenantId,
                     workspace.merchantUserId(),
                     "WORKSPACE_PERMISSION_DENIED",
                     "membership:" + workspace.membershipId(),
                     Map.of(
-                            "requiredPermission", requiredPermission.name(),
-                            "role", workspace.systemRole().name()));
-            throw CommerceOsException.forbidden("Missing required workspace permission: " + requiredPermission.name());
+                            "requiredPermissions",
+                            allowedPermissions.stream()
+                                    .map(WorkspacePermission::name)
+                                    .sorted()
+                                    .toList(),
+                            "role",
+                            workspace.systemRole().name()));
+            throw CommerceOsException.forbidden("Missing required workspace permission.");
         }
         return workspace;
     }

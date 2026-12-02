@@ -133,6 +133,9 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         COLLECTION_PRODUCTS("collection_products", true, true),
         ADDON_DEFINITIONS("addon_definitions", true, true),
         PRODUCT_ADDONS("product_addons", true, true),
+        STOCK_LOCATIONS("stock_locations", true, false),
+        INVENTORY_ITEMS("inventory_items", true, true),
+        STOCK_MOVEMENTS("stock_movements", false, true),
         THEMES("themes", true, false),
         PAGES("pages", true, true),
         PAGE_SECTIONS("page_sections", true, true);
@@ -166,6 +169,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "categories",
             "collection_products",
             "collections",
+            "inventory_items",
             "memberships",
             "onboarding_states",
             "outbox_events",
@@ -182,6 +186,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "shopper_verification_tokens",
             "size_guides",
             "staff_invitations",
+            "stock_locations",
+            "stock_movements",
             "tenant_settings",
             "themes",
             "variant_attribute_values");
@@ -381,6 +387,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededCategoryIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededCollectionIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededAddonIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededLocationIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededInventoryItemIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededThemeIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededPageIds = new ConcurrentHashMap<>();
 
@@ -651,6 +659,68 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         });
         seedStorefrontExtraRows(tenantId, prefix, themeId, pageId);
         seedPhase3DTenantExtraRows(tenantId, prefix, productId);
+        seedPhase4ATenantExtraRows(tenantId, prefix, seededVariantIds.get(tenantId));
+    }
+
+    private void seedPhase4ATenantExtraRows(UUID tenantId, String prefix, UUID variantId) {
+        UUID locationId = UUID.randomUUID();
+        UUID inventoryItemId = UUID.randomUUID();
+        seededLocationIds.put(tenantId, locationId);
+        seededInventoryItemIds.put(tenantId, inventoryItemId);
+        suite.executeInTrustedTenantTx(tenantId, () -> {
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.stock_locations (
+                                id, tenant_id, code, name, address_line1, city, state_code,
+                                postal_code, country_code, active, version, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, :code, :name, '10 Warehouse Way', 'Bengaluru', 'KA',
+                                '560001', 'IN', true, 1, now(), now()
+                            )
+                            """)
+                    .param("id", locationId)
+                    .param("tid", tenantId)
+                    .param("code", prefix + "-wh")
+                    .param("name", prefix + " Warehouse")
+                    .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.inventory_items (
+                                id, tenant_id, variant_id, location_id,
+                                on_hand, reserved, allocated, quarantine, threshold,
+                                version, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, :vid, :lid, 15, 2, 1, 0, 5, 1, now(), now()
+                            )
+                            """)
+                    .param("id", inventoryItemId)
+                    .param("tid", tenantId)
+                    .param("vid", variantId)
+                    .param("lid", locationId)
+                    .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.stock_movements (
+                                id, tenant_id, inventory_id, type,
+                                delta_on_hand, delta_reserved, delta_allocated, delta_quarantine,
+                                resulting_on_hand, resulting_reserved, resulting_allocated, resulting_quarantine,
+                                reference_type, reference_id, actor_type, actor_id,
+                                operation_key, reason, occurred_at
+                            ) VALUES (
+                                :id, :tid, :iid, 'INITIALIZE',
+                                0, 0, 0, 0, 15, 2, 1, 0,
+                                'RLS_SEED', :lid, 'SYSTEM', 'rls-test',
+                                :opKey, 'RLS isolation seed', now()
+                            )
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", tenantId)
+                    .param("iid", inventoryItemId)
+                    .param("lid", locationId)
+                    .param("opKey", "rls-seed-" + prefix + "-" + inventoryItemId)
+                    .update();
+            return null;
+        });
     }
 
     private void seedPhase3DTenantExtraRows(UUID tenantId, String prefix, UUID productId) {
@@ -749,6 +819,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     COLLECTION_PRODUCTS,
                     ADDON_DEFINITIONS,
                     PRODUCT_ADDONS -> buildCatalogSyntheticSql(table, s, targetTenantId, rowId);
+            case STOCK_LOCATIONS, INVENTORY_ITEMS, STOCK_MOVEMENTS ->
+                buildInventorySyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case THEMES, PAGES, PAGE_SECTIONS -> buildStorefrontSyntheticSql(table, s, targetTenantId, rowId);
             default -> buildCoreSyntheticSql(table, s, targetTenantId, rowId);
         };
@@ -861,6 +933,26 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "', '" + seededProductIds.get(loomId) + "', 9, now())";
             case ADDON_DEFINITIONS, PRODUCT_ADDONS -> buildAddonSyntheticSql(table, loomId, targetTenantId, rowId);
             default -> throw new IllegalStateException("Unexpected catalog table: " + table);
+        };
+    }
+
+    private String buildInventorySyntheticSql(TenantRlsTable table, UUID loomId, UUID targetTenantId, UUID rowId) {
+        return switch (table) {
+            case STOCK_LOCATIONS ->
+                "INSERT INTO public.stock_locations (id, tenant_id, code, name, address_line1, city, state_code, postal_code, country_code, active, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'probe-"
+                        + rowId.toString().substring(0, 8)
+                        + "', 'Probe WH', 'Line 1', 'Mumbai', 'MH', '400001', 'IN', false, 1, now(), now())";
+            case INVENTORY_ITEMS ->
+                "INSERT INTO public.inventory_items (id, tenant_id, variant_id, location_id, on_hand, reserved, allocated, quarantine, threshold, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededVariantIds.get(loomId)
+                        + "', '" + seededLocationIds.get(loomId) + "', 5, 0, 0, 0, 1, 1, now(), now())";
+            case STOCK_MOVEMENTS ->
+                "INSERT INTO public.stock_movements (id, tenant_id, inventory_id, type, delta_on_hand, delta_reserved, delta_allocated, delta_quarantine, resulting_on_hand, resulting_reserved, resulting_allocated, resulting_quarantine, reference_type, actor_type, actor_id, operation_key, reason, occurred_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededInventoryItemIds.get(loomId)
+                        + "', 'RESTOCK', 1, 0, 0, 0, 16, 2, 1, 0, 'PROBE', 'SYSTEM', 'probe', 'probe-" + rowId
+                        + "', 'Probe adjustment', now())";
+            default -> throw new IllegalStateException("Unexpected inventory table: " + table);
         };
     }
 
@@ -987,7 +1079,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 "INSERT INTO public.collection_products (id, tenant_id, collection_id, product_id, position, created_at) "
                         + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededCollectionIds.get(kitId)
                         + "', '" + seededProductIds.get(loomId) + "', 2, now())";
-            case ADDON_DEFINITIONS, PRODUCT_ADDONS, PAGES, PAGE_SECTIONS ->
+            case ADDON_DEFINITIONS, PRODUCT_ADDONS, INVENTORY_ITEMS, STOCK_MOVEMENTS, PAGES, PAGE_SECTIONS ->
                 buildAddonAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
             default -> throw new IllegalStateException("Unexpected table: " + table);
         };
@@ -1005,6 +1097,15 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 "INSERT INTO public.product_addons (id, tenant_id, product_id, addon_id, addon_type, constraints, position, created_at) "
                         + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededProductIds.get(loomId)
                         + "', '" + seededAddonIds.get(kitId) + "', 'TEXT', '{}'::jsonb, 2, now())";
+            case INVENTORY_ITEMS ->
+                "INSERT INTO public.inventory_items (id, tenant_id, variant_id, location_id, on_hand, reserved, allocated, quarantine, threshold, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededVariantIds.get(kitId)
+                        + "', '" + seededLocationIds.get(loomId) + "', 5, 0, 0, 0, 1, 1, now(), now())";
+            case STOCK_MOVEMENTS ->
+                "INSERT INTO public.stock_movements (id, tenant_id, inventory_id, type, delta_on_hand, delta_reserved, delta_allocated, delta_quarantine, resulting_on_hand, resulting_reserved, resulting_allocated, resulting_quarantine, reference_type, actor_type, actor_id, operation_key, reason, occurred_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededInventoryItemIds.get(kitId)
+                        + "', 'RESTOCK', 1, 0, 0, 0, 16, 2, 1, 0, 'FK_PROBE', 'SYSTEM', 'fk-probe', 'fk-" + rowId
+                        + "', 'Cross-tenant FK probe', now())";
             case PAGES ->
                 "INSERT INTO public.pages (id, tenant_id, slug, revision_id, title, seo, status, version, created_at, updated_at) "
                         + "VALUES ('" + rowId + "', '" + loomId + "', 'cross-pg-"
@@ -1022,7 +1123,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             throws SQLException {
         if (!table.runtimeUpdateAllowed) {
             assertSqlThrowsUnderSavepoint(
-                    conn, () -> execSql(conn, "UPDATE public." + table.tableName + " SET action = 'TAMPERED'"));
+                    conn, () -> execSql(conn, "UPDATE public." + table.tableName + " SET id = id"));
             return;
         }
         try (PreparedStatement ps =

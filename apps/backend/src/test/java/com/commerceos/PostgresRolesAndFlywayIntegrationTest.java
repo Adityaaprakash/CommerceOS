@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(21);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("023");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(24);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("026");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(23);
+        assertThat(fullMigrate.info().applied()).hasSize(26);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -185,6 +185,9 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[20].getScript()).isEqualTo("V021__storefront_themes_and_pages.sql");
         assertThat(fullMigrate.info().applied()[21].getScript()).isEqualTo("V022__catalog_addon_definitions.sql");
         assertThat(fullMigrate.info().applied()[22].getScript()).isEqualTo("V023__catalog_product_addons.sql");
+        assertThat(fullMigrate.info().applied()[23].getScript()).isEqualTo("V024__inventory_stock_locations.sql");
+        assertThat(fullMigrate.info().applied()[24].getScript()).isEqualTo("V025__inventory_items.sql");
+        assertThat(fullMigrate.info().applied()[25].getScript()).isEqualTo("V026__inventory_stock_movements.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
@@ -511,6 +514,8 @@ class PostgresRolesAndFlywayIntegrationTest {
                 "public.product_images",
                 "public.categories",
                 "public.collections",
+                "public.stock_locations",
+                "public.inventory_items",
                 "public.themes",
                 "public.pages",
                 "public.page_sections"
@@ -531,6 +536,7 @@ class PostgresRolesAndFlywayIntegrationTest {
                 assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'TRUNCATE')", table))
                         .isFalse();
             }
+            assertAppendOnlyStockMovementsGrants(migConn);
             for (String linkTable : new String[] {
                 "public.variant_attribute_values",
                 "public.product_attribute_values",
@@ -554,6 +560,28 @@ class PostgresRolesAndFlywayIntegrationTest {
         try (Connection appConn = connect(RUNTIME_USER, RUNTIME_PW)) {
             assertSqlDenied(appConn, "CREATE EXTENSION citext");
         }
+    }
+
+    private void assertAppendOnlyStockMovementsGrants(Connection migConn) throws SQLException {
+        for (String priv : new String[] {"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"}) {
+            assertThat(queryBoolean(migConn, "SELECT has_table_privilege('public', 'public.stock_movements', ?)", priv))
+                    .isFalse();
+        }
+        assertThat(queryBoolean(
+                        migConn, "SELECT has_table_privilege('app_runtime', 'public.stock_movements', 'SELECT')"))
+                .isTrue();
+        assertThat(queryBoolean(
+                        migConn, "SELECT has_table_privilege('app_runtime', 'public.stock_movements', 'INSERT')"))
+                .isTrue();
+        assertThat(queryBoolean(
+                        migConn, "SELECT has_table_privilege('app_runtime', 'public.stock_movements', 'UPDATE')"))
+                .isFalse();
+        assertThat(queryBoolean(
+                        migConn, "SELECT has_table_privilege('app_runtime', 'public.stock_movements', 'DELETE')"))
+                .isFalse();
+        assertThat(queryBoolean(
+                        migConn, "SELECT has_table_privilege('app_runtime', 'public.stock_movements', 'TRUNCATE')"))
+                .isFalse();
     }
 
     private static void runAsLookupOwnerInTx(Connection migConn, Statement migStmt, String sql) throws SQLException {

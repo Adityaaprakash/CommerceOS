@@ -1,6 +1,7 @@
 package com.commerceos.catalog.internal.persistence;
 
 import com.commerceos.catalog.domain.PackageDimensions;
+import com.commerceos.catalog.domain.ProductStatus;
 import com.commerceos.catalog.domain.ProductVariant;
 import com.commerceos.catalog.domain.ProductVariant.SelectedOption;
 import com.commerceos.catalog.domain.VariantInputPolicy.OptionSelectionPair;
@@ -329,6 +330,47 @@ public class ProductVariantJdbcRepository {
                         v.createdAt(),
                         v.updatedAt()))
                 .toList();
+    }
+
+    public record VariantMetadataRow(
+            UUID variantId,
+            UUID productId,
+            String productTitle,
+            String sku,
+            boolean variantActive,
+            ProductStatus productStatus) {}
+
+    public Map<UUID, VariantMetadataRow> findVariantMetadataMap(UUID tenantId, List<UUID> variantIds) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (variantIds == null || variantIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, VariantMetadataRow> result = new LinkedHashMap<>();
+        jdbcClient.sql("""
+                        SELECT pv.id AS variant_id,
+                               pv.product_id,
+                               p.title AS product_title,
+                               pv.sku,
+                               pv.active AS variant_active,
+                               p.status AS product_status
+                        FROM public.product_variants pv
+                        JOIN public.products p
+                          ON p.tenant_id = pv.tenant_id AND p.id = pv.product_id
+                        WHERE pv.tenant_id = :tenantId
+                          AND pv.id IN (:ids)
+                        """).param("tenantId", tenantId).param("ids", variantIds).query(rs -> {
+            UUID varId = rs.getObject("variant_id", UUID.class);
+            result.put(
+                    varId,
+                    new VariantMetadataRow(
+                            varId,
+                            rs.getObject("product_id", UUID.class),
+                            rs.getString("product_title"),
+                            rs.getString("sku"),
+                            rs.getBoolean("variant_active"),
+                            ProductStatus.valueOf(rs.getString("product_status"))));
+        });
+        return result;
     }
 
     private String serializeDimensions(PackageDimensions dimensions) {

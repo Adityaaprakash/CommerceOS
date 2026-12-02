@@ -435,6 +435,38 @@ export type InitiateMediaUploadResponse = {
 };
 
 /**
+ * Authoritative inventory balance snapshot for a tracked catalog variant at a stock location.
+ */
+export type InventoryItemResponse = {
+  allocated?: number;
+  available?: number;
+  createdAt?: string;
+  id?: string;
+  locationCode?: string;
+  locationId?: string;
+  locationName?: string;
+  onHand?: number;
+  productId?: string;
+  productTitle?: string;
+  quarantine?: number;
+  reserved?: number;
+  sku?: string;
+  threshold?: number;
+  updatedAt?: string;
+  variantId?: string;
+  version?: number;
+};
+
+/**
+ * Keyset-paginated list of tenant inventory items.
+ */
+export type InventoryPageResponse = {
+  hasMore?: boolean;
+  items?: Array<InventoryItemResponse>;
+  nextCursor?: string;
+};
+
+/**
  * Email + password login payload for the resolved audience origin.
  */
 export type LoginRequest = {
@@ -1105,6 +1137,78 @@ export type StaffMemberSummary = {
   systemRole?: "OWNER" | "MANAGER" | "CATALOG" | "FULFILMENT" | "FINANCE";
   updatedAt?: string;
   version?: number;
+};
+
+/**
+ * List of tenant stock locations.
+ */
+export type StockLocationListResponse = {
+  items?: Array<StockLocationResponse>;
+};
+
+/**
+ * Tenant-scoped stock location (only one active location per tenant in v1).
+ */
+export type StockLocationResponse = {
+  active?: boolean;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  code?: string;
+  countryCode?: string;
+  createdAt?: string;
+  id?: string;
+  name?: string;
+  postalCode?: string;
+  stateCode?: string;
+  updatedAt?: string;
+  version?: number;
+};
+
+/**
+ * Keyset-paginated immutable stock movement ledger history.
+ */
+export type StockMovementPageResponse = {
+  hasMore?: boolean;
+  items?: Array<StockMovementResponse>;
+  nextCursor?: string;
+};
+
+/**
+ * Immutable stock movement ledger entry.
+ */
+export type StockMovementResponse = {
+  actorId?: string;
+  actorType?: "SHOPPER" | "MERCHANT_USER" | "PLATFORM_USER" | "SYSTEM" | "WEBHOOK" | "ANONYMOUS";
+  deltaAllocated?: number;
+  deltaOnHand?: number;
+  deltaQuarantine?: number;
+  deltaReserved?: number;
+  id?: string;
+  inventoryId?: string;
+  occurredAt?: string;
+  operationKey?: string;
+  reason?: string;
+  referenceId?: string;
+  referenceType?: string;
+  resultingAllocated?: number;
+  resultingOnHand?: number;
+  resultingQuarantine?: number;
+  resultingReserved?: number;
+  type?:
+    | "INITIALIZE"
+    | "RESTOCK"
+    | "COUNT_CORRECTION"
+    | "DAMAGE_WRITE_OFF"
+    | "QUARANTINE_MOVE"
+    | "RESERVE"
+    | "RESERVE_RELEASE"
+    | "RESERVE_EXPIRE"
+    | "ALLOCATE"
+    | "ALLOCATE_RELEASE"
+    | "DISPATCH"
+    | "RETURN_RESTOCK"
+    | "RETURN_QUARANTINE";
 };
 
 export type StorefrontConfigResponse = {
@@ -2136,6 +2240,75 @@ export type PublishCollectionResponses = {
 export type PublishCollectionResponse =
   PublishCollectionResponses[keyof PublishCollectionResponses];
 
+export type ListInventoryData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    locationId?: string;
+    variantId?: string;
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/merchant/inventory";
+};
+
+export type ListInventoryResponses = {
+  /**
+   * OK
+   */
+  200: InventoryPageResponse;
+};
+
+export type ListInventoryResponse = ListInventoryResponses[keyof ListInventoryResponses];
+
+export type GetInventoryItemData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    inventoryId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/inventory/{inventoryId}";
+};
+
+export type GetInventoryItemResponses = {
+  /**
+   * OK
+   */
+  200: InventoryItemResponse;
+};
+
+export type GetInventoryItemResponse = GetInventoryItemResponses[keyof GetInventoryItemResponses];
+
+export type ListMovementsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    inventoryId: string;
+  };
+  query?: {
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/merchant/inventory/{inventoryId}/movements";
+};
+
+export type ListMovementsResponses = {
+  /**
+   * OK
+   */
+  200: StockMovementPageResponse;
+};
+
+export type ListMovementsResponse = ListMovementsResponses[keyof ListMovementsResponses];
+
 export type InitiateUploadData = {
   body: InitiateMediaUploadRequest;
   headers: {
@@ -2820,6 +2993,28 @@ export type UpdateMemberRoleResponses = {
 };
 
 export type UpdateMemberRoleResponse = UpdateMemberRoleResponses[keyof UpdateMemberRoleResponses];
+
+export type ListStockLocationsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    active?: boolean;
+  };
+  url: "/api/v1/merchant/stock-locations";
+};
+
+export type ListStockLocationsResponses = {
+  /**
+   * OK
+   */
+  200: StockLocationListResponse;
+};
+
+export type ListStockLocationsResponse =
+  ListStockLocationsResponses[keyof ListStockLocationsResponses];
 
 export type ListGrantsData = {
   body?: never;

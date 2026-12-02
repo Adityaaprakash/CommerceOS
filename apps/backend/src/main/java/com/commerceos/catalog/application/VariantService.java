@@ -44,6 +44,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.MDC;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -65,6 +66,7 @@ public class VariantService {
     private final TenantTransactionExecutor tenantTxExecutor;
     private final CatalogEntitlementPolicy entitlementPolicy;
     private final AuditRecorder auditRecorder;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
     private final TransactionTemplate txTemplate;
 
@@ -78,6 +80,7 @@ public class VariantService {
             TenantTransactionExecutor tenantTxExecutor,
             CatalogEntitlementPolicy entitlementPolicy,
             AuditRecorder auditRecorder,
+            ApplicationEventPublisher eventPublisher,
             Clock clock,
             PlatformTransactionManager transactionManager) {
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
@@ -89,6 +92,7 @@ public class VariantService {
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.entitlementPolicy = Objects.requireNonNull(entitlementPolicy, "entitlementPolicy must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
+        this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.txTemplate = new TransactionTemplate(
                 Objects.requireNonNull(transactionManager, "transactionManager must not be null"));
@@ -165,6 +169,8 @@ public class VariantService {
             } catch (DuplicateKeyException ex) {
                 throw mapVariantConflict(ex);
             }
+
+            eventPublisher.publishEvent(new VariantCreatedEvent(tenantId, productId, variant.id(), variant.sku(), now));
 
             recordAudit(
                     tenantId,

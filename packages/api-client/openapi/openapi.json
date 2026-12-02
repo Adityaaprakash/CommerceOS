@@ -973,6 +973,94 @@
         },
         "type": "object"
       },
+      "InventoryItemResponse": {
+        "description": "Authoritative inventory balance snapshot for a tracked catalog variant at a stock location.",
+        "properties": {
+          "allocated": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "available": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "locationCode": {
+            "type": "string"
+          },
+          "locationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "locationName": {
+            "type": "string"
+          },
+          "onHand": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "productTitle": {
+            "type": "string"
+          },
+          "quarantine": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "reserved": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "threshold": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "InventoryPageResponse": {
+        "description": "Keyset-paginated list of tenant inventory items.",
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryItemResponse"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "LoginRequest": {
         "description": "Email + password login payload for the resolved audience origin.",
         "properties": {
@@ -2555,6 +2643,173 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "StockLocationListResponse": {
+        "description": "List of tenant stock locations.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StockLocationResponse"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "StockLocationResponse": {
+        "description": "Tenant-scoped stock location (only one active location per tenant in v1).",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "addressLine1": {
+            "type": "string"
+          },
+          "addressLine2": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "countryCode": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "stateCode": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "StockMovementPageResponse": {
+        "description": "Keyset-paginated immutable stock movement ledger history.",
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StockMovementResponse"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StockMovementResponse": {
+        "description": "Immutable stock movement ledger entry.",
+        "properties": {
+          "actorId": {
+            "type": "string"
+          },
+          "actorType": {
+            "enum": ["SHOPPER", "MERCHANT_USER", "PLATFORM_USER", "SYSTEM", "WEBHOOK", "ANONYMOUS"],
+            "type": "string"
+          },
+          "deltaAllocated": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "deltaOnHand": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "deltaQuarantine": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "deltaReserved": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inventoryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "operationKey": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "referenceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "referenceType": {
+            "type": "string"
+          },
+          "resultingAllocated": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "resultingOnHand": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "resultingQuarantine": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "resultingReserved": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "INITIALIZE",
+              "RESTOCK",
+              "COUNT_CORRECTION",
+              "DAMAGE_WRITE_OFF",
+              "QUARANTINE_MOVE",
+              "RESERVE",
+              "RESERVE_RELEASE",
+              "RESERVE_EXPIRE",
+              "ALLOCATE",
+              "ALLOCATE_RELEASE",
+              "DISPATCH",
+              "RETURN_RESTOCK",
+              "RETURN_QUARANTINE"
+            ],
+            "type": "string"
           }
         },
         "type": "object"
@@ -4765,6 +5020,166 @@
         "tags": ["Merchant Collections"]
       }
     },
+    "/api/v1/merchant/inventory": {
+      "get": {
+        "operationId": "listInventory",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "locationId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "variantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List tenant inventory balances with deterministic keyset pagination",
+        "tags": ["Merchant Inventory"]
+      }
+    },
+    "/api/v1/merchant/inventory/{inventoryId}": {
+      "get": {
+        "operationId": "getInventoryItem",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "inventoryId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Get a single inventory balance item with ETag version",
+        "tags": ["Merchant Inventory"]
+      }
+    },
+    "/api/v1/merchant/inventory/{inventoryId}/movements": {
+      "get": {
+        "operationId": "listMovements",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "inventoryId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockMovementPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List paginated immutable stock movement history for an inventory item",
+        "tags": ["Merchant Inventory"]
+      }
+    },
     "/api/v1/merchant/media/uploads": {
       "post": {
         "operationId": "initiateUpload",
@@ -6224,6 +6639,44 @@
         "tags": ["Merchant Staff"]
       }
     },
+    "/api/v1/merchant/stock-locations": {
+      "get": {
+        "operationId": "listStockLocations",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "active",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockLocationListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List tenant stock locations",
+        "tags": ["Merchant Inventory"]
+      }
+    },
     "/api/v1/platform/support-grants": {
       "get": {
         "operationId": "listGrants",
@@ -6743,6 +7196,10 @@
     {
       "description": "Audience-isolated identity, sessions, CSRF, MFA, and recovery APIs",
       "name": "Authentication"
+    },
+    {
+      "description": "Tenant-scoped inventory balances, stock movements, and locations",
+      "name": "Merchant Inventory"
     },
     {
       "description": "Dual-control time-bounded platform support grant workflows",

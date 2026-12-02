@@ -120,6 +120,8 @@ commerceos:
   catalog:
     seed-demo-catalog: false
     cursor-hmac-key: ${COMMERCEOS_CATALOG_CURSOR_HMAC_KEY:}
+  inventory:
+    cursor-hmac-key: ${COMMERCEOS_INVENTORY_CURSOR_HMAC_KEY:${COMMERCEOS_CATALOG_CURSOR_HMAC_KEY:}}
   storefront:
     seed-demo-storefront: false
     search:
