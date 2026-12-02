@@ -15,6 +15,12 @@ commerceos:
     tenant-outbox-enabled: ${COMMERCEOS_TENANT_OUTBOX_ENABLED:true}
     tenant-outbox-max-tenants-per-cycle: ${COMMERCEOS_TENANT_OUTBOX_MAX_TENANTS:50}
     tenant-outbox-batch-size: ${COMMERCEOS_TENANT_OUTBOX_BATCH_SIZE:10}
+  inventory:
+    reservation-expiry:
+      enabled: ${COMMERCEOS_INVENTORY_EXPIRY_ENABLED:true}
+      poll-delay-ms: ${COMMERCEOS_INVENTORY_EXPIRY_POLL_DELAY_MS:5000}
+      max-tenants-per-cycle: ${COMMERCEOS_INVENTORY_EXPIRY_MAX_TENANTS:50}
+      per-tenant-batch-size: ${COMMERCEOS_INVENTORY_EXPIRY_BATCH_SIZE:25}
 
 springdoc:
   api-docs:

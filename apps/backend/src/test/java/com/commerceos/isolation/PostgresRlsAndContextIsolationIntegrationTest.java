@@ -136,6 +136,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         STOCK_LOCATIONS("stock_locations", true, false),
         INVENTORY_ITEMS("inventory_items", true, true),
         STOCK_MOVEMENTS("stock_movements", false, true),
+        STOCK_RESERVATION_GROUPS("stock_reservation_groups", true, false),
+        STOCK_RESERVATIONS("stock_reservations", true, true),
         THEMES("themes", true, false),
         PAGES("pages", true, true),
         PAGE_SECTIONS("page_sections", true, true);
@@ -188,6 +190,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "staff_invitations",
             "stock_locations",
             "stock_movements",
+            "stock_reservation_groups",
+            "stock_reservations",
             "tenant_settings",
             "themes",
             "variant_attribute_values");
@@ -389,6 +393,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededAddonIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededLocationIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededInventoryItemIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededReservationGroupIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededThemeIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededPageIds = new ConcurrentHashMap<>();
 
@@ -719,6 +724,38 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     .param("lid", locationId)
                     .param("opKey", "rls-seed-" + prefix + "-" + inventoryItemId)
                     .update();
+            UUID reservationGroupId = UUID.randomUUID();
+            seededReservationGroupIds.put(tenantId, reservationGroupId);
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.stock_reservation_groups (
+                                id, tenant_id, operation_key, request_hash, order_id,
+                                status, expires_at, resolved_at, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, :opKey, repeat('a', 64), NULL,
+                                'ACTIVE', now() + interval '15 minutes', NULL, now(), now()
+                            )
+                            """)
+                    .param("id", reservationGroupId)
+                    .param("tid", tenantId)
+                    .param("opKey", "rls-res-grp-" + prefix + "-" + reservationGroupId)
+                    .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.stock_reservations (
+                                id, tenant_id, reservation_id, order_id, order_item_id, order_item_addon_id,
+                                inventory_id, quantity, status, expires_at, operation_key, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, :resId, NULL, NULL, NULL,
+                                :iid, 2, 'ACTIVE', now() + interval '15 minutes', :opKey, now(), now()
+                            )
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", tenantId)
+                    .param("resId", reservationGroupId)
+                    .param("iid", inventoryItemId)
+                    .param("opKey", reservationGroupId + ":" + inventoryItemId)
+                    .update();
             return null;
         });
     }
@@ -819,7 +856,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     COLLECTION_PRODUCTS,
                     ADDON_DEFINITIONS,
                     PRODUCT_ADDONS -> buildCatalogSyntheticSql(table, s, targetTenantId, rowId);
-            case STOCK_LOCATIONS, INVENTORY_ITEMS, STOCK_MOVEMENTS ->
+            case STOCK_LOCATIONS, INVENTORY_ITEMS, STOCK_MOVEMENTS, STOCK_RESERVATION_GROUPS, STOCK_RESERVATIONS ->
                 buildInventorySyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case THEMES, PAGES, PAGE_SECTIONS -> buildStorefrontSyntheticSql(table, s, targetTenantId, rowId);
             default -> buildCoreSyntheticSql(table, s, targetTenantId, rowId);
@@ -952,6 +989,15 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededInventoryItemIds.get(loomId)
                         + "', 'RESTOCK', 1, 0, 0, 0, 16, 2, 1, 0, 'PROBE', 'SYSTEM', 'probe', 'probe-" + rowId
                         + "', 'Probe adjustment', now())";
+            case STOCK_RESERVATION_GROUPS ->
+                "INSERT INTO public.stock_reservation_groups (id, tenant_id, operation_key, request_hash, order_id, status, expires_at, resolved_at, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'probe-res-grp-" + rowId
+                        + "', repeat('b', 64), NULL, 'ACTIVE', now() + interval '15 minutes', NULL, now(), now())";
+            case STOCK_RESERVATIONS ->
+                "INSERT INTO public.stock_reservations (id, tenant_id, reservation_id, inventory_id, quantity, status, expires_at, operation_key, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '"
+                        + seededReservationGroupIds.get(loomId) + "', '" + seededInventoryItemIds.get(loomId)
+                        + "', 1, 'ACTIVE', now() + interval '15 minutes', 'probe-res-" + rowId + "', now(), now())";
             default -> throw new IllegalStateException("Unexpected inventory table: " + table);
         };
     }
@@ -1079,8 +1125,13 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 "INSERT INTO public.collection_products (id, tenant_id, collection_id, product_id, position, created_at) "
                         + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededCollectionIds.get(kitId)
                         + "', '" + seededProductIds.get(loomId) + "', 2, now())";
-            case ADDON_DEFINITIONS, PRODUCT_ADDONS, INVENTORY_ITEMS, STOCK_MOVEMENTS, PAGES, PAGE_SECTIONS ->
-                buildAddonAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
+            case ADDON_DEFINITIONS,
+                    PRODUCT_ADDONS,
+                    INVENTORY_ITEMS,
+                    STOCK_MOVEMENTS,
+                    STOCK_RESERVATIONS,
+                    PAGES,
+                    PAGE_SECTIONS -> buildAddonAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
             default -> throw new IllegalStateException("Unexpected table: " + table);
         };
     }
@@ -1106,6 +1157,11 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededInventoryItemIds.get(kitId)
                         + "', 'RESTOCK', 1, 0, 0, 0, 16, 2, 1, 0, 'FK_PROBE', 'SYSTEM', 'fk-probe', 'fk-" + rowId
                         + "', 'Cross-tenant FK probe', now())";
+            case STOCK_RESERVATIONS ->
+                "INSERT INTO public.stock_reservations (id, tenant_id, reservation_id, inventory_id, quantity, status, expires_at, operation_key, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '"
+                        + seededReservationGroupIds.get(kitId) + "', '" + seededInventoryItemIds.get(loomId)
+                        + "', 1, 'ACTIVE', now() + interval '15 minutes', 'fk-res-" + rowId + "', now(), now())";
             case PAGES ->
                 "INSERT INTO public.pages (id, tenant_id, slug, revision_id, title, seo, status, version, created_at, updated_at) "
                         + "VALUES ('" + rowId + "', '" + loomId + "', 'cross-pg-"

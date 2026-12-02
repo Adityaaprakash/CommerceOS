@@ -112,6 +112,25 @@ public class InventoryItemJdbcRepository {
                 .optional();
     }
 
+    public List<InventoryItem> findByVariantIdsAndLocation(UUID tenantId, List<UUID> variantIds, UUID locationId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (variantIds == null || variantIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, variant_id, location_id, on_hand, reserved, allocated,
+                               quarantine, threshold, version, created_at, updated_at
+                        FROM public.inventory_items
+                        WHERE tenant_id = :tenantId AND location_id = :locationId AND variant_id IN (:variantIds)
+                        """)
+                .param("tenantId", tenantId)
+                .param("locationId", locationId)
+                .param("variantIds", variantIds)
+                .query(this::mapItem)
+                .list();
+    }
+
     public Optional<InventoryItemWithLocation> findActiveByVariant(UUID tenantId, UUID variantId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient

@@ -122,6 +122,11 @@ commerceos:
     cursor-hmac-key: ${COMMERCEOS_CATALOG_CURSOR_HMAC_KEY:}
   inventory:
     cursor-hmac-key: ${COMMERCEOS_INVENTORY_CURSOR_HMAC_KEY:${COMMERCEOS_CATALOG_CURSOR_HMAC_KEY:}}
+    reservation-expiry:
+      enabled: ${COMMERCEOS_INVENTORY_EXPIRY_ENABLED:true}
+      poll-delay-ms: ${COMMERCEOS_INVENTORY_EXPIRY_POLL_DELAY_MS:5000}
+      max-tenants-per-cycle: ${COMMERCEOS_INVENTORY_EXPIRY_MAX_TENANTS:50}
+      per-tenant-batch-size: ${COMMERCEOS_INVENTORY_EXPIRY_BATCH_SIZE:25}
   storefront:
     seed-demo-storefront: false
     search:

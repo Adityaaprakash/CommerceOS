@@ -32,6 +32,13 @@ public class TenantDirectory {
         return repository.findPollableTenantIds(limit, afterTenantId);
     }
 
+    public List<UUID> findContinuityTenantIds(int limit, UUID afterTenantId) {
+        if (limit < 1 || limit > 500) {
+            throw new IllegalArgumentException("limit must be between 1 and 500");
+        }
+        return repository.findContinuityTenantIds(limit, afterTenantId);
+    }
+
     public Optional<TenantRecord> findTenantById(UUID tenantId) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         return repository.findTenantById(tenantId);
@@ -45,6 +52,19 @@ public class TenantDirectory {
     public Optional<GstRegistrationType> findGstRegistrationType(UUID tenantId) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         return repository.findGstRegistrationType(tenantId);
+    }
+
+    public int findReservationTtlMinutes(UUID tenantId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        return repository.findReservationTtlMinutes(tenantId).orElse(15);
+    }
+
+    public void updateReservationTtlMinutes(UUID tenantId, int ttlMinutes) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (ttlMinutes < 5 || ttlMinutes > 30) {
+            throw new IllegalArgumentException("reservationTtlMinutes must be between 5 and 30");
+        }
+        repository.updateReservationTtlMinutes(tenantId, ttlMinutes);
     }
 
     public Optional<PublicTenantProfile> findPublicTenantProfile(UUID tenantId) {

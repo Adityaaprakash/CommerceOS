@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(24);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("026");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(25);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("027");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(26);
+        assertThat(fullMigrate.info().applied()).hasSize(27);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -188,6 +188,7 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[23].getScript()).isEqualTo("V024__inventory_stock_locations.sql");
         assertThat(fullMigrate.info().applied()[24].getScript()).isEqualTo("V025__inventory_items.sql");
         assertThat(fullMigrate.info().applied()[25].getScript()).isEqualTo("V026__inventory_stock_movements.sql");
+        assertThat(fullMigrate.info().applied()[26].getScript()).isEqualTo("V027__inventory_stock_reservations.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
@@ -516,6 +517,8 @@ class PostgresRolesAndFlywayIntegrationTest {
                 "public.collections",
                 "public.stock_locations",
                 "public.inventory_items",
+                "public.stock_reservation_groups",
+                "public.stock_reservations",
                 "public.themes",
                 "public.pages",
                 "public.page_sections"

@@ -297,6 +297,30 @@ public class TenancyJdbcRepository {
                 .optional();
     }
 
+    public Optional<Integer> findReservationTtlMinutes(UUID tenantId) {
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT reservation_ttl_minutes FROM public.tenant_settings WHERE tenant_id = :tenantId")
+                        .param("tenantId", tenantId)
+                        .query(Integer.class)
+                        .optional());
+    }
+
+    public void updateReservationTtlMinutes(UUID tenantId, int ttlMinutes) {
+        tenantTxExecutor.executeInTenantTransactionWithoutResult(
+                tenantId,
+                () -> jdbcClient
+                        .sql("""
+                                UPDATE public.tenant_settings
+                                SET reservation_ttl_minutes = :ttlMinutes
+                                WHERE tenant_id = :tenantId
+                                """)
+                        .param("tenantId", tenantId)
+                        .param("ttlMinutes", ttlMinutes)
+                        .update());
+    }
+
     public Optional<PublicTenantProfile> findPublicTenantProfile(UUID tenantId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient
@@ -519,6 +543,31 @@ public class TenancyJdbcRepository {
                         SELECT id
                         FROM public.tenants
                         WHERE status IN ('ACTIVE', 'RESTRICTED')
+                          AND id > :afterTenantId
+                        ORDER BY id ASC
+                        LIMIT :limit
+                        """)
+                .param("afterTenantId", afterTenantId)
+                .param("limit", limit)
+                .query(UUID.class)
+                .list();
+    }
+
+    public List<UUID> findContinuityTenantIds(int limit, UUID afterTenantId) {
+        if (afterTenantId == null) {
+            return jdbcClient.sql("""
+                            SELECT id
+                            FROM public.tenants
+                            WHERE status IN ('ACTIVE', 'RESTRICTED', 'SUSPENDED', 'ARCHIVED')
+                            ORDER BY id ASC
+                            LIMIT :limit
+                            """).param("limit", limit).query(UUID.class).list();
+        }
+        return jdbcClient
+                .sql("""
+                        SELECT id
+                        FROM public.tenants
+                        WHERE status IN ('ACTIVE', 'RESTRICTED', 'SUSPENDED', 'ARCHIVED')
                           AND id > :afterTenantId
                         ORDER BY id ASC
                         LIMIT :limit

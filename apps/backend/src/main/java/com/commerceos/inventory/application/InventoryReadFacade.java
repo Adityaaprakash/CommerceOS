@@ -2,6 +2,7 @@ package com.commerceos.inventory.application;
 
 import com.commerceos.inventory.domain.InventoryItem;
 import com.commerceos.inventory.domain.InventoryReconciliationReport;
+import com.commerceos.inventory.domain.ReservationReconciliationReport;
 import com.commerceos.inventory.domain.StockLocation;
 import com.commerceos.inventory.internal.persistence.InventoryItemJdbcRepository;
 import com.commerceos.inventory.internal.persistence.InventoryItemJdbcRepository.InventoryItemWithLocation;
@@ -84,6 +85,10 @@ public class InventoryReadFacade {
 
     public InventoryReconciliationReport reconcileTenantInventory(UUID tenantId) {
         return reconciliationService.reconcileTenant(tenantId);
+    }
+
+    public ReservationReconciliationReport reconcileTenantReservations(UUID tenantId) {
+        return reconciliationService.reconcileTenantReservations(tenantId);
     }
 
     private static StockLocationSummary toLocationSummary(StockLocation loc) {

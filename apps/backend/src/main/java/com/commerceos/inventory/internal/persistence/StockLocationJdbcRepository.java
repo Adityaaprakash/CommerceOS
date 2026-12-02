@@ -102,6 +102,22 @@ public class StockLocationJdbcRepository {
                 .optional();
     }
 
+    public Optional<StockLocation> lockActiveByIdForShare(UUID tenantId, UUID locationId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, code, name, address_line1, address_line2, city,
+                               state_code, postal_code, country_code, active, version, created_at, updated_at
+                        FROM public.stock_locations
+                        WHERE tenant_id = :tenantId AND id = :id AND active = true
+                        FOR SHARE
+                        """)
+                .param("tenantId", tenantId)
+                .param("id", locationId)
+                .query(this::mapLocation)
+                .optional();
+    }
+
     public List<StockLocation> listByTenant(UUID tenantId, Boolean activeFilter) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         StringBuilder sql = new StringBuilder("""

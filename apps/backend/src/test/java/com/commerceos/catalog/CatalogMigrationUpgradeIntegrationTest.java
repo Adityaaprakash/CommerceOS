@@ -89,16 +89,26 @@ class CatalogMigrationUpgradeIntegrationTest {
 
         verifyPhase3DUpgradeV023(kitId, loomId, kitProductId, loomProductId);
 
+        Flyway v026Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("026")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v026Flyway.migrate().migrationsExecuted).isEqualTo(3);
+
+        verifyPhase4AUpgradeV026(kitId, loomId, kitProductId, loomProductId);
+
         Flyway latestFlyway = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
                 .locations("classpath:db/migration")
                 .validateOnMigrate(true)
                 .load();
-        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(3);
+        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(1);
         assertThat(latestFlyway.migrate().migrationsExecuted).isZero();
         latestFlyway.validate();
 
-        verifyPhase4AUpgradeV026(kitId, loomId, kitProductId, loomProductId);
+        verifyPhase4BUpgradeV027(kitId, loomId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -517,6 +527,127 @@ class CatalogMigrationUpgradeIntegrationTest {
             assertThat(countRows(appConn, "SELECT count(*) FROM public.stock_movements"))
                     .isZero();
             appConn.rollback();
+        }
+    }
+
+    private void verifyPhase4BUpgradeV027(UUID kitId, UUID loomId) throws SQLException {
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+
+            // V027 adds reservation_ttl_minutes DEFAULT 15 on tenant_settings and fabricates zero holds.
+            for (UUID tenantId : List.of(kitId, loomId)) {
+                setTenant(appConn, tenantId);
+                assertThat(countRows(appConn, "SELECT count(*) FROM public.stock_reservation_groups"))
+                        .isZero();
+                assertThat(countRows(appConn, "SELECT count(*) FROM public.stock_reservations"))
+                        .isZero();
+            }
+
+            setTenant(appConn, kitId);
+            exec(appConn, """
+                    INSERT INTO public.tenant_settings (id, tenant_id, created_at, updated_at)
+                    VALUES ('%s', '%s', now(), now())
+                    """.formatted(UUID.randomUUID(), kitId));
+            appConn.commit();
+
+            setTenant(appConn, kitId);
+            assertThat(countRows(
+                            appConn,
+                            "SELECT reservation_ttl_minutes FROM public.tenant_settings WHERE tenant_id = '"
+                                    + kitId
+                                    + "'"))
+                    .isEqualTo(15);
+
+            // Enforce reservation_ttl_minutes CHECK (5..30).
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(
+                            appConn,
+                            "UPDATE public.tenant_settings SET reservation_ttl_minutes = 4 WHERE tenant_id = '"
+                                    + kitId
+                                    + "'"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(
+                            appConn,
+                            "UPDATE public.tenant_settings SET reservation_ttl_minutes = 31 WHERE tenant_id = '"
+                                    + kitId
+                                    + "'"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            setTenant(appConn, kitId);
+            exec(
+                    appConn,
+                    "UPDATE public.tenant_settings SET reservation_ttl_minutes = 20 WHERE tenant_id = '" + kitId + "'");
+            appConn.commit();
+
+            // Verify group + line constraints, RLS isolation, and no DELETE privilege on V027 tables.
+            setTenant(appConn, kitId);
+            UUID kitInventoryId = queryUuid(appConn, "SELECT id FROM public.inventory_items LIMIT 1");
+            UUID groupId = UUID.randomUUID();
+            UUID lineId = UUID.randomUUID();
+            exec(appConn, """
+                    INSERT INTO public.stock_reservation_groups (
+                        id, tenant_id, operation_key, request_hash, order_id,
+                        status, expires_at, resolved_at, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', 'mig-v027-grp', repeat('a', 64), NULL,
+                        'ACTIVE', now() + interval '15 minutes', NULL, now(), now()
+                    )
+                    """.formatted(groupId, kitId));
+            exec(appConn, """
+                    INSERT INTO public.stock_reservations (
+                        id, tenant_id, reservation_id, order_id, order_item_id, order_item_addon_id,
+                        inventory_id, quantity, status, expires_at, operation_key, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', '%s', NULL, NULL, NULL,
+                        '%s', 3, 'ACTIVE', now() + interval '15 minutes', '%s', now(), now()
+                    )
+                    """.formatted(lineId, kitId, groupId, kitInventoryId, groupId + ":" + kitInventoryId));
+            appConn.commit();
+
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(appConn, """
+                    INSERT INTO public.stock_reservations (
+                        id, tenant_id, reservation_id, order_id, order_item_id, order_item_addon_id,
+                        inventory_id, quantity, status, expires_at, operation_key, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', '%s', NULL, NULL, '%s',
+                        '%s', 1, 'ACTIVE', now() + interval '15 minutes', 'mig-bad-addon', now(), now()
+                    )
+                    """.formatted(
+                                    UUID.randomUUID(), kitId, groupId, UUID.randomUUID(), kitInventoryId)))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.stock_reservations WHERE id = '" + lineId + "'"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() ->
+                            exec(appConn, "DELETE FROM public.stock_reservation_groups WHERE id = '" + groupId + "'"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            setTenant(appConn, loomId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.stock_reservation_groups"))
+                    .isZero();
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.stock_reservations"))
+                    .isZero();
+            appConn.rollback();
+        }
+    }
+
+    private static UUID queryUuid(Connection conn, String sql) throws SQLException {
+        try (Statement st = conn.createStatement();
+                ResultSet rs = st.executeQuery(sql)) {
+            assertThat(rs.next()).isTrue();
+            return rs.getObject(1, UUID.class);
         }
     }
 

@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.commerceos.inventory.application.WorkerReservationExpiryScheduler;
 import com.commerceos.platformops.internal.entitlement.FailClosedEntitlementChecker;
 import com.commerceos.platformops.internal.notification.LoggingEmailProviderAdapter;
 import com.commerceos.platformops.internal.outbox.WorkerOutboxScheduler;
@@ -119,6 +120,8 @@ class ExecutionProfileAndSpiTests {
                         "--spring.flyway.password=" + MIGRATION_PW,
                         "--springdoc.api-docs.enabled=true")) {
             assertThat(ctx.getBeansOfType(WorkerOutboxScheduler.class)).isEmpty();
+            assertThat(ctx.getBeansOfType(WorkerReservationExpiryScheduler.class))
+                    .isEmpty();
             assertThat(ctx.getBeansOfType(LoggingEmailProviderAdapter.class)).isEmpty();
             assertThat(ctx.getBeansOfType(SecurityFilterChain.class)).hasSize(1);
 
@@ -145,6 +148,8 @@ class ExecutionProfileAndSpiTests {
                         "--spring.flyway.password=" + MIGRATION_PW)) {
             assertThat(ctx).isNotInstanceOf(WebApplicationContext.class);
             assertThat(ctx.getBeansOfType(WorkerOutboxScheduler.class)).hasSize(1);
+            assertThat(ctx.getBeansOfType(WorkerReservationExpiryScheduler.class))
+                    .hasSize(1);
             assertThat(ctx.getBeansOfType(SecurityFilterChain.class)).isEmpty();
             assertThat(ctx.getBeansOfType(LoggingEmailProviderAdapter.class)).isEmpty();
         }
