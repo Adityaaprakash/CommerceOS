@@ -1,7 +1,9 @@
 # CommerceOS — Phase 4D Sign-Off (Customers, Addresses & DPDP Privacy Foundation)
 
-- **Status:** **PHASE 4D CLOSURE-AUDITED & LOCALLY VERIFIED — PENDING GIT COMMIT & REMOTE CI**
-- **Branch / Base Checkpoint:** `main` (uncommitted implementation + closure remediations atop Phase 4C `3eef67700542f42e7c375e608ac2cd080ec07689` / `fd01d24a467b8d5f6440085b72fa2bc16b78debf`)
+- **Status:** **PHASE 4D ENGINEERING GATES PASSED — MANUAL BRANCH PROTECTION REQUIRED**
+- **Phase 4D Implementation Commit SHA:** `e391bafa2368fc7fb2ce67a4b448162cef9d41e4` (`main`, CI Run [`47069164666`](https://github.com/Adityaaprakash/CommerceOS/actions/runs/47069164666) — `5/5` `success`)
+- **Base Phase 4C Checkpoint:** `3eef67700542f42e7c375e608ac2cd080ec07689` / `fd01d24a467b8d5f6440085b72fa2bc16b78debf`
+- **Branch / State:** `main` (`protected: false`; manual owner branch protection required)
 - **Date:** `2026-12-03`
 
 ---
