@@ -170,6 +170,8 @@ public final class PermissionPolicy {
                         WorkspacePermission.CATALOG_WRITE,
                         WorkspacePermission.INVENTORY_MANAGE,
                         WorkspacePermission.INVENTORY_FULFILMENT_ADJUST,
+                        WorkspacePermission.CUSTOMER_VIEW,
+                        WorkspacePermission.PRIVACY_MANAGE,
                         WorkspacePermission.ORDER_VIEW,
                         WorkspacePermission.ORDER_FULFILMENT_VIEW,
                         WorkspacePermission.ORDER_FULFIL_SHIP,

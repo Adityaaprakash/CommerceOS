@@ -114,6 +114,14 @@ class AuthCryptoAndPolicyUnitTests {
         assertThatThrownBy(() ->
                         service.validateNewPassword(AuthAudience.MERCHANT, "user@example.com", "user@example.com"))
                 .isInstanceOf(CommerceOsException.class);
+
+        // Erased password markers never throw or match any password and never request upgrade.
+        String erasedId = java.util.UUID.randomUUID().toString();
+        assertThat(service.matches("anything-1234", "!erased!" + erasedId)).isFalse();
+        assertThat(service.matches("anything-1234", "$argon2id$erased$" + erasedId))
+                .isFalse();
+        assertThat(service.needsUpgrade("!erased!" + erasedId)).isFalse();
+        assertThat(service.needsUpgrade("$argon2id$erased$" + erasedId)).isFalse();
     }
 
     @Test

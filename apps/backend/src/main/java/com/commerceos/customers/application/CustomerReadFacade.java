@@ -1,0 +1,190 @@
+package com.commerceos.customers.application;
+
+import com.commerceos.customers.domain.CustomerAddressRecord;
+import com.commerceos.customers.domain.CustomerRecord;
+import com.commerceos.customers.domain.GuestOrderLinkingPolicy;
+import com.commerceos.customers.domain.GuestOrderLinkingPolicy.LinkingEvaluation;
+import com.commerceos.customers.internal.persistence.CustomerAddressJdbcRepository;
+import com.commerceos.customers.internal.persistence.CustomerJdbcRepository;
+import com.commerceos.identity.application.ShopperIdentityPort;
+import com.commerceos.identity.application.ShopperIdentityPort.ShopperIdentityView;
+import com.commerceos.shared.tenancy.TenantTransactionExecutor;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+
+/**
+ * Narrow public facade exported by {@code customers} for downstream commerce modules
+ * ({@code checkout}, {@code orders}, {@code platformops}) without leaking repositories.
+ */
+@Service
+public class CustomerReadFacade {
+
+    private final CustomerJdbcRepository customerRepository;
+    private final CustomerAddressJdbcRepository addressRepository;
+    private final ShopperIdentityPort shopperIdentityPort;
+    private final TenantTransactionExecutor tenantTxExecutor;
+
+    public CustomerReadFacade(
+            CustomerJdbcRepository customerRepository,
+            CustomerAddressJdbcRepository addressRepository,
+            ShopperIdentityPort shopperIdentityPort,
+            TenantTransactionExecutor tenantTxExecutor) {
+        this.customerRepository = Objects.requireNonNull(customerRepository, "customerRepository must not be null");
+        this.addressRepository = Objects.requireNonNull(addressRepository, "addressRepository must not be null");
+        this.shopperIdentityPort = Objects.requireNonNull(shopperIdentityPort, "shopperIdentityPort must not be null");
+        this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
+    }
+
+    public record CustomerCheckoutSummary(
+            UUID customerId,
+            UUID tenantId,
+            UUID shopperIdentityId,
+            String normalizedEmail,
+            String displayName,
+            String phone,
+            boolean emailVerified,
+            boolean active) {}
+
+    public record AddressSnapshotData(
+            UUID addressId,
+            UUID customerId,
+            String recipientName,
+            String phone,
+            String line1,
+            String line2,
+            String city,
+            String stateCode,
+            String postalCode,
+            String country) {}
+
+    public record GuestOrderLinkDecision(
+            boolean eligible,
+            GuestOrderLinkingPolicy.RejectionReason reason,
+            UUID customerId,
+            String verifiedNormalizedEmail) {}
+
+    public Optional<CustomerCheckoutSummary> findActiveCustomerForShopper(UUID tenantId, UUID shopperIdentityId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (shopperIdentityId == null) {
+            return Optional.empty();
+        }
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            Optional<CustomerRecord> customerOpt =
+                    customerRepository.findByShopperIdentityId(tenantId, shopperIdentityId);
+            if (customerOpt.isEmpty() || !customerOpt.get().isActive()) {
+                return Optional.empty();
+            }
+            CustomerRecord customer = customerOpt.get();
+            Optional<ShopperIdentityView> identityOpt =
+                    shopperIdentityPort.findShopperById(tenantId, shopperIdentityId);
+            boolean verified = identityOpt.isPresent()
+                    && identityOpt.get().active()
+                    && identityOpt.get().emailVerified();
+            return Optional.of(toSummary(customer, verified));
+        });
+    }
+
+    public Optional<CustomerCheckoutSummary> findCustomerById(UUID tenantId, UUID customerId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (customerId == null) {
+            return Optional.empty();
+        }
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            Optional<CustomerRecord> customerOpt = customerRepository.findById(tenantId, customerId);
+            if (customerOpt.isEmpty()) {
+                return Optional.empty();
+            }
+            CustomerRecord customer = customerOpt.get();
+            boolean verified = customer.shopperIdentityId() != null
+                    && shopperIdentityPort
+                            .findShopperById(tenantId, customer.shopperIdentityId())
+                            .map(v -> v.active() && v.emailVerified())
+                            .orElse(false);
+            return Optional.of(toSummary(customer, verified));
+        });
+    }
+
+    public Optional<AddressSnapshotData> findOwnedAddressSnapshot(UUID tenantId, UUID customerId, UUID addressId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (customerId == null || addressId == null) {
+            return Optional.empty();
+        }
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            Optional<CustomerRecord> customerOpt = customerRepository.findById(tenantId, customerId);
+            if (customerOpt.isEmpty() || !customerOpt.get().isActive()) {
+                return Optional.empty();
+            }
+            return addressRepository
+                    .findByIdAndCustomer(tenantId, customerId, addressId)
+                    .map(CustomerReadFacade::toAddressSnapshot);
+        });
+    }
+
+    /**
+     * Evaluates verified guest-order linking eligibility for a registered storefront shopper
+     * before Phase 6A performs the actual {@code orders.customer_id} linkage mutation.
+     */
+    public GuestOrderLinkDecision evaluateGuestOrderLinking(
+            UUID tenantId,
+            UUID shopperIdentityId,
+            String guestOrderEmail,
+            UUID existingOrderCustomerId,
+            boolean historicalOrderExcluded) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (shopperIdentityId == null) {
+            return new GuestOrderLinkDecision(
+                    false, GuestOrderLinkingPolicy.RejectionReason.CUSTOMER_NOT_ELIGIBLE, null, null);
+        }
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            CustomerRecord customer = customerRepository
+                    .findByShopperIdentityId(tenantId, shopperIdentityId)
+                    .orElse(null);
+            ShopperIdentityView identity = shopperIdentityPort
+                    .findShopperById(tenantId, shopperIdentityId)
+                    .orElse(null);
+            LinkingEvaluation eval = GuestOrderLinkingPolicy.evaluate(
+                    tenantId,
+                    customer,
+                    identity != null ? identity.tenantId() : null,
+                    identity != null ? identity.normalizedEmail() : null,
+                    identity != null && identity.emailVerified(),
+                    identity != null && identity.active(),
+                    guestOrderEmail,
+                    existingOrderCustomerId,
+                    historicalOrderExcluded);
+            return new GuestOrderLinkDecision(
+                    eval.eligible(),
+                    eval.reason(),
+                    eval.eligible() && customer != null ? customer.id() : null,
+                    eval.eligible() && identity != null ? identity.normalizedEmail() : null);
+        });
+    }
+
+    private static CustomerCheckoutSummary toSummary(CustomerRecord customer, boolean emailVerified) {
+        return new CustomerCheckoutSummary(
+                customer.id(),
+                customer.tenantId(),
+                customer.shopperIdentityId(),
+                customer.normalizedEmail(),
+                customer.displayName(),
+                customer.phone(),
+                emailVerified,
+                customer.isActive());
+    }
+
+    private static AddressSnapshotData toAddressSnapshot(CustomerAddressRecord address) {
+        return new AddressSnapshotData(
+                address.id(),
+                address.customerId(),
+                address.recipientName(),
+                address.phone(),
+                address.line1(),
+                address.line2(),
+                address.city(),
+                address.stateCode(),
+                address.postalCode(),
+                address.country());
+    }
+}

@@ -34,6 +34,7 @@ import com.commerceos.shared.security.AuthAudience;
 import com.commerceos.shared.security.AuthSessionState;
 import com.commerceos.shared.security.AuthenticatedActor;
 import com.commerceos.shared.security.MerchantMfaRequirementPort;
+import com.commerceos.shared.security.ShopperRegisteredEvent;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -47,6 +48,7 @@ import java.util.function.Supplier;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -80,6 +82,7 @@ public class AuthService {
     private final TransactionTemplate txTemplate;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final ObjectProvider<MerchantMfaRequirementPort> merchantMfaRequirementProvider;
+    private final ApplicationEventPublisher eventPublisher;
 
     public AuthService(
             IdentityJdbcRepository repository,
@@ -95,7 +98,8 @@ public class AuthService {
             Clock clock,
             PlatformTransactionManager transactionManager,
             TenantTransactionExecutor tenantTxExecutor,
-            ObjectProvider<MerchantMfaRequirementPort> merchantMfaRequirementProvider) {
+            ObjectProvider<MerchantMfaRequirementPort> merchantMfaRequirementProvider,
+            ApplicationEventPublisher eventPublisher) {
         this.repository = Objects.requireNonNull(repository, "repository must not be null");
         this.passwordService = Objects.requireNonNull(passwordService, "passwordService must not be null");
         this.sessionService = Objects.requireNonNull(sessionService, "sessionService must not be null");
@@ -112,6 +116,7 @@ public class AuthService {
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.merchantMfaRequirementProvider = Objects.requireNonNull(
                 merchantMfaRequirementProvider, "merchantMfaRequirementProvider must not be null");
+        this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher must not be null");
     }
 
     public AuthDtos.CsrfTokenResponse issueCsrfToken(
@@ -195,6 +200,10 @@ public class AuthService {
                     "auth/register",
                     AuditResult.SUCCESS,
                     Map.of("emailMasked", EmailNormalizer.mask(normalizedEmail)));
+            if (boundary.audience() == AuthAudience.SHOPPER) {
+                eventPublisher.publishEvent(
+                        new ShopperRegisteredEvent(tenantId, userId, normalizedEmail, cleanName, now));
+            }
             return Boolean.TRUE;
         });
 
@@ -241,7 +250,13 @@ public class AuthService {
         }
 
         IdentityAccount account = found.get();
-        boolean passwordOk = passwordService.matches(request.password(), account.passwordHash());
+        boolean passwordOk;
+        if (account.status() != IdentityStatus.ACTIVE) {
+            passwordService.performEquivalentDummyWork(request.password());
+            passwordOk = false;
+        } else {
+            passwordOk = passwordService.matches(request.password(), account.passwordHash());
+        }
         if (!passwordOk || account.status() != IdentityStatus.ACTIVE) {
             auditHelper.recordIndependentFailure(
                     boundary.audience(),
@@ -328,21 +343,25 @@ public class AuthService {
         Instant now = clock.instant();
 
         executeInAudienceTxWithoutResult(boundary.audience(), tenantId, () -> {
-            Optional<ConsumedVerificationToken> consumed = repository.consumeVerificationTokenAtomically(
-                    boundary.audience(), tenantId, TokenPurpose.VERIFY_EMAIL, tokenHash, now);
-            if (consumed.isEmpty()) {
-                auditHelper.recordIndependentFailure(
-                        boundary.audience(),
-                        tenantId,
-                        null,
-                        "EMAIL_VERIFY_FAILURE",
-                        "auth/verify-email",
-                        AuditResult.FAILURE,
-                        Map.of());
-                throw CommerceOsException.of(
-                        ApiErrorCode.INVALID_OR_EXPIRED_TOKEN, "Verification link is invalid or expired.");
-            }
-            ConsumedVerificationToken token = consumed.get();
+            IdentityAccount locked = lockActiveIdentityForOpenToken(
+                    boundary.audience(),
+                    tenantId,
+                    TokenPurpose.VERIFY_EMAIL,
+                    tokenHash,
+                    now,
+                    "EMAIL_VERIFY_FAILURE",
+                    "auth/verify-email",
+                    "Verification link is invalid or expired.");
+            ConsumedVerificationToken token = consumeOpenTokenOrFail(
+                    boundary.audience(),
+                    tenantId,
+                    locked.id(),
+                    TokenPurpose.VERIFY_EMAIL,
+                    tokenHash,
+                    now,
+                    "EMAIL_VERIFY_FAILURE",
+                    "auth/verify-email",
+                    "Verification link is invalid or expired.");
             repository.markVerified(boundary.audience(), tenantId, token.userId(), now);
             repository.revokeOpenTokens(boundary.audience(), tenantId, token.userId(), TokenPurpose.VERIFY_EMAIL, now);
             auditHelper.recordInCurrentTx(
@@ -380,12 +399,18 @@ public class AuthService {
             String tokenHash = TokenDigest.sha256Hex(rawToken);
             Instant now = clock.instant();
             Instant expiresAt = now.plus(properties.tokens().verifyEmailTtl());
-            executeInAudienceTxWithoutResult(boundary.audience(), tenantId, () -> {
+            Boolean issued = executeInAudienceTx(boundary.audience(), tenantId, () -> {
+                Optional<IdentityAccount> lockedOpt = repository.lockById(boundary.audience(), tenantId, account.id());
+                if (lockedOpt.isEmpty()
+                        || lockedOpt.get().status() != IdentityStatus.ACTIVE
+                        || lockedOpt.get().verifiedAt() != null) {
+                    return Boolean.FALSE;
+                }
                 repository.replaceVerificationToken(
                         boundary.audience(),
                         tenantId,
                         account.id(),
-                        normalizedEmail,
+                        lockedOpt.get().normalizedEmail(),
                         TokenPurpose.VERIFY_EMAIL,
                         UUID.randomUUID(),
                         tokenHash,
@@ -399,15 +424,18 @@ public class AuthService {
                         "auth/verify-email/resend",
                         AuditResult.SUCCESS,
                         Map.of());
+                return Boolean.TRUE;
             });
-            dispatchTrustedAuthEmail(
-                    Template.VERIFY_EMAIL,
-                    boundary,
-                    account.id(),
-                    normalizedEmail,
-                    rawToken,
-                    "/auth/verify-email",
-                    expiresAt);
+            if (Boolean.TRUE.equals(issued)) {
+                dispatchTrustedAuthEmail(
+                        Template.VERIFY_EMAIL,
+                        boundary,
+                        account.id(),
+                        normalizedEmail,
+                        rawToken,
+                        "/auth/verify-email",
+                        expiresAt);
+            }
         }
         return new GenericAcceptedResponse(true, GENERIC_RESEND_MSG);
     }
@@ -442,12 +470,16 @@ public class AuthService {
             String tokenHash = TokenDigest.sha256Hex(rawToken);
             Instant now = clock.instant();
             Instant expiresAt = now.plus(properties.tokens().passwordResetTtl());
-            executeInAudienceTxWithoutResult(boundary.audience(), tenantId, () -> {
+            Boolean issued = executeInAudienceTx(boundary.audience(), tenantId, () -> {
+                Optional<IdentityAccount> lockedOpt = repository.lockById(boundary.audience(), tenantId, account.id());
+                if (lockedOpt.isEmpty() || lockedOpt.get().status() != IdentityStatus.ACTIVE) {
+                    return Boolean.FALSE;
+                }
                 repository.replaceVerificationToken(
                         boundary.audience(),
                         tenantId,
                         account.id(),
-                        normalizedEmail,
+                        lockedOpt.get().normalizedEmail(),
                         TokenPurpose.RESET_PASSWORD,
                         UUID.randomUUID(),
                         tokenHash,
@@ -461,15 +493,18 @@ public class AuthService {
                         "auth/password/reset-request",
                         AuditResult.SUCCESS,
                         Map.of());
+                return Boolean.TRUE;
             });
-            dispatchTrustedAuthEmail(
-                    Template.RESET_PASSWORD,
-                    boundary,
-                    account.id(),
-                    normalizedEmail,
-                    rawToken,
-                    "/auth/password/reset",
-                    expiresAt);
+            if (Boolean.TRUE.equals(issued)) {
+                dispatchTrustedAuthEmail(
+                        Template.RESET_PASSWORD,
+                        boundary,
+                        account.id(),
+                        normalizedEmail,
+                        rawToken,
+                        "/auth/password/reset",
+                        expiresAt);
+            }
         } else {
             // Confirm outbound email readiness even for absent accounts so prod cannot leak existence via 503.
             audienceResolver.requireTrustedOriginForEmailLinks(boundary.audience(), boundary.tenantContext());
@@ -503,29 +538,25 @@ public class AuthService {
         Instant now = clock.instant();
 
         executeInAudienceTxWithoutResult(boundary.audience(), tenantId, () -> {
-            Optional<ConsumedVerificationToken> consumed = repository.consumeVerificationTokenAtomically(
-                    boundary.audience(), tenantId, TokenPurpose.RESET_PASSWORD, tokenHash, now);
-            if (consumed.isEmpty()) {
-                auditHelper.recordIndependentFailure(
-                        boundary.audience(),
-                        tenantId,
-                        null,
-                        "PASSWORD_RESET_FAILURE",
-                        "auth/password/reset",
-                        AuditResult.FAILURE,
-                        Map.of());
-                throw CommerceOsException.of(
-                        ApiErrorCode.INVALID_OR_EXPIRED_TOKEN, "Password reset token is invalid or expired.");
-            }
-            ConsumedVerificationToken token = consumed.get();
-            IdentityAccount locked = repository
-                    .lockById(boundary.audience(), tenantId, token.userId())
-                    .orElseThrow(() -> CommerceOsException.of(
-                            ApiErrorCode.INVALID_OR_EXPIRED_TOKEN, "Password reset token is invalid or expired."));
-            if (locked.status() != IdentityStatus.ACTIVE) {
-                throw CommerceOsException.of(
-                        ApiErrorCode.INVALID_OR_EXPIRED_TOKEN, "Password reset token is invalid or expired.");
-            }
+            IdentityAccount locked = lockActiveIdentityForOpenToken(
+                    boundary.audience(),
+                    tenantId,
+                    TokenPurpose.RESET_PASSWORD,
+                    tokenHash,
+                    now,
+                    "PASSWORD_RESET_FAILURE",
+                    "auth/password/reset",
+                    "Password reset token is invalid or expired.");
+            consumeOpenTokenOrFail(
+                    boundary.audience(),
+                    tenantId,
+                    locked.id(),
+                    TokenPurpose.RESET_PASSWORD,
+                    tokenHash,
+                    now,
+                    "PASSWORD_RESET_FAILURE",
+                    "auth/password/reset",
+                    "Password reset token is invalid or expired.");
             passwordService.validateNewPassword(boundary.audience(), request.newPassword(), locked.normalizedEmail());
             repository.updatePasswordAndRevokeSessions(
                     boundary.audience(), tenantId, locked.id(), newPasswordHash, now);
@@ -542,6 +573,52 @@ public class AuthService {
         cookieCodec.clearSessionCookie(response, boundary.audience());
         cookieCodec.clearPreAuthCsrfCookie(response, boundary.audience());
         return new GenericAcceptedResponse(true, "Password has been reset cleanly.");
+    }
+
+    private IdentityAccount lockActiveIdentityForOpenToken(
+            AuthAudience audience,
+            UUID tenantId,
+            TokenPurpose purpose,
+            String tokenHash,
+            Instant now,
+            String auditAction,
+            String resource,
+            String errorMsg) {
+        UUID userId = repository
+                .findOpenTokenUserId(audience, tenantId, purpose, tokenHash, now)
+                .orElse(null);
+        if (userId == null) {
+            auditHelper.recordIndependentFailure(
+                    audience, tenantId, null, auditAction, resource, AuditResult.FAILURE, Map.of());
+            throw CommerceOsException.of(ApiErrorCode.INVALID_OR_EXPIRED_TOKEN, errorMsg);
+        }
+        // Acquire identity lock before token row write lock to preserve identity -> tokens lock hierarchy.
+        IdentityAccount locked = repository.lockById(audience, tenantId, userId).orElse(null);
+        if (locked == null || locked.status() != IdentityStatus.ACTIVE) {
+            auditHelper.recordIndependentFailure(
+                    audience, tenantId, userId, auditAction, resource, AuditResult.FAILURE, Map.of());
+            throw CommerceOsException.of(ApiErrorCode.INVALID_OR_EXPIRED_TOKEN, errorMsg);
+        }
+        return locked;
+    }
+
+    private ConsumedVerificationToken consumeOpenTokenOrFail(
+            AuthAudience audience,
+            UUID tenantId,
+            UUID userId,
+            TokenPurpose purpose,
+            String tokenHash,
+            Instant now,
+            String auditAction,
+            String resource,
+            String errorMsg) {
+        return repository
+                .consumeVerificationTokenAtomically(audience, tenantId, purpose, tokenHash, now)
+                .orElseThrow(() -> {
+                    auditHelper.recordIndependentFailure(
+                            audience, tenantId, userId, auditAction, resource, AuditResult.FAILURE, Map.of());
+                    return CommerceOsException.of(ApiErrorCode.INVALID_OR_EXPIRED_TOKEN, errorMsg);
+                });
     }
 
     private SessionResponse completeLockedLogin(

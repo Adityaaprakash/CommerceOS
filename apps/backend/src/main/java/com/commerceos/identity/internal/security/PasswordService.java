@@ -89,6 +89,10 @@ public class PasswordService {
         if (rawPassword == null || rawPassword.length() > MAX_PASSWORD_LENGTH || encodedHash == null) {
             return false;
         }
+        if (!encodedHash.startsWith("$argon2id$v=")) {
+            performEquivalentDummyWork(rawPassword);
+            return false;
+        }
         return encoder.matches(rawPassword, encodedHash);
     }
 
@@ -101,7 +105,7 @@ public class PasswordService {
     }
 
     public boolean needsUpgrade(String encodedHash) {
-        return encodedHash != null && encoder.upgradeEncoding(encodedHash);
+        return encodedHash != null && encodedHash.startsWith("$argon2id$v=") && encoder.upgradeEncoding(encodedHash);
     }
 
     private String dummyHash() {

@@ -15,6 +15,8 @@ export type AcceptInvitationResult = {
     | "CATALOG_WRITE"
     | "INVENTORY_MANAGE"
     | "INVENTORY_FULFILMENT_ADJUST"
+    | "CUSTOMER_VIEW"
+    | "PRIVACY_MANAGE"
     | "ORDER_VIEW"
     | "ORDER_FULFILMENT_VIEW"
     | "ORDER_FULFIL_SHIP"
@@ -35,6 +37,8 @@ export type AcceptInvitationResult = {
     | "CATALOG_WRITE"
     | "INVENTORY_MANAGE"
     | "INVENTORY_FULFILMENT_ADJUST"
+    | "CUSTOMER_VIEW"
+    | "PRIVACY_MANAGE"
     | "ORDER_VIEW"
     | "ORDER_FULFILMENT_VIEW"
     | "ORDER_FULFIL_SHIP"
@@ -287,6 +291,21 @@ export type CreateCollectionRequest = {
   title: string;
 };
 
+/**
+ * Create a new customer delivery address.
+ */
+export type CreateCustomerAddressRequest = {
+  city: string;
+  country?: string;
+  defaultFlag?: boolean;
+  line1: string;
+  line2?: string;
+  phone: string;
+  postalCode: string;
+  recipientName: string;
+  stateCode: string;
+};
+
 export type CreateInvitationResult = {
   emailMasked?: string;
   expiresAt?: string;
@@ -300,6 +319,8 @@ export type CreateInvitationResult = {
     | "CATALOG_WRITE"
     | "INVENTORY_MANAGE"
     | "INVENTORY_FULFILMENT_ADJUST"
+    | "CUSTOMER_VIEW"
+    | "PRIVACY_MANAGE"
     | "ORDER_VIEW"
     | "ORDER_FULFILMENT_VIEW"
     | "ORDER_FULFIL_SHIP"
@@ -406,10 +427,62 @@ export type CsrfTokenResponse = {
 };
 
 /**
+ * List of saved delivery addresses owned by the authenticated customer.
+ */
+export type CustomerAddressListResponse = {
+  items?: Array<CustomerAddressResponse>;
+};
+
+/**
+ * Saved delivery address owned by the authenticated customer.
+ */
+export type CustomerAddressResponse = {
+  city?: string;
+  country?: string;
+  createdAt?: string;
+  defaultFlag?: boolean;
+  id?: string;
+  line1?: string;
+  line2?: string;
+  phone?: string;
+  postalCode?: string;
+  recipientName?: string;
+  stateCode?: string;
+  updatedAt?: string;
+  version?: number;
+};
+
+/**
+ * Authenticated shopper's tenant-scoped customer profile.
+ */
+export type CustomerProfileResponse = {
+  createdAt?: string;
+  displayName?: string;
+  emailVerified?: boolean;
+  id?: string;
+  marketingConsent?: boolean;
+  normalizedEmail?: string;
+  phone?: string;
+  status?: "ACTIVE" | "DISABLED" | "ANONYMIZED";
+  updatedAt?: string;
+  version?: number;
+};
+
+/**
  * Password recovery initiation / verification resend email payload.
  */
 export type EmailActionRequest = {
   email: string;
+};
+
+/**
+ * Permitted identity metadata included in DPDP exports without credentials/tokens.
+ */
+export type ExportIdentitySummary = {
+  emailVerified?: boolean;
+  lastLoginAt?: string;
+  shopperIdentityId?: string;
+  verifiedAt?: string;
 };
 
 /**
@@ -540,6 +613,51 @@ export type MeasurementRowDto = {
   };
 };
 
+/**
+ * Operational merchant customer detail without raw delivery address book dump.
+ */
+export type MerchantCustomerDetailResponse = {
+  anonymizedAt?: string;
+  createdAt?: string;
+  displayName?: string;
+  emailVerified?: boolean;
+  id?: string;
+  marketingConsent?: boolean;
+  normalizedEmail?: string;
+  phone?: string;
+  savedAddressCount?: number;
+  status?: "ACTIVE" | "DISABLED" | "ANONYMIZED";
+  updatedAt?: string;
+  version?: number;
+};
+
+/**
+ * Cursor-paginated merchant customer directory response.
+ */
+export type MerchantCustomerPageResponse = {
+  hasMore?: boolean;
+  items?: Array<MerchantCustomerSummaryResponse>;
+  nextCursor?: string;
+};
+
+/**
+ * Operational merchant directory customer summary (masked contact fields).
+ */
+export type MerchantCustomerSummaryResponse = {
+  anonymizedAt?: string;
+  createdAt?: string;
+  displayName?: string;
+  emailMasked?: string;
+  emailVerified?: boolean;
+  id?: string;
+  marketingConsent?: boolean;
+  phoneMasked?: string;
+  savedAddressCount?: number;
+  status?: "ACTIVE" | "DISABLED" | "ANONYMIZED";
+  updatedAt?: string;
+  version?: number;
+};
+
 export type MerchantWorkspaceSummary = {
   effectivePermissions?: Array<
     | "STORE_SETTINGS_MANAGE"
@@ -551,6 +669,8 @@ export type MerchantWorkspaceSummary = {
     | "CATALOG_WRITE"
     | "INVENTORY_MANAGE"
     | "INVENTORY_FULFILMENT_ADJUST"
+    | "CUSTOMER_VIEW"
+    | "PRIVACY_MANAGE"
     | "ORDER_VIEW"
     | "ORDER_FULFILMENT_VIEW"
     | "ORDER_FULFIL_SHIP"
@@ -571,6 +691,8 @@ export type MerchantWorkspaceSummary = {
     | "CATALOG_WRITE"
     | "INVENTORY_MANAGE"
     | "INVENTORY_FULFILMENT_ADJUST"
+    | "CUSTOMER_VIEW"
+    | "PRIVACY_MANAGE"
     | "ORDER_VIEW"
     | "ORDER_FULFILMENT_VIEW"
     | "ORDER_FULFIL_SHIP"
@@ -645,6 +767,64 @@ export type PageSeo = {
 export type PasswordResetRequest = {
   newPassword: string;
   token: string;
+};
+
+/**
+ * Verified personal data export foundation excluding authentication secrets.
+ */
+export type PersonalDataExportResponse = {
+  addresses?: Array<CustomerAddressResponse>;
+  coveredModules?: Array<string>;
+  deferredFutureModules?: Array<string>;
+  exportedAt?: string;
+  identitySummary?: ExportIdentitySummary;
+  privacyRequests?: Array<PrivacyRequestResponse>;
+  profile?: CustomerProfileResponse;
+  requestId?: string;
+  tenantId?: string;
+};
+
+/**
+ * Cursor-paginated list of DPDP privacy requests.
+ */
+export type PrivacyRequestPageResponse = {
+  hasMore?: boolean;
+  items?: Array<PrivacyRequestResponse>;
+  nextCursor?: string;
+};
+
+/**
+ * Sanitized DPDP privacy request representation without erased PII or raw exports.
+ */
+export type PrivacyRequestResponse = {
+  completedAt?: string;
+  createdAt?: string;
+  customerId?: string;
+  decision?: "APPROVED" | "FULFILLED" | "REJECTED" | "DEFERRED_DOWNSTREAM";
+  decisionReason?: string;
+  id?: string;
+  idempotentReplay?: boolean;
+  operationKey?: string;
+  processedBy?: string;
+  processingStartedAt?: string;
+  propagationSummary?: {
+    [key: string]: unknown;
+  };
+  rejectedAt?: string;
+  status?: "REQUESTED" | "VERIFIED" | "PROCESSING" | "COMPLETED" | "REJECTED";
+  type?: "ACCESS" | "EXPORT" | "CORRECTION" | "DELETE";
+  updatedAt?: string;
+  verificationMethod?: "AUTHENTICATED_SESSION" | "VERIFIED_EMAIL_OTP";
+  verifiedAt?: string;
+  version?: number;
+};
+
+/**
+ * Authorized merchant command to complete or reject a DPDP privacy request.
+ */
+export type ProcessPrivacyRequest = {
+  action: "COMPLETE" | "REJECT";
+  decisionReason?: string;
 };
 
 /**
@@ -1113,6 +1293,8 @@ export type StaffInvitationSummary = {
     | "CATALOG_WRITE"
     | "INVENTORY_MANAGE"
     | "INVENTORY_FULFILMENT_ADJUST"
+    | "CUSTOMER_VIEW"
+    | "PRIVACY_MANAGE"
     | "ORDER_VIEW"
     | "ORDER_FULFILMENT_VIEW"
     | "ORDER_FULFIL_SHIP"
@@ -1148,6 +1330,8 @@ export type StaffMemberSummary = {
     | "CATALOG_WRITE"
     | "INVENTORY_MANAGE"
     | "INVENTORY_FULFILMENT_ADJUST"
+    | "CUSTOMER_VIEW"
+    | "PRIVACY_MANAGE"
     | "ORDER_VIEW"
     | "ORDER_FULFILMENT_VIEW"
     | "ORDER_FULFIL_SHIP"
@@ -1169,6 +1353,8 @@ export type StaffMemberSummary = {
     | "CATALOG_WRITE"
     | "INVENTORY_MANAGE"
     | "INVENTORY_FULFILMENT_ADJUST"
+    | "CUSTOMER_VIEW"
+    | "PRIVACY_MANAGE"
     | "ORDER_VIEW"
     | "ORDER_FULFILMENT_VIEW"
     | "ORDER_FULFIL_SHIP"
@@ -1312,6 +1498,15 @@ export type StorefrontThemeResponse = {
 };
 
 /**
+ * Submit an idempotent DPDP privacy request from the authenticated shopper account.
+ */
+export type SubmitPrivacyRequest = {
+  correctionNote?: string;
+  operationKey: string;
+  type: "ACCESS" | "EXPORT" | "CORRECTION" | "DELETE";
+};
+
+/**
  * Support grant collection response.
  */
 export type SupportGrantListResponse = {
@@ -1421,6 +1616,32 @@ export type UpdateCollectionRequest = {
   description?: string;
   slug?: string;
   title?: string;
+};
+
+/**
+ * Update an existing owned customer delivery address (requires If-Match).
+ */
+export type UpdateCustomerAddressRequest = {
+  city?: string;
+  clearLine2?: boolean;
+  country?: string;
+  defaultFlag?: boolean;
+  line1?: string;
+  line2?: string;
+  phone?: string;
+  postalCode?: string;
+  recipientName?: string;
+  stateCode?: string;
+};
+
+/**
+ * Request to update editable shopper profile attributes (requires If-Match).
+ */
+export type UpdateCustomerProfileRequest = {
+  clearPhone?: boolean;
+  displayName?: string;
+  marketingConsent?: boolean;
+  phone?: string;
 };
 
 /**
@@ -1573,6 +1794,203 @@ export type VerifyEmailRequest = {
 export type WorkspaceListResponse = {
   workspaces?: Array<MerchantWorkspaceSummary>;
 };
+
+export type ListAddressesData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/account/addresses";
+};
+
+export type ListAddressesResponses = {
+  /**
+   * OK
+   */
+  200: CustomerAddressListResponse;
+};
+
+export type ListAddressesResponse = ListAddressesResponses[keyof ListAddressesResponses];
+
+export type CreateAddressData = {
+  body: CreateCustomerAddressRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/account/addresses";
+};
+
+export type CreateAddressResponses = {
+  /**
+   * OK
+   */
+  200: CustomerAddressResponse;
+};
+
+export type CreateAddressResponse = CreateAddressResponses[keyof CreateAddressResponses];
+
+export type DeleteAddressData = {
+  body?: never;
+  path: {
+    addressId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/addresses/{addressId}";
+};
+
+export type DeleteAddressResponses = {
+  /**
+   * OK
+   */
+  200: unknown;
+};
+
+export type GetAddressData = {
+  body?: never;
+  path: {
+    addressId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/addresses/{addressId}";
+};
+
+export type GetAddressResponses = {
+  /**
+   * OK
+   */
+  200: CustomerAddressResponse;
+};
+
+export type GetAddressResponse = GetAddressResponses[keyof GetAddressResponses];
+
+export type UpdateAddressData = {
+  body: UpdateCustomerAddressRequest;
+  headers: {
+    "If-Match": string;
+  };
+  path: {
+    addressId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/addresses/{addressId}";
+};
+
+export type UpdateAddressResponses = {
+  /**
+   * OK
+   */
+  200: CustomerAddressResponse;
+};
+
+export type UpdateAddressResponse = UpdateAddressResponses[keyof UpdateAddressResponses];
+
+export type ListPrivacyRequestsData = {
+  body?: never;
+  path?: never;
+  query?: {
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/account/privacy-requests";
+};
+
+export type ListPrivacyRequestsResponses = {
+  /**
+   * OK
+   */
+  200: PrivacyRequestPageResponse;
+};
+
+export type ListPrivacyRequestsResponse =
+  ListPrivacyRequestsResponses[keyof ListPrivacyRequestsResponses];
+
+export type SubmitPrivacyRequestData = {
+  body: SubmitPrivacyRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/account/privacy-requests";
+};
+
+export type SubmitPrivacyRequestResponses = {
+  /**
+   * OK
+   */
+  200: PrivacyRequestResponse;
+};
+
+export type SubmitPrivacyRequestResponse =
+  SubmitPrivacyRequestResponses[keyof SubmitPrivacyRequestResponses];
+
+export type GetPrivacyRequestData = {
+  body?: never;
+  path: {
+    requestId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/privacy-requests/{requestId}";
+};
+
+export type GetPrivacyRequestResponses = {
+  /**
+   * OK
+   */
+  200: PrivacyRequestResponse;
+};
+
+export type GetPrivacyRequestResponse =
+  GetPrivacyRequestResponses[keyof GetPrivacyRequestResponses];
+
+export type ExportPersonalDataData = {
+  body?: never;
+  path: {
+    requestId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/privacy-requests/{requestId}/export";
+};
+
+export type ExportPersonalDataResponses = {
+  /**
+   * OK
+   */
+  200: PersonalDataExportResponse;
+};
+
+export type ExportPersonalDataResponse =
+  ExportPersonalDataResponses[keyof ExportPersonalDataResponses];
+
+export type GetProfileData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/account/profile";
+};
+
+export type GetProfileResponses = {
+  /**
+   * OK
+   */
+  200: CustomerProfileResponse;
+};
+
+export type GetProfileResponse = GetProfileResponses[keyof GetProfileResponses];
+
+export type UpdateProfileData = {
+  body: UpdateCustomerProfileRequest;
+  headers: {
+    "If-Match": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/account/profile";
+};
+
+export type UpdateProfileResponses = {
+  /**
+   * OK
+   */
+  200: CustomerProfileResponse;
+};
+
+export type UpdateProfileResponse = UpdateProfileResponses[keyof UpdateProfileResponses];
 
 export type CsrfData = {
   body?: never;
@@ -2295,6 +2713,50 @@ export type PublishCollectionResponses = {
 export type PublishCollectionResponse =
   PublishCollectionResponses[keyof PublishCollectionResponses];
 
+export type ListCustomersData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    q?: string;
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/merchant/customers";
+};
+
+export type ListCustomersResponses = {
+  /**
+   * OK
+   */
+  200: MerchantCustomerPageResponse;
+};
+
+export type ListCustomersResponse = ListCustomersResponses[keyof ListCustomersResponses];
+
+export type GetCustomerData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    customerId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/customers/{customerId}";
+};
+
+export type GetCustomerResponses = {
+  /**
+   * OK
+   */
+  200: MerchantCustomerDetailResponse;
+};
+
+export type GetCustomerResponse = GetCustomerResponses[keyof GetCustomerResponses];
+
 export type ListInventoryData = {
   body?: never;
   headers: {
@@ -2468,6 +2930,52 @@ export type CompleteUploadResponses = {
 };
 
 export type CompleteUploadResponse = CompleteUploadResponses[keyof CompleteUploadResponses];
+
+export type ListPrivacyRequests1Data = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    status?: "REQUESTED" | "VERIFIED" | "PROCESSING" | "COMPLETED" | "REJECTED";
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/merchant/privacy-requests";
+};
+
+export type ListPrivacyRequests1Responses = {
+  /**
+   * OK
+   */
+  200: PrivacyRequestPageResponse;
+};
+
+export type ListPrivacyRequests1Response =
+  ListPrivacyRequests1Responses[keyof ListPrivacyRequests1Responses];
+
+export type ProcessPrivacyRequestData = {
+  body: ProcessPrivacyRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    requestId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/privacy-requests/{requestId}/process";
+};
+
+export type ProcessPrivacyRequestResponses = {
+  /**
+   * OK
+   */
+  200: PrivacyRequestResponse;
+};
+
+export type ProcessPrivacyRequestResponse =
+  ProcessPrivacyRequestResponses[keyof ProcessPrivacyRequestResponses];
 
 export type ListProductsData = {
   body?: never;

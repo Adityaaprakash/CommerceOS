@@ -49,6 +49,11 @@ public class TenantDirectory {
         return repository.lockTenantById(tenantId);
     }
 
+    public Optional<TenantRecord> lockTenantForAuthorization(UUID tenantId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        return repository.lockTenantForAuthorization(tenantId);
+    }
+
     public Optional<GstRegistrationType> findGstRegistrationType(UUID tenantId) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         return repository.findGstRegistrationType(tenantId);

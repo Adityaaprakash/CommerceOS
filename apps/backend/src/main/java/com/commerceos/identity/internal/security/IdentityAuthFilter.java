@@ -66,6 +66,7 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
         String path = request.getRequestURI();
         return path == null
                 || (!path.startsWith("/api/v1/auth")
+                        && !path.startsWith("/api/v1/account")
                         && !path.startsWith("/api/v1/merchant")
                         && !path.startsWith("/api/v1/platform"));
     }
@@ -93,9 +94,8 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
                 throw CommerceOsException.of(
                         ApiErrorCode.AUDIENCE_MISMATCH, "Origin audience is not permitted for this endpoint.");
             }
-
-            ResolvedTenantContext tenantCtx = boundary.tenantContext();
-            if (tenantCtx != null && requiredAudience == null) {
+            ResolvedTenantContext tenantCtx = resolveAndValidateTenantContext(requiredAudience, boundary, request);
+            if (tenantCtx != null && (requiredAudience == null || requiredAudience == AuthAudience.SHOPPER)) {
                 TenantContextHolder.Scope scope = TenantContextHolder.open(new TenantContext(
                         tenantCtx.tenantId(), null, tenantCtx.canonicalOrigin(), tenantCtx.storefrontPublished()));
                 try {
@@ -111,6 +111,24 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
             auditRejectedRequestIfNeeded(request, ex);
             exceptionResolver.resolveException(request, response, null, ex);
         }
+    }
+
+    private static ResolvedTenantContext resolveAndValidateTenantContext(
+            AuthAudience requiredAudience, ResolvedRequestBoundary boundary, HttpServletRequest request) {
+        ResolvedTenantContext tenantCtx = boundary.tenantContext();
+        if (requiredAudience != AuthAudience.SHOPPER) {
+            return tenantCtx;
+        }
+        if (request.getHeader("X-Tenant-Id") != null) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.TENANCY_NOT_RESOLVED,
+                    "Shopper account requests must not supply client X-Tenant-Id headers.");
+        }
+        if (tenantCtx == null || !tenantCtx.storefrontPublished()) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.TENANCY_NOT_RESOLVED, "Published storefront tenant context is required.");
+        }
+        return tenantCtx;
     }
 
     private void executeAuthenticatedChain(
@@ -159,6 +177,9 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
     private static AuthAudience expectedPathAudience(String path) {
         if (path == null) {
             return null;
+        }
+        if (path.startsWith("/api/v1/account")) {
+            return AuthAudience.SHOPPER;
         }
         if (path.startsWith("/api/v1/merchant") || "/api/v1/auth/workspaces".equals(path)) {
             return AuthAudience.MERCHANT;
@@ -215,6 +236,7 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
         return "/api/v1/auth/logout".equals(path)
                 || "/api/v1/auth/workspaces".equals(path)
                 || path.startsWith("/api/v1/auth/mfa/")
+                || path.startsWith("/api/v1/account")
                 || path.startsWith("/api/v1/merchant")
                 || path.startsWith("/api/v1/platform");
     }

@@ -71,7 +71,8 @@ class RbacPermissionMatrixUnitTests {
                 .isFalse();
 
         // Non-grantable baseline/admin permissions rejected on MANAGER extra_permissions.
-        for (String forbidden : List.of("STAFF_ADMIN", "BILLING_MANAGE", "TAX_MANAGE", "AUDIT_VIEW_FULL")) {
+        for (String forbidden : List.of(
+                "STAFF_ADMIN", "BILLING_MANAGE", "TAX_MANAGE", "AUDIT_VIEW_FULL", "CUSTOMER_VIEW", "PRIVACY_MANAGE")) {
             assertThatThrownBy(() ->
                             PermissionPolicy.parseAndValidateExtraPermissions(SystemRole.MANAGER, List.of(forbidden)))
                     .isInstanceOf(CommerceOsException.class)
@@ -130,6 +131,8 @@ class RbacPermissionMatrixUnitTests {
                         WorkspacePermission.CATALOG_WRITE,
                         WorkspacePermission.INVENTORY_MANAGE,
                         WorkspacePermission.INVENTORY_FULFILMENT_ADJUST,
+                        WorkspacePermission.CUSTOMER_VIEW,
+                        WorkspacePermission.PRIVACY_MANAGE,
                         WorkspacePermission.ORDER_VIEW,
                         WorkspacePermission.ORDER_FULFILMENT_VIEW,
                         WorkspacePermission.ORDER_FULFIL_SHIP,

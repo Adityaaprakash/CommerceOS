@@ -177,17 +177,17 @@ final class PoolSqlRegistry {
             case MERCHANT -> """
                     UPDATE public.merchant_users
                     SET verified_at = COALESCE(verified_at, :now), updated_at = :now
-                    WHERE id = :userId
+                    WHERE id = :userId AND status = 'ACTIVE'
                     """;
             case PLATFORM -> """
                     UPDATE public.platform_users
                     SET verified_at = COALESCE(verified_at, :now), updated_at = :now
-                    WHERE id = :userId
+                    WHERE id = :userId AND status = 'ACTIVE'
                     """;
             case SHOPPER -> """
                     UPDATE public.shopper_identities
                     SET verified_at = COALESCE(verified_at, :now), updated_at = :now
-                    WHERE tenant_id = :tenantId AND id = :userId
+                    WHERE tenant_id = :tenantId AND id = :userId AND status = 'ACTIVE'
                     """;
         };
     }
@@ -387,6 +387,33 @@ final class PoolSqlRegistry {
                     SET revoked_at = :now
                     WHERE tenant_id = :tenantId AND shopper_identity_id = :userId
                       AND purpose = :purpose AND consumed_at IS NULL AND revoked_at IS NULL
+                    """;
+        };
+    }
+
+    static String findOpenTokenUserId(AuthAudience audience) {
+        return switch (audience) {
+            case MERCHANT -> """
+                    SELECT merchant_user_id AS user_id
+                    FROM public.merchant_verification_tokens
+                    WHERE token_hash = :tokenHash
+                      AND purpose = :purpose
+                      AND consumed_at IS NULL
+                      AND revoked_at IS NULL
+                      AND expires_at > :now
+                    """;
+            case PLATFORM ->
+                throw new IllegalArgumentException(
+                        "PLATFORM email verification tokens are disabled; use administrative recovery.");
+            case SHOPPER -> """
+                    SELECT shopper_identity_id AS user_id
+                    FROM public.shopper_verification_tokens
+                    WHERE tenant_id = :tenantId
+                      AND token_hash = :tokenHash
+                      AND purpose = :purpose
+                      AND consumed_at IS NULL
+                      AND revoked_at IS NULL
+                      AND expires_at > :now
                     """;
         };
     }

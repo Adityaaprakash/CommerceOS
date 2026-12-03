@@ -141,7 +141,10 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         STOCK_RESERVATIONS("stock_reservations", true, true),
         THEMES("themes", true, false),
         PAGES("pages", true, true),
-        PAGE_SECTIONS("page_sections", true, true);
+        PAGE_SECTIONS("page_sections", true, true),
+        CUSTOMERS("customers", true, true),
+        CUSTOMER_ADDRESSES("customer_addresses", true, true),
+        PRIVACY_REQUESTS("privacy_requests", true, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -172,6 +175,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "categories",
             "collection_products",
             "collections",
+            "customer_addresses",
+            "customers",
             "inventory_adjustments",
             "inventory_items",
             "memberships",
@@ -179,6 +184,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "outbox_events",
             "page_sections",
             "pages",
+            "privacy_requests",
             "product_addons",
             "product_attribute_values",
             "product_categories",
@@ -399,10 +405,15 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededReservationGroupIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededThemeIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededPageIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededCustomerIds = new ConcurrentHashMap<>();
 
     private void seedExtraCrossTenantRows(DualTenantScenario s) {
         seedTenantExtraRows(s.kitroom().tenantId(), "kit");
         seedTenantExtraRows(s.loomcraft().tenantId(), "loom");
+        seedPhase4DTenantExtraRows(
+                s.kitroom().tenantId(), "kit", s.kitroomShopper().userId());
+        seedPhase4DTenantExtraRows(
+                s.loomcraft().tenantId(), "loom", s.loomcraftShopper().userId());
     }
 
     private void seedTenantExtraRows(UUID tenantId, String prefix) {
@@ -884,6 +895,53 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         });
     }
 
+    private void seedPhase4DTenantExtraRows(UUID tenantId, String prefix, UUID shopperIdentityId) {
+        suite.executeInTrustedTenantTx(tenantId, () -> {
+            UUID customerId = jdbcClient
+                    .sql("SELECT id FROM public.customers WHERE tenant_id = :tid AND shopper_identity_id = :sid")
+                    .param("tid", tenantId)
+                    .param("sid", shopperIdentityId)
+                    .query(UUID.class)
+                    .single();
+            seededCustomerIds.put(tenantId, customerId);
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.customer_addresses (
+                                id, tenant_id, customer_id, recipient_name, phone, line1, line2,
+                                city, state_code, postal_code, country, default_flag, version, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, :cid, :recipient, '9876543210', '10 MG Road', NULL,
+                                'Bengaluru', 'KA', '560001', 'IN', true, 1, now(), now()
+                            )
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", tenantId)
+                    .param("cid", customerId)
+                    .param("recipient", prefix + " Customer")
+                    .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.privacy_requests (
+                                id, tenant_id, customer_id, shopper_identity_id, requester_email, requester_ref_hash,
+                                type, status, verification_method, operation_key, request_hash,
+                                verified_at, version, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, :cid, :sid, :email, repeat('a', 64),
+                                'EXPORT', 'VERIFIED', 'AUTHENTICATED_SESSION', :opKey, repeat('b', 64),
+                                now(), 1, now(), now()
+                            )
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", tenantId)
+                    .param("cid", customerId)
+                    .param("sid", shopperIdentityId)
+                    .param("email", prefix + ".privacy@x.test")
+                    .param("opKey", "rls-pr-" + prefix + "-" + UUID.randomUUID())
+                    .update();
+            return null;
+        });
+    }
+
     private void insertSyntheticRow(Connection conn, TenantRlsTable table, DualTenantScenario s, UUID targetTenantId)
             throws SQLException {
         UUID rowId = UUID.randomUUID();
@@ -908,9 +966,33 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     STOCK_RESERVATIONS ->
                 buildInventorySyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case THEMES, PAGES, PAGE_SECTIONS -> buildStorefrontSyntheticSql(table, s, targetTenantId, rowId);
+            case CUSTOMERS, CUSTOMER_ADDRESSES, PRIVACY_REQUESTS ->
+                buildCustomerSyntheticSql(table, s, targetTenantId, rowId);
             default -> buildCoreSyntheticSql(table, s, targetTenantId, rowId);
         };
         execSql(conn, sql);
+    }
+
+    private String buildCustomerSyntheticSql(
+            TenantRlsTable table, DualTenantScenario s, UUID targetTenantId, UUID rowId) {
+        UUID loomId = s.loomcraft().tenantId();
+        return switch (table) {
+            case CUSTOMERS ->
+                "INSERT INTO public.customers (id, tenant_id, shopper_identity_id, normalized_email, display_name, status, marketing_consent, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', NULL, 'probe-"
+                        + rowId.toString().substring(0, 8)
+                        + "@x.test', 'Probe Customer', 'ACTIVE', false, 1, now(), now())";
+            case CUSTOMER_ADDRESSES ->
+                "INSERT INTO public.customer_addresses (id, tenant_id, customer_id, recipient_name, phone, line1, city, state_code, postal_code, country, default_flag, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededCustomerIds.get(loomId)
+                        + "', 'Probe Addr', '9876543211', 'Line 1', 'Bengaluru', 'KA', '560001', 'IN', false, 1, now(), now())";
+            case PRIVACY_REQUESTS ->
+                "INSERT INTO public.privacy_requests (id, tenant_id, customer_id, requester_ref_hash, type, status, verification_method, operation_key, request_hash, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededCustomerIds.get(loomId)
+                        + "', repeat('a', 64), 'ACCESS', 'VERIFIED', 'AUTHENTICATED_SESSION', 'probe-pr-"
+                        + rowId + "', repeat('b', 64), 1, now(), now())";
+            default -> throw new IllegalStateException("Unexpected customer table: " + table);
+        };
     }
 
     private String buildCoreSyntheticSql(TenantRlsTable table, DualTenantScenario s, UUID targetTenantId, UUID rowId) {
@@ -1100,9 +1182,33 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         String sql = switch (table) {
             case SHOPPER_SESSIONS, SHOPPER_VERIFICATION_TOKENS, STAFF_INVITATIONS, AUDIT_LOGS ->
                 buildCoreCrossTenantFkSql(table, s, loomId, kitId, rowId);
+            case CUSTOMERS, CUSTOMER_ADDRESSES, PRIVACY_REQUESTS ->
+                buildCustomerCrossTenantFkSql(table, s, loomId, kitId, rowId);
             default -> buildCatalogAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
         };
         execSql(conn, sql);
+    }
+
+    private String buildCustomerCrossTenantFkSql(
+            TenantRlsTable table, DualTenantScenario s, UUID loomId, UUID kitId, UUID rowId) {
+        return switch (table) {
+            case CUSTOMERS ->
+                "INSERT INTO public.customers (id, tenant_id, shopper_identity_id, normalized_email, display_name, status, marketing_consent, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '"
+                        + s.kitroomShopper().userId()
+                        + "', 'fk-" + rowId.toString().substring(0, 8)
+                        + "@x.test', 'FK Customer', 'ACTIVE', false, 1, now(), now())";
+            case CUSTOMER_ADDRESSES ->
+                "INSERT INTO public.customer_addresses (id, tenant_id, customer_id, recipient_name, phone, line1, city, state_code, postal_code, country, default_flag, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededCustomerIds.get(kitId)
+                        + "', 'FK Addr', '9876543211', 'Line 1', 'Bengaluru', 'KA', '560001', 'IN', false, 1, now(), now())";
+            case PRIVACY_REQUESTS ->
+                "INSERT INTO public.privacy_requests (id, tenant_id, customer_id, requester_ref_hash, type, status, verification_method, operation_key, request_hash, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededCustomerIds.get(kitId)
+                        + "', repeat('a', 64), 'DELETE', 'VERIFIED', 'AUTHENTICATED_SESSION', 'fk-pr-"
+                        + rowId + "', repeat('b', 64), 1, now(), now())";
+            default -> throw new IllegalStateException("Unexpected customer FK table: " + table);
+        };
     }
 
     private String buildCoreCrossTenantFkSql(
@@ -1262,8 +1368,9 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 || table == TenantRlsTable.PRODUCT_ATTRIBUTE_VALUES
                 || table == TenantRlsTable.PRODUCT_CATEGORIES
                 || table == TenantRlsTable.COLLECTION_PRODUCTS
-                || table == TenantRlsTable.PRODUCT_ADDONS) {
-            // Join tables grant DELETE under FORCE RLS; cross-tenant DELETE deletes 0 rows.
+                || table == TenantRlsTable.PRODUCT_ADDONS
+                || table == TenantRlsTable.CUSTOMER_ADDRESSES) {
+            // Link and address tables grant DELETE under FORCE RLS; cross-tenant DELETE deletes 0 rows.
             try (PreparedStatement ps =
                     conn.prepareStatement("DELETE FROM public." + table.tableName + " WHERE tenant_id = ?")) {
                 ps.setObject(1, loomId);

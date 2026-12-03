@@ -109,16 +109,28 @@ class CatalogMigrationUpgradeIntegrationTest {
 
         verifyPhase4BUpgradeV027(kitId, loomId);
 
+        Flyway v028Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("028")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v028Flyway.migrate().migrationsExecuted).isEqualTo(1);
+
+        verifyPhase4CUpgradeV028(kitId, loomId);
+
+        UUID pre4dShopperId = seedPre4dShopperAtV028(kitId);
+
         Flyway latestFlyway = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
                 .locations("classpath:db/migration")
                 .validateOnMigrate(true)
                 .load();
-        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(3);
         assertThat(latestFlyway.migrate().migrationsExecuted).isZero();
         latestFlyway.validate();
 
-        verifyPhase4CUpgradeV028(kitId, loomId);
+        verifyPhase4DUpgradeV031(kitId, loomId, pre4dShopperId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -730,6 +742,112 @@ class CatalogMigrationUpgradeIntegrationTest {
 
             setTenant(appConn, loomId);
             assertThat(countRows(appConn, "SELECT count(*) FROM public.inventory_adjustments"))
+                    .isZero();
+            appConn.rollback();
+        }
+    }
+
+    private UUID seedPre4dShopperAtV028(UUID kitId) throws SQLException {
+        UUID shopperId = UUID.randomUUID();
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+            setTenant(appConn, kitId);
+            exec(appConn, """
+                    INSERT INTO public.shopper_identities (
+                        id, tenant_id, normalized_email, password_hash, display_name,
+                        status, verified_at, credential_version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', 'pre4d.mig@commerceos.test', '$argon2id$mig', 'Pre4D Mig Shopper',
+                        'ACTIVE', now(), 1, now(), now()
+                    )
+                    """.formatted(shopperId, kitId));
+            appConn.commit();
+        }
+        return shopperId;
+    }
+
+    private void verifyPhase4DUpgradeV031(UUID kitId, UUID loomId, UUID pre4dShopperId) throws SQLException {
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+
+            setTenant(appConn, kitId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.shopper_identities"))
+                    .isEqualTo(1);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.customers"))
+                    .isZero();
+
+            UUID customerId = UUID.randomUUID();
+            exec(appConn, """
+                    INSERT INTO public.customers (
+                        id, tenant_id, shopper_identity_id, normalized_email, display_name,
+                        phone, status, marketing_consent, version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', '%s', 'pre4d.mig@commerceos.test', 'Pre4D Mig Shopper',
+                        '9876543210', 'ACTIVE', true, 1, now(), now()
+                    )
+                    """.formatted(customerId, kitId, pre4dShopperId));
+
+            UUID defaultAddrId = UUID.randomUUID();
+            exec(appConn, """
+                    INSERT INTO public.customer_addresses (
+                        id, tenant_id, customer_id, recipient_name, phone, line1,
+                        city, state_code, postal_code, country, default_flag, version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', '%s', 'Pre4D Mig Shopper', '9876543210', '42 Residency Rd',
+                        'Bengaluru', 'KA', '560025', 'IN', true, 1, now(), now()
+                    )
+                    """.formatted(defaultAddrId, kitId, customerId));
+            appConn.commit();
+
+            // Single-default address partial unique index rejects second default for same customer.
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(appConn, """
+                    INSERT INTO public.customer_addresses (
+                        id, tenant_id, customer_id, recipient_name, phone, line1,
+                        city, state_code, postal_code, country, default_flag, version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', '%s', 'Dup Default', '9876543211', '99 Church St',
+                        'Bengaluru', 'KA', '560001', 'IN', true, 1, now(), now()
+                    )
+                    """.formatted(UUID.randomUUID(), kitId, customerId)))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            // DELETE on customers and privacy_requests denied for app_runtime.
+            setTenant(appConn, kitId);
+            UUID privacyId = UUID.randomUUID();
+            exec(appConn, """
+                    INSERT INTO public.privacy_requests (
+                        id, tenant_id, customer_id, shopper_identity_id, requester_email, requester_ref_hash,
+                        type, status, verification_method, operation_key, request_hash,
+                        verified_at, version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', '%s', '%s', 'pre4d.mig@commerceos.test', repeat('a', 64),
+                        'DELETE', 'VERIFIED', 'AUTHENTICATED_SESSION', 'mig-pr-op-1', repeat('b', 64),
+                        now(), 1, now(), now()
+                    )
+                    """.formatted(privacyId, kitId, customerId, pre4dShopperId));
+            appConn.commit();
+
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.customers WHERE id = '" + customerId + "'"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            setTenant(appConn, kitId);
+            assertThatThrownBy(
+                            () -> exec(appConn, "DELETE FROM public.privacy_requests WHERE id = '" + privacyId + "'"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            setTenant(appConn, loomId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.customers"))
+                    .isZero();
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.customer_addresses"))
+                    .isZero();
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.privacy_requests"))
                     .isZero();
             appConn.rollback();
         }

@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(26);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("028");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(29);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("031");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(28);
+        assertThat(fullMigrate.info().applied()).hasSize(31);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -191,6 +191,9 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[26].getScript()).isEqualTo("V027__inventory_stock_reservations.sql");
         assertThat(fullMigrate.info().applied()[27].getScript())
                 .isEqualTo("V028__inventory_adjustments_and_low_stock_alerts.sql");
+        assertThat(fullMigrate.info().applied()[28].getScript()).isEqualTo("V029__customers_profiles.sql");
+        assertThat(fullMigrate.info().applied()[29].getScript()).isEqualTo("V030__customers_addresses.sql");
+        assertThat(fullMigrate.info().applied()[30].getScript()).isEqualTo("V031__customers_privacy_requests.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
@@ -542,6 +545,7 @@ class PostgresRolesAndFlywayIntegrationTest {
                         .isFalse();
             }
             assertAppendOnlyStockMovementsGrants(migConn);
+            assertPhase4DCustomerAndPrivacyGrants(migConn);
             for (String linkTable : new String[] {
                 "public.variant_attribute_values",
                 "public.product_attribute_values",
@@ -585,6 +589,31 @@ class PostgresRolesAndFlywayIntegrationTest {
                             migConn, "SELECT has_table_privilege('app_runtime', ?, 'TRUNCATE')", appendOnlyTable))
                     .isFalse();
         }
+    }
+
+    private void assertPhase4DCustomerAndPrivacyGrants(Connection migConn) throws SQLException {
+        for (String table : new String[] {"public.customers", "public.customer_addresses", "public.privacy_requests"}) {
+            for (String priv : new String[] {"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"}) {
+                assertThat(queryBoolean(migConn, "SELECT has_table_privilege('public', ?, ?)", table, priv))
+                        .isFalse();
+            }
+            assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'SELECT')", table))
+                    .isTrue();
+            assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'INSERT')", table))
+                    .isTrue();
+            assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'UPDATE')", table))
+                    .isTrue();
+            assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'TRUNCATE')", table))
+                    .isFalse();
+        }
+        assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', 'public.customers', 'DELETE')"))
+                .isFalse();
+        assertThat(queryBoolean(
+                        migConn, "SELECT has_table_privilege('app_runtime', 'public.customer_addresses', 'DELETE')"))
+                .isTrue();
+        assertThat(queryBoolean(
+                        migConn, "SELECT has_table_privilege('app_runtime', 'public.privacy_requests', 'DELETE')"))
+                .isFalse();
     }
 
     private static void runAsLookupOwnerInTx(Connection migConn, Statement migStmt, String sql) throws SQLException {

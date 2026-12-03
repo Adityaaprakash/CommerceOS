@@ -63,6 +63,25 @@ public class IdentityJdbcRepository {
                 .optional();
     }
 
+    public List<IdentityAccount> findShoppersByIds(UUID tenantId, List<UUID> shopperIdentityIds) {
+        requireTenantIfShopper(AuthAudience.SHOPPER, tenantId);
+        if (shopperIdentityIds == null || shopperIdentityIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, normalized_email, password_hash, display_name,
+                               status, verified_at, last_login_at, credential_version,
+                               false AS mfa_enabled, false AS mfa_mandatory
+                        FROM public.shopper_identities
+                        WHERE tenant_id = :tenantId AND id = ANY(:userIds)
+                        """)
+                .param("tenantId", tenantId)
+                .param("userIds", shopperIdentityIds.toArray(UUID[]::new))
+                .query((rs, rowNum) -> mapAccount(AuthAudience.SHOPPER, rs))
+                .list();
+    }
+
     public Optional<IdentityAccount> lockById(AuthAudience audience, UUID tenantId, UUID userId) {
         requireTenantIfShopper(audience, tenantId);
         return jdbcClient
@@ -169,6 +188,82 @@ public class IdentityJdbcRepository {
                     .param("reason", "IDENTITY_" + status.name())
                     .update();
         }
+    }
+
+    public void updateShopperDisplayNameIfActive(
+            UUID tenantId, UUID shopperIdentityId, String displayName, Instant now) {
+        requireTenantIfShopper(AuthAudience.SHOPPER, tenantId);
+        jdbcClient
+                .sql("""
+                        UPDATE public.shopper_identities
+                        SET display_name = :displayName, updated_at = :now
+                        WHERE tenant_id = :tenantId AND id = :userId AND status = 'ACTIVE'
+                        """)
+                .param("tenantId", tenantId)
+                .param("userId", shopperIdentityId)
+                .param("displayName", displayName)
+                .param("now", toUtcOffset(now))
+                .update();
+    }
+
+    public boolean anonymizeShopperIdentity(
+            UUID tenantId, UUID shopperIdentityId, String anonymizedDisplayName, Instant now) {
+        requireTenantIfShopper(AuthAudience.SHOPPER, tenantId);
+        Optional<IdentityAccount> lockedOpt = lockById(AuthAudience.SHOPPER, tenantId, shopperIdentityId);
+        if (lockedOpt.isEmpty()) {
+            return false;
+        }
+        IdentityAccount locked = lockedOpt.get();
+        OffsetDateTime utcNow = toUtcOffset(now);
+        String anonymizedEmail = "anonymized-" + shopperIdentityId + "@anonymized.invalid";
+        String erasedPasswordHash = "!erased!" + shopperIdentityId;
+
+        if (locked.status() != IdentityStatus.DISABLED
+                || !anonymizedEmail.equals(locked.normalizedEmail())
+                || locked.verifiedAt() != null) {
+            jdbcClient
+                    .sql("""
+                            UPDATE public.shopper_identities
+                            SET normalized_email = :anonymizedEmail,
+                                display_name = :displayName,
+                                password_hash = :passwordHash,
+                                status = 'DISABLED',
+                                verified_at = NULL,
+                                last_login_at = NULL,
+                                credential_version = credential_version + 1,
+                                updated_at = :now
+                            WHERE tenant_id = :tenantId AND id = :userId
+                            """)
+                    .param("tenantId", tenantId)
+                    .param("userId", shopperIdentityId)
+                    .param("anonymizedEmail", anonymizedEmail)
+                    .param("displayName", anonymizedDisplayName)
+                    .param("passwordHash", erasedPasswordHash)
+                    .param("now", utcNow)
+                    .update();
+        }
+
+        jdbcClient
+                .sql(PoolSqlRegistry.revokeAllUserSessions(AuthAudience.SHOPPER))
+                .param("userId", shopperIdentityId)
+                .param("tenantId", tenantId)
+                .param("now", utcNow)
+                .param("reason", "DPDP_ANONYMIZED")
+                .update();
+
+        jdbcClient
+                .sql("""
+                        UPDATE public.shopper_verification_tokens
+                        SET revoked_at = COALESCE(revoked_at, :now),
+                            normalized_email = :anonymizedEmail
+                        WHERE tenant_id = :tenantId AND shopper_identity_id = :userId
+                        """)
+                .param("tenantId", tenantId)
+                .param("userId", shopperIdentityId)
+                .param("anonymizedEmail", anonymizedEmail)
+                .param("now", utcNow)
+                .update();
+        return true;
     }
 
     public void insertSession(
@@ -312,6 +407,19 @@ public class IdentityJdbcRepository {
                 .param("expiresAt", toUtcOffset(expiresAt))
                 .param("now", utcNow)
                 .update();
+    }
+
+    public Optional<UUID> findOpenTokenUserId(
+            AuthAudience audience, UUID tenantId, TokenPurpose purpose, String tokenHash, Instant now) {
+        requireTenantIfShopper(audience, tenantId);
+        return jdbcClient
+                .sql(PoolSqlRegistry.findOpenTokenUserId(audience))
+                .param("tenantId", tenantId)
+                .param("tokenHash", tokenHash)
+                .param("purpose", purpose.name())
+                .param("now", toUtcOffset(now))
+                .query(UUID.class)
+                .optional();
     }
 
     public Optional<ConsumedVerificationToken> consumeVerificationTokenAtomically(

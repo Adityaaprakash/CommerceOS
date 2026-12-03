@@ -1,5 +1,5 @@
 @org.springframework.modulith.ApplicationModule(
         id = "customers",
         displayName = "Customers",
-        allowedDependencies = {"identity", "tenancy", "shared :: *"})
+        allowedDependencies = {"identity :: application", "tenancy :: application", "shared :: *"})
 package com.commerceos.customers;

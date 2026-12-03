@@ -15,6 +15,8 @@
                 "CATALOG_WRITE",
                 "INVENTORY_MANAGE",
                 "INVENTORY_FULFILMENT_ADJUST",
+                "CUSTOMER_VIEW",
+                "PRIVACY_MANAGE",
                 "ORDER_VIEW",
                 "ORDER_FULFILMENT_VIEW",
                 "ORDER_FULFIL_SHIP",
@@ -41,6 +43,8 @@
                 "CATALOG_WRITE",
                 "INVENTORY_MANAGE",
                 "INVENTORY_FULFILMENT_ADJUST",
+                "CUSTOMER_VIEW",
+                "PRIVACY_MANAGE",
                 "ORDER_VIEW",
                 "ORDER_FULFILMENT_VIEW",
                 "ORDER_FULFIL_SHIP",
@@ -615,6 +619,56 @@
         "required": ["slug", "title"],
         "type": "object"
       },
+      "CreateCustomerAddressRequest": {
+        "description": "Create a new customer delivery address.",
+        "properties": {
+          "city": {
+            "maxLength": 80,
+            "minLength": 0,
+            "type": "string"
+          },
+          "country": {
+            "maxLength": 2,
+            "minLength": 0,
+            "type": "string"
+          },
+          "defaultFlag": {
+            "type": "boolean"
+          },
+          "line1": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          },
+          "line2": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 24,
+            "minLength": 0,
+            "type": "string"
+          },
+          "postalCode": {
+            "maxLength": 6,
+            "minLength": 6,
+            "type": "string"
+          },
+          "recipientName": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "stateCode": {
+            "maxLength": 8,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["city", "line1", "phone", "postalCode", "recipientName", "stateCode"],
+        "type": "object"
+      },
       "CreateInvitationResult": {
         "properties": {
           "emailMasked": {
@@ -636,6 +690,8 @@
                 "CATALOG_WRITE",
                 "INVENTORY_MANAGE",
                 "INVENTORY_FULFILMENT_ADJUST",
+                "CUSTOMER_VIEW",
+                "PRIVACY_MANAGE",
                 "ORDER_VIEW",
                 "ORDER_FULFILMENT_VIEW",
                 "ORDER_FULFIL_SHIP",
@@ -903,6 +959,108 @@
         },
         "type": "object"
       },
+      "CustomerAddressListResponse": {
+        "description": "List of saved delivery addresses owned by the authenticated customer.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerAddressResponse"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "CustomerAddressResponse": {
+        "description": "Saved delivery address owned by the authenticated customer.",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "defaultFlag": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "recipientName": {
+            "type": "string"
+          },
+          "stateCode": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CustomerProfileResponse": {
+        "description": "Authenticated shopper's tenant-scoped customer profile.",
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "marketingConsent": {
+            "type": "boolean"
+          },
+          "normalizedEmail": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "status": {
+            "enum": ["ACTIVE", "DISABLED", "ANONYMIZED"],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "EmailActionRequest": {
         "description": "Password recovery initiation / verification resend email payload.",
         "properties": {
@@ -913,6 +1071,27 @@
           }
         },
         "required": ["email"],
+        "type": "object"
+      },
+      "ExportIdentitySummary": {
+        "description": "Permitted identity metadata included in DPDP exports without credentials/tokens.",
+        "properties": {
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "lastLoginAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "shopperIdentityId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "verifiedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "GenericAcceptedResponse": {
@@ -1253,6 +1432,122 @@
         "required": ["label", "values"],
         "type": "object"
       },
+      "MerchantCustomerDetailResponse": {
+        "description": "Operational merchant customer detail without raw delivery address book dump.",
+        "properties": {
+          "anonymizedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "marketingConsent": {
+            "type": "boolean"
+          },
+          "normalizedEmail": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "savedAddressCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "status": {
+            "enum": ["ACTIVE", "DISABLED", "ANONYMIZED"],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantCustomerPageResponse": {
+        "description": "Cursor-paginated merchant customer directory response.",
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantCustomerSummaryResponse"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantCustomerSummaryResponse": {
+        "description": "Operational merchant directory customer summary (masked contact fields).",
+        "properties": {
+          "anonymizedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "emailMasked": {
+            "type": "string"
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "marketingConsent": {
+            "type": "boolean"
+          },
+          "phoneMasked": {
+            "type": "string"
+          },
+          "savedAddressCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "status": {
+            "enum": ["ACTIVE", "DISABLED", "ANONYMIZED"],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "MerchantWorkspaceSummary": {
         "properties": {
           "effectivePermissions": {
@@ -1267,6 +1562,8 @@
                 "CATALOG_WRITE",
                 "INVENTORY_MANAGE",
                 "INVENTORY_FULFILMENT_ADJUST",
+                "CUSTOMER_VIEW",
+                "PRIVACY_MANAGE",
                 "ORDER_VIEW",
                 "ORDER_FULFILMENT_VIEW",
                 "ORDER_FULFIL_SHIP",
@@ -1293,6 +1590,8 @@
                 "CATALOG_WRITE",
                 "INVENTORY_MANAGE",
                 "INVENTORY_FULFILMENT_ADJUST",
+                "CUSTOMER_VIEW",
+                "PRIVACY_MANAGE",
                 "ORDER_VIEW",
                 "ORDER_FULFILMENT_VIEW",
                 "ORDER_FULFIL_SHIP",
@@ -1444,6 +1743,162 @@
           }
         },
         "required": ["newPassword", "token"],
+        "type": "object"
+      },
+      "PersonalDataExportResponse": {
+        "description": "Verified personal data export foundation excluding authentication secrets.",
+        "properties": {
+          "addresses": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerAddressResponse"
+            },
+            "type": "array"
+          },
+          "coveredModules": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "deferredFutureModules": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "exportedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "identitySummary": {
+            "$ref": "#/components/schemas/ExportIdentitySummary"
+          },
+          "privacyRequests": {
+            "items": {
+              "$ref": "#/components/schemas/PrivacyRequestResponse"
+            },
+            "type": "array"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/CustomerProfileResponse"
+          },
+          "requestId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PrivacyRequestPageResponse": {
+        "description": "Cursor-paginated list of DPDP privacy requests.",
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PrivacyRequestResponse"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PrivacyRequestResponse": {
+        "description": "Sanitized DPDP privacy request representation without erased PII or raw exports.",
+        "properties": {
+          "completedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "customerId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "decision": {
+            "enum": ["APPROVED", "FULFILLED", "REJECTED", "DEFERRED_DOWNSTREAM"],
+            "type": "string"
+          },
+          "decisionReason": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "operationKey": {
+            "type": "string"
+          },
+          "processedBy": {
+            "type": "string"
+          },
+          "processingStartedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "propagationSummary": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "rejectedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": ["REQUESTED", "VERIFIED", "PROCESSING", "COMPLETED", "REJECTED"],
+            "type": "string"
+          },
+          "type": {
+            "enum": ["ACCESS", "EXPORT", "CORRECTION", "DELETE"],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "verificationMethod": {
+            "enum": ["AUTHENTICATED_SESSION", "VERIFIED_EMAIL_OTP"],
+            "type": "string"
+          },
+          "verifiedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ProcessPrivacyRequest": {
+        "description": "Authorized merchant command to complete or reject a DPDP privacy request.",
+        "properties": {
+          "action": {
+            "enum": ["COMPLETE", "REJECT"],
+            "type": "string"
+          },
+          "decisionReason": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["action"],
         "type": "object"
       },
       "ProductAddonBindingRequest": {
@@ -2655,6 +3110,8 @@
                 "CATALOG_WRITE",
                 "INVENTORY_MANAGE",
                 "INVENTORY_FULFILMENT_ADJUST",
+                "CUSTOMER_VIEW",
+                "PRIVACY_MANAGE",
                 "ORDER_VIEW",
                 "ORDER_FULFILMENT_VIEW",
                 "ORDER_FULFIL_SHIP",
@@ -2717,6 +3174,8 @@
                 "CATALOG_WRITE",
                 "INVENTORY_MANAGE",
                 "INVENTORY_FULFILMENT_ADJUST",
+                "CUSTOMER_VIEW",
+                "PRIVACY_MANAGE",
                 "ORDER_VIEW",
                 "ORDER_FULFILMENT_VIEW",
                 "ORDER_FULFIL_SHIP",
@@ -2746,6 +3205,8 @@
                 "CATALOG_WRITE",
                 "INVENTORY_MANAGE",
                 "INVENTORY_FULFILMENT_ADJUST",
+                "CUSTOMER_VIEW",
+                "PRIVACY_MANAGE",
                 "ORDER_VIEW",
                 "ORDER_FULFILMENT_VIEW",
                 "ORDER_FULFIL_SHIP",
@@ -3095,6 +3556,27 @@
         },
         "type": "object"
       },
+      "SubmitPrivacyRequest": {
+        "description": "Submit an idempotent DPDP privacy request from the authenticated shopper account.",
+        "properties": {
+          "correctionNote": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": "string"
+          },
+          "operationKey": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          },
+          "type": {
+            "enum": ["ACCESS", "EXPORT", "CORRECTION", "DELETE"],
+            "type": "string"
+          }
+        },
+        "required": ["operationKey", "type"],
+        "type": "object"
+      },
       "SupportGrantListResponse": {
         "description": "Support grant collection response.",
         "properties": {
@@ -3348,6 +3830,80 @@
           },
           "title": {
             "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateCustomerAddressRequest": {
+        "description": "Update an existing owned customer delivery address (requires If-Match).",
+        "properties": {
+          "city": {
+            "maxLength": 80,
+            "minLength": 0,
+            "type": "string"
+          },
+          "clearLine2": {
+            "type": "boolean"
+          },
+          "country": {
+            "maxLength": 2,
+            "minLength": 0,
+            "type": "string"
+          },
+          "defaultFlag": {
+            "type": "boolean"
+          },
+          "line1": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          },
+          "line2": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 24,
+            "minLength": 0,
+            "type": "string"
+          },
+          "postalCode": {
+            "maxLength": 6,
+            "minLength": 6,
+            "type": "string"
+          },
+          "recipientName": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "stateCode": {
+            "maxLength": 8,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateCustomerProfileRequest": {
+        "description": "Request to update editable shopper profile attributes (requires If-Match).",
+        "properties": {
+          "clearPhone": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "marketingConsent": {
+            "type": "boolean"
+          },
+          "phone": {
+            "maxLength": 24,
             "minLength": 0,
             "type": "string"
           }
@@ -3726,6 +4282,330 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/account/addresses": {
+      "get": {
+        "operationId": "listAddresses",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerAddressListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List saved delivery addresses for the authenticated shopper",
+        "tags": ["Shopper Account"]
+      },
+      "post": {
+        "operationId": "createAddress",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCustomerAddressRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerAddressResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create a delivery address for the authenticated shopper",
+        "tags": ["Shopper Account"]
+      }
+    },
+    "/api/v1/account/addresses/{addressId}": {
+      "delete": {
+        "operationId": "deleteAddress",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "addressId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete an owned saved delivery address (promotes earliest remaining address if default)",
+        "tags": ["Shopper Account"]
+      },
+      "get": {
+        "operationId": "getAddress",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "addressId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerAddressResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Get a single saved delivery address owned by the authenticated shopper",
+        "tags": ["Shopper Account"]
+      },
+      "patch": {
+        "operationId": "updateAddress",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "addressId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCustomerAddressRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerAddressResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Update an owned saved delivery address (requires If-Match ETag version)",
+        "tags": ["Shopper Account"]
+      }
+    },
+    "/api/v1/account/privacy-requests": {
+      "get": {
+        "operationId": "listPrivacyRequests",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List DPDP privacy requests submitted by the authenticated shopper",
+        "tags": ["Shopper Account"]
+      },
+      "post": {
+        "operationId": "submitPrivacyRequest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitPrivacyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Submit an idempotent DPDP privacy request from the authenticated shopper account",
+        "tags": ["Shopper Account"]
+      }
+    },
+    "/api/v1/account/privacy-requests/{requestId}": {
+      "get": {
+        "operationId": "getPrivacyRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Get status of an owned DPDP privacy request",
+        "tags": ["Shopper Account"]
+      }
+    },
+    "/api/v1/account/privacy-requests/{requestId}/export": {
+      "get": {
+        "operationId": "exportPersonalData",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalDataExportResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Download JSON personal data export foundation for an ACCESS/EXPORT privacy request",
+        "tags": ["Shopper Account"]
+      }
+    },
+    "/api/v1/account/profile": {
+      "get": {
+        "operationId": "getProfile",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerProfileResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Get the authenticated shopper's tenant-scoped customer profile",
+        "tags": ["Shopper Account"]
+      },
+      "patch": {
+        "operationId": "updateProfile",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCustomerProfileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerProfileResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Update the authenticated shopper's customer profile (requires If-Match ETag version)",
+        "tags": ["Shopper Account"]
+      }
+    },
     "/api/v1/auth/csrf": {
       "get": {
         "operationId": "csrf",
@@ -5172,6 +6052,100 @@
         "tags": ["Merchant Collections"]
       }
     },
+    "/api/v1/merchant/customers": {
+      "get": {
+        "operationId": "listCustomers",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantCustomerPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Search and paginate tenant customers in the merchant directory (masked PII)",
+        "tags": ["Merchant Customers"]
+      }
+    },
+    "/api/v1/merchant/customers/{customerId}": {
+      "get": {
+        "operationId": "getCustomer",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantCustomerDetailResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Inspect operational merchant summary for a single tenant customer",
+        "tags": ["Merchant Customers"]
+      }
+    },
     "/api/v1/merchant/inventory": {
       "get": {
         "operationId": "listInventory",
@@ -5561,6 +6535,111 @@
         },
         "summary": "Signal upload completion and queue asynchronous ClamAV scan and sanitization (requires If-Match)",
         "tags": ["Merchant Media"]
+      }
+    },
+    "/api/v1/merchant/privacy-requests": {
+      "get": {
+        "operationId": "listPrivacyRequests_1",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": ["REQUESTED", "VERIFIED", "PROCESSING", "COMPLETED", "REJECTED"],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List tenant DPDP privacy requests for authorized workspace operators",
+        "tags": ["Merchant Customers"]
+      }
+    },
+    "/api/v1/merchant/privacy-requests/{requestId}/process": {
+      "post": {
+        "operationId": "processPrivacyRequest",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcessPrivacyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Complete or reject a DPDP privacy request (executes erasure cascade when DELETE completes)",
+        "tags": ["Merchant Customers"]
       }
     },
     "/api/v1/merchant/products": {
@@ -7467,6 +8546,10 @@
       "name": "Public Storefront"
     },
     {
+      "description": "Authenticated shopper customer profile, delivery addresses, and DPDP privacy workflows",
+      "name": "Shopper Account"
+    },
+    {
       "description": "Domain-neutral generic catalog add-on definitions",
       "name": "Merchant Add-Ons"
     },
@@ -7489,6 +8572,10 @@
     {
       "description": "Workspace membership, RBAC roles, extra grants, and staff invitations",
       "name": "Merchant Staff"
+    },
+    {
+      "description": "Tenant-scoped customer directory and DPDP privacy request administration",
+      "name": "Merchant Customers"
     },
     {
       "description": "Manually curated ordered collection lifecycle APIs",

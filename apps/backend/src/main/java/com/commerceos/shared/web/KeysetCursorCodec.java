@@ -134,6 +134,17 @@ public final class KeysetCursorCodec {
         }
     }
 
+    public String hmacSha256Hex(String payload) {
+        Objects.requireNonNull(payload, "payload must not be null");
+        byte[] digest = computeHmac(payload);
+        StringBuilder sb = new StringBuilder(digest.length * 2);
+        for (byte b : digest) {
+            sb.append(Character.forDigit((b >> 4) & 0xF, 16));
+            sb.append(Character.forDigit(b & 0xF, 16));
+        }
+        return sb.toString();
+    }
+
     private byte[] computeHmac(String payload) {
         try {
             Mac mac = Mac.getInstance(HMAC_ALG);
