@@ -28,7 +28,6 @@ import com.commerceos.shared.storage.StoredObjectRef;
 import com.commerceos.tenancy.application.SystemRole;
 import java.math.BigDecimal;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -114,7 +113,7 @@ class CatalogIsolationIntegrationTest {
     @BeforeEach
     void resetState() throws Exception {
         MEDIA_INFRA.clearBuckets();
-        suite.resetTransientHarnessState(Instant.parse("2026-12-01T11:00:00Z"));
+        suite.resetTransientHarnessState();
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
 

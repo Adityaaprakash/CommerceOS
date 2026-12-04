@@ -36,7 +36,6 @@ import com.commerceos.tenancy.application.SystemRole;
 import com.commerceos.tenancy.application.TenantModels.TenantStatus;
 import com.commerceos.tenancy.application.TenantProvisioningService;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -138,7 +137,7 @@ class AddonLifecycleAndCustomizationIntegrationTest {
     @BeforeEach
     void resetState() throws Exception {
         entitlementFixture.clearOverrides();
-        suite.resetTransientHarnessState(Instant.parse("2026-11-30T10:00:00Z"));
+        suite.resetTransientHarnessState();
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
 

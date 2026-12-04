@@ -209,7 +209,7 @@ class IngressRedisOutboxAndSecretsIsolationIntegrationTest {
 
     @Test
     void redisRateLimitKeysIsolateSameEmailShoppersAcrossStoresAndLeakZeroPii() throws Exception {
-        clock.setInstant(Instant.parse("2026-11-30T10:00:00Z"));
+        clock.setInstant(IsolationTestSupport.currentTestSecond());
         var kitOwner = suite.enrollMfa(
                 suite.registerAndVerifyMerchant("rl.kit.owner@commerceos.test", "RlKitOwner!2026", "RL Kit"));
         var loomOwner = suite.enrollMfa(
@@ -252,7 +252,7 @@ class IngressRedisOutboxAndSecretsIsolationIntegrationTest {
 
     @Test
     void outboxWorkersIsolateTenantsHandleFailuresCleanlyAndPreservePlatformBoundary() throws Exception {
-        clock.setInstant(Instant.parse("2026-11-30T10:00:00Z"));
+        clock.setInstant(IsolationTestSupport.currentTestSecond());
         var ownerA = suite.registerAndVerifyMerchant("ob.a@commerceos.test", "ObA!2026Strong", "Ob A");
         var ownerB = suite.registerAndVerifyMerchant("ob.b@commerceos.test", "ObB!2026Strong", "Ob B");
         StoreFixture kit = suite.provisionPublishedStore("obkit", "OB Kit", ownerA.userId());

@@ -20,7 +20,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Savepoint;
 import java.sql.Statement;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -144,7 +143,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         PAGE_SECTIONS("page_sections", true, true),
         CUSTOMERS("customers", true, true),
         CUSTOMER_ADDRESSES("customer_addresses", true, true),
-        PRIVACY_REQUESTS("privacy_requests", true, true);
+        PRIVACY_REQUESTS("privacy_requests", true, true),
+        TAX_RULES("tax_rules", true, false);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -163,7 +163,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
 
     @BeforeEach
     void resetState() throws Exception {
-        suite.resetTransientHarnessState(Instant.parse("2026-11-30T10:00:00Z"));
+        suite.resetTransientHarnessState();
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
 
@@ -200,6 +200,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "stock_movements",
             "stock_reservation_groups",
             "stock_reservations",
+            "tax_rules",
             "tenant_settings",
             "themes",
             "variant_attribute_values");
@@ -938,6 +939,19 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     .param("email", prefix + ".privacy@x.test")
                     .param("opKey", "rls-pr-" + prefix + "-" + UUID.randomUUID())
                     .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.tax_rules (
+                                id, tenant_id, tax_class, hsn_code, min_unit_price_paise, max_unit_price_paise,
+                                gst_rate_bps, effective_from, effective_to, status, version, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, 'STANDARD', '61091000', 0, NULL,
+                                1200, now() - interval '1 day', NULL, 'ACTIVE', 1, now(), now()
+                            )
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", tenantId)
+                    .update();
             return null;
         });
     }
@@ -968,6 +982,10 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             case THEMES, PAGES, PAGE_SECTIONS -> buildStorefrontSyntheticSql(table, s, targetTenantId, rowId);
             case CUSTOMERS, CUSTOMER_ADDRESSES, PRIVACY_REQUESTS ->
                 buildCustomerSyntheticSql(table, s, targetTenantId, rowId);
+            case TAX_RULES ->
+                "INSERT INTO public.tax_rules (id, tenant_id, tax_class, hsn_code, min_unit_price_paise, max_unit_price_paise, gst_rate_bps, effective_from, effective_to, status, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId
+                        + "', 'REDUCED', NULL, 0, NULL, 500, now(), NULL, 'DRAFT', 1, now(), now())";
             default -> buildCoreSyntheticSql(table, s, targetTenantId, rowId);
         };
         execSql(conn, sql);

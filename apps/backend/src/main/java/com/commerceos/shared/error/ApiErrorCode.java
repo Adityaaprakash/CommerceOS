@@ -37,6 +37,12 @@ public enum ApiErrorCode {
     MFA_ALREADY_ENROLLED(HttpStatus.CONFLICT, "MFA is already enrolled", "mfa-already-enrolled"),
     PRECONDITION_FAILED(HttpStatus.PRECONDITION_FAILED, "Resource version conflict", "precondition-failed"),
     VALIDATION_FAILED(HttpStatus.UNPROCESSABLE_CONTENT, "Validation failed", "validation-failed"),
+    TAX_CONFIGURATION_MISSING(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            "Required GST or tax rule configuration is missing",
+            "tax-configuration-missing"),
+    UNSUPPORTED_TAX_SCENARIO(
+            HttpStatus.UNPROCESSABLE_CONTENT, "Taxation scenario is unsupported in v1", "unsupported-tax-scenario"),
     INVALID_SUPPORT_SCOPE(HttpStatus.UNPROCESSABLE_CONTENT, "Invalid support grant scope", "invalid-support-scope"),
     RATE_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "Rate limit exceeded", "rate-limit-exceeded"),
     AUTH_INFRASTRUCTURE_UNAVAILABLE(

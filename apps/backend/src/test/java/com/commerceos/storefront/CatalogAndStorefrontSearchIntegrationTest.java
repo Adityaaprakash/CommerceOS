@@ -30,7 +30,6 @@ import com.commerceos.shared.tenancy.TenantContextHolder;
 import com.commerceos.tenancy.application.TenantModels.TenantStatus;
 import com.commerceos.tenancy.application.TenantProvisioningService;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -132,7 +131,7 @@ class CatalogAndStorefrontSearchIntegrationTest {
     void resetState() throws Exception {
         entitlementFixture.clearOverrides();
         MEDIA_INFRA.clearBuckets();
-        suite.resetTransientHarnessState(Instant.parse("2026-12-01T13:00:00Z"));
+        suite.resetTransientHarnessState();
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
 

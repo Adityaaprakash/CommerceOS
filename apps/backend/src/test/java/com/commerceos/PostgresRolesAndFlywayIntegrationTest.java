@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(29);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("031");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(30);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("032");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(31);
+        assertThat(fullMigrate.info().applied()).hasSize(32);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -194,6 +194,8 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[28].getScript()).isEqualTo("V029__customers_profiles.sql");
         assertThat(fullMigrate.info().applied()[29].getScript()).isEqualTo("V030__customers_addresses.sql");
         assertThat(fullMigrate.info().applied()[30].getScript()).isEqualTo("V031__customers_privacy_requests.sql");
+        assertThat(fullMigrate.info().applied()[31].getScript())
+                .isEqualTo("V032__pricing_tax_rules_and_gst_settings.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(

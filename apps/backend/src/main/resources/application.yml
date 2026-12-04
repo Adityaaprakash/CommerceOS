@@ -129,6 +129,8 @@ commerceos:
       per-tenant-batch-size: ${COMMERCEOS_INVENTORY_EXPIRY_BATCH_SIZE:25}
   customers:
     cursor-hmac-key: ${COMMERCEOS_CUSTOMERS_CURSOR_HMAC_KEY:${COMMERCEOS_CATALOG_CURSOR_HMAC_KEY:}}
+  checkout:
+    cursor-hmac-key: ${COMMERCEOS_CHECKOUT_CURSOR_HMAC_KEY:${COMMERCEOS_CATALOG_CURSOR_HMAC_KEY:}}
   storefront:
     seed-demo-storefront: false
     search:

@@ -35,7 +35,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -132,7 +131,7 @@ class InventoryLedgerAndConcurrencyIntegrationTest {
     @BeforeEach
     void resetState() throws Exception {
         entitlementFixture.clearOverrides();
-        suite.resetTransientHarnessState(Instant.parse("2026-12-01T10:00:00Z"));
+        suite.resetTransientHarnessState();
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
 

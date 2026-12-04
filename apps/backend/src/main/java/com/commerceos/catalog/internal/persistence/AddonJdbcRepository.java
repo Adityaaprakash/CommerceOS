@@ -19,6 +19,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -396,6 +397,63 @@ public class AddonJdbcRepository {
                 .param("productId", productId)
                 .query(this::mapBoundAddonDetail)
                 .list();
+    }
+
+    public Map<UUID, List<BoundAddonDetail>> findBoundAddonsWithDetailsByProductIds(
+            UUID tenantId, List<UUID> productIds) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (productIds == null || productIds.isEmpty()) {
+            return Map.of();
+        }
+        List<BoundAddonDetail> rows = jdbcClient
+                .sql("""
+                        SELECT pa.id AS binding_id,
+                               pa.tenant_id AS binding_tenant_id,
+                               pa.product_id,
+                               pa.addon_id,
+                               pa.addon_type,
+                               pa.constraints,
+                               pa.position,
+                               pa.created_at AS binding_created_at,
+                               ad.code,
+                               ad.type,
+                               ad.label,
+                               ad.price_paise,
+                               ad.currency,
+                               ad.validation_schema,
+                               ad.component_variant_id,
+                               ad.active,
+                               ad.version,
+                               ad.created_at AS def_created_at,
+                               ad.updated_at AS def_updated_at,
+                               pv.sku AS component_sku,
+                               pv.product_id AS component_product_id,
+                               COALESCE(pv.active, false) AS component_variant_active,
+                               COALESCE(pv.price_paise, 0) AS component_price_paise,
+                               pv.currency AS component_currency,
+                               COALESCE(pv.weight_g, 0) AS component_weight_g,
+                               cp.status AS component_product_status
+                        FROM public.product_addons pa
+                        JOIN public.addon_definitions ad
+                          ON ad.tenant_id = pa.tenant_id AND ad.id = pa.addon_id
+                        LEFT JOIN public.product_variants pv
+                          ON pv.tenant_id = ad.tenant_id AND pv.id = ad.component_variant_id
+                        LEFT JOIN public.products cp
+                          ON cp.tenant_id = pv.tenant_id AND cp.id = pv.product_id
+                        WHERE pa.tenant_id = :tenantId
+                          AND pa.product_id IN (:productIds)
+                        ORDER BY pa.product_id ASC, pa.position ASC, pa.id ASC
+                        """)
+                .param("tenantId", tenantId)
+                .param("productIds", productIds)
+                .query(this::mapBoundAddonDetail)
+                .list();
+        Map<UUID, List<BoundAddonDetail>> grouped = new LinkedHashMap<>();
+        for (BoundAddonDetail detail : rows) {
+            grouped.computeIfAbsent(detail.binding().productId(), k -> new ArrayList<>())
+                    .add(detail);
+        }
+        return grouped;
     }
 
     public void replaceProductAddons(UUID tenantId, UUID productId, List<ProductAddonBinding> bindings) {

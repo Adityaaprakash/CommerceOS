@@ -121,16 +121,26 @@ class CatalogMigrationUpgradeIntegrationTest {
 
         UUID pre4dShopperId = seedPre4dShopperAtV028(kitId);
 
+        Flyway v031Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("031")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v031Flyway.migrate().migrationsExecuted).isEqualTo(3);
+
+        verifyPhase4DUpgradeV031(kitId, loomId, pre4dShopperId);
+
         Flyway latestFlyway = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
                 .locations("classpath:db/migration")
                 .validateOnMigrate(true)
                 .load();
-        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(3);
+        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(1);
         assertThat(latestFlyway.migrate().migrationsExecuted).isZero();
         latestFlyway.validate();
 
-        verifyPhase4DUpgradeV031(kitId, loomId, pre4dShopperId);
+        verifyPhase5AUpgradeV032(kitId, loomId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -848,6 +858,58 @@ class CatalogMigrationUpgradeIntegrationTest {
             assertThat(countRows(appConn, "SELECT count(*) FROM public.customer_addresses"))
                     .isZero();
             assertThat(countRows(appConn, "SELECT count(*) FROM public.privacy_requests"))
+                    .isZero();
+            appConn.rollback();
+        }
+    }
+
+    private void verifyPhase5AUpgradeV032(UUID kitId, UUID loomId) throws SQLException {
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+
+            setTenant(appConn, kitId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.products"))
+                    .isEqualTo(1);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.customers"))
+                    .isEqualTo(1);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.customer_addresses"))
+                    .isEqualTo(1);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.tax_rules"))
+                    .isZero();
+
+            // Pre-existing tenant_settings row retains UNREGISTERED safe default and version = 1.
+            try (Statement st = appConn.createStatement();
+                    ResultSet rs = st.executeQuery(
+                            "SELECT gst_registration_type, gstin, version FROM public.tenant_settings")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getString("gst_registration_type")).isEqualTo("UNREGISTERED");
+                assertThat(rs.getString("gstin")).isNull();
+                assertThat(rs.getLong("version")).isEqualTo(1L);
+            }
+
+            // Insert valid active tax_rule for kitroom and verify DELETE is denied for app_runtime.
+            UUID ruleId = UUID.randomUUID();
+            exec(appConn, """
+                    INSERT INTO public.tax_rules (
+                        id, tenant_id, tax_class, hsn_code, min_unit_price_paise, max_unit_price_paise,
+                        gst_rate_bps, effective_from, effective_to, status, version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', 'STANDARD', '61091000', 0, NULL,
+                        1200, now() - interval '1 hour', NULL, 'ACTIVE', 1, now(), now()
+                    )
+                    """.formatted(ruleId, kitId));
+            appConn.commit();
+
+            // Exact duplicate active rule rejected by uk_tax_rules_active_exact; DELETE rejected.
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.tax_rules WHERE id = '" + ruleId + "'"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            // Loomcraft remains isolated with 0 tax_rules.
+            setTenant(appConn, loomId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.tax_rules"))
                     .isZero();
             appConn.rollback();
         }

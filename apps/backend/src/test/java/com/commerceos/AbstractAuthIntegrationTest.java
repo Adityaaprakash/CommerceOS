@@ -137,7 +137,7 @@ abstract class AbstractAuthIntegrationTest {
         this.mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
                 .apply(springSecurity())
                 .build();
-        testClock.setInstant(Instant.parse("2026-11-30T10:00:00Z"));
+        testClock.setInstant(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
         emailCaptor.clear();
         testTenantContext.clear();
         Set<String> keys = redisTemplate.keys("cos:*");
@@ -222,7 +222,7 @@ abstract class AbstractAuthIntegrationTest {
         @Bean
         @Primary
         MutableTestClock mutableTestClock() {
-            return new MutableTestClock(Instant.parse("2026-11-30T10:00:00Z"));
+            return new MutableTestClock(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
         }
 
         @Bean

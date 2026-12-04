@@ -15,6 +15,12 @@ public interface TenantTransactionExecutor {
 
     <T> T executeInTenantReadOnlyTransaction(UUID tenantId, Supplier<T> action);
 
+    /**
+     * Executes inside a single PostgreSQL {@code REPEATABLE READ} read-only transaction when no
+     * outer transaction is active, or joins an active compatible outer transaction when nested.
+     */
+    <T> T executeInTenantRepeatableReadTransaction(UUID tenantId, Supplier<T> action);
+
     <T> T executeInNewTenantTransaction(UUID tenantId, Supplier<T> action);
 
     void executeInNewTenantTransactionWithoutResult(UUID tenantId, Runnable action);

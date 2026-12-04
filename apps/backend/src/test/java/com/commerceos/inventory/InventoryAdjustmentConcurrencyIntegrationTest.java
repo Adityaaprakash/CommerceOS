@@ -151,7 +151,7 @@ class InventoryAdjustmentConcurrencyIntegrationTest {
     @BeforeEach
     void resetState() throws Exception {
         entitlementFixture.clearOverrides();
-        suite.resetTransientHarnessState(Instant.parse("2026-12-02T11:00:00Z"));
+        suite.resetTransientHarnessState();
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
 

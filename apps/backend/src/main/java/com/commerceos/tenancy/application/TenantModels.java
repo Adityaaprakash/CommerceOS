@@ -118,4 +118,33 @@ public final class TenantModels {
             String grievanceOfficerContact,
             TenantStatus status,
             boolean storefrontPublished) {}
+
+    public record TenantTaxSettings(
+            UUID tenantId,
+            GstRegistrationType gstRegistrationType,
+            String gstin,
+            String registeredStateCode,
+            boolean taxInclusivePricing,
+            String fiscalSeries,
+            long version,
+            Instant updatedAt) {}
+
+    public record TenantSettingsRecord(
+            UUID id,
+            UUID tenantId,
+            String legalName,
+            String supportEmail,
+            String supportPhone,
+            String grievanceOfficerName,
+            String grievanceOfficerContact,
+            GstRegistrationType gstRegistrationType,
+            String gstin,
+            String registeredStateCode,
+            boolean taxInclusivePricing,
+            String fiscalSeries,
+            long shippingSettingsVersion,
+            int reservationTtlMinutes,
+            long version,
+            Instant createdAt,
+            Instant updatedAt) {}
 }

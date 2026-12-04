@@ -66,7 +66,9 @@ public class TenancySecurityConfigurer {
                                 "/api/v1/merchant/staff",
                                 "/api/v1/merchant/staff/invitations",
                                 "/api/v1/merchant/staff/invitations/accept",
-                                "/api/v1/merchant/staff/**")
+                                "/api/v1/merchant/staff/**",
+                                "/api/v1/merchant/settings",
+                                "/api/v1/merchant/settings/**")
                         .hasRole("MERCHANT"));
     }
 

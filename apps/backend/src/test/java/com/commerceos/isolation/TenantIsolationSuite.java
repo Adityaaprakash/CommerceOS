@@ -162,6 +162,10 @@ public final class TenantIsolationSuite {
         return mockMvc;
     }
 
+    public void resetTransientHarnessState() {
+        resetTransientHarnessState(IsolationTestSupport.currentTestSecond());
+    }
+
     public void resetTransientHarnessState(Instant fixedNow) {
         clock.setInstant(fixedNow);
         authEmails.clear();

@@ -20,7 +20,6 @@ import com.commerceos.isolation.TenantIsolationSuite.StoreFixture;
 import com.commerceos.tenancy.application.SystemRole;
 import com.commerceos.tenancy.application.TenantModels.TenantStatus;
 import com.commerceos.tenancy.application.TenantProvisioningService;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -103,7 +102,7 @@ class CustomerAccountAndDirectoryIntegrationTest {
 
     @BeforeEach
     void resetState() throws Exception {
-        suite.resetTransientHarnessState(Instant.parse("2026-12-01T10:00:00Z"));
+        suite.resetTransientHarnessState();
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
 

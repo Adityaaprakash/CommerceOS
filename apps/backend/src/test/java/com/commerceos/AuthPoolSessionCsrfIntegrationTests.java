@@ -17,7 +17,6 @@ import com.commerceos.tenancy.application.TenantModels.ProvisionTenantCommand;
 import com.commerceos.tenancy.application.TenantProvisioningService;
 import jakarta.servlet.http.Cookie;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -231,7 +230,7 @@ class AuthPoolSessionCsrfIntegrationTests extends AbstractAuthIntegrationTest {
                 .andExpect(jsonPath("$.authenticated").value(false));
 
         // Login again and verify exact 12h absolute timeout even with frequent active requests.
-        testClock.setInstant(Instant.parse("2026-11-30T12:00:00Z"));
+        testClock.advance(Duration.ofHours(2));
         LoginResult second =
                 login(MERCHANT_ORIGIN, "__Host-cos_merchant", "owner.session@kitroom.test", "OwnerStrongPass!2026");
         for (int i = 0; i < 24; i++) {

@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
@@ -37,6 +38,10 @@ public final class IsolationTestSupport {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private IsolationTestSupport() {}
+
+    public static Instant currentTestSecond() {
+        return Instant.now().truncatedTo(ChronoUnit.SECONDS);
+    }
 
     public static String randomSecretBase64() {
         byte[] bytes = new byte[32];
@@ -154,6 +159,7 @@ public final class IsolationTestSupport {
                 Statement st = conn.createStatement()) {
             st.execute("""
                     TRUNCATE TABLE
+                        public.tax_rules,
                         public.privacy_requests,
                         public.customer_addresses,
                         public.customers,
@@ -214,7 +220,7 @@ public final class IsolationTestSupport {
         @Bean
         @Primary
         public MutableIsolationClock mutableIsolationClock() {
-            return new MutableIsolationClock(Instant.parse("2026-11-30T10:00:00Z"));
+            return new MutableIsolationClock(currentTestSecond());
         }
 
         @Bean

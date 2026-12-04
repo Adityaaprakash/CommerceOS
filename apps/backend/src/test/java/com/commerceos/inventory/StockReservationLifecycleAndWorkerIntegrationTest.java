@@ -45,7 +45,6 @@ import com.commerceos.tenancy.application.TenantDirectory;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -146,7 +145,7 @@ class StockReservationLifecycleAndWorkerIntegrationTest {
     @BeforeEach
     void resetState() throws Exception {
         entitlementFixture.clearOverrides();
-        suite.resetTransientHarnessState(Instant.parse("2026-12-01T10:00:00Z"));
+        suite.resetTransientHarnessState();
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
 

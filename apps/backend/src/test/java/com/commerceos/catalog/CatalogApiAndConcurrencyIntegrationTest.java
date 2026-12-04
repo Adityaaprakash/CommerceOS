@@ -20,7 +20,6 @@ import com.commerceos.tenancy.application.TenantModels.TenantStatus;
 import com.commerceos.tenancy.application.TenantProvisioningService;
 import java.math.BigDecimal;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -110,7 +109,7 @@ class CatalogApiAndConcurrencyIntegrationTest {
     @BeforeEach
     void resetState() throws Exception {
         entitlementFixture.clearOverrides();
-        suite.resetTransientHarnessState(Instant.parse("2026-12-01T09:00:00Z"));
+        suite.resetTransientHarnessState();
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
 

@@ -81,6 +81,30 @@ public class ProductVariantJdbcRepository {
         return found.map(v -> withOptions(tenantId, List.of(v)).getFirst());
     }
 
+    public Map<UUID, ProductVariant> findByIdsWithoutOptions(UUID tenantId, List<UUID> variantIds) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (variantIds == null || variantIds.isEmpty()) {
+            return Map.of();
+        }
+        List<ProductVariant> rows = jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, product_id, sku, option_signature, price_paise,
+                               compare_at_paise, currency, active, weight_g, dimensions,
+                               version, created_at, updated_at
+                        FROM public.product_variants
+                        WHERE tenant_id = :tenantId AND id IN (:ids)
+                        """)
+                .param("tenantId", tenantId)
+                .param("ids", variantIds)
+                .query(this::mapVariantWithoutOptions)
+                .list();
+        Map<UUID, ProductVariant> result = new LinkedHashMap<>(rows.size());
+        for (ProductVariant v : rows) {
+            result.put(v.id(), v);
+        }
+        return result;
+    }
+
     public List<ProductVariant> listByProductId(UUID tenantId, UUID productId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         List<ProductVariant> rows = jdbcClient

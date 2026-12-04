@@ -28,6 +28,7 @@ public class JdbcTenantTransactionExecutor implements TenantTransactionExecutor 
     private final JdbcClient jdbcClient;
     private final TransactionTemplate requiredTx;
     private final TransactionTemplate readOnlyTx;
+    private final TransactionTemplate repeatableReadTx;
     private final TransactionTemplate requiresNewTx;
 
     public JdbcTenantTransactionExecutor(JdbcClient jdbcClient, PlatformTransactionManager transactionManager) {
@@ -41,25 +42,18 @@ public class JdbcTenantTransactionExecutor implements TenantTransactionExecutor 
         this.readOnlyTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
         this.readOnlyTx.setReadOnly(true);
 
+        this.repeatableReadTx = new TransactionTemplate(transactionManager);
+        this.repeatableReadTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+        this.repeatableReadTx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        this.repeatableReadTx.setReadOnly(true);
+
         this.requiresNewTx = new TransactionTemplate(transactionManager);
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Override
     public <T> T executeInTenantTransaction(UUID tenantId, Supplier<T> action) {
-        Objects.requireNonNull(tenantId, "tenantId must not be null");
-        Objects.requireNonNull(action, "action must not be null");
-        assertHolderCompatible(tenantId);
-        TenantContextHolder.assertCompatibleWithActiveTransaction(tenantId);
-        return requiredTx.execute(status -> {
-            bindCurrentTransactionToTenant(tenantId);
-            TenantContextHolder.Scope scope = TenantContextHolder.open(contextFor(tenantId));
-            try {
-                return action.get();
-            } finally {
-                scope.close();
-            }
-        });
+        return executeWithTemplate(requiredTx, tenantId, action);
     }
 
     @Override
@@ -73,11 +67,24 @@ public class JdbcTenantTransactionExecutor implements TenantTransactionExecutor 
 
     @Override
     public <T> T executeInTenantReadOnlyTransaction(UUID tenantId, Supplier<T> action) {
+        return executeWithTemplate(readOnlyTx, tenantId, action);
+    }
+
+    @Override
+    public <T> T executeInTenantRepeatableReadTransaction(UUID tenantId, Supplier<T> action) {
+        // Join active outer transaction when nested (e.g. Phase 6A checkout write lock TX);
+        // start a dedicated REPEATABLE READ snapshot when invoked standalone.
+        TransactionTemplate template =
+                TransactionSynchronizationManager.isActualTransactionActive() ? readOnlyTx : repeatableReadTx;
+        return executeWithTemplate(template, tenantId, action);
+    }
+
+    private <T> T executeWithTemplate(TransactionTemplate txTemplate, UUID tenantId, Supplier<T> action) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(action, "action must not be null");
         assertHolderCompatible(tenantId);
         TenantContextHolder.assertCompatibleWithActiveTransaction(tenantId);
-        return readOnlyTx.execute(status -> {
+        return txTemplate.execute(status -> {
             bindCurrentTransactionToTenant(tenantId);
             TenantContextHolder.Scope scope = TenantContextHolder.open(contextFor(tenantId));
             try {

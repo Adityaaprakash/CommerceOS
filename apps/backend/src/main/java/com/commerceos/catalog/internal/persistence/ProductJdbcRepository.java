@@ -14,7 +14,9 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -54,6 +56,30 @@ public class ProductJdbcRepository {
                 .param("id", productId)
                 .query(this::mapProduct)
                 .optional();
+    }
+
+    public Map<UUID, Product> findByIds(UUID tenantId, List<UUID> productIds) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (productIds == null || productIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Product> rows = jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, title, slug, description, status, tax_class, hsn_code,
+                               country_of_origin, cod_allowed, size_guide_id, size_guide_override,
+                               published_at, version, created_at, updated_at
+                        FROM public.products
+                        WHERE tenant_id = :tenantId AND id IN (:ids)
+                        """)
+                .param("tenantId", tenantId)
+                .param("ids", productIds)
+                .query(this::mapProduct)
+                .list();
+        Map<UUID, Product> result = new LinkedHashMap<>(rows.size());
+        for (Product product : rows) {
+            result.put(product.id(), product);
+        }
+        return result;
     }
 
     public Optional<Product> findBySlug(UUID tenantId, String slug) {

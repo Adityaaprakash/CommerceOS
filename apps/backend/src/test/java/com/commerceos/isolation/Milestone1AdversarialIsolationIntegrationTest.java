@@ -37,7 +37,6 @@ import com.commerceos.tenancy.application.MerchantAuthorizationGuard;
 import com.commerceos.tenancy.application.SystemRole;
 import jakarta.servlet.http.Cookie;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -165,7 +164,7 @@ class Milestone1AdversarialIsolationIntegrationTest {
 
     @BeforeEach
     void resetState() throws Exception {
-        suite.resetTransientHarnessState(Instant.parse("2026-11-30T10:00:00Z"));
+        suite.resetTransientHarnessState();
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
 

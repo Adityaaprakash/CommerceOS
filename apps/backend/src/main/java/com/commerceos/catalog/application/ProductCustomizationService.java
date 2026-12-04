@@ -82,20 +82,95 @@ public class ProductCustomizationService {
             assertVariantAvailable(variant);
 
             List<BoundAddonDetail> boundDetails = addonRepository.findBoundAddonsWithDetails(tenantId, productId);
-            Map<UUID, BoundAddonDetail> boundByAddonId = new LinkedHashMap<>();
-            for (BoundAddonDetail detail : boundDetails) {
-                boundByAddonId.put(detail.definition().id(), detail);
-            }
-
-            List<NormalizedAddonSelection> normalized =
-                    validateAndNormalizeSelections(rawSelections, boundByAddonId, boundDetails);
-
-            List<NormalizedAddonSelection> sorted = normalized.stream()
-                    .sorted(Comparator.comparing(NormalizedAddonSelection::addonId))
-                    .toList();
-
-            return buildValidatedResult(tenantId, productId, variant, sorted);
+            return validateWithLoadedData(tenantId, productId, variant, rawSelections, boundDetails);
         });
+    }
+
+    public record ValidatedProductWithRecord(Product product, ValidatedProductConfiguration configuration) {}
+
+    /**
+     * Batched configuration validation &amp; authoritative price resolution across multiple lines in one
+     * tenant transaction (avoiding N+1 queries during pricing/cart/checkout evaluation).
+     */
+    public List<ValidatedProductWithRecord> validateConfigurationsBatch(
+            UUID tenantId, List<ValidateProductConfigurationCommand> commands) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(commands, "commands must not be null");
+        if (commands.isEmpty()) {
+            return List.of();
+        }
+        for (ValidateProductConfigurationCommand command : commands) {
+            Objects.requireNonNull(command, "command must not be null");
+            if (!tenantId.equals(command.tenantId())) {
+                throw CommerceOsException.forbidden("Cross-tenant product configuration request is rejected.");
+            }
+            Objects.requireNonNull(command.productId(), "productId must not be null");
+            Objects.requireNonNull(command.variantId(), "variantId must not be null");
+            preValidateSelectionList(command.selections() == null ? List.of() : command.selections());
+        }
+
+        List<UUID> distinctProductIds = commands.stream()
+                .map(ValidateProductConfigurationCommand::productId)
+                .distinct()
+                .toList();
+        List<UUID> distinctVariantIds = commands.stream()
+                .map(ValidateProductConfigurationCommand::variantId)
+                .distinct()
+                .toList();
+
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            Map<UUID, Product> products = productRepository.findByIds(tenantId, distinctProductIds);
+            Map<UUID, ProductVariant> variants =
+                    variantRepository.findByIdsWithoutOptions(tenantId, distinctVariantIds);
+            Map<UUID, List<BoundAddonDetail>> boundByProduct =
+                    addonRepository.findBoundAddonsWithDetailsByProductIds(tenantId, distinctProductIds);
+
+            List<ValidatedProductWithRecord> results = new ArrayList<>(commands.size());
+            for (ValidateProductConfigurationCommand command : commands) {
+                Product product = products.get(command.productId());
+                if (product == null) {
+                    throw CommerceOsException.notFound("Product was not found.");
+                }
+                assertProductAvailable(product, command.requirePublishedProduct());
+
+                ProductVariant variant = variants.get(command.variantId());
+                if (variant == null || !variant.productId().equals(product.id())) {
+                    throw CommerceOsException.validationFailed(
+                            "Variant does not belong to the specified product.",
+                            List.of(new FieldViolation("/variantId", "Variant was not found.", "VARIANT_NOT_FOUND")));
+                }
+                assertVariantAvailable(variant);
+
+                List<AddonSelectionInput> rawSelections =
+                        command.selections() == null ? List.of() : command.selections();
+                List<BoundAddonDetail> boundDetails = boundByProduct.getOrDefault(product.id(), List.of());
+                ValidatedProductConfiguration validated =
+                        validateWithLoadedData(tenantId, product.id(), variant, rawSelections, boundDetails);
+                results.add(new ValidatedProductWithRecord(product, validated));
+            }
+            return List.copyOf(results);
+        });
+    }
+
+    private static ValidatedProductConfiguration validateWithLoadedData(
+            UUID tenantId,
+            UUID productId,
+            ProductVariant variant,
+            List<AddonSelectionInput> rawSelections,
+            List<BoundAddonDetail> boundDetails) {
+        Map<UUID, BoundAddonDetail> boundByAddonId = new LinkedHashMap<>();
+        for (BoundAddonDetail detail : boundDetails) {
+            boundByAddonId.put(detail.definition().id(), detail);
+        }
+
+        List<NormalizedAddonSelection> normalized =
+                validateAndNormalizeSelections(rawSelections, boundByAddonId, boundDetails);
+
+        List<NormalizedAddonSelection> sorted = normalized.stream()
+                .sorted(Comparator.comparing(NormalizedAddonSelection::addonId))
+                .toList();
+
+        return buildValidatedResult(tenantId, productId, variant, sorted);
     }
 
     private static void preValidateSelectionList(List<AddonSelectionInput> rawSelections) {

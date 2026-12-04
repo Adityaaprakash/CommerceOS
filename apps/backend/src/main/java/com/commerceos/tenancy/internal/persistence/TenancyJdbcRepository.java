@@ -7,6 +7,7 @@ import com.commerceos.tenancy.application.TenantModels.GstRegistrationType;
 import com.commerceos.tenancy.application.TenantModels.PublicTenantProfile;
 import com.commerceos.tenancy.application.TenantModels.TenantDomainRecord;
 import com.commerceos.tenancy.application.TenantModels.TenantRecord;
+import com.commerceos.tenancy.application.TenantModels.TenantSettingsRecord;
 import com.commerceos.tenancy.application.TenantModels.TenantStatus;
 import com.commerceos.tenancy.application.TenantModels.TlsStatus;
 import com.commerceos.tenancy.application.TenantModels.VerifiedDomainLookup;
@@ -309,6 +310,83 @@ public class TenancyJdbcRepository {
                 .param("tenantId", tenantId)
                 .query((rs, rowNum) -> GstRegistrationType.valueOf(rs.getString("gst_registration_type")))
                 .optional();
+    }
+
+    public Optional<TenantSettingsRecord> findTenantSettingsReadOnly(UUID tenantId) {
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> findTenantSettings(tenantId));
+    }
+
+    public Optional<TenantSettingsRecord> findTenantSettings(UUID tenantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, legal_name, support_email, support_phone,
+                               grievance_officer_name, grievance_officer_contact,
+                               gst_registration_type, gstin, registered_state_code,
+                               tax_inclusive_pricing, fiscal_series, shipping_settings_version,
+                               reservation_ttl_minutes, version, created_at, updated_at
+                        FROM public.tenant_settings
+                        WHERE tenant_id = :tenantId
+                        """)
+                .param("tenantId", tenantId)
+                .query(TenancyJdbcRepository::mapTenantSettings)
+                .optional();
+    }
+
+    public Optional<TenantSettingsRecord> lockTenantSettings(UUID tenantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, legal_name, support_email, support_phone,
+                               grievance_officer_name, grievance_officer_contact,
+                               gst_registration_type, gstin, registered_state_code,
+                               tax_inclusive_pricing, fiscal_series, shipping_settings_version,
+                               reservation_ttl_minutes, version, created_at, updated_at
+                        FROM public.tenant_settings
+                        WHERE tenant_id = :tenantId
+                        FOR UPDATE
+                        """)
+                .param("tenantId", tenantId)
+                .query(TenancyJdbcRepository::mapTenantSettings)
+                .optional();
+    }
+
+    public int updateTenantSettingsWithVersion(TenantSettingsRecord updated, long expectedVersion) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(updated.tenantId());
+        return jdbcClient
+                .sql("""
+                        UPDATE public.tenant_settings
+                        SET legal_name = :legalName,
+                            support_email = :supportEmail,
+                            support_phone = :supportPhone,
+                            grievance_officer_name = :grievanceOfficerName,
+                            grievance_officer_contact = :grievanceOfficerContact,
+                            gst_registration_type = :gstRegistrationType,
+                            gstin = :gstin,
+                            registered_state_code = :registeredStateCode,
+                            tax_inclusive_pricing = :taxInclusivePricing,
+                            fiscal_series = :fiscalSeries,
+                            reservation_ttl_minutes = :reservationTtlMinutes,
+                            version = version + 1,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND version = :expectedVersion
+                        """)
+                .param("tenantId", updated.tenantId())
+                .param("legalName", updated.legalName())
+                .param("supportEmail", updated.supportEmail())
+                .param("supportPhone", updated.supportPhone())
+                .param("grievanceOfficerName", updated.grievanceOfficerName())
+                .param("grievanceOfficerContact", updated.grievanceOfficerContact())
+                .param("gstRegistrationType", updated.gstRegistrationType().name())
+                .param("gstin", updated.gstin())
+                .param("registeredStateCode", updated.registeredStateCode())
+                .param("taxInclusivePricing", updated.taxInclusivePricing())
+                .param("fiscalSeries", updated.fiscalSeries())
+                .param("reservationTtlMinutes", updated.reservationTtlMinutes())
+                .param("updatedAt", toUtcOffset(updated.updatedAt()))
+                .param("expectedVersion", expectedVersion)
+                .update();
     }
 
     public Optional<Integer> findReservationTtlMinutes(UUID tenantId) {
@@ -618,6 +696,27 @@ public class TenancyJdbcRepository {
                 verified == null ? null : verified.toInstant(),
                 TlsStatus.valueOf(rs.getString("tls_status")),
                 rs.getBoolean("primary_flag"),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                rs.getObject("updated_at", OffsetDateTime.class).toInstant());
+    }
+
+    private static TenantSettingsRecord mapTenantSettings(ResultSet rs, int rowNum) throws SQLException {
+        return new TenantSettingsRecord(
+                rs.getObject("id", UUID.class),
+                rs.getObject("tenant_id", UUID.class),
+                rs.getString("legal_name"),
+                rs.getString("support_email"),
+                rs.getString("support_phone"),
+                rs.getString("grievance_officer_name"),
+                rs.getString("grievance_officer_contact"),
+                GstRegistrationType.valueOf(rs.getString("gst_registration_type")),
+                rs.getString("gstin"),
+                rs.getString("registered_state_code"),
+                rs.getBoolean("tax_inclusive_pricing"),
+                rs.getString("fiscal_series"),
+                rs.getLong("shipping_settings_version"),
+                rs.getInt("reservation_ttl_minutes"),
+                rs.getLong("version"),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant(),
                 rs.getObject("updated_at", OffsetDateTime.class).toInstant());
     }

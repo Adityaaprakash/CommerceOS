@@ -18,7 +18,6 @@ import com.commerceos.isolation.TenantIsolationSuite.MerchantSessionFixture;
 import com.commerceos.isolation.TenantIsolationSuite.StoreFixture;
 import com.commerceos.tenancy.application.SystemRole;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -102,7 +101,7 @@ class CatalogVariantAndAttributeIntegrationTest {
     @BeforeEach
     void resetState() throws Exception {
         entitlementFixture.clearOverrides();
-        suite.resetTransientHarnessState(Instant.parse("2026-12-01T12:00:00Z"));
+        suite.resetTransientHarnessState();
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
 

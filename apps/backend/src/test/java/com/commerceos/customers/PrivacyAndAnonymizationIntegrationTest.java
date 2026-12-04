@@ -163,7 +163,7 @@ class PrivacyAndAnonymizationIntegrationTest {
     void resetState() throws Exception {
         testParticipant.failNext.set(false);
         testParticipant.callCount.set(0);
-        suite.resetTransientHarnessState(Instant.parse("2026-12-01T11:00:00Z"));
+        suite.resetTransientHarnessState();
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
 

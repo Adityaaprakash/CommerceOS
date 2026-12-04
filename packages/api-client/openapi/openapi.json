@@ -899,6 +899,46 @@
         "required": ["reason", "scopes", "targetTenantId", "ticketRef"],
         "type": "object"
       },
+      "CreateTaxRuleRequest": {
+        "description": "Request to create a tenant-scoped India GST tax rule.",
+        "properties": {
+          "effectiveFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "effectiveTo": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "gstRateBps": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "hsnCode": {
+            "maxLength": 8,
+            "minLength": 0,
+            "type": "string"
+          },
+          "maxUnitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minUnitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": ["DRAFT", "ACTIVE", "ARCHIVED"],
+            "type": "string"
+          },
+          "taxClass": {
+            "enum": ["STANDARD", "REDUCED", "EXEMPT", "ZERO_RATED"],
+            "type": "string"
+          }
+        },
+        "required": ["effectiveFrom", "gstRateBps", "taxClass"],
+        "type": "object"
+      },
       "CreateVariantRequest": {
         "description": "Request to create a SKU variant under an existing product.",
         "properties": {
@@ -1535,6 +1575,63 @@
           },
           "status": {
             "enum": ["ACTIVE", "DISABLED", "ANONYMIZED"],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantSettingsResponse": {
+        "description": "Tenant-scoped merchant workspace and India GST registration settings.",
+        "properties": {
+          "fiscalSeries": {
+            "type": "string"
+          },
+          "grievanceOfficerContact": {
+            "type": "string"
+          },
+          "grievanceOfficerName": {
+            "type": "string"
+          },
+          "gstRegistrationType": {
+            "enum": ["UNREGISTERED", "REGULAR", "COMPOSITION"],
+            "type": "string"
+          },
+          "gstin": {
+            "type": "string"
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "registeredStateCode": {
+            "type": "string"
+          },
+          "reservationTtlMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "shippingSettingsVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "supportEmail": {
+            "type": "string"
+          },
+          "supportPhone": {
+            "type": "string"
+          },
+          "taxInclusivePricing": {
+            "type": "boolean"
+          },
+          "tenantId": {
+            "format": "uuid",
             "type": "string"
           },
           "updatedAt": {
@@ -3662,6 +3759,77 @@
         },
         "type": "object"
       },
+      "TaxRulePageResponse": {
+        "description": "Keyset-paginated list of tenant-scoped GST tax rules.",
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaxRuleResponse"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TaxRuleResponse": {
+        "description": "Tenant-scoped GST tax rule representation.",
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "effectiveFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "effectiveTo": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "gstRateBps": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "hsnCode": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxUnitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minUnitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": ["DRAFT", "ACTIVE", "ARCHIVED"],
+            "type": "string"
+          },
+          "taxClass": {
+            "enum": ["STANDARD", "REDUCED", "EXEMPT", "ZERO_RATED"],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "ThemeFooterConfig": {
         "properties": {
           "showPolicyLinks": {
@@ -3922,6 +4090,69 @@
         "required": ["threshold"],
         "type": "object"
       },
+      "UpdateMerchantSettingsRequest": {
+        "description": "Partial update request for merchant workspace and India GST settings (requires If-Match).",
+        "properties": {
+          "clearGstin": {
+            "type": "boolean"
+          },
+          "clearRegisteredStateCode": {
+            "type": "boolean"
+          },
+          "fiscalSeries": {
+            "maxLength": 16,
+            "minLength": 0,
+            "type": "string"
+          },
+          "grievanceOfficerContact": {
+            "maxLength": 320,
+            "minLength": 0,
+            "type": "string"
+          },
+          "grievanceOfficerName": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "gstRegistrationType": {
+            "enum": ["UNREGISTERED", "REGULAR", "COMPOSITION"],
+            "type": "string"
+          },
+          "gstin": {
+            "maxLength": 15,
+            "minLength": 0,
+            "type": "string"
+          },
+          "legalName": {
+            "maxLength": 160,
+            "minLength": 0,
+            "type": "string"
+          },
+          "registeredStateCode": {
+            "maxLength": 8,
+            "minLength": 0,
+            "type": "string"
+          },
+          "reservationTtlMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "supportEmail": {
+            "maxLength": 320,
+            "minLength": 0,
+            "type": "string"
+          },
+          "supportPhone": {
+            "maxLength": 32,
+            "minLength": 0,
+            "type": "string"
+          },
+          "taxInclusivePricing": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "UpdateProductImageRequest": {
         "description": "Partial update request for product image metadata (requires If-Match; processing states are server-owned).",
         "properties": {
@@ -4055,6 +4286,54 @@
           }
         },
         "required": ["systemRole"],
+        "type": "object"
+      },
+      "UpdateTaxRuleRequest": {
+        "description": "Partial update or lifecycle transition request for a tax rule (requires If-Match).",
+        "properties": {
+          "clearEffectiveTo": {
+            "type": "boolean"
+          },
+          "clearHsnCode": {
+            "type": "boolean"
+          },
+          "clearMaxUnitPricePaise": {
+            "type": "boolean"
+          },
+          "effectiveFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "effectiveTo": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "gstRateBps": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "hsnCode": {
+            "maxLength": 8,
+            "minLength": 0,
+            "type": "string"
+          },
+          "maxUnitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minUnitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": ["DRAFT", "ACTIVE", "ARCHIVED"],
+            "type": "string"
+          },
+          "taxClass": {
+            "enum": ["STANDARD", "REDUCED", "EXEMPT", "ZERO_RATED"],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UpdateVariantRequest": {
@@ -7509,6 +7788,82 @@
         "tags": ["Merchant Variants"]
       }
     },
+    "/api/v1/merchant/settings": {
+      "get": {
+        "operationId": "getSettings",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantSettingsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve tenant workspace and India GST registration settings",
+        "tags": ["Merchant Settings"]
+      },
+      "patch": {
+        "operationId": "updateSettings",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMerchantSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantSettingsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Update tenant workspace and India GST registration settings (requires If-Match)",
+        "tags": ["Merchant Settings"]
+      }
+    },
     "/api/v1/merchant/size-guides": {
       "get": {
         "operationId": "listSizeGuides",
@@ -8011,6 +8366,211 @@
         },
         "summary": "List tenant stock locations",
         "tags": ["Merchant Inventory"]
+      }
+    },
+    "/api/v1/merchant/tax-rules": {
+      "get": {
+        "operationId": "listTaxRules",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "taxClass",
+            "required": false,
+            "schema": {
+              "enum": ["STANDARD", "REDUCED", "EXEMPT", "ZERO_RATED"],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": ["DRAFT", "ACTIVE", "ARCHIVED"],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hsnCode",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxRulePageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List tenant-scoped GST tax rules with keyset pagination and filters",
+        "tags": ["Merchant Tax Rules"]
+      },
+      "post": {
+        "operationId": "createTaxRule",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTaxRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxRuleResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create a tenant-scoped India GST tax rule",
+        "tags": ["Merchant Tax Rules"]
+      }
+    },
+    "/api/v1/merchant/tax-rules/{taxRuleId}": {
+      "get": {
+        "operationId": "getTaxRule",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "taxRuleId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxRuleResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve a single tenant-scoped GST tax rule with current ETag version",
+        "tags": ["Merchant Tax Rules"]
+      },
+      "patch": {
+        "operationId": "updateTaxRule",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "taxRuleId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTaxRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxRuleResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Update, end-date, activate, or archive a tenant-scoped GST tax rule (requires If-Match)",
+        "tags": ["Merchant Tax Rules"]
       }
     },
     "/api/v1/platform/support-grants": {
@@ -8534,6 +9094,10 @@
       "name": "Authentication"
     },
     {
+      "description": "Tenant-scoped India GST tax rate rules and lifecycle management",
+      "name": "Merchant Tax Rules"
+    },
+    {
       "description": "Dual-control time-bounded platform support grant workflows",
       "name": "Platform Support Grants"
     },
@@ -8588,6 +9152,10 @@
     {
       "description": "Domain-neutral product catalog, metadata, and lifecycle APIs",
       "name": "Merchant Products"
+    },
+    {
+      "description": "Tenant-scoped store profile and India GST registration settings",
+      "name": "Merchant Settings"
     },
     {
       "description": "Tenant-scoped inventory balances, stock movements, manual adjustments, thresholds, and locations",

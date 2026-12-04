@@ -91,7 +91,7 @@ class CatalogFailClosedEntitlementIntegrationTest {
 
     @BeforeEach
     void resetState() throws Exception {
-        suite.resetTransientHarnessState(Instant.parse("2026-12-01T08:00:00Z"));
+        suite.resetTransientHarnessState();
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
 
@@ -123,7 +123,7 @@ class CatalogFailClosedEntitlementIntegrationTest {
         // 2. Even for an existing DRAFT product with complete metadata, publish fails closed without Phase 3B
         // SKUs/images.
         UUID draftId = UUID.randomUUID();
-        Instant now = Instant.parse("2026-12-01T08:00:00Z");
+        Instant now = suite.clock().instant();
         suite.executeInTrustedTenantTx(kitroom.tenantId(), () -> {
             productRepository.insert(new Product(
                     draftId,

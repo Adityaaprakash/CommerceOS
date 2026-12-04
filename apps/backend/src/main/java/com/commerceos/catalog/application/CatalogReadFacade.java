@@ -164,6 +164,15 @@ public class CatalogReadFacade {
         return customizationService.validateConfiguration(command);
     }
 
+    public record ResolvedPricingCatalogLine(ProductSnapshot product, ValidatedProductConfiguration configuration) {}
+
+    public List<ResolvedPricingCatalogLine> resolveConfigurationsForPricing(
+            UUID tenantId, List<ValidateProductConfigurationCommand> commands) {
+        return customizationService.validateConfigurationsBatch(tenantId, commands).stream()
+                .map(entry -> new ResolvedPricingCatalogLine(toSnapshot(entry.product()), entry.configuration()))
+                .toList();
+    }
+
     private static ProductSnapshot toSnapshot(Product p) {
         return new ProductSnapshot(
                 p.id(),

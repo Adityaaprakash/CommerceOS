@@ -4,6 +4,7 @@ import com.commerceos.tenancy.application.TenantModels.GstRegistrationType;
 import com.commerceos.tenancy.application.TenantModels.PublicTenantProfile;
 import com.commerceos.tenancy.application.TenantModels.TenantDomainRecord;
 import com.commerceos.tenancy.application.TenantModels.TenantRecord;
+import com.commerceos.tenancy.application.TenantModels.TenantTaxSettings;
 import com.commerceos.tenancy.internal.persistence.TenancyJdbcRepository;
 import java.util.List;
 import java.util.Objects;
@@ -57,6 +58,23 @@ public class TenantDirectory {
     public Optional<GstRegistrationType> findGstRegistrationType(UUID tenantId) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         return repository.findGstRegistrationType(tenantId);
+    }
+
+    public Optional<TenantTaxSettings> findTaxSettings(UUID tenantId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        return repository.findTenantSettingsReadOnly(tenantId).map(TenantDirectory::toTaxSettings);
+    }
+
+    private static TenantTaxSettings toTaxSettings(TenantModels.TenantSettingsRecord s) {
+        return new TenantTaxSettings(
+                s.tenantId(),
+                s.gstRegistrationType(),
+                s.gstin(),
+                s.registeredStateCode(),
+                s.taxInclusivePricing(),
+                s.fiscalSeries(),
+                s.version(),
+                s.updatedAt());
     }
 
     public int findReservationTtlMinutes(UUID tenantId) {

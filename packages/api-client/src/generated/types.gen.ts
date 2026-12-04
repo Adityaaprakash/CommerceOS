@@ -401,6 +401,20 @@ export type CreateSupportGrantRequest = {
 };
 
 /**
+ * Request to create a tenant-scoped India GST tax rule.
+ */
+export type CreateTaxRuleRequest = {
+  effectiveFrom: string;
+  effectiveTo?: string;
+  gstRateBps: number;
+  hsnCode?: string;
+  maxUnitPricePaise?: number;
+  minUnitPricePaise?: number;
+  status?: "DRAFT" | "ACTIVE" | "ARCHIVED";
+  taxClass: "STANDARD" | "REDUCED" | "EXEMPT" | "ZERO_RATED";
+};
+
+/**
  * Request to create a SKU variant under an existing product.
  */
 export type CreateVariantRequest = {
@@ -654,6 +668,27 @@ export type MerchantCustomerSummaryResponse = {
   phoneMasked?: string;
   savedAddressCount?: number;
   status?: "ACTIVE" | "DISABLED" | "ANONYMIZED";
+  updatedAt?: string;
+  version?: number;
+};
+
+/**
+ * Tenant-scoped merchant workspace and India GST registration settings.
+ */
+export type MerchantSettingsResponse = {
+  fiscalSeries?: string;
+  grievanceOfficerContact?: string;
+  grievanceOfficerName?: string;
+  gstRegistrationType?: "UNREGISTERED" | "REGULAR" | "COMPOSITION";
+  gstin?: string;
+  legalName?: string;
+  registeredStateCode?: string;
+  reservationTtlMinutes?: number;
+  shippingSettingsVersion?: number;
+  supportEmail?: string;
+  supportPhone?: string;
+  taxInclusivePricing?: boolean;
+  tenantId?: string;
   updatedAt?: string;
   version?: number;
 };
@@ -1541,6 +1576,33 @@ export type SupportGrantSummary = {
   ticketRef?: string;
 };
 
+/**
+ * Keyset-paginated list of tenant-scoped GST tax rules.
+ */
+export type TaxRulePageResponse = {
+  hasMore?: boolean;
+  items?: Array<TaxRuleResponse>;
+  nextCursor?: string;
+};
+
+/**
+ * Tenant-scoped GST tax rule representation.
+ */
+export type TaxRuleResponse = {
+  createdAt?: string;
+  effectiveFrom?: string;
+  effectiveTo?: string;
+  gstRateBps?: number;
+  hsnCode?: string;
+  id?: string;
+  maxUnitPricePaise?: number;
+  minUnitPricePaise?: number;
+  status?: "DRAFT" | "ACTIVE" | "ARCHIVED";
+  taxClass?: "STANDARD" | "REDUCED" | "EXEMPT" | "ZERO_RATED";
+  updatedAt?: string;
+  version?: number;
+};
+
 export type ThemeFooterConfig = {
   showPolicyLinks?: boolean;
   tagline?: string;
@@ -1652,6 +1714,25 @@ export type UpdateInventoryThresholdRequest = {
 };
 
 /**
+ * Partial update request for merchant workspace and India GST settings (requires If-Match).
+ */
+export type UpdateMerchantSettingsRequest = {
+  clearGstin?: boolean;
+  clearRegisteredStateCode?: boolean;
+  fiscalSeries?: string;
+  grievanceOfficerContact?: string;
+  grievanceOfficerName?: string;
+  gstRegistrationType?: "UNREGISTERED" | "REGULAR" | "COMPOSITION";
+  gstin?: string;
+  legalName?: string;
+  registeredStateCode?: string;
+  reservationTtlMinutes?: number;
+  supportEmail?: string;
+  supportPhone?: string;
+  taxInclusivePricing?: boolean;
+};
+
+/**
  * Partial update request for product image metadata (requires If-Match; processing states are server-owned).
  */
 export type UpdateProductImageRequest = {
@@ -1700,6 +1781,23 @@ export type UpdateSizeGuideRequest = {
 export type UpdateStaffRoleRequest = {
   extraPermissions?: Array<string>;
   systemRole: "OWNER" | "MANAGER" | "CATALOG" | "FULFILMENT" | "FINANCE";
+};
+
+/**
+ * Partial update or lifecycle transition request for a tax rule (requires If-Match).
+ */
+export type UpdateTaxRuleRequest = {
+  clearEffectiveTo?: boolean;
+  clearHsnCode?: boolean;
+  clearMaxUnitPricePaise?: boolean;
+  effectiveFrom?: string;
+  effectiveTo?: string;
+  gstRateBps?: number;
+  hsnCode?: string;
+  maxUnitPricePaise?: number;
+  minUnitPricePaise?: number;
+  status?: "DRAFT" | "ACTIVE" | "ARCHIVED";
+  taxClass?: "STANDARD" | "REDUCED" | "EXEMPT" | "ZERO_RATED";
 };
 
 /**
@@ -3373,6 +3471,45 @@ export type UpdateVariantResponses = {
 
 export type UpdateVariantResponse = UpdateVariantResponses[keyof UpdateVariantResponses];
 
+export type GetSettingsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/settings";
+};
+
+export type GetSettingsResponses = {
+  /**
+   * OK
+   */
+  200: MerchantSettingsResponse;
+};
+
+export type GetSettingsResponse = GetSettingsResponses[keyof GetSettingsResponses];
+
+export type UpdateSettingsData = {
+  body: UpdateMerchantSettingsRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/settings";
+};
+
+export type UpdateSettingsResponses = {
+  /**
+   * OK
+   */
+  200: MerchantSettingsResponse;
+};
+
+export type UpdateSettingsResponse = UpdateSettingsResponses[keyof UpdateSettingsResponses];
+
 export type ListSizeGuidesData = {
   body?: never;
   headers: {
@@ -3620,6 +3757,93 @@ export type ListStockLocationsResponses = {
 
 export type ListStockLocationsResponse =
   ListStockLocationsResponses[keyof ListStockLocationsResponses];
+
+export type ListTaxRulesData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    taxClass?: "STANDARD" | "REDUCED" | "EXEMPT" | "ZERO_RATED";
+    status?: "DRAFT" | "ACTIVE" | "ARCHIVED";
+    hsnCode?: string;
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/merchant/tax-rules";
+};
+
+export type ListTaxRulesResponses = {
+  /**
+   * OK
+   */
+  200: TaxRulePageResponse;
+};
+
+export type ListTaxRulesResponse = ListTaxRulesResponses[keyof ListTaxRulesResponses];
+
+export type CreateTaxRuleData = {
+  body: CreateTaxRuleRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/tax-rules";
+};
+
+export type CreateTaxRuleResponses = {
+  /**
+   * OK
+   */
+  200: TaxRuleResponse;
+};
+
+export type CreateTaxRuleResponse = CreateTaxRuleResponses[keyof CreateTaxRuleResponses];
+
+export type GetTaxRuleData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    taxRuleId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/tax-rules/{taxRuleId}";
+};
+
+export type GetTaxRuleResponses = {
+  /**
+   * OK
+   */
+  200: TaxRuleResponse;
+};
+
+export type GetTaxRuleResponse = GetTaxRuleResponses[keyof GetTaxRuleResponses];
+
+export type UpdateTaxRuleData = {
+  body: UpdateTaxRuleRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    taxRuleId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/tax-rules/{taxRuleId}";
+};
+
+export type UpdateTaxRuleResponses = {
+  /**
+   * OK
+   */
+  200: TaxRuleResponse;
+};
+
+export type UpdateTaxRuleResponse = UpdateTaxRuleResponses[keyof UpdateTaxRuleResponses];
 
 export type ListGrantsData = {
   body?: never;

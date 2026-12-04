@@ -131,7 +131,7 @@ class CustomerConcurrencyIntegrationTest {
 
     @BeforeEach
     void resetState() throws Exception {
-        suite.resetTransientHarnessState(Instant.parse("2026-12-01T12:00:00Z"));
+        suite.resetTransientHarnessState();
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
 

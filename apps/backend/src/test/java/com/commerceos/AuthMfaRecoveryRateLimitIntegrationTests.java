@@ -393,6 +393,50 @@ class AuthMfaRecoveryRateLimitIntegrationTests extends AbstractAuthIntegrationTe
         } finally {
             logger.detachAppender(appender);
         }
+
+        // Verify email-verification token (24h TTL) and password-reset token (20m TTL) expire cleanly.
+        String expiryEmail = "token.expiry@kitroom.test";
+        CsrfBundle regCsrf = fetchCsrf(MERCHANT_ORIGIN);
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .header("Origin", MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", regCsrf.token())
+                        .cookie(regCsrf.cookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(Map.of(
+                                "email", expiryEmail,
+                                "password", "ExpiryPass!2026A",
+                                "displayName", "Token Expiry"))))
+                .andExpect(status().isAccepted());
+        String expiredVerifyToken = emailCaptor.lastFor(expiryEmail).rawToken();
+        testClock.advance(Duration.ofHours(24).plusSeconds(1));
+        CsrfBundle expVerCsrf = fetchCsrf(MERCHANT_ORIGIN);
+        mockMvc.perform(post("/api/v1/auth/verify-email")
+                        .header("Origin", MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", expVerCsrf.token())
+                        .cookie(expVerCsrf.cookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(Map.of("token", expiredVerifyToken))))
+                .andExpect(status().isBadRequest());
+
+        CsrfBundle reqResetCsrf = fetchCsrf(MERCHANT_ORIGIN);
+        mockMvc.perform(post("/api/v1/auth/password/reset-request")
+                        .header("Origin", MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", reqResetCsrf.token())
+                        .cookie(reqResetCsrf.cookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(Map.of("email", email))))
+                .andExpect(status().isAccepted());
+        String expiredResetToken = emailCaptor.lastFor(email).rawToken();
+        testClock.advance(Duration.ofMinutes(20).plusSeconds(1));
+        CsrfBundle expResetCsrf = fetchCsrf(MERCHANT_ORIGIN);
+        mockMvc.perform(post("/api/v1/auth/password/reset")
+                        .header("Origin", MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", expResetCsrf.token())
+                        .cookie(expResetCsrf.cookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(
+                                Map.of("token", expiredResetToken, "newPassword", "NeverSet!2026"))))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
