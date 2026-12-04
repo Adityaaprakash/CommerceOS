@@ -133,6 +133,7 @@ class RbacPermissionMatrixUnitTests {
                         WorkspacePermission.INVENTORY_FULFILMENT_ADJUST,
                         WorkspacePermission.CUSTOMER_VIEW,
                         WorkspacePermission.PRIVACY_MANAGE,
+                        WorkspacePermission.COUPON_MANAGE,
                         WorkspacePermission.ORDER_VIEW,
                         WorkspacePermission.ORDER_FULFILMENT_VIEW,
                         WorkspacePermission.ORDER_FULFIL_SHIP,

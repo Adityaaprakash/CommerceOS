@@ -131,6 +131,15 @@ commerceos:
     cursor-hmac-key: ${COMMERCEOS_CUSTOMERS_CURSOR_HMAC_KEY:${COMMERCEOS_CATALOG_CURSOR_HMAC_KEY:}}
   checkout:
     cursor-hmac-key: ${COMMERCEOS_CHECKOUT_CURSOR_HMAC_KEY:${COMMERCEOS_CATALOG_CURSOR_HMAC_KEY:}}
+    coupon-expiry:
+      enabled: ${COMMERCEOS_CHECKOUT_COUPON_EXPIRY_ENABLED:true}
+      poll-delay-ms: ${COMMERCEOS_CHECKOUT_COUPON_EXPIRY_POLL_DELAY_MS:5000}
+      max-tenants-per-cycle: ${COMMERCEOS_CHECKOUT_COUPON_EXPIRY_MAX_TENANTS:50}
+      per-tenant-batch-size: ${COMMERCEOS_CHECKOUT_COUPON_EXPIRY_BATCH_SIZE:25}
+    coupon-probe-rate-limit:
+      window: ${COMMERCEOS_CHECKOUT_COUPON_PROBE_WINDOW:15m}
+      max-requests-per-actor: ${COMMERCEOS_CHECKOUT_COUPON_PROBE_MAX_REQUESTS:15}
+      outage-policy: ${COMMERCEOS_CHECKOUT_COUPON_PROBE_OUTAGE_POLICY:FAIL_CLOSED}
   storefront:
     seed-demo-storefront: false
     search:

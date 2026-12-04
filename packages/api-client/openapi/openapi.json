@@ -17,6 +17,7 @@
                 "INVENTORY_FULFILMENT_ADJUST",
                 "CUSTOMER_VIEW",
                 "PRIVACY_MANAGE",
+                "COUPON_MANAGE",
                 "ORDER_VIEW",
                 "ORDER_FULFILMENT_VIEW",
                 "ORDER_FULFIL_SHIP",
@@ -45,6 +46,7 @@
                 "INVENTORY_FULFILMENT_ADJUST",
                 "CUSTOMER_VIEW",
                 "PRIVACY_MANAGE",
+                "COUPON_MANAGE",
                 "ORDER_VIEW",
                 "ORDER_FULFILMENT_VIEW",
                 "ORDER_FULFIL_SHIP",
@@ -475,6 +477,139 @@
         },
         "type": "object"
       },
+      "CouponPageResponse": {
+        "description": "Cursor-paginated merchant coupon response.",
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CouponResponse"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CouponResponse": {
+        "description": "Tenant-scoped coupon definition, promotion rules, and counter summary.",
+        "properties": {
+          "appliesToAll": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "discountAmountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "discountRateBps": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "discountType": {
+            "enum": ["FIXED", "PERCENTAGE", "FREE_SHIPPING"],
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxDiscountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minSubtotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "normalizedCode": {
+            "type": "string"
+          },
+          "perCustomerCap": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/PromotionRuleDto"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": ["DRAFT", "ACTIVE", "ARCHIVED"],
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "usageCap": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "usageSummary": {
+            "$ref": "#/components/schemas/CouponUsageSummaryResponse"
+          },
+          "validFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validUntil": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "verifiedCustomerRequired": {
+            "type": "boolean"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CouponUsageSummaryResponse": {
+        "description": "Authoritative server-tracked usage counters for a coupon.",
+        "properties": {
+          "overageRedeemedCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "redeemedCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "remainingOrdinaryCapacity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "reservedCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "CreateAddonRequest": {
         "description": "Request to create a tenant-scoped generic add-on definition.",
         "properties": {
@@ -619,6 +754,83 @@
         "required": ["slug", "title"],
         "type": "object"
       },
+      "CreateCouponRequest": {
+        "description": "Create a tenant-scoped coupon definition and promotion rules.",
+        "properties": {
+          "appliesToAll": {
+            "type": "boolean"
+          },
+          "code": {
+            "maxLength": 32,
+            "minLength": 3,
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": "string"
+          },
+          "discountAmountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "discountRateBps": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "discountType": {
+            "enum": ["FIXED", "PERCENTAGE", "FREE_SHIPPING"],
+            "type": "string"
+          },
+          "maxDiscountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minSubtotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "perCustomerCap": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/PromotionRuleDto"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": ["DRAFT", "ACTIVE", "ARCHIVED"],
+            "type": "string"
+          },
+          "usageCap": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "validFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validUntil": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "verifiedCustomerRequired": {
+            "type": "boolean"
+          }
+        },
+        "required": ["code", "discountType", "name", "validFrom"],
+        "type": "object"
+      },
       "CreateCustomerAddressRequest": {
         "description": "Create a new customer delivery address.",
         "properties": {
@@ -692,6 +904,7 @@
                 "INVENTORY_FULFILMENT_ADJUST",
                 "CUSTOMER_VIEW",
                 "PRIVACY_MANAGE",
+                "COUPON_MANAGE",
                 "ORDER_VIEW",
                 "ORDER_FULFILMENT_VIEW",
                 "ORDER_FULFIL_SHIP",
@@ -1661,6 +1874,7 @@
                 "INVENTORY_FULFILMENT_ADJUST",
                 "CUSTOMER_VIEW",
                 "PRIVACY_MANAGE",
+                "COUPON_MANAGE",
                 "ORDER_VIEW",
                 "ORDER_FULFILMENT_VIEW",
                 "ORDER_FULFIL_SHIP",
@@ -1689,6 +1903,7 @@
                 "INVENTORY_FULFILMENT_ADJUST",
                 "CUSTOMER_VIEW",
                 "PRIVACY_MANAGE",
+                "COUPON_MANAGE",
                 "ORDER_VIEW",
                 "ORDER_FULFILMENT_VIEW",
                 "ORDER_FULFIL_SHIP",
@@ -1845,6 +2060,16 @@
       "PersonalDataExportResponse": {
         "description": "Verified personal data export foundation excluding authentication secrets.",
         "properties": {
+          "additionalModuleData": {
+            "additionalProperties": {
+              "items": {
+                "additionalProperties": {},
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
           "addresses": {
             "items": {
               "$ref": "#/components/schemas/CustomerAddressResponse"
@@ -2405,6 +2630,30 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "PromotionRuleDto": {
+        "description": "Relational product or collection inclusion/exclusion scope rule.",
+        "properties": {
+          "collectionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ruleType": {
+            "enum": [
+              "INCLUDE_PRODUCT",
+              "EXCLUDE_PRODUCT",
+              "INCLUDE_COLLECTION",
+              "EXCLUDE_COLLECTION"
+            ],
+            "type": "string"
+          }
+        },
+        "required": ["ruleType"],
         "type": "object"
       },
       "PublicAddonConstraints": {
@@ -3209,6 +3458,7 @@
                 "INVENTORY_FULFILMENT_ADJUST",
                 "CUSTOMER_VIEW",
                 "PRIVACY_MANAGE",
+                "COUPON_MANAGE",
                 "ORDER_VIEW",
                 "ORDER_FULFILMENT_VIEW",
                 "ORDER_FULFIL_SHIP",
@@ -3273,6 +3523,7 @@
                 "INVENTORY_FULFILMENT_ADJUST",
                 "CUSTOMER_VIEW",
                 "PRIVACY_MANAGE",
+                "COUPON_MANAGE",
                 "ORDER_VIEW",
                 "ORDER_FULFILMENT_VIEW",
                 "ORDER_FULFIL_SHIP",
@@ -3304,6 +3555,7 @@
                 "INVENTORY_FULFILMENT_ADJUST",
                 "CUSTOMER_VIEW",
                 "PRIVACY_MANAGE",
+                "COUPON_MANAGE",
                 "ORDER_VIEW",
                 "ORDER_FULFILMENT_VIEW",
                 "ORDER_FULFIL_SHIP",
@@ -4000,6 +4252,97 @@
             "maxLength": 200,
             "minLength": 0,
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateCouponRequest": {
+        "description": "Partial update request for a coupon definition (requires If-Match ETag).",
+        "properties": {
+          "appliesToAll": {
+            "type": "boolean"
+          },
+          "clearDescription": {
+            "type": "boolean"
+          },
+          "clearMaxDiscount": {
+            "type": "boolean"
+          },
+          "clearMinSubtotal": {
+            "type": "boolean"
+          },
+          "clearPerCustomerCap": {
+            "type": "boolean"
+          },
+          "clearUsageCap": {
+            "type": "boolean"
+          },
+          "clearValidUntil": {
+            "type": "boolean"
+          },
+          "code": {
+            "maxLength": 32,
+            "minLength": 3,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": "string"
+          },
+          "discountAmountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "discountRateBps": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "discountType": {
+            "enum": ["FIXED", "PERCENTAGE", "FREE_SHIPPING"],
+            "type": "string"
+          },
+          "maxDiscountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minSubtotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "perCustomerCap": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/PromotionRuleDto"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": ["DRAFT", "ACTIVE", "ARCHIVED"],
+            "type": "string"
+          },
+          "usageCap": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "validFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validUntil": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "verifiedCustomerRequired": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -6329,6 +6672,211 @@
         },
         "summary": "Validate and publish a DRAFT collection (requires ACTIVE tenant & If-Match)",
         "tags": ["Merchant Collections"]
+      }
+    },
+    "/api/v1/merchant/coupons": {
+      "get": {
+        "operationId": "listCoupons",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": ["DRAFT", "ACTIVE", "ARCHIVED"],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "discountType",
+            "required": false,
+            "schema": {
+              "enum": ["FIXED", "PERCENTAGE", "FREE_SHIPPING"],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List tenant-scoped coupons with bounded keyset pagination, filters, and usage summaries",
+        "tags": ["Merchant Coupons"]
+      },
+      "post": {
+        "operationId": "createCoupon",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCouponRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create a tenant-scoped coupon definition and promotion rules",
+        "tags": ["Merchant Coupons"]
+      }
+    },
+    "/api/v1/merchant/coupons/{couponId}": {
+      "get": {
+        "operationId": "getCoupon",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "couponId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve a single tenant-scoped coupon with promotion rules, counter summary, and ETag",
+        "tags": ["Merchant Coupons"]
+      },
+      "patch": {
+        "operationId": "updateCoupon",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "couponId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCouponRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Update coupon metadata, rules, caps, or lifecycle status (requires If-Match)",
+        "tags": ["Merchant Coupons"]
       }
     },
     "/api/v1/merchant/customers": {
@@ -9148,6 +9696,10 @@
     {
       "description": "Domain-neutral reusable size-guide template APIs",
       "name": "Merchant Size Guides"
+    },
+    {
+      "description": "Tenant-scoped coupons, promotion rules, caps, and usage summaries",
+      "name": "Merchant Coupons"
     },
     {
       "description": "Domain-neutral product catalog, metadata, and lifecycle APIs",

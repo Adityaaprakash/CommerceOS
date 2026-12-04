@@ -96,14 +96,36 @@ public class CustomerReadFacade {
             if (customerOpt.isEmpty()) {
                 return Optional.empty();
             }
-            CustomerRecord customer = customerOpt.get();
-            boolean verified = customer.shopperIdentityId() != null
-                    && shopperIdentityPort
-                            .findShopperById(tenantId, customer.shopperIdentityId())
-                            .map(v -> v.active() && v.emailVerified())
-                            .orElse(false);
-            return Optional.of(toSummary(customer, verified));
+            return Optional.of(toVerifiedSummary(tenantId, customerOpt.get()));
         });
+    }
+
+    /**
+     * Acquires a PostgreSQL {@code FOR SHARE} row lock on {@code customers} inside the active
+     * transaction so concurrent DPDP anonymization cannot finalize while a verified-customer
+     * promotion reservation is being created.
+     */
+    public Optional<CustomerCheckoutSummary> findCustomerLockedForShare(UUID tenantId, UUID customerId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (customerId == null) {
+            return Optional.empty();
+        }
+        return tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+            Optional<CustomerRecord> customerOpt = customerRepository.lockByIdForShare(tenantId, customerId);
+            if (customerOpt.isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(toVerifiedSummary(tenantId, customerOpt.get()));
+        });
+    }
+
+    private CustomerCheckoutSummary toVerifiedSummary(UUID tenantId, CustomerRecord customer) {
+        boolean verified = customer.shopperIdentityId() != null
+                && shopperIdentityPort
+                        .findShopperById(tenantId, customer.shopperIdentityId())
+                        .map(v -> v.active() && v.emailVerified())
+                        .orElse(false);
+        return toSummary(customer, verified);
     }
 
     public Optional<AddressSnapshotData> findOwnedAddressSnapshot(UUID tenantId, UUID customerId, UUID addressId) {

@@ -275,6 +275,13 @@ public class PrivacyRequestService {
                     privacyRequestRepository.listByCustomerAll(tenantId, customer.id()).stream()
                             .map(r -> toResponse(r, false))
                             .toList();
+            Map<String, List<Map<String, Object>>> additionalModuleData = new LinkedHashMap<>();
+            for (CustomerPrivacyParticipant participant : privacyParticipants) {
+                participant
+                        .exportCustomerData(tenantId, customer.id())
+                        .ifPresent(section ->
+                                additionalModuleData.put(section.moduleName(), List.copyOf(section.records())));
+            }
 
             auditRecorder.recordTenant(new TenantAuditEntry(
                     tenantId,
@@ -297,7 +304,8 @@ public class PrivacyRequestService {
                     profile,
                     addresses,
                     identitySummary,
-                    history);
+                    history,
+                    additionalModuleData);
         });
     }
 

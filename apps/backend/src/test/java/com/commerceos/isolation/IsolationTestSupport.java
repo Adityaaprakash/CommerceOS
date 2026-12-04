@@ -159,6 +159,10 @@ public final class IsolationTestSupport {
                 Statement st = conn.createStatement()) {
             st.execute("""
                     TRUNCATE TABLE
+                        public.coupon_redemptions,
+                        public.coupon_counters,
+                        public.promotion_rules,
+                        public.coupons,
                         public.tax_rules,
                         public.privacy_requests,
                         public.customer_addresses,

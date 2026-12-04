@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(30);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("032");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(32);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("034");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(32);
+        assertThat(fullMigrate.info().applied()).hasSize(34);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -548,6 +548,7 @@ class PostgresRolesAndFlywayIntegrationTest {
             }
             assertAppendOnlyStockMovementsGrants(migConn);
             assertPhase4DCustomerAndPrivacyGrants(migConn);
+            assertPhase5BCouponGrants(migConn);
             for (String linkTable : new String[] {
                 "public.variant_attribute_values",
                 "public.product_attribute_values",
@@ -615,6 +616,36 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .isTrue();
         assertThat(queryBoolean(
                         migConn, "SELECT has_table_privilege('app_runtime', 'public.privacy_requests', 'DELETE')"))
+                .isFalse();
+    }
+
+    private void assertPhase5BCouponGrants(Connection migConn) throws SQLException {
+        for (String table : new String[] {
+            "public.coupons", "public.promotion_rules", "public.coupon_counters", "public.coupon_redemptions"
+        }) {
+            for (String priv : new String[] {"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"}) {
+                assertThat(queryBoolean(migConn, "SELECT has_table_privilege('public', ?, ?)", table, priv))
+                        .isFalse();
+            }
+            assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'SELECT')", table))
+                    .isTrue();
+            assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'INSERT')", table))
+                    .isTrue();
+            assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'UPDATE')", table))
+                    .isTrue();
+            assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'TRUNCATE')", table))
+                    .isFalse();
+        }
+        assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', 'public.coupons', 'DELETE')"))
+                .isFalse();
+        assertThat(queryBoolean(
+                        migConn, "SELECT has_table_privilege('app_runtime', 'public.promotion_rules', 'DELETE')"))
+                .isTrue();
+        assertThat(queryBoolean(
+                        migConn, "SELECT has_table_privilege('app_runtime', 'public.coupon_counters', 'DELETE')"))
+                .isFalse();
+        assertThat(queryBoolean(
+                        migConn, "SELECT has_table_privilege('app_runtime', 'public.coupon_redemptions', 'DELETE')"))
                 .isFalse();
     }
 

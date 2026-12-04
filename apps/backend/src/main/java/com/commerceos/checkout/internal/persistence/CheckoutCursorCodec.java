@@ -41,4 +41,8 @@ public class CheckoutCursorCodec {
         }
         return delegate.decodeAndVerify(rawCursor, tenantId, scope, filterFingerprint);
     }
+
+    public String hmacHex(String payload) {
+        return delegate.hmacSha256Hex(payload);
+    }
 }

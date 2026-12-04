@@ -131,16 +131,26 @@ class CatalogMigrationUpgradeIntegrationTest {
 
         verifyPhase4DUpgradeV031(kitId, loomId, pre4dShopperId);
 
+        Flyway v032Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("032")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v032Flyway.migrate().migrationsExecuted).isEqualTo(1);
+
+        verifyPhase5AUpgradeV032(kitId, loomId);
+
         Flyway latestFlyway = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
                 .locations("classpath:db/migration")
                 .validateOnMigrate(true)
                 .load();
-        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(2);
         assertThat(latestFlyway.migrate().migrationsExecuted).isZero();
         latestFlyway.validate();
 
-        verifyPhase5AUpgradeV032(kitId, loomId);
+        verifyPhase5BUpgradeV033ToV034(kitId, loomId, kitProductId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -910,6 +920,119 @@ class CatalogMigrationUpgradeIntegrationTest {
             // Loomcraft remains isolated with 0 tax_rules.
             setTenant(appConn, loomId);
             assertThat(countRows(appConn, "SELECT count(*) FROM public.tax_rules"))
+                    .isZero();
+            appConn.rollback();
+        }
+    }
+
+    private void verifyPhase5BUpgradeV033ToV034(UUID kitId, UUID loomId, UUID kitProductId) throws SQLException {
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+
+            for (String table : List.of("coupons", "promotion_rules", "coupon_counters", "coupon_redemptions")) {
+                assertThat(countRows(
+                                appConn,
+                                "SELECT CASE WHEN relrowsecurity AND relforcerowsecurity THEN 1 ELSE 0 END "
+                                        + "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                                        + "WHERE n.nspname = 'public' AND c.relname = '" + table + "'"))
+                        .isEqualTo(1);
+            }
+
+            setTenant(appConn, kitId);
+            UUID couponId = UUID.randomUUID();
+            exec(appConn, """
+                    INSERT INTO public.coupons (
+                        id, tenant_id, normalized_code, name, discount_type, discount_amount_paise,
+                        currency, valid_from, applies_to_all, verified_customer_required, status,
+                        version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', 'KIT100', 'Kit ₹100 Off', 'FIXED', 10000,
+                        'INR', now() - interval '1 hour', false, true, 'ACTIVE',
+                        1, now(), now()
+                    )
+                    """.formatted(couponId, kitId));
+            UUID ruleId = UUID.randomUUID();
+            exec(appConn, """
+                    INSERT INTO public.promotion_rules (
+                        id, tenant_id, coupon_id, rule_type, product_id, collection_id, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', '%s', 'INCLUDE_PRODUCT', '%s', NULL, now(), now()
+                    )
+                    """.formatted(ruleId, kitId, couponId, kitProductId));
+            UUID counterId = UUID.randomUUID();
+            exec(appConn, """
+                    INSERT INTO public.coupon_counters (
+                        id, tenant_id, coupon_id, counter_scope, verified_customer_key,
+                        reserved_count, redeemed_count, overage_redeemed_count, version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', '%s', 'GLOBAL', NULL, 0, 0, 0, 1, now(), now()
+                    )
+                    """.formatted(counterId, kitId, couponId));
+            appConn.commit();
+
+            // Duplicate active code rejected by uk_coupons_tenant_active_code; DELETE on coupons denied.
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(appConn, """
+                    INSERT INTO public.coupons (
+                        id, tenant_id, normalized_code, name, discount_type, discount_amount_paise,
+                        currency, valid_from, applies_to_all, verified_customer_required, status,
+                        version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', 'KIT100', 'Dup', 'FIXED', 5000,
+                        'INR', now(), true, false, 'DRAFT', 1, now(), now()
+                    )
+                    """.formatted(UUID.randomUUID(), kitId)))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            // per_customer_cap requires verified_customer_required=true.
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(appConn, """
+                    INSERT INTO public.coupons (
+                        id, tenant_id, normalized_code, name, discount_type, discount_amount_paise,
+                        currency, valid_from, per_customer_cap, applies_to_all, verified_customer_required,
+                        status, version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', 'BADCAP', 'Bad Cap', 'FIXED', 5000,
+                        'INR', now(), 1, true, false, 'ACTIVE', 1, now(), now()
+                    )
+                    """.formatted(UUID.randomUUID(), kitId)))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            // REDEEMED state requires non-null redeemed_at.
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(appConn, """
+                    INSERT INTO public.coupon_redemptions (
+                        id, tenant_id, coupon_id, operation_key, request_hash, coupon_code_snapshot,
+                        coupon_version_snapshot, discount_type_snapshot, eligible_basis_paise,
+                        discount_amount_paise, currency, state, overage_flag, reserved_at, expires_at,
+                        redeemed_at, released_at, expired_at, version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', '%s', 'bad-state-ts', repeat('a', 64), 'KIT100',
+                        1, 'FIXED', 50000, 10000, 'INR', 'REDEEMED', false,
+                        now(), now() + interval '15 minutes', NULL, NULL, NULL, 1, now(), now()
+                    )
+                    """.formatted(UUID.randomUUID(), kitId, couponId)))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            // DELETE denied on coupons/coupon_counters/coupon_redemptions; permitted on promotion_rules.
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.coupons WHERE id = '" + couponId + "'"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            setTenant(appConn, kitId);
+            exec(appConn, "DELETE FROM public.promotion_rules WHERE id = '" + ruleId + "'");
+            appConn.commit();
+
+            // Loomcraft remains isolated.
+            setTenant(appConn, loomId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.coupons"))
+                    .isZero();
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.coupon_counters"))
                     .isZero();
             appConn.rollback();
         }

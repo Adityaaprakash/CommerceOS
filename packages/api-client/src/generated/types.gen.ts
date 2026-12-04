@@ -17,6 +17,7 @@ export type AcceptInvitationResult = {
     | "INVENTORY_FULFILMENT_ADJUST"
     | "CUSTOMER_VIEW"
     | "PRIVACY_MANAGE"
+    | "COUPON_MANAGE"
     | "ORDER_VIEW"
     | "ORDER_FULFILMENT_VIEW"
     | "ORDER_FULFIL_SHIP"
@@ -39,6 +40,7 @@ export type AcceptInvitationResult = {
     | "INVENTORY_FULFILMENT_ADJUST"
     | "CUSTOMER_VIEW"
     | "PRIVACY_MANAGE"
+    | "COUPON_MANAGE"
     | "ORDER_VIEW"
     | "ORDER_FULFILMENT_VIEW"
     | "ORDER_FULFIL_SHIP"
@@ -237,6 +239,54 @@ export type CollectionSummaryResponse = {
 };
 
 /**
+ * Cursor-paginated merchant coupon response.
+ */
+export type CouponPageResponse = {
+  hasMore?: boolean;
+  items?: Array<CouponResponse>;
+  nextCursor?: string;
+};
+
+/**
+ * Tenant-scoped coupon definition, promotion rules, and counter summary.
+ */
+export type CouponResponse = {
+  appliesToAll?: boolean;
+  createdAt?: string;
+  currency?: string;
+  description?: string;
+  discountAmountPaise?: number;
+  discountRateBps?: number;
+  discountType?: "FIXED" | "PERCENTAGE" | "FREE_SHIPPING";
+  id?: string;
+  maxDiscountPaise?: number;
+  minSubtotalPaise?: number;
+  name?: string;
+  normalizedCode?: string;
+  perCustomerCap?: number;
+  rules?: Array<PromotionRuleDto>;
+  status?: "DRAFT" | "ACTIVE" | "ARCHIVED";
+  tenantId?: string;
+  updatedAt?: string;
+  usageCap?: number;
+  usageSummary?: CouponUsageSummaryResponse;
+  validFrom?: string;
+  validUntil?: string;
+  verifiedCustomerRequired?: boolean;
+  version?: number;
+};
+
+/**
+ * Authoritative server-tracked usage counters for a coupon.
+ */
+export type CouponUsageSummaryResponse = {
+  overageRedeemedCount?: number;
+  redeemedCount?: number;
+  remainingOrdinaryCapacity?: number;
+  reservedCount?: number;
+};
+
+/**
  * Request to create a tenant-scoped generic add-on definition.
  */
 export type CreateAddonRequest = {
@@ -292,6 +342,29 @@ export type CreateCollectionRequest = {
 };
 
 /**
+ * Create a tenant-scoped coupon definition and promotion rules.
+ */
+export type CreateCouponRequest = {
+  appliesToAll?: boolean;
+  code: string;
+  currency?: string;
+  description?: string;
+  discountAmountPaise?: number;
+  discountRateBps?: number;
+  discountType: "FIXED" | "PERCENTAGE" | "FREE_SHIPPING";
+  maxDiscountPaise?: number;
+  minSubtotalPaise?: number;
+  name: string;
+  perCustomerCap?: number;
+  rules?: Array<PromotionRuleDto>;
+  status?: "DRAFT" | "ACTIVE" | "ARCHIVED";
+  usageCap?: number;
+  validFrom: string;
+  validUntil?: string;
+  verifiedCustomerRequired?: boolean;
+};
+
+/**
  * Create a new customer delivery address.
  */
 export type CreateCustomerAddressRequest = {
@@ -321,6 +394,7 @@ export type CreateInvitationResult = {
     | "INVENTORY_FULFILMENT_ADJUST"
     | "CUSTOMER_VIEW"
     | "PRIVACY_MANAGE"
+    | "COUPON_MANAGE"
     | "ORDER_VIEW"
     | "ORDER_FULFILMENT_VIEW"
     | "ORDER_FULFIL_SHIP"
@@ -706,6 +780,7 @@ export type MerchantWorkspaceSummary = {
     | "INVENTORY_FULFILMENT_ADJUST"
     | "CUSTOMER_VIEW"
     | "PRIVACY_MANAGE"
+    | "COUPON_MANAGE"
     | "ORDER_VIEW"
     | "ORDER_FULFILMENT_VIEW"
     | "ORDER_FULFIL_SHIP"
@@ -728,6 +803,7 @@ export type MerchantWorkspaceSummary = {
     | "INVENTORY_FULFILMENT_ADJUST"
     | "CUSTOMER_VIEW"
     | "PRIVACY_MANAGE"
+    | "COUPON_MANAGE"
     | "ORDER_VIEW"
     | "ORDER_FULFILMENT_VIEW"
     | "ORDER_FULFIL_SHIP"
@@ -808,6 +884,11 @@ export type PasswordResetRequest = {
  * Verified personal data export foundation excluding authentication secrets.
  */
 export type PersonalDataExportResponse = {
+  additionalModuleData?: {
+    [key: string]: Array<{
+      [key: string]: unknown;
+    }>;
+  };
   addresses?: Array<CustomerAddressResponse>;
   coveredModules?: Array<string>;
   deferredFutureModules?: Array<string>;
@@ -1025,6 +1106,15 @@ export type ProductSummaryResponse = {
   title?: string;
   updatedAt?: string;
   version?: number;
+};
+
+/**
+ * Relational product or collection inclusion/exclusion scope rule.
+ */
+export type PromotionRuleDto = {
+  collectionId?: string;
+  productId?: string;
+  ruleType: "INCLUDE_PRODUCT" | "EXCLUDE_PRODUCT" | "INCLUDE_COLLECTION" | "EXCLUDE_COLLECTION";
 };
 
 export type PublicAddonConstraints = {
@@ -1330,6 +1420,7 @@ export type StaffInvitationSummary = {
     | "INVENTORY_FULFILMENT_ADJUST"
     | "CUSTOMER_VIEW"
     | "PRIVACY_MANAGE"
+    | "COUPON_MANAGE"
     | "ORDER_VIEW"
     | "ORDER_FULFILMENT_VIEW"
     | "ORDER_FULFIL_SHIP"
@@ -1367,6 +1458,7 @@ export type StaffMemberSummary = {
     | "INVENTORY_FULFILMENT_ADJUST"
     | "CUSTOMER_VIEW"
     | "PRIVACY_MANAGE"
+    | "COUPON_MANAGE"
     | "ORDER_VIEW"
     | "ORDER_FULFILMENT_VIEW"
     | "ORDER_FULFIL_SHIP"
@@ -1390,6 +1482,7 @@ export type StaffMemberSummary = {
     | "INVENTORY_FULFILMENT_ADJUST"
     | "CUSTOMER_VIEW"
     | "PRIVACY_MANAGE"
+    | "COUPON_MANAGE"
     | "ORDER_VIEW"
     | "ORDER_FULFILMENT_VIEW"
     | "ORDER_FULFIL_SHIP"
@@ -1678,6 +1771,34 @@ export type UpdateCollectionRequest = {
   description?: string;
   slug?: string;
   title?: string;
+};
+
+/**
+ * Partial update request for a coupon definition (requires If-Match ETag).
+ */
+export type UpdateCouponRequest = {
+  appliesToAll?: boolean;
+  clearDescription?: boolean;
+  clearMaxDiscount?: boolean;
+  clearMinSubtotal?: boolean;
+  clearPerCustomerCap?: boolean;
+  clearUsageCap?: boolean;
+  clearValidUntil?: boolean;
+  code?: string;
+  description?: string;
+  discountAmountPaise?: number;
+  discountRateBps?: number;
+  discountType?: "FIXED" | "PERCENTAGE" | "FREE_SHIPPING";
+  maxDiscountPaise?: number;
+  minSubtotalPaise?: number;
+  name?: string;
+  perCustomerCap?: number;
+  rules?: Array<PromotionRuleDto>;
+  status?: "DRAFT" | "ACTIVE" | "ARCHIVED";
+  usageCap?: number;
+  validFrom?: string;
+  validUntil?: string;
+  verifiedCustomerRequired?: boolean;
 };
 
 /**
@@ -2810,6 +2931,93 @@ export type PublishCollectionResponses = {
 
 export type PublishCollectionResponse =
   PublishCollectionResponses[keyof PublishCollectionResponses];
+
+export type ListCouponsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    status?: "DRAFT" | "ACTIVE" | "ARCHIVED";
+    discountType?: "FIXED" | "PERCENTAGE" | "FREE_SHIPPING";
+    q?: string;
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/merchant/coupons";
+};
+
+export type ListCouponsResponses = {
+  /**
+   * OK
+   */
+  200: CouponPageResponse;
+};
+
+export type ListCouponsResponse = ListCouponsResponses[keyof ListCouponsResponses];
+
+export type CreateCouponData = {
+  body: CreateCouponRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/coupons";
+};
+
+export type CreateCouponResponses = {
+  /**
+   * OK
+   */
+  200: CouponResponse;
+};
+
+export type CreateCouponResponse = CreateCouponResponses[keyof CreateCouponResponses];
+
+export type GetCouponData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    couponId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/coupons/{couponId}";
+};
+
+export type GetCouponResponses = {
+  /**
+   * OK
+   */
+  200: CouponResponse;
+};
+
+export type GetCouponResponse = GetCouponResponses[keyof GetCouponResponses];
+
+export type UpdateCouponData = {
+  body: UpdateCouponRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    couponId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/coupons/{couponId}";
+};
+
+export type UpdateCouponResponses = {
+  /**
+   * OK
+   */
+  200: CouponResponse;
+};
+
+export type UpdateCouponResponse = UpdateCouponResponses[keyof UpdateCouponResponses];
 
 export type ListCustomersData = {
   body?: never;

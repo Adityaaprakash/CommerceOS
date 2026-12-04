@@ -15,6 +15,7 @@ import com.commerceos.catalog.domain.Product;
 import com.commerceos.catalog.domain.ProductStatus;
 import com.commerceos.catalog.domain.ProductTaxClass;
 import com.commerceos.catalog.domain.ProductVariant;
+import com.commerceos.catalog.internal.persistence.CollectionJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductVariantJdbcRepository;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
@@ -23,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -35,6 +37,7 @@ public class CatalogReadFacade {
 
     private final ProductJdbcRepository productRepository;
     private final ProductVariantJdbcRepository variantRepository;
+    private final CollectionJdbcRepository collectionRepository;
     private final PublicCatalogService publicCatalogService;
     private final ProductCustomizationService customizationService;
     private final TenantTransactionExecutor tenantTxExecutor;
@@ -42,11 +45,14 @@ public class CatalogReadFacade {
     public CatalogReadFacade(
             ProductJdbcRepository productRepository,
             ProductVariantJdbcRepository variantRepository,
+            CollectionJdbcRepository collectionRepository,
             PublicCatalogService publicCatalogService,
             ProductCustomizationService customizationService,
             TenantTransactionExecutor tenantTxExecutor) {
         this.productRepository = Objects.requireNonNull(productRepository, "productRepository must not be null");
         this.variantRepository = Objects.requireNonNull(variantRepository, "variantRepository must not be null");
+        this.collectionRepository =
+                Objects.requireNonNull(collectionRepository, "collectionRepository must not be null");
         this.publicCatalogService =
                 Objects.requireNonNull(publicCatalogService, "publicCatalogService must not be null");
         this.customizationService =
@@ -171,6 +177,38 @@ public class CatalogReadFacade {
         return customizationService.validateConfigurationsBatch(tenantId, commands).stream()
                 .map(entry -> new ResolvedPricingCatalogLine(toSnapshot(entry.product()), entry.configuration()))
                 .toList();
+    }
+
+    public Map<UUID, Set<UUID>> findPublishedCollectionIdsByProductIds(UUID tenantId, List<UUID> productIds) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (productIds == null || productIds.isEmpty()) {
+            return Map.of();
+        }
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(
+                tenantId, () -> collectionRepository.findPublishedCollectionIdsByProductIds(tenantId, productIds));
+    }
+
+    public Set<UUID> findExistingNonArchivedProductIds(UUID tenantId, List<UUID> productIds) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (productIds == null || productIds.isEmpty()) {
+            return Set.of();
+        }
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            Map<UUID, Product> products = productRepository.findByIds(tenantId, productIds);
+            return products.values().stream()
+                    .filter(p -> p.status() != ProductStatus.ARCHIVED)
+                    .map(Product::id)
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        });
+    }
+
+    public Set<UUID> findExistingNonArchivedCollectionIds(UUID tenantId, List<UUID> collectionIds) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (collectionIds == null || collectionIds.isEmpty()) {
+            return Set.of();
+        }
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(
+                tenantId, () -> collectionRepository.findExistingNonArchivedIds(tenantId, collectionIds));
     }
 
     private static ProductSnapshot toSnapshot(Product p) {

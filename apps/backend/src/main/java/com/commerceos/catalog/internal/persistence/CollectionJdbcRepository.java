@@ -9,9 +9,13 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -253,6 +257,51 @@ public class CollectionJdbcRepository {
                         ProductStatus.valueOf(rs.getString("status")),
                         rs.getInt("position")))
                 .list();
+    }
+
+    public Map<UUID, Set<UUID>> findPublishedCollectionIdsByProductIds(UUID tenantId, List<UUID> productIds) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (productIds == null || productIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Set<UUID>> grouped = new LinkedHashMap<>();
+        jdbcClient
+                .sql("""
+                        SELECT cp.product_id, cp.collection_id
+                        FROM public.collection_products cp
+                        JOIN public.collections c
+                          ON c.tenant_id = cp.tenant_id AND c.id = cp.collection_id
+                        WHERE cp.tenant_id = :tenantId
+                          AND cp.product_id IN (:productIds)
+                          AND c.status = 'PUBLISHED'
+                        """)
+                .param("tenantId", tenantId)
+                .param("productIds", productIds)
+                .query(rs -> {
+                    UUID pid = rs.getObject("product_id", UUID.class);
+                    UUID cid = rs.getObject("collection_id", UUID.class);
+                    grouped.computeIfAbsent(pid, k -> new LinkedHashSet<>()).add(cid);
+                });
+        return grouped;
+    }
+
+    public Set<UUID> findExistingNonArchivedIds(UUID tenantId, List<UUID> collectionIds) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (collectionIds == null || collectionIds.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(jdbcClient
+                .sql("""
+                        SELECT id
+                        FROM public.collections
+                        WHERE tenant_id = :tenantId
+                          AND id IN (:ids)
+                          AND status <> 'ARCHIVED'
+                        """)
+                .param("tenantId", tenantId)
+                .param("ids", collectionIds)
+                .query(UUID.class)
+                .list());
     }
 
     private CatalogCollection mapCollection(ResultSet rs, int rowNum) throws SQLException {

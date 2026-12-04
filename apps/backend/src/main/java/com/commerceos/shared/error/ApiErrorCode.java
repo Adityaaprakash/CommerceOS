@@ -32,6 +32,8 @@ public enum ApiErrorCode {
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "Method not allowed", "method-not-allowed"),
     CONFLICT(HttpStatus.CONFLICT, "State conflict", "conflict"),
     STOCK_UNAVAILABLE(HttpStatus.CONFLICT, "Insufficient available stock", "stock-unavailable"),
+    COUPON_INVALID(HttpStatus.CONFLICT, "Coupon is invalid or ineligible", "coupon-invalid"),
+    COUPON_CAP_REACHED(HttpStatus.CONFLICT, "Coupon usage limit reached", "coupon-cap-reached"),
     INVALID_TRANSITION(HttpStatus.CONFLICT, "Invalid state transition", "invalid-transition"),
     LAST_OWNER_CONFLICT(HttpStatus.CONFLICT, "Cannot remove or demote final active owner", "last-owner-conflict"),
     MFA_ALREADY_ENROLLED(HttpStatus.CONFLICT, "MFA is already enrolled", "mfa-already-enrolled"),

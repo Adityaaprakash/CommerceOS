@@ -214,7 +214,36 @@ public final class CustomerDtos {
             CustomerProfileResponse profile,
             List<CustomerAddressResponse> addresses,
             ExportIdentitySummary identitySummary,
-            List<PrivacyRequestResponse> privacyRequests) {}
+            List<PrivacyRequestResponse> privacyRequests,
+            Map<String, List<Map<String, Object>>> additionalModuleData) {
+
+        public PersonalDataExportResponse {
+            additionalModuleData = additionalModuleData == null ? Map.of() : Map.copyOf(additionalModuleData);
+        }
+
+        public PersonalDataExportResponse(
+                UUID requestId,
+                UUID tenantId,
+                Instant exportedAt,
+                List<String> coveredModules,
+                List<String> deferredFutureModules,
+                CustomerProfileResponse profile,
+                List<CustomerAddressResponse> addresses,
+                ExportIdentitySummary identitySummary,
+                List<PrivacyRequestResponse> privacyRequests) {
+            this(
+                    requestId,
+                    tenantId,
+                    exportedAt,
+                    coveredModules,
+                    deferredFutureModules,
+                    profile,
+                    addresses,
+                    identitySummary,
+                    privacyRequests,
+                    Map.of());
+        }
+    }
 
     @Schema(description = "Permitted identity metadata included in DPDP exports without credentials/tokens.")
     public record ExportIdentitySummary(

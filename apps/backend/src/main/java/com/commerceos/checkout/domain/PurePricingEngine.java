@@ -93,6 +93,48 @@ public final class PurePricingEngine {
     }
 
     /**
+     * Recomputes line discount allocations and India GST taxes against an already-resolved
+     * {@link PricingResult} snapshot without issuing additional catalog, tax-rule, or tenant queries.
+     */
+    public static PricingResult recalculateWithOrderDiscount(
+            PricingResult baseline,
+            long orderDiscountPaise,
+            String trustedDiscountReference,
+            Set<String> eligibleLineIds) {
+        Objects.requireNonNull(baseline, "baseline must not be null");
+        Set<String> eligible = eligibleLineIds == null ? Set.of() : eligibleLineIds;
+        List<PureResolvedLineInput> resolvedLines = baseline.lines().stream()
+                .map(line -> new PureResolvedLineInput(
+                        line.lineId(),
+                        line.productId(),
+                        line.variantId(),
+                        line.sku(),
+                        line.productTitle(),
+                        line.configurationHash(),
+                        line.quantity(),
+                        line.baseUnitPrice(),
+                        line.addons(),
+                        line.taxClass(),
+                        line.hsnCode(),
+                        line.appliedTaxRule(),
+                        line.lineDiscountAmount().amountMinor(),
+                        eligible.contains(line.lineId())))
+                .toList();
+        return calculate(new PurePricingInput(
+                baseline.tenantId(),
+                baseline.currency(),
+                baseline.mode(),
+                baseline.calculatedAt(),
+                baseline.taxInclusivePricing(),
+                baseline.gstRegistrationType(),
+                baseline.taxSettingsVersion(),
+                baseline.placeOfSupply(),
+                resolvedLines,
+                orderDiscountPaise,
+                trustedDiscountReference));
+    }
+
+    /**
      * Reusable GST arithmetic for future Phase 5D shipping and COD fee calculation without duplicating
      * tax rules or rounding logic.
      */

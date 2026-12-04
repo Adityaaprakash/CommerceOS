@@ -126,6 +126,22 @@ public class CustomerJdbcRepository {
                 .optional();
     }
 
+    public Optional<CustomerRecord> lockByIdForShare(UUID tenantId, UUID customerId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, shopper_identity_id, normalized_email, display_name,
+                               phone, status, marketing_consent, anonymized_at, version, created_at, updated_at
+                        FROM public.customers
+                        WHERE tenant_id = :tenantId AND id = :customerId
+                        FOR SHARE
+                        """)
+                .param("tenantId", tenantId)
+                .param("customerId", customerId)
+                .query(this::mapRow)
+                .optional();
+    }
+
     public int updateProfileWithVersion(
             UUID tenantId,
             UUID customerId,

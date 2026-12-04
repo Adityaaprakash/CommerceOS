@@ -144,7 +144,11 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         CUSTOMERS("customers", true, true),
         CUSTOMER_ADDRESSES("customer_addresses", true, true),
         PRIVACY_REQUESTS("privacy_requests", true, true),
-        TAX_RULES("tax_rules", true, false);
+        TAX_RULES("tax_rules", true, false),
+        COUPONS("coupons", true, false),
+        PROMOTION_RULES("promotion_rules", true, true),
+        COUPON_COUNTERS("coupon_counters", true, true),
+        COUPON_REDEMPTIONS("coupon_redemptions", true, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -175,6 +179,9 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "categories",
             "collection_products",
             "collections",
+            "coupon_counters",
+            "coupon_redemptions",
+            "coupons",
             "customer_addresses",
             "customers",
             "inventory_adjustments",
@@ -191,6 +198,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "product_images",
             "product_variants",
             "products",
+            "promotion_rules",
             "shopper_identities",
             "shopper_sessions",
             "shopper_verification_tokens",
@@ -407,6 +415,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededThemeIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededPageIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededCustomerIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededCouponIds = new ConcurrentHashMap<>();
 
     private void seedExtraCrossTenantRows(DualTenantScenario s) {
         seedTenantExtraRows(s.kitroom().tenantId(), "kit");
@@ -952,8 +961,79 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     .param("id", UUID.randomUUID())
                     .param("tid", tenantId)
                     .update();
+            seedPhase5BCouponRows(tenantId, prefix, customerId);
             return null;
         });
+    }
+
+    private void seedPhase5BCouponRows(UUID tenantId, String prefix, UUID customerId) {
+        UUID couponId = UUID.randomUUID();
+        seededCouponIds.put(tenantId, couponId);
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.coupons (
+                            id, tenant_id, normalized_code, name, discount_type, discount_amount_paise,
+                            currency, valid_from, applies_to_all, verified_customer_required, status,
+                            version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :code, :name, 'FIXED', 5000,
+                            'INR', now() - interval '1 day', false, false, 'ACTIVE',
+                            1, now(), now()
+                        )
+                        """)
+                .param("id", couponId)
+                .param("tid", tenantId)
+                .param("code", prefix.toUpperCase() + "SEED10")
+                .param("name", prefix + " Seed Coupon")
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.promotion_rules (
+                            id, tenant_id, coupon_id, rule_type, product_id, collection_id, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :cid, 'INCLUDE_PRODUCT', :pid, NULL, now(), now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("cid", couponId)
+                .param("pid", seededProductIds.get(tenantId))
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.coupon_counters (
+                            id, tenant_id, coupon_id, counter_scope, verified_customer_key,
+                            reserved_count, redeemed_count, overage_redeemed_count, version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :cid, 'GLOBAL', NULL, 1, 0, 0, 1, now(), now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("cid", couponId)
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.coupon_redemptions (
+                            id, tenant_id, coupon_id, customer_id, verified_customer_key, order_id,
+                            operation_key, request_hash, coupon_code_snapshot, coupon_version_snapshot,
+                            discount_type_snapshot, eligible_basis_paise, discount_amount_paise, currency,
+                            state, overage_flag, reserved_at, expires_at, version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :cid, :custId, :custKey, NULL,
+                            :opKey, repeat('c', 64), :code, 1,
+                            'FIXED', 50000, 5000, 'INR',
+                            'RESERVED', false, now(), now() + interval '15 minutes', 1, now(), now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("cid", couponId)
+                .param("custId", customerId)
+                .param("custKey", "CUST:" + customerId)
+                .param("opKey", "rls-cr-" + prefix + "-" + UUID.randomUUID())
+                .param("code", prefix.toUpperCase() + "SEED10")
+                .update();
     }
 
     private void insertSyntheticRow(Connection conn, TenantRlsTable table, DualTenantScenario s, UUID targetTenantId)
@@ -986,9 +1066,38 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 "INSERT INTO public.tax_rules (id, tenant_id, tax_class, hsn_code, min_unit_price_paise, max_unit_price_paise, gst_rate_bps, effective_from, effective_to, status, version, created_at, updated_at) "
                         + "VALUES ('" + rowId + "', '" + targetTenantId
                         + "', 'REDUCED', NULL, 0, NULL, 500, now(), NULL, 'DRAFT', 1, now(), now())";
+            case COUPONS, PROMOTION_RULES, COUPON_COUNTERS, COUPON_REDEMPTIONS ->
+                buildCouponSyntheticSql(table, s, targetTenantId, rowId);
             default -> buildCoreSyntheticSql(table, s, targetTenantId, rowId);
         };
         execSql(conn, sql);
+    }
+
+    private String buildCouponSyntheticSql(
+            TenantRlsTable table, DualTenantScenario s, UUID targetTenantId, UUID rowId) {
+        UUID loomId = s.loomcraft().tenantId();
+        return switch (table) {
+            case COUPONS ->
+                "INSERT INTO public.coupons (id, tenant_id, normalized_code, name, discount_type, discount_amount_paise, currency, valid_from, applies_to_all, verified_customer_required, status, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'PRB"
+                        + rowId.toString().replace("-", "").substring(0, 8).toUpperCase()
+                        + "', 'Probe Coupon', 'FIXED', 1000, 'INR', now(), true, false, 'DRAFT', 1, now(), now())";
+            case PROMOTION_RULES ->
+                "INSERT INTO public.promotion_rules (id, tenant_id, coupon_id, rule_type, product_id, collection_id, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededCouponIds.get(loomId)
+                        + "', 'EXCLUDE_COLLECTION', NULL, '" + seededCollectionIds.get(loomId)
+                        + "', now(), now())";
+            case COUPON_COUNTERS ->
+                "INSERT INTO public.coupon_counters (id, tenant_id, coupon_id, counter_scope, verified_customer_key, reserved_count, redeemed_count, overage_redeemed_count, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededCouponIds.get(loomId)
+                        + "', 'CUSTOMER', 'CUST:" + rowId + "', 0, 0, 0, 1, now(), now())";
+            case COUPON_REDEMPTIONS ->
+                "INSERT INTO public.coupon_redemptions (id, tenant_id, coupon_id, customer_id, verified_customer_key, order_id, operation_key, request_hash, coupon_code_snapshot, coupon_version_snapshot, discount_type_snapshot, eligible_basis_paise, discount_amount_paise, currency, state, overage_flag, reserved_at, expires_at, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededCouponIds.get(loomId)
+                        + "', NULL, NULL, NULL, 'probe-cr-" + rowId
+                        + "', repeat('d', 64), 'LOOMSEED10', 1, 'FIXED', 50000, 1000, 'INR', 'RESERVED', false, now(), now() + interval '15 minutes', 1, now(), now())";
+            default -> throw new IllegalStateException("Unexpected coupon table: " + table);
+        };
     }
 
     private String buildCustomerSyntheticSql(
@@ -1202,9 +1311,31 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 buildCoreCrossTenantFkSql(table, s, loomId, kitId, rowId);
             case CUSTOMERS, CUSTOMER_ADDRESSES, PRIVACY_REQUESTS ->
                 buildCustomerCrossTenantFkSql(table, s, loomId, kitId, rowId);
+            case PROMOTION_RULES, COUPON_COUNTERS, COUPON_REDEMPTIONS ->
+                buildCouponCrossTenantFkSql(table, loomId, kitId, rowId);
             default -> buildCatalogAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
         };
         execSql(conn, sql);
+    }
+
+    private String buildCouponCrossTenantFkSql(TenantRlsTable table, UUID loomId, UUID kitId, UUID rowId) {
+        return switch (table) {
+            case PROMOTION_RULES ->
+                "INSERT INTO public.promotion_rules (id, tenant_id, coupon_id, rule_type, product_id, collection_id, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededCouponIds.get(kitId)
+                        + "', 'INCLUDE_PRODUCT', '" + seededProductIds.get(loomId)
+                        + "', NULL, now(), now())";
+            case COUPON_COUNTERS ->
+                "INSERT INTO public.coupon_counters (id, tenant_id, coupon_id, counter_scope, verified_customer_key, reserved_count, redeemed_count, overage_redeemed_count, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededCouponIds.get(kitId)
+                        + "', 'CUSTOMER', 'CUST:" + rowId + "', 0, 0, 0, 1, now(), now())";
+            case COUPON_REDEMPTIONS ->
+                "INSERT INTO public.coupon_redemptions (id, tenant_id, coupon_id, customer_id, verified_customer_key, order_id, operation_key, request_hash, coupon_code_snapshot, coupon_version_snapshot, discount_type_snapshot, eligible_basis_paise, discount_amount_paise, currency, state, overage_flag, reserved_at, expires_at, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededCouponIds.get(kitId)
+                        + "', NULL, NULL, NULL, 'fk-cr-" + rowId
+                        + "', repeat('e', 64), 'KITSEED10', 1, 'FIXED', 50000, 1000, 'INR', 'RESERVED', false, now(), now() + interval '15 minutes', 1, now(), now())";
+            default -> throw new IllegalStateException("Unexpected coupon FK table: " + table);
+        };
     }
 
     private String buildCustomerCrossTenantFkSql(
@@ -1387,7 +1518,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 || table == TenantRlsTable.PRODUCT_CATEGORIES
                 || table == TenantRlsTable.COLLECTION_PRODUCTS
                 || table == TenantRlsTable.PRODUCT_ADDONS
-                || table == TenantRlsTable.CUSTOMER_ADDRESSES) {
+                || table == TenantRlsTable.CUSTOMER_ADDRESSES
+                || table == TenantRlsTable.PROMOTION_RULES) {
             // Link and address tables grant DELETE under FORCE RLS; cross-tenant DELETE deletes 0 rows.
             try (PreparedStatement ps =
                     conn.prepareStatement("DELETE FROM public." + table.tableName + " WHERE tenant_id = ?")) {

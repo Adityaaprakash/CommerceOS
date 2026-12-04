@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * Registers fail-closed Spring Security authorization rules for checkout module merchant endpoints
- * under {@code /api/v1/merchant/tax-rules/**}.
+ * under {@code /api/v1/merchant/tax-rules/**} and {@code /api/v1/merchant/coupons/**}.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(CheckoutProperties.class)
@@ -17,8 +17,11 @@ public class CheckoutSecurityConfigurer {
     @Bean
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     SecurityChainContribution checkoutHttpSecurityContribution() {
-        return http -> http.authorizeHttpRequests(
-                auth -> auth.requestMatchers("/api/v1/merchant/tax-rules", "/api/v1/merchant/tax-rules/**")
-                        .hasRole("MERCHANT"));
+        return http -> http.authorizeHttpRequests(auth -> auth.requestMatchers(
+                        "/api/v1/merchant/tax-rules",
+                        "/api/v1/merchant/tax-rules/**",
+                        "/api/v1/merchant/coupons",
+                        "/api/v1/merchant/coupons/**")
+                .hasRole("MERCHANT"));
     }
 }
