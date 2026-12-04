@@ -1,8 +1,9 @@
 # CommerceOS — Phase 5B Sign-Off (Coupons & Race-Safe Counters)
 
-- **Status:** **PHASE 5B AUDIT REMEDIATED & LOCALLY VERIFIED — PUSH & REMOTE CI PENDING**
+- **Status:** **PHASE 5B ENGINEERING GATES PASSED — MANUAL BRANCH PROTECTION REQUIRED**
+- **Implementation Checkpoint:** `3f4dc106753d4e6ed4cb3de9200ecb7bce59c5b7` (CI Run [`47285325260`](https://github.com/Adityaaprakash/CommerceOS/actions/runs/47285325260) `5/5` `success`: `Workflow, Secret & Repo Hygiene` `144880505308`, `Backend Quality & PostgreSQL Tests` `144880505739`, `Frontend Quality, Types, Tests & Build` `144880505774`, `OpenAPI Contract & Client Drift` `144880505849`, `SCA, SBOM & Container Security` `144883001119`)
 - **Base Phase 5A Checkpoints:** Implementation `1211b5eb1253feec621b822f2010df6f6b31875f` (CI [`47262885801`](https://github.com/Adityaaprakash/CommerceOS/actions/runs/47262885801) `5/5` `success`) / Closure `c9fe1ec12ed5d4eceb26f3cc9b39156c3a3f08be` (CI [`47264198423`](https://github.com/Adityaaprakash/CommerceOS/actions/runs/47264198423) `5/5` `success`)
-- **Branch / Governance:** `main` (`protected: false`; manual owner branch protection required)
+- **Branch / Governance:** `main` (`protected: false`; `0` rulesets; manual owner branch protection required)
 - **Date:** `2026-12-04`
 
 ---
@@ -46,7 +47,7 @@
   - `RUN_1`: migrated `032 -> 034` (`00:00.501s`), started cleanly in `17.065s`.
   - `RUN_2` (idempotent restart): validated `34` migrations (`00:00.115s`), logged `Schema "public" is up to date. No migration necessary.`, started in `15.124s`, returned `GET /actuator/health` HTTP `200` (`{"groups":["liveness","readiness"],"status":"UP"}`) and `GET /actuator/health/liveness` HTTP `200` (`{"status":"UP"}`).
   - Post-upgrade schema check: `migrations_after=34`, `force_rls_after=40`, `v032_checksum=-622452309` (untouched), `v033_checksum=1760958017`, `v034_checksum=1192614715`, `tenants_after=2`, `products_after=2`, `coupons_count=0`, `redemptions_count=0`, privileges `coupons`/`coupon_counters`/`coupon_redemptions`/`tax_rules` = `INSERT,SELECT,UPDATE` and `promotion_rules` = `DELETE,INSERT,SELECT,UPDATE`.
-- **Operational Limitations & Pending Remote Gates:** Local `clamav` container remains stopped intentionally (`3.5 GiB` Docker VM budget). `gitleaks`, `actionlint`, and `trivy` binaries are unavailable on local Windows `PATH` and execute in GitHub Actions upon authorized push. GitHub `main` branch protection remains `protected: false` (manual owner setup). `FREE_SHIPPING` execution waits on Phase `5D`; `ADR-011` late-capture overage enforcement waits on Phase `6C`; full legal GST/DPDP signoff awaits CA/legal gate `R-05`.
+- **Operational Limitations & Remote CI Gates:** Local `clamav` container remains stopped intentionally (`3.5 GiB` Docker VM budget). `gitleaks v8.30.1`, `actionlint v1.7.12`, and `trivy v0.76.2` executed in GitHub Actions Run [`47285325260`](https://github.com/Adityaaprakash/CommerceOS/actions/runs/47285325260) on `3f4dc106753d4e6ed4cb3de9200ecb7bce59c5b7` with all 5 jobs returning `success`. GitHub `main` branch protection remains `protected: false` (`0` rulesets; manual owner setup required). `FREE_SHIPPING` execution waits on Phase `5D`; `ADR-011` late-capture overage enforcement waits on Phase `6C`; full legal GST/DPDP signoff awaits CA/legal gate `R-05`.
 
 ---
 
@@ -262,7 +263,7 @@
 | `5B-159` | Complete backend regression passes. | PASS | `.\apps\backend\mvnw.cmd -B -ntp clean verify` passed **`398/398` tests across `57` suites** (`0` failures, `0` errors, `0` skipped), `0` Checkstyle violations, `458` Java files Spotless-clean. |
 | `5B-160` | Frontend and workspace regression passes. | PASS | `pnpm format:check`, `peers check`, `typecheck`, `lint`, `test` (`19/19` across `6` suites), `build` (`6` packages), and `audit --audit-level=high` (`0` vulns) passed. |
 | `5B-161` | OpenAPI and generated SDK synchronized. | PASS | `OpenApiContractSyncTest` (`1/1`) & `pnpm openapi:check` passed with zero drift (`openapi.json`, `index.ts`, `types.gen.ts`). |
-| `5B-162` | Applicable security scans verified or honestly pending. | PASS | Local `pnpm audit --audit-level=high` (`0` vulns) & CycloneDX SBOM (`181` Maven components) verified; local `gitleaks`/`actionlint`/`trivy` unavailable on Windows `PATH` and honestly marked pending remote GitHub Actions execution (plus local `clamav` intentionally stopped for 3.5 GiB VM budget). |
+| `5B-162` | Applicable security scans verified or honestly pending. | PASS | Remote CI Run `47285325260` passed pinned `gitleaks v8.30.1`, `actionlint v1.7.12`, `trivy v0.76.2` + CycloneDX SBOMs (`5/5` jobs `success`), alongside local `pnpm audit --audit-level=high` (`0` vulns) and Maven SBOM (`181` components); local `clamav` remains stopped intentionally for 3.5 GiB VM budget. |
 | `5B-163` | Documentation and sign-off updated. | PASS | Updated `.ai/{CURRENT_STATE,DATABASE_DESIGN,SYSTEM_ARCHITECTURE,SECURITY_ARCHITECTURE,DEVELOPMENT_ROADMAP,PHASE_5B_SIGNOFF}.md` (all 165 individual rows `5B-01`..`5B-165` recorded). |
 | `5B-164` | Phase 5C and subsequent scope boundaries preserved. | PASS | Zero `carts`, `cart_items`, `checkout_quotes`, `orders`, `payments`, or Phase `5C+` endpoints/tables created. |
 | `5B-165` | No critical unverified requirement represented as passed. | PASS | Pending remote CI checks, disabled GitHub `main` branch protection (`protected: false`), `5D`/`6C` deferred hooks, and statutory CA/legal review (`R-05`) explicitly separated and never claimed passed. |
