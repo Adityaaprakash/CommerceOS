@@ -1,9 +1,10 @@
 # CommerceOS — Phase 5C Sign-Off (Guest/Account Cart & Deterministic Merge)
 
-- **Status:** **PHASE 5C IMPLEMENTED — LOCAL GATES PASSED — REMOTE CI PENDING**
+- **Status:** **PHASE 5C ENGINEERING GATES PASSED — MANUAL BRANCH PROTECTION REQUIRED**
+- **Implementation Checkpoints:** `f595fcf35cc8d758d9744a594414bb594fd20915` (`feat(cart): implement phase 5c guest account carts and deterministic merge`) + CI hygiene fix `ce5eea3da141669c80b32bbd5f7bdde144320ece` (CI Run [`47478897856`](https://github.com/Adityaaprakash/CommerceOS/actions/runs/47478897856) `5/5` `success`: `Workflow, Secret & Repo Hygiene` `145544859339`, `OpenAPI Contract & Client Drift` `145544859259`, `Frontend Quality, Types, Tests & Build` `145544859019`, `Backend Quality & PostgreSQL Tests` `145544859431`, `SCA, SBOM & Container Security` `145546452039`)
 - **Base Phase 5B Checkpoints:** Implementation `3f4dc106753d4e6ed4cb3de9200ecb7bce59c5b7` (`47285325260` `5/5` `success`) / Closure `59a1c527116c954183dd1d19c707c6d3b338dac6` (`47286657795`)
-- **Branch / Governance:** `main` (`protected: false`; `0` rulesets; local Phase 5C changes uncommitted pending owner review & selective staging/push)
-- **Date:** `2026-12-04`
+- **Branch / Governance:** `main` (`protected: false`; `0` rulesets; manual owner branch protection required)
+- **Date:** `2026-12-05`
 
 ---
 
@@ -29,7 +30,7 @@
   - `RUN1`: migrated `034 -> 035` (`00:00.343s`), started cleanly in `15.331s`, returned `GET /actuator/health` HTTP `200` (`{"groups":["liveness","readiness"],"status":"UP"}`) & `GET /actuator/health/liveness` HTTP `200` (`{"status":"UP"}`).
   - `RUN2` (idempotent restart): logged `Current version of schema "public": 035` and `Schema "public" is up to date. No migration necessary.`, started cleanly in `15.026s`, returned `GET /actuator/health` & `/actuator/health/liveness` HTTP `200` (`UP`).
   - Post-upgrade schema check: `migrations=35`, `force_rls=42`, `V032=-622452309` (untouched), `V033=1760958017` (untouched), `V034=1192614715` (untouched), `V035=1717696770`, `tenants=2`, `products=2`, `carts=0`, `cart_items=0`, `app_runtime` privileges `carts = INSERT,SELECT,UPDATE` and `cart_items = DELETE,INSERT,SELECT,UPDATE`.
-- **Operational Limitations & Remote CI Gates:** Local `clamav` container remains stopped intentionally (`3.5 GiB` Docker VM budget). Remote CI (`gitleaks`, `actionlint`, `trivy`, and the 5 GitHub Actions workflow jobs) remains **PENDING** until changes are committed and pushed after owner review. GitHub `main` branch protection remains `protected: false` (`0` rulesets). `FREE_SHIPPING` execution, shipping-zone fee calculation, final authoritative checkout quote hashes, and guest cart TTL scheduled cleanup workers remain deferred to Phases `5D`/`6A`/`7D`.
+- **Operational Limitations & Remote CI Gates:** Local `clamav` container remains stopped intentionally (`3.5 GiB` Docker VM budget). Remote CI (`gitleaks v8.30.1`, `actionlint v1.7.12`, `trivy v0.76.2`, and all 5 workflow jobs) passed on [`47478897856`](https://github.com/Adityaaprakash/CommerceOS/actions/runs/47478897856) (`ce5eea3`). GitHub `main` branch protection remains `protected: false` (`0` rulesets; manual owner setup required). `FREE_SHIPPING` execution, shipping-zone fee calculation (`shipping_zones`), PIN serviceability, ancillary GST, COD fees, 10-min `checkout_quotes` persistence/hashing, cart `CONVERTED` transition (`6A`), retention cleanup workers, storefront UI (`8`), and statutory India GST/DPDP review (`R-05`) remain deferred to subsequent phases.
 
 ### 2.1 Focused Closure Audit Summary (Audits A–H)
 
@@ -196,7 +197,7 @@
 | `5C-117` | Persistent Compose PG upgrade `V034 -> V035` + idempotent restart verified. | PASS | `RUN1` (`034 -> 035`, `15.331s`) & `RUN2` (`up to date`, `15.026s`) both returned HTTP `200` `/actuator/health` & `/actuator/health/liveness`; V034 backup in `%LOCALAPPDATA%\Temp`. |
 | `5C-118` | Complete backend regression passes after final edit. | PASS | `clean verify` passed **`417/417` tests across `61` suites**, `0` Checkstyle violations, `477` Java Spotless clean, SBOM `181` components. |
 | `5C-119` | Workspace format, peer, typecheck, lint, test, build & audit gates pass. | PASS | `pnpm openapi:check`, `format:check`, `peers check`, `typecheck`, `lint`, `test` (`19/19`), `build` (`6` pkgs), and `audit --audit-level=high` (`0` vulns) pass. |
-| `5C-120` | Uncommitted local state, pending remote CI, and deferred scope accurately reported. | PASS | Zero automatic `git commit`/`push` performed; remote CI (`gitleaks`/`actionlint`/`trivy`) & `5D+` scope honestly marked pending/deferred. |
+| `5C-120` | Remote CI security gates verified & deferred scope accurately bounded. | PASS | Remote CI Run [`47478897856`](https://github.com/Adityaaprakash/CommerceOS/actions/runs/47478897856) (`5/5` `success` including `gitleaks`, `actionlint`, `trivy`) verified; `5D+` scope & `main` branch protection accurately declared pending/manual. |
 
 ---
 
