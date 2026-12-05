@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -37,6 +38,9 @@ import com.commerceos.checkout.internal.ratelimit.RedisCouponProbeRateLimiter;
 import com.commerceos.customers.application.CustomerDtos.ProcessPrivacyRequest;
 import com.commerceos.customers.application.PrivacyRequestService;
 import com.commerceos.customers.domain.PrivacyProcessingAction;
+import com.commerceos.inventory.application.InventoryReservationPort;
+import com.commerceos.inventory.application.InventoryReservationPort.ReservationLineInput;
+import com.commerceos.inventory.application.InventoryReservationPort.ReserveStockCommand;
 import com.commerceos.isolation.IsolationTestSupport;
 import com.commerceos.isolation.TenantIsolationSuite;
 import com.commerceos.isolation.TenantIsolationSuite.DualTenantScenario;
@@ -138,6 +142,9 @@ class CouponLifecycleAndApiIntegrationTest {
 
     @Autowired
     private CouponReservationPort couponReservationPort;
+
+    @Autowired
+    private InventoryReservationPort inventoryReservationPort;
 
     @Autowired
     private CouponCounterReconciliationService reconciliationService;
@@ -474,7 +481,7 @@ class CouponLifecycleAndApiIntegrationTest {
         UUID kitProd = seedProduct(kit.tenantId(), "api-jersey", "PUBLISHED", ProductTaxClass.STANDARD, "61091000");
         UUID loomProd = seedProduct(loom.tenantId(), "loom-scarf", "PUBLISHED", ProductTaxClass.STANDARD, "61171000");
 
-        // Validation failures: unsupported FREE_SHIPPING, missing include rule when appliesToAll=false, cross-tenant
+        // Validation failures: missing include rule when appliesToAll=false, cross-tenant product.
         // product
         suite.mockMvc()
                 .perform(merchantPost(
@@ -486,7 +493,7 @@ class CouponLifecycleAndApiIntegrationTest {
                                 "name", "Free Ship",
                                 "discountType", "FREE_SHIPPING",
                                 "validFrom", now.toString())))
-                .andExpect(status().isUnprocessableContent());
+                .andExpect(status().isCreated());
 
         suite.mockMvc()
                 .perform(merchantPost(
@@ -1074,6 +1081,478 @@ class CouponLifecycleAndApiIntegrationTest {
                 .cookie(session.sessionCookie());
     }
 
+    @Test
+    void shippingZoneValidationOverlapVersionAndTenantIsolation() throws Exception {
+        DualTenantScenario scenario = suite.provisionDualTenantScenario("zone.buyer@commerceos.test");
+        UUID tenant = scenario.kitroom().tenantId();
+        var owner = scenario.kitroomOwner();
+        String path = "/api/v1/merchant/shipping-zones";
+        Map<String, Object> zone = Map.of(
+                "name",
+                "North",
+                "postalRules",
+                Map.of("pins", List.of("110001")),
+                "method",
+                "FLAT",
+                "rateRules",
+                Map.of("flatChargePaise", 7900),
+                "codRules",
+                Map.of("enabled", true, "feePaise", 500));
+        var created = suite.mockMvc()
+                .perform(merchantPost(path, tenant, owner, zone))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String id = jsonMapper
+                .readTree(created.getResponse().getContentAsString())
+                .get("id")
+                .asString();
+        suite.mockMvc()
+                .perform(merchantPost(
+                        path,
+                        tenant,
+                        owner,
+                        Map.of(
+                                "name",
+                                "Bad",
+                                "postalRules",
+                                Map.of("pins", List.of("110002")),
+                                "method",
+                                "FLAT",
+                                "rateRules",
+                                Map.of("flatChargePaise", -1))))
+                .andExpect(status().isUnprocessableContent());
+        suite.mockMvc()
+                .perform(merchantPost(
+                        path,
+                        tenant,
+                        owner,
+                        Map.of(
+                                "name",
+                                "Overlap",
+                                "postalRules",
+                                Map.of("pins", List.of("110001")),
+                                "method",
+                                "FLAT",
+                                "rateRules",
+                                Map.of("flatChargePaise", 1))))
+                .andExpect(status().isConflict());
+        suite.mockMvc()
+                .perform(merchantPatch(path + "/" + id, tenant, owner, "\"1\"", Map.of("name", "North updated")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("ETag", "\"2\""));
+        suite.mockMvc()
+                .perform(merchantPatch(path + "/" + id, tenant, owner, "\"1\"", Map.of("active", false)))
+                .andExpect(status().isPreconditionFailed());
+        suite.mockMvc()
+                .perform(merchantGet(path + "/" + id, scenario.loomcraft().tenantId(), scenario.loomcraftOwner()))
+                .andExpect(status().isNotFound());
+        suite.mockMvc()
+                .perform(merchantGet(path, tenant, scenario.loomcraftOwner()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void concurrentOverlappingShippingZonesAreSerialized() throws Exception {
+        DualTenantScenario scenario = suite.provisionDualTenantScenario("zone.race@commerceos.test");
+        UUID tenant = scenario.kitroom().tenantId();
+        var owner = scenario.kitroomOwner();
+        String path = "/api/v1/merchant/shipping-zones";
+        java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(2);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.Callable<Integer> first = () -> {
+            ready.countDown();
+            start.await();
+            return suite.mockMvc()
+                    .perform(merchantPost(
+                            path,
+                            tenant,
+                            owner,
+                            Map.of(
+                                    "name",
+                                    "Race A",
+                                    "postalRules",
+                                    Map.of("pins", List.of("110001")),
+                                    "method",
+                                    "FLAT",
+                                    "rateRules",
+                                    Map.of("flatChargePaise", 100))))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus();
+        };
+        java.util.concurrent.Callable<Integer> second = () -> {
+            ready.countDown();
+            start.await();
+            return suite.mockMvc()
+                    .perform(merchantPost(
+                            path,
+                            tenant,
+                            owner,
+                            Map.of(
+                                    "name",
+                                    "Race B",
+                                    "postalRules",
+                                    Map.of("pins", List.of("110001")),
+                                    "method",
+                                    "FLAT",
+                                    "rateRules",
+                                    Map.of("flatChargePaise", 200))))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus();
+        };
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var a = executor.submit(first);
+            var b = executor.submit(second);
+            assertThat(ready.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            assertThat(List.of(
+                            a.get(30, java.util.concurrent.TimeUnit.SECONDS),
+                            b.get(30, java.util.concurrent.TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(201, 409);
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shippingZonePaginationIsTenantBoundAndComplete() throws Exception {
+        DualTenantScenario scenario = suite.provisionDualTenantScenario("zone.pages@commerceos.test");
+        UUID tenant = scenario.kitroom().tenantId();
+        var owner = scenario.kitroomOwner();
+        String path = "/api/v1/merchant/shipping-zones";
+        suite.mockMvc()
+                .perform(merchantGet(path, tenant, owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.hasMore").value(false));
+        for (int i = 0; i < 3; i++) {
+            suite.mockMvc()
+                    .perform(merchantPost(
+                            path,
+                            tenant,
+                            owner,
+                            Map.of(
+                                    "name",
+                                    "Page " + i,
+                                    "postalRules",
+                                    Map.of("pins", List.of("11000" + (i + 1))),
+                                    "method",
+                                    "FLAT",
+                                    "rateRules",
+                                    Map.of("flatChargePaise", 100))))
+                    .andExpect(status().isCreated());
+        }
+        var first = suite.mockMvc()
+                .perform(merchantGet(path + "?limit=2", tenant, owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.hasMore").value(true))
+                .andReturn();
+        JsonNode page = jsonMapper.readTree(first.getResponse().getContentAsString());
+        String cursor = page.get("nextCursor").asString();
+        int signatureStart = cursor.indexOf('.') + 1;
+        char original = cursor.charAt(signatureStart);
+        String tampered = cursor.substring(0, signatureStart)
+                + (original == 'A' ? 'B' : 'A')
+                + cursor.substring(signatureStart + 1);
+        suite.mockMvc()
+                .perform(merchantGet(path + "?cursor=" + tampered, tenant, owner))
+                .andExpect(status().isBadRequest());
+        var second = suite.mockMvc()
+                .perform(merchantGet(path + "?limit=2&cursor=" + cursor, tenant, owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.hasMore").value(false))
+                .andReturn();
+        JsonNode last = jsonMapper.readTree(second.getResponse().getContentAsString());
+        assertThat(List.of(
+                        page.get("items").get(0).get("id").asString(),
+                        page.get("items").get(1).get("id").asString(),
+                        last.get("items").get(0).get("id").asString()))
+                .doesNotHaveDuplicates();
+        suite.mockMvc()
+                .perform(merchantGet(path + "?limit=101", tenant, owner))
+                .andExpect(status().isUnprocessableContent());
+        suite.mockMvc()
+                .perform(merchantGet(path + "?cursor=invalid", tenant, owner))
+                .andExpect(status().isBadRequest());
+        suite.mockMvc()
+                .perform(merchantGet(
+                        path + "?cursor=" + cursor, scenario.loomcraft().tenantId(), scenario.loomcraftOwner()))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void shippingZoneMerchantRoleMatrixIsEnforced() throws Exception {
+        DualTenantScenario scenario = suite.provisionDualTenantScenario("zone.roles@commerceos.test");
+        UUID tenant = scenario.kitroom().tenantId();
+        var owner = scenario.kitroomOwner();
+        String path = "/api/v1/merchant/shipping-zones";
+        Map<String, Object> body = Map.of(
+                "name",
+                "Role zone",
+                "postalRules",
+                Map.of("pins", List.of("110001")),
+                "method",
+                "FLAT",
+                "rateRules",
+                Map.of("flatChargePaise", 100));
+        suite.mockMvc().perform(merchantGet(path, tenant, owner)).andExpect(status().isOk());
+        for (SystemRole role :
+                List.of(SystemRole.MANAGER, SystemRole.FINANCE, SystemRole.CATALOG, SystemRole.FULFILMENT)) {
+            suite.clearRedisRateLimitKeys();
+            String email = "zone." + role.name().toLowerCase(java.util.Locale.ROOT) + "@commerceos.test";
+            String password = "Tst!9a" + UUID.randomUUID();
+            MerchantSessionFixture staff =
+                    suite.enrollMfa(suite.registerAndVerifyMerchant(email, password, "Zone Staff"));
+            suite.inviteAndAccept(owner, tenant, email, role, List.of(), staff);
+            int expected = role == SystemRole.MANAGER ? 200 : 403;
+            suite.mockMvc().perform(merchantGet(path, tenant, staff)).andExpect(status().is(expected));
+            int createExpected = role == SystemRole.MANAGER ? 201 : 403;
+            suite.mockMvc().perform(merchantPost(path, tenant, staff, body)).andExpect(status().is(createExpected));
+        }
+        suite.mockMvc()
+                .perform(merchantGet(path, tenant, scenario.kitroomSupport()))
+                .andExpect(status().isForbidden());
+        suite.mockMvc()
+                .perform(merchantGet(path, tenant, scenario.loomcraftOwner()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void storefrontServiceabilityUsesTenantZonesAndActiveOrigin() throws Exception {
+        DualTenantScenario scenario = suite.provisionDualTenantScenario("serviceability@commerceos.test");
+        UUID tenant = scenario.kitroom().tenantId();
+        String path = "/api/v1/storefront/serviceability";
+        String zonesPath = "/api/v1/merchant/shipping-zones";
+        var owner = scenario.kitroomOwner();
+        suite.mockMvc()
+                .perform(merchantPost(
+                        zonesPath,
+                        tenant,
+                        owner,
+                        Map.of(
+                                "name",
+                                "COD",
+                                "postalRules",
+                                Map.of("pins", List.of("110001")),
+                                "method",
+                                "FLAT",
+                                "rateRules",
+                                Map.of("flatChargePaise", 100),
+                                "codRules",
+                                Map.of("enabled", true))))
+                .andExpect(status().isCreated());
+        suite.mockMvc()
+                .perform(merchantPost(
+                        zonesPath,
+                        tenant,
+                        owner,
+                        Map.of(
+                                "name",
+                                "Prepaid",
+                                "postalRules",
+                                Map.of("pins", List.of("110002")),
+                                "method",
+                                "FLAT",
+                                "rateRules",
+                                Map.of("flatChargePaise", 100),
+                                "codRules",
+                                Map.of("enabled", false))))
+                .andExpect(status().isCreated());
+        suite.mockMvc()
+                .perform(merchantPost(
+                        zonesPath,
+                        tenant,
+                        owner,
+                        Map.of(
+                                "name",
+                                "Inactive",
+                                "postalRules",
+                                Map.of("pins", List.of("110003")),
+                                "method",
+                                "FLAT",
+                                "rateRules",
+                                Map.of("flatChargePaise", 100),
+                                "active",
+                                false)))
+                .andExpect(status().isCreated());
+        suite.mockMvc()
+                .perform(signedServiceability(scenario.kitroom(), "110001"))
+                .andExpect(status().isConflict());
+        seedStockLocation(tenant, "KA");
+        suite.mockMvc()
+                .perform(signedServiceability(scenario.kitroom(), "110001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.serviceable").value(true))
+                .andExpect(jsonPath("$.codAvailable").value(true));
+        suite.mockMvc()
+                .perform(signedServiceability(scenario.kitroom(), "110002"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.serviceable").value(true))
+                .andExpect(jsonPath("$.codAvailable").value(false));
+        suite.mockMvc()
+                .perform(signedServiceability(scenario.kitroom(), "110003"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.serviceable").value(false));
+        suite.mockMvc()
+                .perform(signedServiceability(scenario.kitroom(), "110004"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.serviceable").value(false));
+        suite.mockMvc()
+                .perform(signedServiceability(scenario.kitroom(), "invalid"))
+                .andExpect(status().isUnprocessableContent());
+        seedStockLocation(scenario.loomcraft().tenantId(), "KA");
+        suite.mockMvc()
+                .perform(signedServiceability(scenario.loomcraft(), "110001"))
+                .andExpect(status().isConflict());
+        suite.mockMvc()
+                .perform(signedServiceability(scenario.kitroom(), "110001").header("X-Tenant-Id", tenant.toString()))
+                .andExpect(status().isForbidden());
+    }
+
+    private MockHttpServletRequestBuilder signedServiceability(StoreFixture store, String pin) {
+        String path = "/api/v1/storefront/serviceability";
+        MockHttpServletRequestBuilder request =
+                get(path).param("postalCode", pin).header("Host", store.primaryHost());
+        suite.applySignedInternalHeaders(request, "GET", path, store.primaryHost());
+        return request;
+    }
+
+    @Test
+    void merchantCanConfigureAndUpdateSingleOrigin() throws Exception {
+        DualTenantScenario scenario = suite.provisionDualTenantScenario("origin@commerceos.test");
+        UUID tenant = scenario.kitroom().tenantId();
+        var owner = scenario.kitroomOwner();
+        String path = "/api/v1/merchant/stock-locations/origin";
+        Map<String, Object> body = Map.of(
+                "name",
+                "Origin",
+                "addressLine1",
+                "1 Main Road",
+                "city",
+                "Bengaluru",
+                "stateCode",
+                "KA",
+                "postalCode",
+                "560001",
+                "countryCode",
+                "IN");
+        var request = put(path)
+                .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                .header("X-CSRF-Token", owner.csrfToken())
+                .header("X-Tenant-Id", tenant)
+                .cookie(owner.sessionCookie())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(body));
+        var created = suite.mockMvc()
+                .perform(request)
+                .andExpect(status().isOk())
+                .andExpect(header().string("ETag", "\"1\""))
+                .andReturn();
+        String id = jsonMapper
+                .readTree(created.getResponse().getContentAsString())
+                .get("id")
+                .asString();
+        UUID locationId = UUID.fromString(id);
+        UUID productId = seedProduct(tenant, "origin-preservation", "PUBLISHED", ProductTaxClass.STANDARD, "61091000");
+        UUID variantId = seedVariant(tenant, productId, "ORIGIN-TEST", 10000L);
+        seedInventoryItem(tenant, variantId, locationId, 20);
+        var reservation = inventoryReservationPort.reserve(new ReserveStockCommand(
+                tenant,
+                "origin-preservation",
+                null,
+                locationId,
+                null,
+                ActorType.SYSTEM,
+                "test",
+                null,
+                List.of(new ReservationLineInput(variantId, locationId, 3, null, null)),
+                List.of()));
+        UUID inventoryId = reservation.lines().getFirst().inventoryId();
+        UUID reservationLineId = reservation.lines().getFirst().id();
+        var before = originInventorySnapshot(tenant, inventoryId, reservationLineId);
+        assertThat(before.get("on_hand")).isEqualTo(20);
+        assertThat(before.get("reserved")).isEqualTo(3);
+        assertThat(before.get("allocated")).isEqualTo(0);
+        Map<String, Object> updatedBody = Map.of(
+                "name",
+                "Updated Origin",
+                "addressLine1",
+                "2 Main Road",
+                "city",
+                "Bengaluru",
+                "stateCode",
+                "KA",
+                "postalCode",
+                "560002",
+                "countryCode",
+                "IN");
+        suite.mockMvc()
+                .perform(put(path)
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", owner.csrfToken())
+                        .header("X-Tenant-Id", tenant)
+                        .header("If-Match", "\"1\"")
+                        .cookie(owner.sessionCookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(updatedBody)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.name").value("Updated Origin"))
+                .andExpect(jsonPath("$.postalCode").value("560002"))
+                .andExpect(header().string("ETag", "\"2\""));
+        assertThat(originInventorySnapshot(tenant, inventoryId, reservationLineId))
+                .isEqualTo(before);
+        assertThat(inventoryReservationPort.findById(tenant, reservation.reservationId()))
+                .hasValueSatisfying(after -> {
+                    assertThat(after.reservationId()).isEqualTo(reservation.reservationId());
+                    assertThat(after.status()).isEqualTo(reservation.status());
+                    assertThat(after.lines()).isEqualTo(reservation.lines());
+                });
+        suite.mockMvc()
+                .perform(put(path)
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", owner.csrfToken())
+                        .header("X-Tenant-Id", tenant)
+                        .cookie(owner.sessionCookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(body)))
+                .andExpect(status().isPreconditionFailed());
+        var denied = scenario.kitroomSupport();
+        suite.mockMvc()
+                .perform(put(path)
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", denied.csrfToken())
+                        .header("X-Tenant-Id", tenant)
+                        .cookie(denied.sessionCookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(body)))
+                .andExpect(status().isForbidden());
+    }
+
+    private Map<String, Object> originInventorySnapshot(UUID tenantId, UUID inventoryId, UUID reservationLineId) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("""
+                SELECT i.id AS inventory_id, i.variant_id, i.location_id, i.on_hand, i.reserved, i.allocated,
+                       r.id AS reservation_line_id, r.reservation_id, r.inventory_id AS reservation_inventory_id,
+                       r.quantity, r.status
+                FROM public.inventory_items i JOIN public.stock_reservations r
+                    ON r.tenant_id=i.tenant_id AND r.inventory_id=i.id
+                WHERE i.tenant_id=:tenant AND i.id=:inventory AND r.id=:reservation
+                """)
+                        .param("tenant", tenantId)
+                        .param("inventory", inventoryId)
+                        .param("reservation", reservationLineId)
+                        .query()
+                        .singleRow());
+    }
+
     private MockHttpServletRequestBuilder merchantPost(
             String path, UUID tenantId, MerchantSessionFixture session, Object body) throws Exception {
         return post(path)
@@ -1083,6 +1562,124 @@ class CouponLifecycleAndApiIntegrationTest {
                 .cookie(session.sessionCookie())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsString(body));
+    }
+
+    @Test
+    void originProvisioningRaceAndValidation() throws Exception {
+        DualTenantScenario s = suite.provisionDualTenantScenario("origin.race@commerceos.test");
+        UUID tenant = s.kitroom().tenantId();
+        var owner = s.kitroomOwner();
+        Map<String, Object> body = Map.of(
+                "name",
+                "Origin",
+                "addressLine1",
+                "1 Road",
+                "city",
+                "Bengaluru",
+                "stateCode",
+                "KA",
+                "postalCode",
+                "560001",
+                "countryCode",
+                "IN");
+        suite.mockMvc()
+                .perform(originPut(tenant, owner, Map.of("name", "Bad", "city", "X", "postalCode", "123"), null))
+                .andExpect(status().isUnprocessableContent());
+        suite.mockMvc()
+                .perform(originPut(tenant, s.loomcraftOwner(), body, null))
+                .andExpect(status().isForbidden());
+        var ready = new java.util.concurrent.CountDownLatch(2);
+        var start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.Callable<Integer> call = () -> {
+            ready.countDown();
+            start.await();
+            return suite.mockMvc()
+                    .perform(originPut(tenant, owner, body, null))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus();
+        };
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var first = executor.submit(call);
+            var second = executor.submit(call);
+            assertThat(ready.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            assertThat(List.of(
+                            first.get(30, java.util.concurrent.TimeUnit.SECONDS),
+                            second.get(30, java.util.concurrent.TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 412);
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+        suite.mockMvc().perform(originPut(tenant, owner, body, "\"9\"")).andExpect(status().isPreconditionFailed());
+        suite.mockMvc()
+                .perform(merchantPost(
+                        "/api/v1/merchant/shipping-zones",
+                        tenant,
+                        owner,
+                        Map.of(
+                                "name",
+                                "Zone",
+                                "postalRules",
+                                Map.of("pins", List.of("110001")),
+                                "method",
+                                "FLAT",
+                                "rateRules",
+                                Map.of("flatChargePaise", 1))))
+                .andExpect(status().isCreated());
+        suite.mockMvc()
+                .perform(signedServiceability(s.kitroom(), "110001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.serviceable").value(true));
+    }
+
+    @Test
+    void ambiguousZonesAndServiceabilityRateLimitsFailSafely() throws Exception {
+        DualTenantScenario s = suite.provisionDualTenantScenario("service.rates@commerceos.test");
+        UUID tenant = s.kitroom().tenantId();
+        seedStockLocation(tenant, "KA");
+        seedStockLocation(s.loomcraft().tenantId(), "KA");
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            for (int i = 0; i < 2; i++) {
+                jdbcClient
+                        .sql(
+                                "INSERT INTO public.shipping_zones(id,tenant_id,name,postal_rules,method,rate_rules,cod_rules,active,version,created_at,updated_at) VALUES (:id,:tenant,:name, '{\"pins\":[\"110001\"]}'::jsonb,'FLAT','{\"flatChargePaise\":1}'::jsonb,'{}'::jsonb,true,1,now(),now())")
+                        .param("id", UUID.randomUUID())
+                        .param("tenant", tenant)
+                        .param("name", "ambiguous-" + i)
+                        .update();
+            }
+            return null;
+        });
+        suite.mockMvc().perform(signedServiceability(s.kitroom(), "110001")).andExpect(status().isConflict());
+        suite.clearRedisRateLimitKeys();
+        for (int i = 0; i < 60; i++) {
+            suite.mockMvc()
+                    .perform(signedServiceability(s.kitroom(), "110001")
+                            .header("X-Forwarded-For", "198.51.100." + (i % 200 + 1)))
+                    .andExpect(status().isConflict());
+        }
+        suite.mockMvc()
+                .perform(signedServiceability(s.kitroom(), "110001").header("X-Forwarded-For", "203.0.113.2"))
+                .andExpect(status().isTooManyRequests());
+        suite.mockMvc().perform(signedServiceability(s.loomcraft(), "110001")).andExpect(status().isConflict());
+    }
+
+    private MockHttpServletRequestBuilder originPut(
+            UUID tenant, MerchantSessionFixture session, Object body, String ifMatch) throws Exception {
+        var request = put("/api/v1/merchant/stock-locations/origin")
+                .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                .header("X-CSRF-Token", session.csrfToken())
+                .header("X-Tenant-Id", tenant)
+                .cookie(session.sessionCookie())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(body));
+        if (ifMatch != null) {
+            request.header("If-Match", ifMatch);
+        }
+        return request;
     }
 
     private MockHttpServletRequestBuilder merchantPatch(

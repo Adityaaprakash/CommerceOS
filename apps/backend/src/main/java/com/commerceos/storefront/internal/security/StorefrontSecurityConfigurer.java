@@ -41,6 +41,7 @@ public class StorefrontSecurityConfigurer {
                 .authorizeHttpRequests(auth -> auth.requestMatchers(
                                 HttpMethod.GET,
                                 "/api/v1/storefront/config",
+                                "/api/v1/storefront/serviceability",
                                 "/api/v1/storefront/pages/{slug}",
                                 "/api/v1/storefront/products",
                                 "/api/v1/storefront/products/{slug}",

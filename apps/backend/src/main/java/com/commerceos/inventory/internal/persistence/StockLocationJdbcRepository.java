@@ -86,6 +86,37 @@ public class StockLocationJdbcRepository {
                 .optional();
     }
 
+    public void lockOriginConfiguration(UUID tenantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        jdbcClient
+                .sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
+                .param("key", "stock-origin:" + tenantId)
+                .query(Object.class)
+                .optional();
+    }
+
+    public int updateOrigin(StockLocation loc, long expectedVersion) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(loc.tenantId());
+        return jdbcClient
+                .sql("""
+                UPDATE public.stock_locations SET name=:name, address_line1=:line1, address_line2=:line2,
+                    city=:city, state_code=:state, postal_code=:postal, country_code=:country,
+                    version=version+1, updated_at=:updated WHERE tenant_id=:tenantId AND id=:id AND version=:version
+                """)
+                .param("name", loc.name())
+                .param("line1", loc.addressLine1())
+                .param("line2", loc.addressLine2())
+                .param("city", loc.city())
+                .param("state", loc.stateCode())
+                .param("postal", loc.postalCode())
+                .param("country", loc.countryCode())
+                .param("updated", toUtcOffset(loc.updatedAt()))
+                .param("tenantId", loc.tenantId())
+                .param("id", loc.id())
+                .param("version", expectedVersion)
+                .update();
+    }
+
     public Optional<StockLocation> lockById(UUID tenantId, UUID locationId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient

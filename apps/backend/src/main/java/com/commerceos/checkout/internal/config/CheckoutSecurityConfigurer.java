@@ -23,7 +23,9 @@ public class CheckoutSecurityConfigurer {
                         "/api/v1/merchant/tax-rules",
                         "/api/v1/merchant/tax-rules/**",
                         "/api/v1/merchant/coupons",
-                        "/api/v1/merchant/coupons/**")
+                        "/api/v1/merchant/coupons/**",
+                        "/api/v1/merchant/shipping-zones",
+                        "/api/v1/merchant/shipping-zones/**")
                 .hasRole("MERCHANT"));
     }
 }

@@ -3,6 +3,7 @@ package com.commerceos.inventory.application;
 import com.commerceos.inventory.application.InventoryDtos.CreateStockLocationCommand;
 import com.commerceos.inventory.application.InventoryDtos.StockLocationListResponse;
 import com.commerceos.inventory.application.InventoryDtos.StockLocationResponse;
+import com.commerceos.inventory.application.InventoryDtos.StockOriginRequest;
 import com.commerceos.inventory.domain.InventoryInputPolicy;
 import com.commerceos.inventory.domain.StockLocation;
 import com.commerceos.inventory.internal.persistence.StockLocationJdbcRepository;
@@ -73,6 +74,104 @@ public class StockLocationService {
                         .map(StockLocationService::toResponse)
                         .toList());
         return new StockLocationListResponse(items);
+    }
+
+    public StockLocationResponse configureOrigin(
+            AuthenticatedActor actor, UUID tenantId, Long expectedVersion, StockOriginRequest request) {
+        var workspace = authorizationGuard.requirePermission(actor, tenantId, WorkspacePermission.INVENTORY_MANAGE);
+        List<FieldViolation> errors = new ArrayList<>();
+        String name = InventoryInputPolicy.normalizeScalar(
+                request.name(), "/name", "Location name", InventoryInputPolicy.MAX_LOCATION_NAME, true, errors);
+        String line1 = InventoryInputPolicy.normalizeScalar(
+                request.addressLine1(),
+                "/addressLine1",
+                "Address line 1",
+                InventoryInputPolicy.MAX_ADDRESS_LINE,
+                true,
+                errors);
+        String line2 = InventoryInputPolicy.normalizeScalar(
+                request.addressLine2(),
+                "/addressLine2",
+                "Address line 2",
+                InventoryInputPolicy.MAX_ADDRESS_LINE,
+                false,
+                errors);
+        String city = InventoryInputPolicy.normalizeScalar(
+                request.city(), "/city", "City", InventoryInputPolicy.MAX_CITY, true, errors);
+        String state = InventoryInputPolicy.normalizeStateCode(request.stateCode(), "/stateCode", errors);
+        String postal = InventoryInputPolicy.normalizePostalCode(request.postalCode(), "/postalCode", errors);
+        String country = InventoryInputPolicy.normalizeCountryCode(request.countryCode(), "/countryCode", errors);
+        if (!errors.isEmpty()) {
+            throw CommerceOsException.validationFailed("Stock origin validation failed.", errors);
+        }
+        return tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+            authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
+                    tenantId, workspace.merchantUserId(), WorkspacePermission.INVENTORY_MANAGE);
+            locationRepository.lockOriginConfiguration(tenantId);
+            StockLocation existing = locationRepository.findActive(tenantId).orElse(null);
+            Instant now = clock.instant();
+            if (existing == null) {
+                if (expectedVersion != null) {
+                    throw CommerceOsException.of(ApiErrorCode.PRECONDITION_FAILED, "Stock origin does not exist.");
+                }
+                StockLocation created = new StockLocation(
+                        UUID.randomUUID(),
+                        tenantId,
+                        "origin",
+                        name,
+                        line1,
+                        line2,
+                        city,
+                        state,
+                        postal,
+                        country,
+                        true,
+                        1L,
+                        now,
+                        now);
+                locationRepository.insert(created);
+                recordOrigin(workspace.merchantUserId(), created, "STOCK_ORIGIN_CREATED", now);
+                return toResponse(created);
+            }
+            if (expectedVersion == null || existing.version() != expectedVersion) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.PRECONDITION_FAILED, "Stock origin ETag mismatch; reload and retry.");
+            }
+            StockLocation updated = new StockLocation(
+                    existing.id(),
+                    tenantId,
+                    existing.code(),
+                    name,
+                    line1,
+                    line2,
+                    city,
+                    state,
+                    postal,
+                    country,
+                    true,
+                    existing.version() + 1,
+                    existing.createdAt(),
+                    now);
+            if (locationRepository.updateOrigin(updated, expectedVersion) != 1) {
+                throw CommerceOsException.of(ApiErrorCode.PRECONDITION_FAILED, "Stock origin changed concurrently.");
+            }
+            recordOrigin(workspace.merchantUserId(), updated, "STOCK_ORIGIN_UPDATED", now);
+            return toResponse(updated);
+        });
+    }
+
+    private void recordOrigin(UUID actor, StockLocation location, String action, Instant now) {
+        auditRecorder.recordTenant(new TenantAuditEntry(
+                location.tenantId(),
+                actor.toString(),
+                ActorType.MERCHANT_USER,
+                null,
+                action,
+                "stock_location:" + location.id(),
+                AuditResult.SUCCESS,
+                Map.of("version", location.version()),
+                now,
+                MDC.get("traceId")));
     }
 
     public StockLocation createStockLocation(CreateStockLocationCommand command) {

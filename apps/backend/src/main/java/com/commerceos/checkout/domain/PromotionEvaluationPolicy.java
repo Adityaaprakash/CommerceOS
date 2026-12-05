@@ -129,8 +129,7 @@ public final class PromotionEvaluationPolicy {
     public static long computeDiscountPaise(Coupon coupon, long eligibleBasisPaise) {
         PricingMoneyArithmetic.requireSafeNonNegative(eligibleBasisPaise, "/eligibleBasisPaise");
         if (coupon.discountType() == CouponDiscountType.FREE_SHIPPING) {
-            throw CommerceOsException.of(
-                    ApiErrorCode.COUPON_INVALID, "FREE_SHIPPING coupons require Phase 5D shipping charges.");
+            return 0L;
         }
         if (eligibleBasisPaise == 0L) {
             return 0L;
@@ -161,10 +160,6 @@ public final class PromotionEvaluationPolicy {
     private static void validateCouponScheduleAndStatus(Coupon coupon, Instant now) {
         if (!Money.INR.equals(coupon.currency())) {
             throw CommerceOsException.of(ApiErrorCode.COUPON_INVALID, "Unsupported coupon currency.");
-        }
-        if (coupon.discountType() == CouponDiscountType.FREE_SHIPPING) {
-            throw CommerceOsException.of(
-                    ApiErrorCode.COUPON_INVALID, "FREE_SHIPPING coupons are not eligible until Phase 5D.");
         }
         if (coupon.status() != CouponStatus.ACTIVE) {
             throw CommerceOsException.of(ApiErrorCode.COUPON_INVALID, "Coupon is not active.");

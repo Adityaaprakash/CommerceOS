@@ -553,6 +553,15 @@ export type CreateProductRequest = {
   title: string;
 };
 
+export type CreateShippingZoneRequest = {
+  active?: boolean;
+  codRules?: JsonNode;
+  method: "FLAT" | "WEIGHT_SLAB";
+  name: string;
+  postalRules: JsonNode;
+  rateRules: JsonNode;
+};
+
 /**
  * Request to create a reusable tenant-scoped size-guide template.
  */
@@ -801,6 +810,8 @@ export type InventoryPageResponse = {
   items?: Array<InventoryItemResponse>;
   nextCursor?: string;
 };
+
+export type JsonNode = unknown;
 
 /**
  * Email + password login payload for the resolved audience origin.
@@ -1471,6 +1482,12 @@ export type RevokeSupportGrantRequest = {
   reason?: string;
 };
 
+export type ServiceabilityResponse = {
+  codAvailable?: boolean;
+  postalCode?: string;
+  serviceable?: boolean;
+};
+
 /**
  * Audience-scoped current session inspection summary.
  */
@@ -1489,6 +1506,25 @@ export type SessionResponse = {
   mfaVerifiedAt?: string;
   stepUpExpiresAt?: string;
   userId?: string;
+};
+
+export type ShippingZonePageResponse = {
+  hasMore?: boolean;
+  items?: Array<ShippingZoneResponse>;
+  nextCursor?: string;
+};
+
+export type ShippingZoneResponse = {
+  active?: boolean;
+  codRules?: JsonNode;
+  createdAt?: string;
+  id?: string;
+  method?: "FLAT" | "WEIGHT_SLAB";
+  name?: string;
+  postalRules?: JsonNode;
+  rateRules?: JsonNode;
+  updatedAt?: string;
+  version?: number;
 };
 
 /**
@@ -1707,6 +1743,16 @@ export type StockMovementResponse = {
     | "DISPATCH"
     | "RETURN_RESTOCK"
     | "RETURN_QUARANTINE";
+};
+
+export type StockOriginRequest = {
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  countryCode?: string;
+  name?: string;
+  postalCode?: string;
+  stateCode?: string;
 };
 
 export type StorefrontConfigResponse = {
@@ -2024,6 +2070,15 @@ export type UpdateProductRequest = {
   slug?: string;
   taxClass?: "STANDARD" | "REDUCED" | "EXEMPT" | "ZERO_RATED";
   title?: string;
+};
+
+export type UpdateShippingZoneRequest = {
+  active?: boolean;
+  codRules?: JsonNode;
+  method?: "FLAT" | "WEIGHT_SLAB";
+  name?: string;
+  postalRules?: JsonNode;
+  rateRules?: JsonNode;
 };
 
 /**
@@ -4000,6 +4055,90 @@ export type UpdateSettingsResponses = {
 
 export type UpdateSettingsResponse = UpdateSettingsResponses[keyof UpdateSettingsResponses];
 
+export type ListData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/merchant/shipping-zones";
+};
+
+export type ListResponses = {
+  /**
+   * OK
+   */
+  200: ShippingZonePageResponse;
+};
+
+export type ListResponse = ListResponses[keyof ListResponses];
+
+export type CreateData = {
+  body: CreateShippingZoneRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/shipping-zones";
+};
+
+export type CreateResponses = {
+  /**
+   * OK
+   */
+  200: ShippingZoneResponse;
+};
+
+export type CreateResponse = CreateResponses[keyof CreateResponses];
+
+export type GetData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/shipping-zones/{id}";
+};
+
+export type GetResponses = {
+  /**
+   * OK
+   */
+  200: ShippingZoneResponse;
+};
+
+export type GetResponse = GetResponses[keyof GetResponses];
+
+export type UpdateData = {
+  body: UpdateShippingZoneRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match"?: string;
+  };
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/shipping-zones/{id}";
+};
+
+export type UpdateResponses = {
+  /**
+   * OK
+   */
+  200: ShippingZoneResponse;
+};
+
+export type UpdateResponse = UpdateResponses[keyof UpdateResponses];
+
 export type ListSizeGuidesData = {
   body?: never;
   headers: {
@@ -4247,6 +4386,26 @@ export type ListStockLocationsResponses = {
 
 export type ListStockLocationsResponse =
   ListStockLocationsResponses[keyof ListStockLocationsResponses];
+
+export type ConfigureOriginData = {
+  body: StockOriginRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match"?: string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/stock-locations/origin";
+};
+
+export type ConfigureOriginResponses = {
+  /**
+   * OK
+   */
+  200: StockLocationResponse;
+};
+
+export type ConfigureOriginResponse = ConfigureOriginResponses[keyof ConfigureOriginResponses];
 
 export type ListTaxRulesData = {
   body?: never;
@@ -4579,3 +4738,21 @@ export type SuggestProductsResponses = {
 };
 
 export type SuggestProductsResponse = SuggestProductsResponses[keyof SuggestProductsResponses];
+
+export type CheckData = {
+  body?: never;
+  path?: never;
+  query: {
+    postalCode: string;
+  };
+  url: "/api/v1/storefront/serviceability";
+};
+
+export type CheckResponses = {
+  /**
+   * OK
+   */
+  200: ServiceabilityResponse;
+};
+
+export type CheckResponse = CheckResponses[keyof CheckResponses];

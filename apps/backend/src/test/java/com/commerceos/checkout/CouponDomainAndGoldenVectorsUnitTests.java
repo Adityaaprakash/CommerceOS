@@ -89,7 +89,7 @@ class CouponDomainAndGoldenVectorsUnitTests {
                 List.of(),
                 CouponStatus.ACTIVE,
                 cfgViolations);
-        assertThat(cfgViolations).extracting(FieldViolation::code).containsExactly("UNSUPPORTED_DISCOUNT_TYPE");
+        assertThat(cfgViolations).isEmpty();
 
         List<FieldViolation> conflictRules = new ArrayList<>();
         CouponInputPolicy.validateCouponConfiguration(
@@ -358,7 +358,7 @@ class CouponDomainAndGoldenVectorsUnitTests {
         assertThat(resP.eligibleLineIds()).containsExactly("l1");
         assertThat(resP.excludedLineIds()).containsExactly("l2");
 
-        // Vector Q: FREE_SHIPPING rejected in computeDiscountPaise & evaluate
+        // Vector Q: FREE_SHIPPING remains merchandise-neutral; shipping calculation owns its benefit.
         Coupon vecQ = new Coupon(
                 UUID.randomUUID(),
                 TENANT_ID,
@@ -381,10 +381,11 @@ class CouponDomainAndGoldenVectorsUnitTests {
                 1L,
                 T0,
                 T0);
-        assertThatThrownBy(() -> PromotionEvaluationPolicy.computeDiscountPaise(vecQ, 50_000L))
-                .isInstanceOf(CommerceOsException.class)
-                .extracting(ex -> ((CommerceOsException) ex).errorCode())
-                .isEqualTo(ApiErrorCode.COUPON_INVALID);
+        assertThat(PromotionEvaluationPolicy.computeDiscountPaise(vecQ, 50_000L))
+                .isZero();
+        assertThat(eval(vecQ, List.of(), T_MID, null, false, false, line("l1", PROD_A, 50_000L))
+                        .discountAmountPaise())
+                .isZero();
 
         // Vector R: Anonymized / disabled customer rejected even if verifiedCustomerRequired=false
         Coupon vecR = fixedCoupon("VECR", 5_000L, null, null, null, true, false, CouponStatus.ACTIVE);

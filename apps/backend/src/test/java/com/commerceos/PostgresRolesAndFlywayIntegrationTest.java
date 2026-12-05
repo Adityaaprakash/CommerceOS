@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(33);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("035");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(34);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("036");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(35);
+        assertThat(fullMigrate.info().applied()).hasSize(36);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -199,6 +199,7 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[32].getScript()).isEqualTo("V033__coupons_and_promotion_rules.sql");
         assertThat(fullMigrate.info().applied()[33].getScript()).isEqualTo("V034__coupon_counters_and_redemptions.sql");
         assertThat(fullMigrate.info().applied()[34].getScript()).isEqualTo("V035__checkout_carts_and_cart_items.sql");
+        assertThat(fullMigrate.info().applied()[35].getScript()).isEqualTo("V036__shipping_zones_and_checkout_quotes.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(

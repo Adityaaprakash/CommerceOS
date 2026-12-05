@@ -131,10 +131,7 @@ public final class CouponInputPolicy {
             List<FieldViolation> violations) {
         switch (discountType) {
             case FREE_SHIPPING ->
-                violations.add(new FieldViolation(
-                        "/discountType",
-                        "FREE_SHIPPING coupons are not supported until Phase 5D shipping charges.",
-                        "UNSUPPORTED_DISCOUNT_TYPE"));
+                validateFreeShippingDiscount(discountAmountPaise, discountRateBps, maxDiscountPaise, violations);
             case FIXED -> validateFixedDiscount(discountAmountPaise, discountRateBps, maxDiscountPaise, violations);
             case PERCENTAGE ->
                 validatePercentageDiscount(discountAmountPaise, discountRateBps, maxDiscountPaise, violations);
@@ -156,6 +153,16 @@ public final class CouponInputPolicy {
         if (maxDiscountPaise != null) {
             violations.add(new FieldViolation(
                     "/maxDiscountPaise", "maxDiscountPaise applies only to PERCENTAGE coupons.", "INVALID_CONFIG"));
+        }
+    }
+
+    private static void validateFreeShippingDiscount(
+            Long discountAmountPaise, Integer discountRateBps, Long maxDiscountPaise, List<FieldViolation> violations) {
+        if (discountAmountPaise != null || discountRateBps != null || maxDiscountPaise != null) {
+            violations.add(new FieldViolation(
+                    "/discountType",
+                    "FREE_SHIPPING coupons must not define a merchandise discount amount or rate.",
+                    "INVALID_CONFIG"));
         }
     }
 

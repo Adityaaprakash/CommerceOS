@@ -6,7 +6,9 @@ import com.commerceos.inventory.application.InventoryDtos.InventoryAdjustmentRes
 import com.commerceos.inventory.application.InventoryDtos.InventoryItemResponse;
 import com.commerceos.inventory.application.InventoryDtos.InventoryPageResponse;
 import com.commerceos.inventory.application.InventoryDtos.StockLocationListResponse;
+import com.commerceos.inventory.application.InventoryDtos.StockLocationResponse;
 import com.commerceos.inventory.application.InventoryDtos.StockMovementPageResponse;
+import com.commerceos.inventory.application.InventoryDtos.StockOriginRequest;
 import com.commerceos.inventory.application.InventoryDtos.UpdateInventoryThresholdRequest;
 import com.commerceos.inventory.application.InventoryQueryService;
 import com.commerceos.inventory.application.InventoryThresholdService;
@@ -28,6 +30,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -157,5 +160,21 @@ public class MerchantInventoryController {
         UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
         StockLocationListResponse response = locationService.listStockLocations(actor, activeTenantId, active);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
+    }
+
+    @PutMapping("/stock-locations/origin")
+    @Operation(summary = "Create or update the single active stock origin; updates require If-Match")
+    public ResponseEntity<StockLocationResponse> configureOrigin(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @RequestHeader("X-Tenant-Id") UUID tenantId,
+            @RequestHeader(value = "If-Match", required = false) String ifMatch,
+            @Valid @RequestBody StockOriginRequest request) {
+        UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
+        Long version = ifMatch == null ? null : TenantRequestHeaders.parseRequiredIfMatchVersion(ifMatch);
+        StockLocationResponse response = locationService.configureOrigin(actor, activeTenantId, version, request);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .eTag(Long.toString(response.version()))
+                .body(response);
     }
 }

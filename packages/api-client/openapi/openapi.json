@@ -1321,6 +1321,33 @@
         "required": ["slug", "title"],
         "type": "object"
       },
+      "CreateShippingZoneRequest": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "codRules": {
+            "$ref": "#/components/schemas/JsonNode"
+          },
+          "method": {
+            "enum": ["FLAT", "WEIGHT_SLAB"],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "postalRules": {
+            "$ref": "#/components/schemas/JsonNode"
+          },
+          "rateRules": {
+            "$ref": "#/components/schemas/JsonNode"
+          }
+        },
+        "required": ["method", "name", "postalRules", "rateRules"],
+        "type": "object"
+      },
       "CreateSizeGuideRequest": {
         "description": "Request to create a reusable tenant-scoped size-guide template.",
         "properties": {
@@ -1970,6 +1997,7 @@
         },
         "type": "object"
       },
+      "JsonNode": {},
       "LoginRequest": {
         "description": "Email + password login payload for the resolved audience origin.",
         "properties": {
@@ -3625,6 +3653,20 @@
         },
         "type": "object"
       },
+      "ServiceabilityResponse": {
+        "properties": {
+          "codAvailable": {
+            "type": "boolean"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "serviceable": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "SessionResponse": {
         "description": "Audience-scoped current session inspection summary.",
         "properties": {
@@ -3676,6 +3718,63 @@
           "userId": {
             "format": "uuid",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ShippingZonePageResponse": {
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ShippingZoneResponse"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ShippingZoneResponse": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "codRules": {
+            "$ref": "#/components/schemas/JsonNode"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "method": {
+            "enum": ["FLAT", "WEIGHT_SLAB"],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "postalRules": {
+            "$ref": "#/components/schemas/JsonNode"
+          },
+          "rateRules": {
+            "$ref": "#/components/schemas/JsonNode"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -4120,6 +4219,32 @@
               "RETURN_RESTOCK",
               "RETURN_QUARANTINE"
             ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StockOriginRequest": {
+        "properties": {
+          "addressLine1": {
+            "type": "string"
+          },
+          "addressLine2": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "countryCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "stateCode": {
             "type": "string"
           }
         },
@@ -4948,6 +5073,32 @@
             "maxLength": 200,
             "minLength": 0,
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateShippingZoneRequest": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "codRules": {
+            "$ref": "#/components/schemas/JsonNode"
+          },
+          "method": {
+            "enum": ["FLAT", "WEIGHT_SLAB"],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "postalRules": {
+            "$ref": "#/components/schemas/JsonNode"
+          },
+          "rateRules": {
+            "$ref": "#/components/schemas/JsonNode"
           }
         },
         "type": "object"
@@ -9000,6 +9151,181 @@
         "tags": ["Merchant Settings"]
       }
     },
+    "/api/v1/merchant/shipping-zones": {
+      "get": {
+        "operationId": "list",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShippingZonePageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": ["merchant-shipping-zone-controller"]
+      },
+      "post": {
+        "operationId": "create",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateShippingZoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShippingZoneResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": ["merchant-shipping-zone-controller"]
+      }
+    },
+    "/api/v1/merchant/shipping-zones/{id}": {
+      "get": {
+        "operationId": "get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShippingZoneResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": ["merchant-shipping-zone-controller"]
+      },
+      "patch": {
+        "operationId": "update",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateShippingZoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShippingZoneResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": ["merchant-shipping-zone-controller"]
+      }
+    },
     "/api/v1/merchant/size-guides": {
       "get": {
         "operationId": "listSizeGuides",
@@ -9501,6 +9827,54 @@
           }
         },
         "summary": "List tenant stock locations",
+        "tags": ["Merchant Inventory"]
+      }
+    },
+    "/api/v1/merchant/stock-locations/origin": {
+      "put": {
+        "operationId": "configureOrigin",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockOriginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockLocationResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create or update the single active stock origin; updates require If-Match",
         "tags": ["Merchant Inventory"]
       }
     },
@@ -10211,6 +10585,34 @@
         },
         "summary": "Rate-limited trigram and prefix autocomplete suggestions for published products",
         "tags": ["Public Storefront"]
+      }
+    },
+    "/api/v1/storefront/serviceability": {
+      "get": {
+        "operationId": "check",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "postalCode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceabilityResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": ["storefront-serviceability-controller"]
       }
     }
   },

@@ -33,6 +33,15 @@ public final class InventoryDtos {
             String countryCode,
             boolean active) {}
 
+    public record StockOriginRequest(
+            String name,
+            String addressLine1,
+            String addressLine2,
+            String city,
+            String stateCode,
+            String postalCode,
+            String countryCode) {}
+
     @Schema(description = "Tenant-scoped stock location (only one active location per tenant in v1).")
     public record StockLocationResponse(
             UUID id,
