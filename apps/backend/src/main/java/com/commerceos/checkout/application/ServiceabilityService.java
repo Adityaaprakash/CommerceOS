@@ -2,8 +2,8 @@ package com.commerceos.checkout.application;
 
 import com.commerceos.checkout.domain.ShippingPostalPolicy;
 import com.commerceos.checkout.internal.persistence.ShippingZoneJdbcRepository;
+import com.commerceos.inventory.application.InventoryDtos.StockLocationResponse;
 import com.commerceos.inventory.application.StockLocationService;
-import com.commerceos.inventory.domain.StockLocation;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.ratelimit.PublicRateLimiter;
 import com.commerceos.shared.ratelimit.PublicRateLimiter.OutagePolicy;
@@ -47,8 +47,8 @@ public class ServiceabilityService {
             throw CommerceOsException.validationFailed("Invalid destination postal code.", List.of());
         }
         return tx.executeInTenantReadOnlyTransaction(tenantId, () -> {
-            StockLocation origin = locations
-                    .findActiveLocation(tenantId)
+            StockLocationResponse origin = locations
+                    .findActiveLocationSnapshot(tenantId)
                     .orElseThrow(() -> CommerceOsException.conflict("Active stock origin is not configured."));
             if (!"IN".equals(origin.countryCode())
                     || origin.stateCode().isBlank()

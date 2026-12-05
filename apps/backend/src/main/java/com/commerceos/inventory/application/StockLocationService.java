@@ -307,6 +307,10 @@ public class StockLocationService {
                 tenantId, () -> locationRepository.findActive(tenantId));
     }
 
+    public Optional<StockLocationResponse> findActiveLocationSnapshot(UUID tenantId) {
+        return findActiveLocation(tenantId).map(StockLocationService::toResponse);
+    }
+
     static StockLocationResponse toResponse(StockLocation loc) {
         return new StockLocationResponse(
                 loc.id(),
