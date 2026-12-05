@@ -199,7 +199,8 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[32].getScript()).isEqualTo("V033__coupons_and_promotion_rules.sql");
         assertThat(fullMigrate.info().applied()[33].getScript()).isEqualTo("V034__coupon_counters_and_redemptions.sql");
         assertThat(fullMigrate.info().applied()[34].getScript()).isEqualTo("V035__checkout_carts_and_cart_items.sql");
-        assertThat(fullMigrate.info().applied()[35].getScript()).isEqualTo("V036__shipping_zones_and_checkout_quotes.sql");
+        assertThat(fullMigrate.info().applied()[35].getScript())
+                .isEqualTo("V036__shipping_zones_and_checkout_quotes.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
