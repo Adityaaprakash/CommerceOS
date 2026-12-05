@@ -146,11 +146,12 @@ class CatalogMigrationUpgradeIntegrationTest {
                 .locations("classpath:db/migration")
                 .validateOnMigrate(true)
                 .load();
-        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(2);
+        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(3);
         assertThat(latestFlyway.migrate().migrationsExecuted).isZero();
         latestFlyway.validate();
 
         verifyPhase5BUpgradeV033ToV034(kitId, loomId, kitProductId);
+        verifyPhase5CUpgradeV035(kitId, loomId, kitProductId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -1033,6 +1034,81 @@ class CatalogMigrationUpgradeIntegrationTest {
             assertThat(countRows(appConn, "SELECT count(*) FROM public.coupons"))
                     .isZero();
             assertThat(countRows(appConn, "SELECT count(*) FROM public.coupon_counters"))
+                    .isZero();
+            appConn.rollback();
+        }
+    }
+
+    private void verifyPhase5CUpgradeV035(UUID kitId, UUID loomId, UUID kitProductId) throws SQLException {
+        try (Connection migConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
+            for (String table : List.of("carts", "cart_items")) {
+                assertThat(countRows(
+                                migConn,
+                                "SELECT CASE WHEN relrowsecurity AND relforcerowsecurity THEN 1 ELSE 0 END "
+                                        + "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                                        + "WHERE n.nspname = 'public' AND c.relname = '"
+                                        + table
+                                        + "'"))
+                        .isEqualTo(1);
+            }
+        }
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+            setTenant(appConn, kitId);
+            UUID kitVariantId = queryUuid(
+                    appConn,
+                    "SELECT id FROM public.product_variants WHERE tenant_id = '" + kitId + "' AND product_id = '"
+                            + kitProductId + "' LIMIT 1");
+            UUID cartId = UUID.randomUUID();
+            String tokenHash = "a".repeat(64);
+            exec(appConn, """
+                    INSERT INTO public.carts (
+                        id, tenant_id, customer_id, guest_token_hash, status, expires_at, version,
+                        created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', NULL, '%s', 'ACTIVE', now() + interval '30 days', 1, now(), now()
+                    )
+                    """.formatted(cartId, kitId, tokenHash));
+            UUID itemId = UUID.randomUUID();
+            exec(appConn, """
+                    INSERT INTO public.cart_items (
+                        id, tenant_id, cart_id, product_id, variant_id, configuration, configuration_hash,
+                        quantity, version, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', '%s', '%s', '%s', '[]'::jsonb, '%s', 2, 1, now(), now()
+                    )
+                    """.formatted(itemId, kitId, cartId, kitProductId, kitVariantId, "b".repeat(64)));
+            appConn.commit();
+
+            // Exclusive owner check: cannot set neither owner without anonymization.
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(appConn, """
+                    INSERT INTO public.carts (
+                        id, tenant_id, customer_id, guest_token_hash, status, expires_at, version,
+                        created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', NULL, NULL, 'ACTIVE', now() + interval '30 days', 1, now(), now()
+                    )
+                    """.formatted(UUID.randomUUID(), kitId)))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            // DELETE denied on carts, allowed on cart_items.
+            setTenant(appConn, kitId);
+            assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.carts WHERE id = '" + cartId + "'"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            setTenant(appConn, kitId);
+            exec(appConn, "DELETE FROM public.cart_items WHERE id = '" + itemId + "'");
+            appConn.commit();
+
+            // Cross-tenant isolation.
+            setTenant(appConn, loomId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.carts")).isZero();
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.cart_items"))
                     .isZero();
             appConn.rollback();
         }

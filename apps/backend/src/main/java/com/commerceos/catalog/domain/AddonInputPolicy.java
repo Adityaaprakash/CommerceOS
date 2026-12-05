@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.text.Normalizer;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -201,9 +202,12 @@ public final class AddonInputPolicy {
      * component variants.
      */
     public static String computeConfigurationHash(List<CanonicalSelectionEntry> sortedSelections) {
+        List<CanonicalSelectionEntry> ordered = sortedSelections.stream()
+                .sorted(Comparator.comparing(CanonicalSelectionEntry::addonId))
+                .toList();
         StringBuilder canonical = new StringBuilder();
-        canonical.append("v1|").append(sortedSelections.size()).append('|');
-        for (CanonicalSelectionEntry entry : sortedSelections) {
+        canonical.append("v1|").append(ordered.size()).append('|');
+        for (CanonicalSelectionEntry entry : ordered) {
             appendFrame(canonical, entry.addonId().toString());
             appendFrame(canonical, entry.type().name());
             appendFrame(canonical, entry.normalizedValue());

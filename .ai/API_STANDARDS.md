@@ -57,7 +57,7 @@ Auth legend: `P` public/storefront, `C` shopper/verified guest, `M` merchant per
 | | `GET /storefront/collections`, `GET /storefront/collections/{slug}` | P |
 | | `GET /storefront/search/suggestions` | P; prefix + trigram autocomplete, rate-limited |
 | | `GET /storefront/serviceability` | P; PIN code delivery & COD eligibility check |
-| **Cart & Checkout** | `GET /cart`, `POST /cart/items`, `PATCH /cart/items/{id}`, `DELETE /cart/items/{id}` | C; `PATCH` updates quantity cleanly (config edit replaces item) |
+| **Cart & Checkout** | `GET/DELETE /cart`, `POST /cart/items`, `PATCH/DELETE /cart/items/{id}`, `PUT/DELETE /cart/coupon`, `POST /cart/merge` | C; anonymous `GET` lazy (`0` DB rows); `PATCH` requires exact `If-Match` & is strictly quantity-only (config edit replaces item); `POST /cart/merge` retries/completes guest cookie merge exclusively for authenticated shoppers |
 | | `POST /checkout/quote` | C; address, PIN, shipping method, coupon, `cartVersion` -> 10m quote |
 | | `POST /checkout/orders` | C; `Idempotency-Key`; TX quote-reverify + stock/coupon lock + order + hold |
 | | `GET /checkout/orders/{id}/status`, `POST /checkout/orders/{id}/payment-attempts` | C; polls state (`200`), retries eligible payment within hold TTL |

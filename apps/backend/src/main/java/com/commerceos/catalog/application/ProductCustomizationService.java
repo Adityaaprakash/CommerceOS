@@ -86,6 +86,95 @@ public class ProductCustomizationService {
         });
     }
 
+    public ValidatedProductConfiguration validateVariantConfiguration(
+            UUID tenantId, UUID variantId, List<AddonSelectionInput> selections, boolean requirePublishedProduct) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(variantId, "variantId must not be null");
+        List<AddonSelectionInput> rawSelections = selections == null ? List.of() : selections;
+        preValidateSelectionList(rawSelections);
+
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            ProductVariant variant = variantRepository
+                    .findById(tenantId, variantId)
+                    .orElseThrow(() -> CommerceOsException.notFound("Product variant was not found."));
+            Product product = productRepository
+                    .findById(tenantId, variant.productId())
+                    .orElseThrow(() -> CommerceOsException.notFound("Product was not found."));
+            assertProductAvailable(product, requirePublishedProduct);
+            assertVariantAvailable(variant);
+            List<BoundAddonDetail> boundDetails = addonRepository.findBoundAddonsWithDetails(tenantId, product.id());
+            return validateWithLoadedData(tenantId, product.id(), variant, rawSelections, boundDetails);
+        });
+    }
+
+    public record BestEffortLineResolution(
+            UUID variantId,
+            boolean valid,
+            String reasonCode,
+            Product product,
+            ProductVariant variant,
+            ValidatedProductConfiguration configuration) {}
+
+    public List<BestEffortLineResolution> resolveConfigurationsBestEffort(
+            UUID tenantId, List<CatalogReadFacade.VariantConfigurationQuery> queries, boolean requirePublishedProduct) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (queries == null || queries.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> distinctVariantIds = queries.stream()
+                .map(CatalogReadFacade.VariantConfigurationQuery::variantId)
+                .distinct()
+                .toList();
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            Map<UUID, ProductVariant> variants =
+                    variantRepository.findByIdsWithoutOptions(tenantId, distinctVariantIds);
+            List<UUID> distinctProductIds = variants.values().stream()
+                    .map(ProductVariant::productId)
+                    .distinct()
+                    .toList();
+            Map<UUID, Product> products = productRepository.findByIds(tenantId, distinctProductIds);
+            Map<UUID, List<BoundAddonDetail>> boundByProduct =
+                    addonRepository.findBoundAddonsWithDetailsByProductIds(tenantId, distinctProductIds);
+
+            List<BestEffortLineResolution> out = new ArrayList<>(queries.size());
+            for (CatalogReadFacade.VariantConfigurationQuery q : queries) {
+                ProductVariant variant = variants.get(q.variantId());
+                if (variant == null) {
+                    out.add(new BestEffortLineResolution(
+                            q.variantId(), false, "VARIANT_UNAVAILABLE", null, null, null));
+                    continue;
+                }
+                Product product = products.get(variant.productId());
+                if (product == null
+                        || product.status() == ProductStatus.ARCHIVED
+                        || (requirePublishedProduct && product.status() != ProductStatus.PUBLISHED)) {
+                    out.add(new BestEffortLineResolution(
+                            q.variantId(), false, "PRODUCT_UNAVAILABLE", product, variant, null));
+                    continue;
+                }
+                try {
+                    assertVariantAvailable(variant);
+                } catch (CommerceOsException ex) {
+                    out.add(new BestEffortLineResolution(
+                            q.variantId(), false, "VARIANT_UNAVAILABLE", product, variant, null));
+                    continue;
+                }
+                try {
+                    List<AddonSelectionInput> raw = q.selections() == null ? List.of() : q.selections();
+                    preValidateSelectionList(raw);
+                    List<BoundAddonDetail> bound = boundByProduct.getOrDefault(product.id(), List.of());
+                    ValidatedProductConfiguration cfg =
+                            validateWithLoadedData(tenantId, product.id(), variant, raw, bound);
+                    out.add(new BestEffortLineResolution(q.variantId(), true, null, product, variant, cfg));
+                } catch (CommerceOsException ex) {
+                    out.add(new BestEffortLineResolution(
+                            q.variantId(), false, "CONFIGURATION_INVALID", product, variant, null));
+                }
+            }
+            return List.copyOf(out);
+        });
+    }
+
     public record ValidatedProductWithRecord(Product product, ValidatedProductConfiguration configuration) {}
 
     /**

@@ -2,6 +2,7 @@ package com.commerceos.identity.application;
 
 import com.commerceos.shared.security.AuthAudience;
 import com.commerceos.shared.security.AuthSessionState;
+import com.commerceos.shared.security.ShopperCartLoginMergePort.CartMergeSummary;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -77,7 +78,58 @@ public final class AuthDtos {
             Instant stepUpExpiresAt,
             Instant idleExpiresAt,
             Instant absoluteExpiresAt,
-            String csrfToken) {}
+            String csrfToken,
+            CartMergeSummary cartMerge) {
+
+        public SessionResponse(
+                boolean authenticated,
+                AuthAudience audience,
+                UUID userId,
+                String displayName,
+                String emailMasked,
+                boolean emailVerified,
+                AuthSessionState authState,
+                boolean mfaEnabled,
+                Instant mfaVerifiedAt,
+                Instant stepUpExpiresAt,
+                Instant idleExpiresAt,
+                Instant absoluteExpiresAt,
+                String csrfToken) {
+            this(
+                    authenticated,
+                    audience,
+                    userId,
+                    displayName,
+                    emailMasked,
+                    emailVerified,
+                    authState,
+                    mfaEnabled,
+                    mfaVerifiedAt,
+                    stepUpExpiresAt,
+                    idleExpiresAt,
+                    absoluteExpiresAt,
+                    csrfToken,
+                    null);
+        }
+
+        public SessionResponse withCartMerge(CartMergeSummary summary) {
+            return new SessionResponse(
+                    authenticated,
+                    audience,
+                    userId,
+                    displayName,
+                    emailMasked,
+                    emailVerified,
+                    authState,
+                    mfaEnabled,
+                    mfaVerifiedAt,
+                    stepUpExpiresAt,
+                    idleExpiresAt,
+                    absoluteExpiresAt,
+                    csrfToken,
+                    summary);
+        }
+    }
 
     @Schema(description = "Single-use email verification payload.")
     public record VerifyEmailRequest(

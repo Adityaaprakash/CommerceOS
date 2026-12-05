@@ -119,6 +119,27 @@ public class CustomerReadFacade {
         });
     }
 
+    /**
+     * Acquires a PostgreSQL {@code FOR SHARE} row lock on {@code customers} by {@code
+     * shopperIdentityId} inside the active transaction so cart writes/merges serialize safely
+     * against concurrent DPDP customer anonymization.
+     */
+    public Optional<CustomerCheckoutSummary> findActiveCustomerLockedForShareByShopperId(
+            UUID tenantId, UUID shopperIdentityId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (shopperIdentityId == null) {
+            return Optional.empty();
+        }
+        return tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+            Optional<CustomerRecord> customerOpt =
+                    customerRepository.lockByShopperIdentityIdForShare(tenantId, shopperIdentityId);
+            if (customerOpt.isEmpty() || !customerOpt.get().isActive()) {
+                return Optional.empty();
+            }
+            return Optional.of(toVerifiedSummary(tenantId, customerOpt.get()));
+        });
+    }
+
     private CustomerCheckoutSummary toVerifiedSummary(UUID tenantId, CustomerRecord customer) {
         boolean verified = customer.shopperIdentityId() != null
                 && shopperIdentityPort

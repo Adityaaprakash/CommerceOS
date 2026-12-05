@@ -152,6 +152,28 @@ public class InventoryItemJdbcRepository {
                 .optional();
     }
 
+    public List<InventoryItemWithLocation> findActiveByVariantIds(UUID tenantId, List<UUID> variantIds) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (variantIds == null || variantIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbcClient
+                .sql("""
+                        SELECT ii.id, ii.tenant_id, ii.variant_id, ii.location_id, ii.on_hand, ii.reserved,
+                               ii.allocated, ii.quarantine, ii.threshold, ii.low_stock_alert_active,
+                               ii.version, ii.created_at, ii.updated_at,
+                               sl.code AS location_code, sl.name AS location_name, sl.active AS location_active
+                        FROM public.inventory_items ii
+                        JOIN public.stock_locations sl
+                          ON sl.tenant_id = ii.tenant_id AND sl.id = ii.location_id
+                        WHERE ii.tenant_id = :tenantId AND sl.active = true AND ii.variant_id IN (:variantIds)
+                        """)
+                .param("tenantId", tenantId)
+                .param("variantIds", variantIds)
+                .query(this::mapItemWithLocation)
+                .list();
+    }
+
     /**
      * Acquires deterministic ascending row locks for single or multi-item atomic stock updates
      * (aligned with Phase 4B BR-INV-02 lock ordering).

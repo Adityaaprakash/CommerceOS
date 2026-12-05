@@ -3,6 +3,7 @@ package com.commerceos.checkout.internal.config;
 import com.commerceos.shared.ratelimit.PublicRateLimiter.OutagePolicy;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 /**
  * Checkout, pricing, and promotion module configuration properties.
@@ -11,14 +12,65 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record CheckoutProperties(
         String cursorHmacKey,
         CouponExpiryProperties couponExpiry,
-        CouponProbeRateLimitProperties couponProbeRateLimit) {
+        CouponProbeRateLimitProperties couponProbeRateLimit,
+        CartProperties cart) {
 
+    @ConstructorBinding
     public CheckoutProperties {
         if (couponExpiry == null) {
             couponExpiry = CouponExpiryProperties.defaults();
         }
         if (couponProbeRateLimit == null) {
             couponProbeRateLimit = CouponProbeRateLimitProperties.defaults();
+        }
+        if (cart == null) {
+            cart = CartProperties.defaults();
+        }
+    }
+
+    public CheckoutProperties(
+            String cursorHmacKey,
+            CouponExpiryProperties couponExpiry,
+            CouponProbeRateLimitProperties couponProbeRateLimit) {
+        this(cursorHmacKey, couponExpiry, couponProbeRateLimit, CartProperties.defaults());
+    }
+
+    public record CartProperties(
+            Duration guestCartTtl,
+            Duration accountCartTtl,
+            int maxQuantityPerLine,
+            int maxLinesPerCart,
+            int maxUnitsPerCart) {
+
+        public static final Duration DEFAULT_GUEST_TTL = Duration.ofDays(30);
+        public static final Duration DEFAULT_ACCOUNT_TTL = Duration.ofDays(90);
+        public static final int DEFAULT_MAX_QTY_PER_LINE = 10;
+        public static final int DEFAULT_MAX_LINES_PER_CART = 25;
+        public static final int DEFAULT_MAX_UNITS_PER_CART = 50;
+
+        public CartProperties {
+            guestCartTtl = defaultPositiveDuration(guestCartTtl, DEFAULT_GUEST_TTL);
+            accountCartTtl = defaultPositiveDuration(accountCartTtl, DEFAULT_ACCOUNT_TTL);
+            maxQuantityPerLine = clampOrDefault(maxQuantityPerLine, 1, 50, DEFAULT_MAX_QTY_PER_LINE);
+            maxLinesPerCart = clampOrDefault(maxLinesPerCart, 1, 100, DEFAULT_MAX_LINES_PER_CART);
+            maxUnitsPerCart = clampOrDefault(maxUnitsPerCart, maxQuantityPerLine, 500, DEFAULT_MAX_UNITS_PER_CART);
+        }
+
+        private static Duration defaultPositiveDuration(Duration candidate, Duration fallback) {
+            return (candidate == null || candidate.isZero() || candidate.isNegative()) ? fallback : candidate;
+        }
+
+        private static int clampOrDefault(int value, int min, int max, int fallback) {
+            return (value < min || value > max) ? fallback : value;
+        }
+
+        public static CartProperties defaults() {
+            return new CartProperties(
+                    DEFAULT_GUEST_TTL,
+                    DEFAULT_ACCOUNT_TTL,
+                    DEFAULT_MAX_QTY_PER_LINE,
+                    DEFAULT_MAX_LINES_PER_CART,
+                    DEFAULT_MAX_UNITS_PER_CART);
         }
     }
 

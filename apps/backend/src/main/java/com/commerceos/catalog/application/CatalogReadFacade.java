@@ -170,6 +170,34 @@ public class CatalogReadFacade {
         return customizationService.validateConfiguration(command);
     }
 
+    public ValidatedProductConfiguration validateVariantConfiguration(
+            UUID tenantId, UUID variantId, List<CatalogAddonDtos.AddonSelectionInput> selections, boolean published) {
+        return customizationService.validateVariantConfiguration(tenantId, variantId, selections, published);
+    }
+
+    public record VariantConfigurationQuery(UUID variantId, List<CatalogAddonDtos.AddonSelectionInput> selections) {}
+
+    public record ResolvedVariantConfigurationLine(
+            UUID variantId,
+            boolean valid,
+            String reasonCode,
+            ProductSnapshot product,
+            VariantSnapshot variant,
+            ValidatedProductConfiguration configuration) {}
+
+    public List<ResolvedVariantConfigurationLine> resolveConfigurationsBestEffort(
+            UUID tenantId, List<VariantConfigurationQuery> queries, boolean requirePublishedProduct) {
+        return customizationService.resolveConfigurationsBestEffort(tenantId, queries, requirePublishedProduct).stream()
+                .map(entry -> new ResolvedVariantConfigurationLine(
+                        entry.variantId(),
+                        entry.valid(),
+                        entry.reasonCode(),
+                        entry.product() != null ? toSnapshot(entry.product()) : null,
+                        entry.variant() != null ? toVariantSnapshot(entry.variant()) : null,
+                        entry.configuration()))
+                .toList();
+    }
+
     public record ResolvedPricingCatalogLine(ProductSnapshot product, ValidatedProductConfiguration configuration) {}
 
     public List<ResolvedPricingCatalogLine> resolveConfigurationsForPricing(

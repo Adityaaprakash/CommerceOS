@@ -15,9 +15,9 @@ public final class CustomerPrivacyPolicy {
     public static final String ANONYMIZED_DISPLAY_NAME = "Deleted Customer";
     public static final String EVENT_TYPE_PRIVACY_COMPLETED = "customers.privacy.completed.v1";
     public static final List<String> EXPORT_COVERED_MODULES =
-            List.of("identity", "customers", "customer_addresses", "privacy_requests", "coupon_redemptions");
+            List.of("identity", "customers", "customer_addresses", "privacy_requests", "coupon_redemptions", "carts");
     public static final List<String> EXPORT_DEFERRED_MODULES =
-            List.of("carts", "checkout_quotes", "orders", "payments", "fulfilment", "returns", "notifications");
+            List.of("checkout_quotes", "orders", "payments", "fulfilment", "returns", "notifications");
 
     private CustomerPrivacyPolicy() {}
 

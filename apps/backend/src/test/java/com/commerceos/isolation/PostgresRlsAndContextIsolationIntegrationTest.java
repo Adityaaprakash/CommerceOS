@@ -148,7 +148,9 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         COUPONS("coupons", true, false),
         PROMOTION_RULES("promotion_rules", true, true),
         COUPON_COUNTERS("coupon_counters", true, true),
-        COUPON_REDEMPTIONS("coupon_redemptions", true, true);
+        COUPON_REDEMPTIONS("coupon_redemptions", true, true),
+        CARTS("carts", true, true),
+        CART_ITEMS("cart_items", true, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -176,6 +178,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "attributes",
             "attribute_values",
             "audit_logs",
+            "cart_items",
+            "carts",
             "categories",
             "collection_products",
             "collections",
@@ -416,6 +420,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededPageIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededCustomerIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededCouponIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededCartIds = new ConcurrentHashMap<>();
 
     private void seedExtraCrossTenantRows(DualTenantScenario s) {
         seedTenantExtraRows(s.kitroom().tenantId(), "kit");
@@ -962,8 +967,44 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     .param("tid", tenantId)
                     .update();
             seedPhase5BCouponRows(tenantId, prefix, customerId);
+            seedPhase5CCartRows(tenantId, customerId);
             return null;
         });
+    }
+
+    private void seedPhase5CCartRows(UUID tenantId, UUID customerId) {
+        UUID cartId = UUID.randomUUID();
+        seededCartIds.put(tenantId, cartId);
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.carts (
+                            id, tenant_id, customer_id, guest_token_hash, status, applied_coupon_code,
+                            merged_into_cart_id, merged_at, anonymized_at, expires_at, version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :cid, NULL, 'ACTIVE', NULL,
+                            NULL, NULL, NULL, now() + interval '30 days', 1, now(), now()
+                        )
+                        """)
+                .param("id", cartId)
+                .param("tid", tenantId)
+                .param("cid", customerId)
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.cart_items (
+                            id, tenant_id, cart_id, product_id, variant_id, configuration, configuration_hash,
+                            quantity, version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :cartId, :pid, :vid, '[]'::jsonb, repeat('0', 64),
+                            1, 1, now(), now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("cartId", cartId)
+                .param("pid", seededProductIds.get(tenantId))
+                .param("vid", seededVariantIds.get(tenantId))
+                .update();
     }
 
     private void seedPhase5BCouponRows(UUID tenantId, String prefix, UUID customerId) {
@@ -1068,6 +1109,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "', 'REDUCED', NULL, 0, NULL, 500, now(), NULL, 'DRAFT', 1, now(), now())";
             case COUPONS, PROMOTION_RULES, COUPON_COUNTERS, COUPON_REDEMPTIONS ->
                 buildCouponSyntheticSql(table, s, targetTenantId, rowId);
+            case CARTS, CART_ITEMS -> buildCartSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             default -> buildCoreSyntheticSql(table, s, targetTenantId, rowId);
         };
         execSql(conn, sql);
@@ -1097,6 +1139,24 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "', NULL, NULL, NULL, 'probe-cr-" + rowId
                         + "', repeat('d', 64), 'LOOMSEED10', 1, 'FIXED', 50000, 1000, 'INR', 'RESERVED', false, now(), now() + interval '15 minutes', 1, now(), now())";
             default -> throw new IllegalStateException("Unexpected coupon table: " + table);
+        };
+    }
+
+    private String buildCartSyntheticSql(TenantRlsTable table, UUID loomId, UUID targetTenantId, UUID rowId) {
+        return switch (table) {
+            case CARTS ->
+                "INSERT INTO public.carts (id, tenant_id, customer_id, guest_token_hash, status, expires_at, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', NULL, '"
+                        + rowId.toString().replace("-", "").repeat(2)
+                        + "', 'ACTIVE', now() + interval '30 days', 1, now(), now())";
+            case CART_ITEMS ->
+                "INSERT INTO public.cart_items (id, tenant_id, cart_id, product_id, variant_id, configuration, configuration_hash, quantity, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededCartIds.get(loomId)
+                        + "', '" + seededProductIds.get(loomId) + "', '" + seededVariantIds.get(loomId)
+                        + "', '[]'::jsonb, '"
+                        + rowId.toString().replace("-", "").repeat(2)
+                        + "', 1, 1, now(), now())";
+            default -> throw new IllegalStateException("Unexpected cart table: " + table);
         };
     }
 
@@ -1313,6 +1373,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 buildCustomerCrossTenantFkSql(table, s, loomId, kitId, rowId);
             case PROMOTION_RULES, COUPON_COUNTERS, COUPON_REDEMPTIONS ->
                 buildCouponCrossTenantFkSql(table, loomId, kitId, rowId);
+            case CARTS, CART_ITEMS -> buildCartCrossTenantFkSql(table, loomId, kitId, rowId);
             default -> buildCatalogAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
         };
         execSql(conn, sql);
@@ -1335,6 +1396,21 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "', NULL, NULL, NULL, 'fk-cr-" + rowId
                         + "', repeat('e', 64), 'KITSEED10', 1, 'FIXED', 50000, 1000, 'INR', 'RESERVED', false, now(), now() + interval '15 minutes', 1, now(), now())";
             default -> throw new IllegalStateException("Unexpected coupon FK table: " + table);
+        };
+    }
+
+    private String buildCartCrossTenantFkSql(TenantRlsTable table, UUID loomId, UUID kitId, UUID rowId) {
+        return switch (table) {
+            case CARTS ->
+                "INSERT INTO public.carts (id, tenant_id, customer_id, guest_token_hash, status, expires_at, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededCustomerIds.get(kitId)
+                        + "', NULL, 'ACTIVE', now() + interval '30 days', 1, now(), now())";
+            case CART_ITEMS ->
+                "INSERT INTO public.cart_items (id, tenant_id, cart_id, product_id, variant_id, configuration, configuration_hash, quantity, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededCartIds.get(kitId)
+                        + "', '" + seededProductIds.get(loomId) + "', '" + seededVariantIds.get(loomId)
+                        + "', '[]'::jsonb, repeat('f', 64), 1, 1, now(), now())";
+            default -> throw new IllegalStateException("Unexpected cart FK table: " + table);
         };
     }
 
@@ -1519,7 +1595,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 || table == TenantRlsTable.COLLECTION_PRODUCTS
                 || table == TenantRlsTable.PRODUCT_ADDONS
                 || table == TenantRlsTable.CUSTOMER_ADDRESSES
-                || table == TenantRlsTable.PROMOTION_RULES) {
+                || table == TenantRlsTable.PROMOTION_RULES
+                || table == TenantRlsTable.CART_ITEMS) {
             // Link and address tables grant DELETE under FORCE RLS; cross-tenant DELETE deletes 0 rows.
             try (PreparedStatement ps =
                     conn.prepareStatement("DELETE FROM public." + table.tableName + " WHERE tenant_id = ?")) {

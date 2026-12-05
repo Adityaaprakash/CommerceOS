@@ -65,6 +65,15 @@ export type AcceptStaffInvitationRequest = {
 };
 
 /**
+ * Add an item (with optional add-on selections) to the active shopping cart.
+ */
+export type AddCartItemRequest = {
+  quantity: number;
+  selections?: Array<AddonSelectionInput>;
+  variantId: string;
+};
+
+/**
  * Merchant representation of a tenant-scoped add-on definition.
  */
 export type AddonDefinitionResponse = {
@@ -90,6 +99,11 @@ export type AddonPageResponse = {
   hasMore?: boolean;
   items?: Array<AddonDefinitionResponse>;
   nextCursor?: string;
+};
+
+export type AddonSelectionInput = {
+  addonId: string;
+  inputValue?: string;
 };
 
 /**
@@ -126,6 +140,13 @@ export type AddonValidationSchemaDto = {
 };
 
 /**
+ * Apply or replace the single coupon code associated with the cart.
+ */
+export type ApplyCartCouponRequest = {
+  couponCode: string;
+};
+
+/**
  * Keyset-paginated list of tenant attributes.
  */
 export type AttributePageResponse = {
@@ -159,6 +180,112 @@ export type AttributeValueResponse = {
   label?: string;
   sortOrder?: number;
   version?: number;
+};
+
+/**
+ * Current coupon preview status without consuming global or customer capacity.
+ */
+export type CartCouponEvaluationSummary = {
+  appliedCode?: string;
+  discountAmount?: Money;
+  discountType?: "FIXED" | "PERCENTAGE" | "FREE_SHIPPING";
+  eligible?: boolean;
+  eligibleBasis?: Money;
+  rejectionReason?: string;
+};
+
+/**
+ * Single configured cart line item priced server-side.
+ */
+export type CartItemResponse = {
+  addonUnitDelta?: Money;
+  available?: boolean;
+  availableQuantity?: number;
+  baseUnitPrice?: Money;
+  configurationHash?: string;
+  configuredUnitPrice?: Money;
+  estimatedLineTax?: Money;
+  estimatedLineTotal?: Money;
+  itemId?: string;
+  lineDiscount?: Money;
+  lineSubtotal?: Money;
+  optionSignature?: string;
+  productId?: string;
+  productSlug?: string;
+  productTitle?: string;
+  quantity?: number;
+  selections?: Array<CartSelectionView>;
+  sku?: string;
+  variantId?: string;
+  version?: number;
+};
+
+export type CartMergeSummary = {
+  attempted?: boolean;
+  cartId?: string;
+  cartVersion?: number;
+  guestTokenCleared?: boolean;
+  merged?: boolean;
+  warnings?: Array<CartMergeWarning>;
+};
+
+export type CartMergeWarning = {
+  lineId?: string;
+  message?: string;
+  productId?: string;
+  reasonCode?: string;
+  requestedQuantity?: number;
+  retainedQuantity?: number;
+  variantId?: string;
+};
+
+/**
+ * Server-authoritative cart snapshot with estimated preview totals and warnings.
+ */
+export type CartResponse = {
+  appliedCouponCode?: string;
+  cartId?: string;
+  coupon?: CartCouponEvaluationSummary;
+  discountTotal?: Money;
+  estimatedGrandTotal?: Money;
+  estimatedTaxTotal?: Money;
+  expiresAt?: string;
+  gstRegistrationType?: string;
+  guestCart?: boolean;
+  items?: Array<CartItemResponse>;
+  merchandiseSubtotal?: Money;
+  pricingAuthoritativeEstimate?: boolean;
+  pricingMode?: string;
+  status?: string;
+  totalUnits?: number;
+  version?: number;
+  warnings?: Array<CartWarningView>;
+};
+
+/**
+ * Validated add-on selection rendered inside a cart item response.
+ */
+export type CartSelectionView = {
+  addonId?: string;
+  code?: string;
+  componentVariantId?: string;
+  labelSnapshot?: string;
+  normalizedValue?: string;
+  type?: "TEXT" | "NUMBER" | "OPTION_COMPONENT";
+  unitPriceDeltaPaise?: number;
+};
+
+/**
+ * Machine-readable non-fatal cart advisory/merge warning.
+ */
+export type CartWarningView = {
+  itemId?: string;
+  message?: string;
+  productId?: string;
+  reasonCode?: string;
+  requestedQuantity?: number;
+  retainedQuantity?: number;
+  variantId?: string;
 };
 
 /**
@@ -857,6 +984,14 @@ export type MfaStepUpResponse = {
   stepUpExpiresAt?: string;
 };
 
+export type Money = {
+  amountMinor?: number;
+  currency?: string;
+  negative?: boolean;
+  positive?: boolean;
+  zero?: boolean;
+};
+
 /**
  * Physical parcel dimensions in explicit engineering units.
  */
@@ -1344,6 +1479,7 @@ export type SessionResponse = {
   audience?: "SHOPPER" | "MERCHANT" | "PLATFORM";
   authState?: "AUTHENTICATED" | "MFA_ENROLL_REQUIRED" | "MFA_CHALLENGE";
   authenticated?: boolean;
+  cartMerge?: CartMergeSummary;
   csrfToken?: string;
   displayName?: string;
   emailMasked?: string;
@@ -1749,6 +1885,13 @@ export type UpdateAttributeRequest = {
 export type UpdateAttributeValueRequest = {
   label?: string;
   sortOrder?: number;
+};
+
+/**
+ * Quantity-only update for an existing cart line (configuration edits replace the line).
+ */
+export type UpdateCartItemQuantityRequest = {
+  quantity: number;
 };
 
 /**
@@ -2472,6 +2615,145 @@ export type ListAuthorizedWorkspacesResponses = {
 
 export type ListAuthorizedWorkspacesResponse =
   ListAuthorizedWorkspacesResponses[keyof ListAuthorizedWorkspacesResponses];
+
+export type ClearCartData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/cart";
+};
+
+export type ClearCartResponses = {
+  /**
+   * OK
+   */
+  200: CartResponse;
+};
+
+export type ClearCartResponse = ClearCartResponses[keyof ClearCartResponses];
+
+export type GetCartData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/cart";
+};
+
+export type GetCartResponses = {
+  /**
+   * OK
+   */
+  200: CartResponse;
+};
+
+export type GetCartResponse = GetCartResponses[keyof GetCartResponses];
+
+export type RemoveCouponData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/cart/coupon";
+};
+
+export type RemoveCouponResponses = {
+  /**
+   * OK
+   */
+  200: CartResponse;
+};
+
+export type RemoveCouponResponse = RemoveCouponResponses[keyof RemoveCouponResponses];
+
+export type ApplyCouponData = {
+  body: ApplyCartCouponRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/cart/coupon";
+};
+
+export type ApplyCouponResponses = {
+  /**
+   * OK
+   */
+  200: CartResponse;
+};
+
+export type ApplyCouponResponse = ApplyCouponResponses[keyof ApplyCouponResponses];
+
+export type AddItemData = {
+  body: AddCartItemRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/cart/items";
+};
+
+export type AddItemResponses = {
+  /**
+   * OK
+   */
+  200: CartResponse;
+};
+
+export type AddItemResponse = AddItemResponses[keyof AddItemResponses];
+
+export type RemoveItemData = {
+  body?: never;
+  headers?: {
+    "If-Match"?: string;
+  };
+  path: {
+    itemId: string;
+  };
+  query?: never;
+  url: "/api/v1/cart/items/{itemId}";
+};
+
+export type RemoveItemResponses = {
+  /**
+   * OK
+   */
+  200: CartResponse;
+};
+
+export type RemoveItemResponse = RemoveItemResponses[keyof RemoveItemResponses];
+
+export type UpdateItemQuantityData = {
+  body: UpdateCartItemQuantityRequest;
+  headers: {
+    "If-Match": string;
+  };
+  path: {
+    itemId: string;
+  };
+  query?: never;
+  url: "/api/v1/cart/items/{itemId}";
+};
+
+export type UpdateItemQuantityResponses = {
+  /**
+   * OK
+   */
+  200: CartResponse;
+};
+
+export type UpdateItemQuantityResponse =
+  UpdateItemQuantityResponses[keyof UpdateItemQuantityResponses];
+
+export type RetryMergeData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/cart/merge";
+};
+
+export type RetryMergeResponses = {
+  /**
+   * OK
+   */
+  200: CartResponse;
+};
+
+export type RetryMergeResponse = RetryMergeResponses[keyof RetryMergeResponses];
 
 export type ListAddonsData = {
   body?: never;

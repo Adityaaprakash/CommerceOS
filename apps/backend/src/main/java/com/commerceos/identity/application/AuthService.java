@@ -34,12 +34,16 @@ import com.commerceos.shared.security.AuthAudience;
 import com.commerceos.shared.security.AuthSessionState;
 import com.commerceos.shared.security.AuthenticatedActor;
 import com.commerceos.shared.security.MerchantMfaRequirementPort;
+import com.commerceos.shared.security.ShopperCartLoginMergePort;
+import com.commerceos.shared.security.ShopperCartLoginMergePort.CartMergeSummary;
+import com.commerceos.shared.security.ShopperCartLoginMergePort.CartMergeWarning;
 import com.commerceos.shared.security.ShopperRegisteredEvent;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -82,6 +86,7 @@ public class AuthService {
     private final TransactionTemplate txTemplate;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final ObjectProvider<MerchantMfaRequirementPort> merchantMfaRequirementProvider;
+    private final ObjectProvider<ShopperCartLoginMergePort> shopperCartMergeProvider;
     private final ApplicationEventPublisher eventPublisher;
 
     public AuthService(
@@ -99,6 +104,7 @@ public class AuthService {
             PlatformTransactionManager transactionManager,
             TenantTransactionExecutor tenantTxExecutor,
             ObjectProvider<MerchantMfaRequirementPort> merchantMfaRequirementProvider,
+            ObjectProvider<ShopperCartLoginMergePort> shopperCartMergeProvider,
             ApplicationEventPublisher eventPublisher) {
         this.repository = Objects.requireNonNull(repository, "repository must not be null");
         this.passwordService = Objects.requireNonNull(passwordService, "passwordService must not be null");
@@ -116,6 +122,8 @@ public class AuthService {
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.merchantMfaRequirementProvider = Objects.requireNonNull(
                 merchantMfaRequirementProvider, "merchantMfaRequirementProvider must not be null");
+        this.shopperCartMergeProvider =
+                Objects.requireNonNull(shopperCartMergeProvider, "shopperCartMergeProvider must not be null");
         this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher must not be null");
     }
 
@@ -285,7 +293,44 @@ public class AuthService {
         String upgradedHash =
                 passwordService.needsUpgrade(account.passwordHash()) ? passwordService.hash(request.password()) : null;
 
-        return completeLockedLogin(account, upgradedHash, httpResponse);
+        SessionResponse session = completeLockedLogin(account, upgradedHash, httpResponse);
+        if (account.audience() == AuthAudience.SHOPPER) {
+            ShopperCartLoginMergePort mergePort = shopperCartMergeProvider.getIfAvailable();
+            if (mergePort != null) {
+                CartMergeSummary mergeSummary = executePostLoginCartMergeSafely(
+                        mergePort, account.tenantId(), account.id(), httpRequest, httpResponse);
+                return session.withCartMerge(mergeSummary);
+            }
+        }
+        return session;
+    }
+
+    private CartMergeSummary executePostLoginCartMergeSafely(
+            ShopperCartLoginMergePort mergePort,
+            UUID tenantId,
+            UUID shopperIdentityId,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        try {
+            return mergePort.mergeGuestCartOnLogin(tenantId, shopperIdentityId, null, request, response);
+        } catch (RuntimeException ex) {
+            // Post-auth merge runs in its own transaction after login commits so a transient failure
+            // never invalidates verified login or silently destroys/revokes the guest cart.
+            return new CartMergeSummary(
+                    true,
+                    false,
+                    null,
+                    0L,
+                    List.of(new CartMergeWarning(
+                            "",
+                            null,
+                            null,
+                            "MERGE_RETRY_REQUIRED",
+                            0,
+                            0,
+                            "Your guest cart could not be merged right now and remains preserved.")),
+                    false);
+        }
     }
 
     public SessionResponse currentSession(

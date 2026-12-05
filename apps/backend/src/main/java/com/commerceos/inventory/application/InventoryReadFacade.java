@@ -75,6 +75,22 @@ public class InventoryReadFacade {
                         .map(InventoryReadFacade::toInventorySnapshot));
     }
 
+    public java.util.Map<UUID, InventorySnapshot> findActiveInventoryByVariantIds(
+            UUID tenantId, java.util.Collection<UUID> variantIds) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (variantIds == null || variantIds.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.List<UUID> distinctIds = variantIds.stream().distinct().toList();
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            java.util.Map<UUID, InventorySnapshot> map = new java.util.LinkedHashMap<>();
+            for (InventoryItemWithLocation row : itemRepository.findActiveByVariantIds(tenantId, distinctIds)) {
+                map.put(row.item().variantId(), toInventorySnapshot(row.item()));
+            }
+            return java.util.Map.copyOf(map);
+        });
+    }
+
     public Optional<InventorySnapshot> findInventoryById(UUID tenantId, UUID inventoryId) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(inventoryId, "inventoryId must not be null");

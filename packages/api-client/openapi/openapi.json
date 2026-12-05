@@ -91,6 +91,31 @@
         "required": ["token"],
         "type": "object"
       },
+      "AddCartItemRequest": {
+        "description": "Add an item (with optional add-on selections) to the active shopping cart.",
+        "properties": {
+          "quantity": {
+            "format": "int32",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "selections": {
+            "items": {
+              "$ref": "#/components/schemas/AddonSelectionInput"
+            },
+            "maxItems": 20,
+            "minItems": 0,
+            "type": "array"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": ["quantity", "variantId"],
+        "type": "object"
+      },
       "AddonDefinitionResponse": {
         "description": "Merchant representation of a tenant-scoped add-on definition.",
         "properties": {
@@ -161,6 +186,19 @@
         },
         "type": "object"
       },
+      "AddonSelectionInput": {
+        "properties": {
+          "addonId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inputValue": {
+            "type": "string"
+          }
+        },
+        "required": ["addonId"],
+        "type": "object"
+      },
       "AddonValidationSchemaDto": {
         "description": "Discriminated structured validation schema matching the add-on definition type.",
         "properties": {
@@ -198,6 +236,18 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "ApplyCartCouponRequest": {
+        "description": "Apply or replace the single coupon code associated with the cart.",
+        "properties": {
+          "couponCode": {
+            "maxLength": 32,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": ["couponCode"],
         "type": "object"
       },
       "AttributePageResponse": {
@@ -282,6 +332,293 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CartCouponEvaluationSummary": {
+        "description": "Current coupon preview status without consuming global or customer capacity.",
+        "properties": {
+          "appliedCode": {
+            "type": "string"
+          },
+          "discountAmount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "discountType": {
+            "enum": ["FIXED", "PERCENTAGE", "FREE_SHIPPING"],
+            "type": "string"
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "eligibleBasis": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "rejectionReason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CartItemResponse": {
+        "description": "Single configured cart line item priced server-side.",
+        "properties": {
+          "addonUnitDelta": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "availableQuantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "baseUnitPrice": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "configurationHash": {
+            "type": "string"
+          },
+          "configuredUnitPrice": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "estimatedLineTax": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "estimatedLineTotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "itemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lineDiscount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "lineSubtotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "optionSignature": {
+            "type": "string"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "productSlug": {
+            "type": "string"
+          },
+          "productTitle": {
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "selections": {
+            "items": {
+              "$ref": "#/components/schemas/CartSelectionView"
+            },
+            "type": "array"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CartMergeSummary": {
+        "properties": {
+          "attempted": {
+            "type": "boolean"
+          },
+          "cartId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "cartVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "guestTokenCleared": {
+            "type": "boolean"
+          },
+          "merged": {
+            "type": "boolean"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/CartMergeWarning"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "CartMergeWarning": {
+        "properties": {
+          "lineId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "requestedQuantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "retainedQuantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CartResponse": {
+        "description": "Server-authoritative cart snapshot with estimated preview totals and warnings.",
+        "properties": {
+          "appliedCouponCode": {
+            "type": "string"
+          },
+          "cartId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "coupon": {
+            "$ref": "#/components/schemas/CartCouponEvaluationSummary"
+          },
+          "discountTotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "estimatedGrandTotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "estimatedTaxTotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "gstRegistrationType": {
+            "type": "string"
+          },
+          "guestCart": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CartItemResponse"
+            },
+            "type": "array"
+          },
+          "merchandiseSubtotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "pricingAuthoritativeEstimate": {
+            "type": "boolean"
+          },
+          "pricingMode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "totalUnits": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/CartWarningView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "CartSelectionView": {
+        "description": "Validated add-on selection rendered inside a cart item response.",
+        "properties": {
+          "addonId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "componentVariantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "labelSnapshot": {
+            "type": "string"
+          },
+          "normalizedValue": {
+            "type": "string"
+          },
+          "type": {
+            "enum": ["TEXT", "NUMBER", "OPTION_COMPONENT"],
+            "type": "string"
+          },
+          "unitPriceDeltaPaise": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CartWarningView": {
+        "description": "Machine-readable non-fatal cart advisory/merge warning.",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "requestedQuantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "retainedQuantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
           }
         },
         "type": "object"
@@ -2009,6 +2346,27 @@
         },
         "type": "object"
       },
+      "Money": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "negative": {
+            "type": "boolean"
+          },
+          "positive": {
+            "type": "boolean"
+          },
+          "zero": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "PackageDimensionsDto": {
         "description": "Physical parcel dimensions in explicit engineering units.",
         "properties": {
@@ -3285,6 +3643,9 @@
           "authenticated": {
             "type": "boolean"
           },
+          "cartMerge": {
+            "$ref": "#/components/schemas/CartMergeSummary"
+          },
           "csrfToken": {
             "type": "string"
           },
@@ -4200,6 +4561,19 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "UpdateCartItemQuantityRequest": {
+        "description": "Quantity-only update for an existing cart line (configuration edits replace the line).",
+        "properties": {
+          "quantity": {
+            "format": "int32",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": ["quantity"],
         "type": "object"
       },
       "UpdateCategoryRequest": {
@@ -5623,6 +5997,220 @@
         },
         "summary": "List authorized merchant workspaces for the authenticated merchant session",
         "tags": ["Authentication"]
+      }
+    },
+    "/api/v1/cart": {
+      "delete": {
+        "operationId": "clearCart",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Clear all line items and any coupon from the active cart",
+        "tags": ["Shopping Cart"]
+      },
+      "get": {
+        "operationId": "getCart",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Get active shopping cart with server pricing preview and availability status",
+        "tags": ["Shopping Cart"]
+      }
+    },
+    "/api/v1/cart/coupon": {
+      "delete": {
+        "operationId": "removeCoupon",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Remove the associated coupon code from the cart",
+        "tags": ["Shopping Cart"]
+      },
+      "put": {
+        "operationId": "applyCoupon",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyCartCouponRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Apply a coupon code to the cart preview (rate-limited, consumes no capacity)",
+        "tags": ["Shopping Cart"]
+      }
+    },
+    "/api/v1/cart/items": {
+      "post": {
+        "operationId": "addItem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddCartItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Add a configured variant to the active cart (accumulating identical configurations)",
+        "tags": ["Shopping Cart"]
+      }
+    },
+    "/api/v1/cart/items/{itemId}": {
+      "delete": {
+        "operationId": "removeItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Remove a line item from the active cart",
+        "tags": ["Shopping Cart"]
+      },
+      "patch": {
+        "operationId": "updateItemQuantity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCartItemQuantityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Quantity-only update for an existing cart line (requires If-Match cart ETag)",
+        "tags": ["Shopping Cart"]
+      }
+    },
+    "/api/v1/cart/merge": {
+      "post": {
+        "operationId": "retryMerge",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retry or apply guest cookie cart merge into the authenticated shopper account cart",
+        "tags": ["Shopping Cart"]
       }
     },
     "/api/v1/merchant/addons": {
@@ -9708,6 +10296,10 @@
     {
       "description": "Tenant-scoped store profile and India GST registration settings",
       "name": "Merchant Settings"
+    },
+    {
+      "description": "Tenant-scoped guest and authenticated shopping cart operations, pricing preview, and coupons",
+      "name": "Shopping Cart"
     },
     {
       "description": "Tenant-scoped inventory balances, stock movements, manual adjustments, thresholds, and locations",

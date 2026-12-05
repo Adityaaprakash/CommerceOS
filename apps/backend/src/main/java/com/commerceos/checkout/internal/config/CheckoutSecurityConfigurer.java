@@ -17,7 +17,9 @@ public class CheckoutSecurityConfigurer {
     @Bean
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     SecurityChainContribution checkoutHttpSecurityContribution() {
-        return http -> http.authorizeHttpRequests(auth -> auth.requestMatchers(
+        return http -> http.authorizeHttpRequests(auth -> auth.requestMatchers("/api/v1/cart", "/api/v1/cart/**")
+                .permitAll()
+                .requestMatchers(
                         "/api/v1/merchant/tax-rules",
                         "/api/v1/merchant/tax-rules/**",
                         "/api/v1/merchant/coupons",
