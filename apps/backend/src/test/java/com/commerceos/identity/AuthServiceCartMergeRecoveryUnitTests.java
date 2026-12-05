@@ -63,8 +63,9 @@ class AuthServiceCartMergeRecoveryUnitTests {
         RedisAuthRateLimiter rateLimiter = mock(RedisAuthRateLimiter.class);
         AuthEmailDeliveryPort email = mock(AuthEmailDeliveryPort.class);
         IdentityAuditHelper audit = mock(IdentityAuditHelper.class);
-        String hmacKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        AuthProperties props = new AuthProperties(hmacKey, hmacKey, null, null, null, null, null, null, null);
+        String hmacKey = "test-key-";
+        AuthProperties props =
+                new AuthProperties(hmacKey.repeat(8), hmacKey.repeat(8), null, null, null, null, null, null, null);
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);
         PlatformTransactionManager txMgr = mock(PlatformTransactionManager.class);
         when(txMgr.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
