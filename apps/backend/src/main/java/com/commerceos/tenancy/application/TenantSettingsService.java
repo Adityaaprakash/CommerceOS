@@ -179,6 +179,7 @@ public class TenantSettingsService {
                 fiscalSeries,
                 current.shippingSettingsVersion(),
                 reservationTtl,
+                request.codEnabled() == null ? current.codEnabled() : request.codEnabled(),
                 current.version() + 1,
                 current.createdAt(),
                 now);
@@ -380,6 +381,7 @@ public class TenantSettingsService {
         diff.put("taxInclusivePricing", after.taxInclusivePricing());
         diff.put("fiscalSeries", after.fiscalSeries());
         diff.put("reservationTtlMinutes", after.reservationTtlMinutes());
+        diff.put("codEnabled", after.codEnabled());
         diff.put("version", after.version());
 
         auditRecorder.recordTenant(new TenantAuditEntry(
@@ -410,6 +412,7 @@ public class TenantSettingsService {
                 s.fiscalSeries(),
                 s.shippingSettingsVersion(),
                 s.reservationTtlMinutes(),
+                s.codEnabled(),
                 s.version(),
                 s.updatedAt());
     }

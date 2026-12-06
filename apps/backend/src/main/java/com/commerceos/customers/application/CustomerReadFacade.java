@@ -1,6 +1,7 @@
 package com.commerceos.customers.application;
 
 import com.commerceos.customers.domain.CustomerAddressRecord;
+import com.commerceos.customers.domain.CustomerInputPolicy;
 import com.commerceos.customers.domain.CustomerRecord;
 import com.commerceos.customers.domain.GuestOrderLinkingPolicy;
 import com.commerceos.customers.domain.GuestOrderLinkingPolicy.LinkingEvaluation;
@@ -8,7 +9,10 @@ import com.commerceos.customers.internal.persistence.CustomerAddressJdbcReposito
 import com.commerceos.customers.internal.persistence.CustomerJdbcRepository;
 import com.commerceos.identity.application.ShopperIdentityPort;
 import com.commerceos.identity.application.ShopperIdentityPort.ShopperIdentityView;
+import com.commerceos.shared.error.CommerceOsException;
+import com.commerceos.shared.error.FieldViolation;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
+import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -59,6 +63,26 @@ public class CustomerReadFacade {
             String postalCode,
             String country) {}
 
+    /** Validates an unregistered guest address using the same policy as saved addresses. */
+    public AddressSnapshotData validateGuestAddress(AddressSnapshotData raw) {
+        if (raw == null || raw.addressId() != null || raw.customerId() != null) {
+            throw CommerceOsException.validationFailed("Invalid guest address.", java.util.List.of());
+        }
+        java.util.List<FieldViolation> errors = new ArrayList<>();
+        String name = CustomerInputPolicy.normalizeRecipientName(raw.recipientName(), "/recipientName", errors);
+        String phone = CustomerInputPolicy.normalizePhone(raw.phone(), "/phone", true, errors);
+        String line1 = CustomerInputPolicy.normalizeAddressLine(raw.line1(), "/line1", "Address line 1", true, errors);
+        String line2 = CustomerInputPolicy.normalizeAddressLine(raw.line2(), "/line2", "Address line 2", false, errors);
+        String city = CustomerInputPolicy.normalizeCity(raw.city(), "/city", errors);
+        String state = CustomerInputPolicy.normalizeStateCode(raw.stateCode(), "/stateCode", errors);
+        String postal = CustomerInputPolicy.normalizePostalCode(raw.postalCode(), "/postalCode", errors);
+        String country = CustomerInputPolicy.normalizeCountryCode(raw.country(), "/country", errors);
+        if (!errors.isEmpty()) {
+            throw CommerceOsException.validationFailed("Invalid guest address.", errors);
+        }
+        return new AddressSnapshotData(null, null, name, phone, line1, line2, city, state, postal, country);
+    }
+
     public record GuestOrderLinkDecision(
             boolean eligible,
             GuestOrderLinkingPolicy.RejectionReason reason,
@@ -84,6 +108,14 @@ public class CustomerReadFacade {
                     && identityOpt.get().emailVerified();
             return Optional.of(toSummary(customer, verified));
         });
+    }
+
+    public boolean isActiveShopper(UUID tenantId, UUID shopperIdentityId) {
+        return shopperIdentityId != null
+                && shopperIdentityPort
+                        .findShopperById(tenantId, shopperIdentityId)
+                        .map(ShopperIdentityView::active)
+                        .orElse(false);
     }
 
     public Optional<CustomerCheckoutSummary> findCustomerById(UUID tenantId, UUID customerId) {

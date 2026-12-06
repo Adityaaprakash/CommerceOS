@@ -236,7 +236,7 @@ public class ShippingZoneService {
         ShippingPostalPolicy.validate(values);
     }
 
-    private static void validateRates(ShippingRatePolicy.Method method, JsonNode rates) {
+    static void validateRates(ShippingRatePolicy.Method method, JsonNode rates) {
         if (method == null) {
             throw new IllegalArgumentException();
         }
@@ -267,7 +267,7 @@ public class ShippingZoneService {
         ShippingRatePolicy.validateSlabs(parsed);
     }
 
-    private static void validateCod(JsonNode cod) {
+    static void validateCod(JsonNode cod) {
         requireKeys(cod, Set.of("enabled", "feePaise", "minimumPaise", "maximumPaise", "allowCustomItems"));
         for (String key : List.of("enabled", "allowCustomItems")) {
             if (cod.has(key) && !cod.get(key).isBoolean()) {

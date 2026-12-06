@@ -324,7 +324,7 @@ public class TenancyJdbcRepository {
                                grievance_officer_name, grievance_officer_contact,
                                gst_registration_type, gstin, registered_state_code,
                                tax_inclusive_pricing, fiscal_series, shipping_settings_version,
-                               reservation_ttl_minutes, version, created_at, updated_at
+                               reservation_ttl_minutes, cod_enabled, version, created_at, updated_at
                         FROM public.tenant_settings
                         WHERE tenant_id = :tenantId
                         """)
@@ -341,7 +341,7 @@ public class TenancyJdbcRepository {
                                grievance_officer_name, grievance_officer_contact,
                                gst_registration_type, gstin, registered_state_code,
                                tax_inclusive_pricing, fiscal_series, shipping_settings_version,
-                               reservation_ttl_minutes, version, created_at, updated_at
+                               reservation_ttl_minutes, cod_enabled, version, created_at, updated_at
                         FROM public.tenant_settings
                         WHERE tenant_id = :tenantId
                         FOR UPDATE
@@ -367,6 +367,7 @@ public class TenancyJdbcRepository {
                             tax_inclusive_pricing = :taxInclusivePricing,
                             fiscal_series = :fiscalSeries,
                             reservation_ttl_minutes = :reservationTtlMinutes,
+                            cod_enabled = :codEnabled,
                             version = version + 1,
                             updated_at = :updatedAt
                         WHERE tenant_id = :tenantId
@@ -384,6 +385,7 @@ public class TenancyJdbcRepository {
                 .param("taxInclusivePricing", updated.taxInclusivePricing())
                 .param("fiscalSeries", updated.fiscalSeries())
                 .param("reservationTtlMinutes", updated.reservationTtlMinutes())
+                .param("codEnabled", updated.codEnabled())
                 .param("updatedAt", toUtcOffset(updated.updatedAt()))
                 .param("expectedVersion", expectedVersion)
                 .update();
@@ -716,6 +718,7 @@ public class TenancyJdbcRepository {
                 rs.getString("fiscal_series"),
                 rs.getLong("shipping_settings_version"),
                 rs.getInt("reservation_ttl_minutes"),
+                rs.getBoolean("cod_enabled"),
                 rs.getLong("version"),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant(),
                 rs.getObject("updated_at", OffsetDateTime.class).toInstant());

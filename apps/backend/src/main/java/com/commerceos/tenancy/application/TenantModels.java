@@ -144,6 +144,7 @@ public final class TenantModels {
             String fiscalSeries,
             long shippingSettingsVersion,
             int reservationTtlMinutes,
+            boolean codEnabled,
             long version,
             Instant createdAt,
             Instant updatedAt) {}

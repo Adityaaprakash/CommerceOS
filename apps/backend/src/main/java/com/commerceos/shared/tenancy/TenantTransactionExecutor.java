@@ -21,6 +21,9 @@ public interface TenantTransactionExecutor {
      */
     <T> T executeInTenantRepeatableReadTransaction(UUID tenantId, Supplier<T> action);
 
+    /** Write-capable repeatable-read transaction; rejects an outer transaction with weaker isolation. */
+    <T> T executeInTenantWriteRepeatableReadTransaction(UUID tenantId, Supplier<T> action);
+
     <T> T executeInNewTenantTransaction(UUID tenantId, Supplier<T> action);
 
     void executeInNewTenantTransactionWithoutResult(UUID tenantId, Runnable action);

@@ -2169,6 +2169,9 @@
       "MerchantSettingsResponse": {
         "description": "Tenant-scoped merchant workspace and India GST registration settings.",
         "properties": {
+          "codEnabled": {
+            "type": "boolean"
+          },
           "fiscalSeries": {
             "type": "string"
           },
@@ -4939,6 +4942,9 @@
             "type": "boolean"
           },
           "clearRegisteredStateCode": {
+            "type": "boolean"
+          },
+          "codEnabled": {
             "type": "boolean"
           },
           "fiscalSeries": {

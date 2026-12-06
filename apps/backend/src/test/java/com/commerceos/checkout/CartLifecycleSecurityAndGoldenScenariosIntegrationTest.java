@@ -1,6 +1,7 @@
 package com.commerceos.checkout;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -14,6 +15,8 @@ import com.commerceos.CommerceOsApplication;
 import com.commerceos.catalog.domain.ProductTaxClass;
 import com.commerceos.checkout.application.CartReadFacade;
 import com.commerceos.checkout.application.CartReadFacade.CheckoutCartSnapshot;
+import com.commerceos.checkout.application.CheckoutContextService;
+import com.commerceos.checkout.application.CheckoutWeightCalculator;
 import com.commerceos.checkout.application.CouponDtos.CreateCouponRequest;
 import com.commerceos.checkout.application.CouponDtos.PromotionRuleDto;
 import com.commerceos.checkout.application.CouponService;
@@ -23,6 +26,7 @@ import com.commerceos.checkout.domain.PromotionRuleType;
 import com.commerceos.checkout.internal.config.CheckoutProperties;
 import com.commerceos.checkout.internal.config.GuestCartCookieHelper;
 import com.commerceos.customers.application.CustomerDtos.ProcessPrivacyRequest;
+import com.commerceos.customers.application.CustomerReadFacade.AddressSnapshotData;
 import com.commerceos.customers.application.PrivacyRequestService;
 import com.commerceos.customers.domain.PrivacyProcessingAction;
 import com.commerceos.isolation.IsolationTestSupport;
@@ -36,6 +40,7 @@ import com.commerceos.shared.security.AuthAudience;
 import com.commerceos.shared.security.AuthSessionState;
 import com.commerceos.shared.security.AuthenticatedActor;
 import com.commerceos.shared.security.ShopperCartLoginMergePort;
+import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -125,6 +130,21 @@ class CartLifecycleSecurityAndGoldenScenariosIntegrationTest {
     private CartReadFacade cartReadFacade;
 
     @Autowired
+    private CheckoutContextService checkoutContextService;
+
+    @Autowired
+    private CheckoutWeightCalculator checkoutWeightCalculator;
+
+    @Autowired
+    private com.commerceos.checkout.application.CheckoutShippingCalculationService shippingCalculation;
+
+    @Autowired
+    private com.commerceos.tenancy.application.TenantSettingsService tenantSettingsService;
+
+    @Autowired
+    private TenantTransactionExecutor tenantTx;
+
+    @Autowired
     private ShopperCartLoginMergePort loginMergePort;
 
     @Autowired
@@ -156,6 +176,845 @@ class CartLifecycleSecurityAndGoldenScenariosIntegrationTest {
         IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
         scenario = suite.provisionDualTenantScenario("shared.shopper@commerceos.test");
         kitCatalog = seedDualStoreCatalog(scenario);
+    }
+
+    @Test
+    void checkoutShippingCalculationUsesTrustedGuestSnapshot() throws Exception {
+        StoreFixture kit = scenario.kitroom();
+        UUID tenant = kit.tenantId();
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "INSERT INTO public.shipping_zones(id,tenant_id,name,postal_rules,method,rate_rules,cod_rules,active,version,created_at,updated_at) VALUES (:id,:tenant,'zone','{\"pins\":[\"560001\"]}'::jsonb,'FLAT','{\"flatChargePaise\":125}'::jsonb,'{}'::jsonb,true,1,now(),now())")
+                    .param("id", UUID.randomUUID())
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        CsrfTokenBundle csrf = suite.fetchCsrf(kit.storefrontOrigin(), kit);
+        Cookie cookie = addAsGuest(
+                kit,
+                csrf,
+                null,
+                kitCatalog.jerseyVarId(),
+                2,
+                List.of(Map.of("addonId", kitCatalog.patchAddonId(), "inputValue", "SELECTED")));
+        var cart = cartReadFacade
+                .findActiveCartSnapshot(tenant, null, cookie.getValue())
+                .orElseThrow();
+        var address = new AddressSnapshotData(
+                null, null, "Recipient", "9876543210", "1 Road", null, "Bengaluru", "KA", "560001", "IN");
+        var calculated =
+                shippingCalculation.calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address);
+        assertThat(calculated.weightGrams()).isEqualTo(1000);
+        assertThat(calculated.shippingBeforeDiscountPaise()).isEqualTo(125);
+        assertThat(calculated.shippingDiscountPaise()).isZero();
+        assertThat(calculated.shippingAfterDiscountPaise()).isEqualTo(125);
+        assertThat(calculated.merchandise().authoritative()).isTrue();
+        long basis = calculated.merchandise().configuredMerchandiseSubtotal().amountMinor()
+                - calculated.merchandise().totalDiscount().amountMinor();
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.shipping_zones SET rate_rules=jsonb_build_object('flatChargePaise',125,'freeShippingThresholdPaise',:threshold) WHERE tenant_id=:tenant")
+                    .param("threshold", basis + 1)
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        assertThat(shippingCalculation
+                        .calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address)
+                        .shippingAfterDiscountPaise())
+                .isEqualTo(125);
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.shipping_zones SET rate_rules=jsonb_build_object('flatChargePaise',125,'freeShippingThresholdPaise',:threshold) WHERE tenant_id=:tenant")
+                    .param("threshold", basis)
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        assertThat(shippingCalculation
+                        .calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address)
+                        .shippingAfterDiscountPaise())
+                .isZero();
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.shipping_zones SET method='WEIGHT_SLAB', rate_rules=jsonb_build_object('slabs',jsonb_build_array(jsonb_build_object('minimumExclusiveGrams',0,'maximumInclusiveGrams',1000,'chargePaise',75),jsonb_build_object('minimumExclusiveGrams',1000,'maximumInclusiveGrams',2000,'chargePaise',150))) WHERE tenant_id=:tenant")
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        assertThat(shippingCalculation
+                        .calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address)
+                        .shippingAfterDiscountPaise())
+                .isEqualTo(75);
+        verifyUnsupportedWeight(tenant, cookie, cart.cartVersion(), address);
+        Instant now = IsolationTestSupport.currentTestSecond();
+        couponService.createCoupon(
+                merchantActor(scenario.kitroomOwner().userId()),
+                tenant,
+                new CreateCouponRequest(
+                        "FREESHIP",
+                        "Free shipping",
+                        null,
+                        CouponDiscountType.FREE_SHIPPING,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "INR",
+                        now.minus(1, ChronoUnit.HOURS),
+                        now.plus(2, ChronoUnit.DAYS),
+                        10,
+                        null,
+                        true,
+                        false,
+                        CouponStatus.ACTIVE,
+                        List.of()));
+        suite.mockMvc()
+                .perform(guestMutate(
+                        put("/api/v1/cart/coupon"),
+                        "PUT",
+                        "/api/v1/cart/coupon",
+                        kit,
+                        csrf,
+                        cookie,
+                        null,
+                        Map.of("couponCode", "FREESHIP")))
+                .andExpect(status().isOk());
+        var updatedCart = cartReadFacade
+                .findActiveCartSnapshot(tenant, null, cookie.getValue())
+                .orElseThrow();
+        var discounted = shippingCalculation.calculate(
+                tenant, null, cookie.getValue(), updatedCart.cartVersion(), null, address);
+        assertThat(discounted.shippingDiscountPaise()).isEqualTo(75);
+        assertThat(discounted.shippingAfterDiscountPaise()).isZero();
+        assertThat(discounted.merchandise().totalDiscount().amountMinor()).isZero();
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.shipping_zones SET rate_rules=jsonb_set(rate_rules, '{freeShippingThresholdPaise}', '0'::jsonb) WHERE tenant_id=:tenant")
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        var combined = shippingCalculation.calculate(
+                tenant, null, cookie.getValue(), updatedCart.cartVersion(), null, address);
+        assertThat(combined.shippingBeforeDiscountPaise()).isEqualTo(75);
+        assertThat(combined.shippingDiscountPaise()).isEqualTo(75);
+        assertThat(combined.merchandise().totalDiscount().amountMinor()).isZero();
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.shipping_zones SET rate_rules=rate_rules-'freeShippingThresholdPaise' WHERE tenant_id=:tenant")
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        assertThat(discounted.codFeePaise()).isZero();
+        verifyCodCalculation(tenant, cookie, updatedCart.cartVersion(), address);
+        verifyMerchandiseCoupons(kit, csrf, cookie, address);
+    }
+
+    private void verifyUnsupportedWeight(UUID tenant, Cookie cookie, long version, AddressSnapshotData address) {
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.shipping_zones SET rate_rules=jsonb_build_object('slabs',jsonb_build_array(jsonb_build_object('minimumExclusiveGrams',0,'maximumInclusiveGrams',999,'chargePaise',75))) WHERE tenant_id=:tenant")
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        assertThatThrownBy(() -> shippingCalculation.calculate(tenant, null, cookie.getValue(), version, null, address))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class)
+                .hasMessageContaining("not serviceable");
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.shipping_zones SET rate_rules=jsonb_build_object('slabs',jsonb_build_array(jsonb_build_object('minimumExclusiveGrams',0,'maximumInclusiveGrams',1000,'chargePaise',75),jsonb_build_object('minimumExclusiveGrams',1000,'maximumInclusiveGrams',2000,'chargePaise',150))) WHERE tenant_id=:tenant")
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+    }
+
+    private void verifyMerchandiseCoupons(
+            StoreFixture kit, CsrfTokenBundle csrf, Cookie cookie, AddressSnapshotData address) throws Exception {
+        UUID tenant = kit.tenantId();
+        Instant now = IsolationTestSupport.currentTestSecond();
+        var owner = merchantActor(scenario.kitroomOwner().userId());
+        for (var type : List.of(CouponDiscountType.FIXED, CouponDiscountType.PERCENTAGE)) {
+            String code = type == CouponDiscountType.FIXED ? "CHECKFIX" : "CHECKPCT";
+            couponService.createCoupon(
+                    owner,
+                    tenant,
+                    new CreateCouponRequest(
+                            code,
+                            code,
+                            null,
+                            type,
+                            type == CouponDiscountType.FIXED ? 10000L : null,
+                            type == CouponDiscountType.PERCENTAGE ? 1000 : null,
+                            null,
+                            null,
+                            "INR",
+                            now.minus(1, ChronoUnit.HOURS),
+                            now.plus(2, ChronoUnit.DAYS),
+                            10,
+                            null,
+                            true,
+                            false,
+                            CouponStatus.ACTIVE,
+                            List.of()));
+            suite.mockMvc()
+                    .perform(guestMutate(
+                            put("/api/v1/cart/coupon"),
+                            "PUT",
+                            "/api/v1/cart/coupon",
+                            kit,
+                            csrf,
+                            cookie,
+                            null,
+                            Map.of("couponCode", code)))
+                    .andExpect(status().isOk());
+            var cart = cartReadFacade
+                    .findActiveCartSnapshot(tenant, null, cookie.getValue())
+                    .orElseThrow();
+            var result =
+                    shippingCalculation.calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address);
+            long subtotal = result.merchandise().configuredMerchandiseSubtotal().amountMinor();
+            long expected = type == CouponDiscountType.FIXED
+                    ? 10000L
+                    : java.math.BigDecimal.valueOf(subtotal)
+                            .multiply(java.math.BigDecimal.valueOf(1000))
+                            .divide(java.math.BigDecimal.valueOf(10000), 0, java.math.RoundingMode.HALF_UP)
+                            .longValueExact();
+            assertThat(result.merchandise().totalDiscount().amountMinor()).isEqualTo(expected);
+            assertThat(result.shippingAfterDiscountPaise()).isEqualTo(75);
+        }
+        verifyCalculationSnapshot(tenant, cookie, address);
+        verifyTaxAndCartSnapshots(tenant, cookie, address);
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            assertThat(jdbcClient
+                            .sql("SELECT count(*) FROM public.coupon_redemptions WHERE tenant_id=:tenant")
+                            .param("tenant", tenant)
+                            .query(Long.class)
+                            .single())
+                    .isZero();
+            assertThat(jdbcClient
+                            .sql(
+                                    "SELECT coalesce(sum(reserved_count + redeemed_count),0) FROM public.coupon_counters WHERE tenant_id=:tenant")
+                            .param("tenant", tenant)
+                            .query(Long.class)
+                            .single())
+                    .isZero();
+            assertThat(jdbcClient
+                            .sql("SELECT coalesce(sum(on_hand),0) FROM public.inventory_items WHERE tenant_id=:tenant")
+                            .param("tenant", tenant)
+                            .query(Long.class)
+                            .single())
+                    .isEqualTo(60L);
+            assertThat(jdbcClient
+                            .sql(
+                                    "SELECT coalesce(sum(reserved + allocated),0) FROM public.inventory_items WHERE tenant_id=:tenant")
+                            .param("tenant", tenant)
+                            .query(Long.class)
+                            .single())
+                    .isZero();
+            return null;
+        });
+    }
+
+    private void verifyCalculationSnapshot(UUID tenant, Cookie cookie, AddressSnapshotData address) {
+        var currentCart = cartReadFacade
+                .findActiveCartSnapshot(tenant, null, cookie.getValue())
+                .orElseThrow();
+        tenantTx.executeInTenantWriteRepeatableReadTransaction(tenant, () -> {
+            assertThat(shippingCalculation
+                            .calculate(tenant, null, cookie.getValue(), currentCart.cartVersion(), null, address)
+                            .coupon()
+                            .normalizedCode())
+                    .isEqualTo("CHECKPCT");
+            return null;
+        });
+        assertThatThrownBy(() -> suite.executeInTrustedTenantTx(
+                        tenant,
+                        () -> shippingCalculation.calculate(
+                                tenant, null, cookie.getValue(), currentCart.cartVersion(), null, address)))
+                .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+        tenantTx.executeInTenantWriteRepeatableReadTransaction(tenant, () -> {
+            var first = shippingCalculation.calculate(
+                    tenant, null, cookie.getValue(), currentCart.cartVersion(), null, address);
+            java.util.concurrent.CompletableFuture.runAsync(() -> suite.executeInTrustedTenantTx(tenant, () -> {
+                        jdbcClient
+                                .sql(
+                                        "UPDATE public.shipping_zones SET method='FLAT', rate_rules=jsonb_build_object('flatChargePaise',321) WHERE tenant_id=:tenant")
+                                .param("tenant", tenant)
+                                .update();
+                        jdbcClient
+                                .sql(
+                                        "UPDATE public.product_variants SET price_paise=price_paise+1000 WHERE tenant_id=:tenant AND id=:variant")
+                                .param("tenant", tenant)
+                                .param("variant", kitCatalog.jerseyVarId())
+                                .update();
+                        jdbcClient
+                                .sql(
+                                        "UPDATE public.coupons SET discount_rate_bps=2000 WHERE tenant_id=:tenant AND normalized_code='CHECKPCT'")
+                                .param("tenant", tenant)
+                                .update();
+                        return null;
+                    }))
+                    .orTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                    .join();
+            var second = shippingCalculation.calculate(
+                    tenant, null, cookie.getValue(), currentCart.cartVersion(), null, address);
+            assertThat(second.shippingBeforeDiscountPaise()).isEqualTo(first.shippingBeforeDiscountPaise());
+            assertThat(second.merchandise().configuredMerchandiseSubtotal())
+                    .isEqualTo(first.merchandise().configuredMerchandiseSubtotal());
+            assertThat(second.merchandise().totalDiscount())
+                    .isEqualTo(first.merchandise().totalDiscount());
+            assertThat(second.merchandise().taxInclusivePricing())
+                    .isEqualTo(first.merchandise().taxInclusivePricing());
+            assertThat(second.context().cart().cartVersion())
+                    .isEqualTo(first.context().cart().cartVersion());
+            return null;
+        });
+        var changed = shippingCalculation.calculate(
+                tenant, null, cookie.getValue(), currentCart.cartVersion(), null, address);
+        assertThat(changed.shippingBeforeDiscountPaise()).isEqualTo(321);
+    }
+
+    private void verifyTaxAndCartSnapshots(UUID tenant, Cookie cookie, AddressSnapshotData address) {
+        var cart = cartReadFacade
+                .findActiveCartSnapshot(tenant, null, cookie.getValue())
+                .orElseThrow();
+        tenantTx.executeInTenantWriteRepeatableReadTransaction(tenant, () -> {
+            var first =
+                    shippingCalculation.calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address);
+            java.util.concurrent.CompletableFuture.runAsync(() -> suite.executeInTrustedTenantTx(tenant, () -> {
+                        jdbcClient
+                                .sql(
+                                        "UPDATE public.tenant_settings SET tax_inclusive_pricing=false WHERE tenant_id=:tenant")
+                                .param("tenant", tenant)
+                                .update();
+                        return null;
+                    }))
+                    .orTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                    .join();
+            var second =
+                    shippingCalculation.calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address);
+            assertThat(second.merchandise().taxInclusivePricing())
+                    .isEqualTo(first.merchandise().taxInclusivePricing());
+            return null;
+        });
+        assertThat(shippingCalculation
+                        .calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address)
+                        .merchandise()
+                        .taxInclusivePricing())
+                .isFalse();
+        tenantTx.executeInTenantWriteRepeatableReadTransaction(tenant, () -> {
+            var first =
+                    shippingCalculation.calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address);
+            java.util.concurrent.CompletableFuture.runAsync(() -> suite.executeInTrustedTenantTx(tenant, () -> {
+                        jdbcClient
+                                .sql("UPDATE public.carts SET version=version+1 WHERE tenant_id=:tenant AND id=:cart")
+                                .param("tenant", tenant)
+                                .param("cart", cart.cartId())
+                                .update();
+                        return null;
+                    }))
+                    .orTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                    .join();
+            var second =
+                    shippingCalculation.calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address);
+            assertThat(second.context().cart().cartVersion())
+                    .isEqualTo(first.context().cart().cartVersion());
+            return null;
+        });
+        assertThatThrownBy(() -> shippingCalculation.calculate(
+                        tenant, null, cookie.getValue(), cart.cartVersion(), null, address))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class);
+        var changed = cartReadFacade
+                .findActiveCartSnapshot(tenant, null, cookie.getValue())
+                .orElseThrow();
+        assertThat(shippingCalculation
+                        .calculate(tenant, null, cookie.getValue(), changed.cartVersion(), null, address)
+                        .context()
+                        .cart()
+                        .cartVersion())
+                .isEqualTo(changed.cartVersion());
+    }
+
+    private void verifyCodCalculation(UUID tenant, Cookie cookie, long cartVersion, AddressSnapshotData address) {
+        var cod = com.commerceos.checkout.application.CheckoutShippingCalculationService.PaymentMethod.COD;
+        assertThatThrownBy(() ->
+                        shippingCalculation.calculate(tenant, null, cookie.getValue(), cartVersion, null, address, cod))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class);
+        var owner = merchantActor(scenario.kitroomOwner().userId());
+        var settings = tenantSettingsService.getSettings(owner, tenant);
+        tenantSettingsService.updateSettings(
+                owner,
+                tenant,
+                settings.version(),
+                new com.commerceos.tenancy.application.TenantSettingsDtos.UpdateMerchantSettingsRequest(
+                        null, null, null, null, null, null, null, null, null, null, null, null, null, true));
+        assertThatThrownBy(() ->
+                        shippingCalculation.calculate(tenant, null, cookie.getValue(), cartVersion, null, address, cod))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class);
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.shipping_zones SET cod_rules=jsonb_build_object('enabled',true,'feePaise',4900,'allowCustomItems',true) WHERE tenant_id=:tenant")
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        var codResult = shippingCalculation.calculate(tenant, null, cookie.getValue(), cartVersion, null, address, cod);
+        assertThat(codResult.codEligible()).isTrue();
+        assertThat(codResult.codFeePaise()).isEqualTo(4900);
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.shipping_zones SET cod_rules=jsonb_build_object('enabled',true,'feePaise',4900,'allowCustomItems',true,'minimumPaise',9000000000) WHERE tenant_id=:tenant")
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        assertThatThrownBy(() ->
+                        shippingCalculation.calculate(tenant, null, cookie.getValue(), cartVersion, null, address, cod))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class);
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.shipping_zones SET cod_rules=jsonb_build_object('enabled',true,'feePaise',4900,'allowCustomItems',true) WHERE tenant_id=:tenant")
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql("UPDATE public.products SET cod_allowed=false WHERE tenant_id=:tenant AND id=:product")
+                    .param("tenant", tenant)
+                    .param("product", kitCatalog.jerseyProdId())
+                    .update();
+            return null;
+        });
+        assertThatThrownBy(() ->
+                        shippingCalculation.calculate(tenant, null, cookie.getValue(), cartVersion, null, address, cod))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class);
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql("UPDATE public.products SET cod_allowed=true WHERE tenant_id=:tenant AND id=:product")
+                    .param("tenant", tenant)
+                    .param("product", kitCatalog.jerseyProdId())
+                    .update();
+            return null;
+        });
+        assertThat(shippingCalculation
+                        .calculate(tenant, null, cookie.getValue(), cartVersion, null, address)
+                        .codFeePaise())
+                .isZero();
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.shipping_zones SET cod_rules=jsonb_build_object('enabled',true,'feePaise',4900,'allowCustomItems',false) WHERE tenant_id=:tenant")
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        assertThatThrownBy(() ->
+                        shippingCalculation.calculate(tenant, null, cookie.getValue(), cartVersion, null, address, cod))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class);
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.shipping_zones SET cod_rules=jsonb_build_object('enabled',true,'feePaise',4900,'allowCustomItems',true,'maximumPaise',1) WHERE tenant_id=:tenant")
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        assertThatThrownBy(() ->
+                        shippingCalculation.calculate(tenant, null, cookie.getValue(), cartVersion, null, address, cod))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class);
+    }
+
+    @Test
+    void checkoutContextEnforcesGuestOwnershipStockAndTransactionIsolation() throws Exception {
+        StoreFixture kit = scenario.kitroom();
+        UUID tenant = kit.tenantId();
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "INSERT INTO public.shipping_zones(id,tenant_id,name,postal_rules,method,rate_rules,cod_rules,active,version,created_at,updated_at) VALUES (:id,:tenant,'zone','{\"pins\":[\"560001\"]}'::jsonb,'FLAT','{\"flatChargePaise\":1}'::jsonb,'{}'::jsonb,true,1,now(),now())")
+                    .param("id", UUID.randomUUID())
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        CsrfTokenBundle csrf = suite.fetchCsrf(kit.storefrontOrigin(), kit);
+        Cookie cookie = addAsGuest(
+                kit,
+                csrf,
+                null,
+                kitCatalog.jerseyVarId(),
+                2,
+                List.of(Map.of("addonId", kitCatalog.patchAddonId(), "inputValue", "SELECTED")));
+        var snapshot = cartReadFacade
+                .findActiveCartSnapshot(tenant, null, cookie.getValue())
+                .orElseThrow();
+        var address = new AddressSnapshotData(
+                null, null, "Recipient", "9876543210", "1 Road", null, "Bengaluru", "KA", "560001", "IN");
+        var context =
+                checkoutContextService.resolve(tenant, null, cookie.getValue(), snapshot.cartVersion(), null, address);
+        assertThat(context.cart().cartId()).isEqualTo(snapshot.cartId());
+        assertThat(context.origin().id()).isEqualTo(kitCatalog.locationId());
+        assertThat(context.shippingRules().flatChargePaise()).isEqualTo(1);
+        assertThat(checkoutWeightCalculator.calculate(context)).isEqualTo(1000);
+        assertThat(context.inventoryDemand())
+                .containsEntry(kitCatalog.jerseyVarId(), 2)
+                .containsEntry(kitCatalog.patchVarId(), 2);
+        assertThatThrownBy(() -> checkoutContextService.resolve(
+                        tenant, null, cookie.getValue(), snapshot.cartVersion() - 1, null, address))
+                .isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> checkoutContextService.resolve(
+                        scenario.loomcraft().tenantId(),
+                        null,
+                        cookie.getValue(),
+                        snapshot.cartVersion(),
+                        null,
+                        address))
+                .isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> suite.executeInTrustedTenantTx(
+                        tenant,
+                        () -> checkoutContextService.resolve(
+                                tenant, null, cookie.getValue(), snapshot.cartVersion(), null, address)))
+                .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+        var unserviceable = new AddressSnapshotData(
+                null, null, "Recipient", "9876543210", "1 Road", null, "Bengaluru", "KA", "560002", "IN");
+        assertThatThrownBy(() -> checkoutContextService.resolve(
+                        tenant, null, cookie.getValue(), snapshot.cartVersion(), null, unserviceable))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class);
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql("UPDATE public.stock_locations SET active=false WHERE tenant_id=:tenant AND id=:id")
+                    .param("tenant", tenant)
+                    .param("id", kitCatalog.locationId())
+                    .update();
+            return null;
+        });
+        assertThatThrownBy(() -> checkoutContextService.resolve(
+                        tenant, null, cookie.getValue(), snapshot.cartVersion(), null, address))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class)
+                .hasMessageContaining("Active stock origin is not configured");
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql("UPDATE public.stock_locations SET active=true WHERE tenant_id=:tenant AND id=:id")
+                    .param("tenant", tenant)
+                    .param("id", kitCatalog.locationId())
+                    .update();
+            return null;
+        });
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql("UPDATE public.inventory_items SET on_hand=1 WHERE tenant_id=:tenant AND variant_id=:variant")
+                    .param("tenant", tenant)
+                    .param("variant", kitCatalog.patchVarId())
+                    .update();
+            return null;
+        });
+        assertThatThrownBy(() -> checkoutContextService.resolve(
+                        tenant, null, cookie.getValue(), snapshot.cartVersion(), null, address))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class);
+    }
+
+    @Test
+    void checkoutContextRejectsEmptyAndUnavailableCartsAndJoinsWriteRepeatableRead() throws Exception {
+        StoreFixture kit = scenario.kitroom();
+        UUID tenant = kit.tenantId();
+        UUID zoneId = UUID.randomUUID();
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "INSERT INTO public.shipping_zones(id,tenant_id,name,postal_rules,method,rate_rules,cod_rules,active,version,created_at,updated_at) VALUES (:id,:tenant,'zone','{\"pins\":[\"560001\"]}'::jsonb,'FLAT','{\"flatChargePaise\":1}'::jsonb,'{}'::jsonb,true,1,now(),now())")
+                    .param("id", zoneId)
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        var csrf = suite.fetchCsrf(kit.storefrontOrigin(), kit);
+        Cookie cookie = addAsGuest(kit, csrf, null, kitCatalog.jerseyVarId(), 1, List.of());
+        var snapshot = cartReadFacade
+                .findActiveCartSnapshot(tenant, null, cookie.getValue())
+                .orElseThrow();
+        var address = new AddressSnapshotData(
+                null, null, "Recipient", "9876543210", "1 Road", null, "Bengaluru", "KA", "560001", "IN");
+        assertThatThrownBy(() -> tenantTx.executeInTenantWriteRepeatableReadTransaction(tenant, () -> {
+                    assertThat(jdbcClient
+                                    .sql("SHOW transaction_isolation")
+                                    .query(String.class)
+                                    .single())
+                            .isEqualTo("repeatable read");
+                    assertThat(jdbcClient
+                                    .sql("SHOW transaction_read_only")
+                                    .query(String.class)
+                                    .single())
+                            .isEqualTo("off");
+                    jdbcClient
+                            .sql("UPDATE public.shipping_zones SET name='temporary' WHERE tenant_id=:tenant AND id=:id")
+                            .param("tenant", tenant)
+                            .param("id", zoneId)
+                            .update();
+                    assertThat(checkoutContextService
+                                    .resolve(tenant, null, cookie.getValue(), snapshot.cartVersion(), null, address)
+                                    .shippingZoneId())
+                            .isEqualTo(zoneId);
+                    throw new IllegalStateException("rollback probe");
+                }))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("rollback probe");
+        String zoneName = suite.executeInTrustedTenantTx(
+                tenant,
+                () -> jdbcClient
+                        .sql("SELECT name FROM public.shipping_zones WHERE tenant_id=:tenant AND id=:id")
+                        .param("tenant", tenant)
+                        .param("id", zoneId)
+                        .query(String.class)
+                        .single());
+        assertThat(zoneName).isEqualTo("zone");
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql("UPDATE public.products SET status='ARCHIVED' WHERE tenant_id=:tenant AND id=:id")
+                    .param("tenant", tenant)
+                    .param("id", kitCatalog.jerseyProdId())
+                    .update();
+            return null;
+        });
+        assertThat(cartReadFacade
+                        .findActiveCartSnapshot(tenant, null, cookie.getValue())
+                        .orElseThrow()
+                        .unavailableLineCount())
+                .isEqualTo(1);
+        assertThatThrownBy(() -> checkoutContextService.resolve(
+                        tenant, null, cookie.getValue(), snapshot.cartVersion(), null, address))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class)
+                .hasMessageContaining("unavailable");
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql("DELETE FROM public.cart_items WHERE tenant_id=:tenant AND cart_id=:cart")
+                    .param("tenant", tenant)
+                    .param("cart", snapshot.cartId())
+                    .update();
+            return null;
+        });
+        assertThatThrownBy(() -> checkoutContextService.resolve(
+                        tenant, null, cookie.getValue(), snapshot.cartVersion(), null, address))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class)
+                .hasMessageContaining("empty");
+    }
+
+    @Test
+    void checkoutContextResolvesAccountAddressAndRejectsOtherCustomersAddress() throws Exception {
+        StoreFixture kit = scenario.kitroom();
+        UUID tenant = kit.tenantId();
+        ShopperSessionFixture shopper = scenario.kitroomShopper();
+        suite.mockMvc()
+                .perform(shopperMutate(
+                        post("/api/v1/cart/items"),
+                        "POST",
+                        "/api/v1/cart/items",
+                        kit,
+                        shopper,
+                        null,
+                        Map.of("variantId", kitCatalog.jerseyVarId(), "quantity", 1, "selections", List.of())))
+                .andExpect(status().isOk());
+        var cart = cartReadFacade
+                .findActiveCartSnapshot(tenant, shopper.userId(), null)
+                .orElseThrow();
+        UUID addressId = UUID.randomUUID();
+        UUID otherAddressId = UUID.randomUUID();
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            UUID otherCustomer = UUID.randomUUID();
+            jdbcClient
+                    .sql(
+                            "INSERT INTO public.customers(id,tenant_id,display_name,status,marketing_consent,version,created_at,updated_at) VALUES (:id,:tenant,'Other','ACTIVE',false,1,now(),now())")
+                    .param("id", otherCustomer)
+                    .param("tenant", tenant)
+                    .update();
+            for (var item : Map.of(addressId, cart.customerId(), otherAddressId, otherCustomer)
+                    .entrySet()) {
+                jdbcClient
+                        .sql(
+                                "INSERT INTO public.customer_addresses(id,tenant_id,customer_id,recipient_name,phone,line1,city,state_code,postal_code,country,default_flag,version,created_at,updated_at) VALUES (:id,:tenant,:customer,'Recipient','9876543210','1 Road','Bengaluru','KA','560001','IN',false,1,now(),now())")
+                        .param("id", item.getKey())
+                        .param("tenant", tenant)
+                        .param("customer", item.getValue())
+                        .update();
+            }
+            jdbcClient
+                    .sql(
+                            "INSERT INTO public.shipping_zones(id,tenant_id,name,postal_rules,method,rate_rules,cod_rules,active,version,created_at,updated_at) VALUES (:id,:tenant,'zone','{\"pins\":[\"560001\"]}'::jsonb,'FLAT','{\"flatChargePaise\":1}'::jsonb,'{}'::jsonb,true,1,now(),now())")
+                    .param("id", UUID.randomUUID())
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        var context =
+                checkoutContextService.resolve(tenant, shopper.userId(), null, cart.cartVersion(), addressId, null);
+        assertThat(context.destination().addressId()).isEqualTo(addressId);
+        var calculation =
+                shippingCalculation.calculate(tenant, shopper.userId(), null, cart.cartVersion(), addressId, null);
+        assertThat(calculation.context().cart().customerId()).isEqualTo(cart.customerId());
+        assertThat(calculation.shippingAfterDiscountPaise()).isEqualTo(1);
+        assertThatThrownBy(() -> shippingCalculation.calculate(
+                        tenant, shopper.userId(), null, cart.cartVersion(), otherAddressId, null))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class);
+        assertThatThrownBy(() -> checkoutContextService.resolve(
+                        tenant, shopper.userId(), null, cart.cartVersion(), otherAddressId, null))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class);
+        tenantTx.executeInTenantWriteRepeatableReadTransaction(tenant, () -> {
+            var first =
+                    shippingCalculation.calculate(tenant, shopper.userId(), null, cart.cartVersion(), addressId, null);
+            java.util.concurrent.CompletableFuture.runAsync(() -> suite.executeInTrustedTenantTx(tenant, () -> {
+                        jdbcClient
+                                .sql(
+                                        "UPDATE public.customer_addresses SET line1='2 Road', version=version+1 WHERE tenant_id=:tenant AND id=:address")
+                                .param("tenant", tenant)
+                                .param("address", addressId)
+                                .update();
+                        return null;
+                    }))
+                    .orTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                    .join();
+            var second =
+                    shippingCalculation.calculate(tenant, shopper.userId(), null, cart.cartVersion(), addressId, null);
+            assertThat(first.context().destination().line1()).isEqualTo("1 Road");
+            assertThat(second.context().destination().line1()).isEqualTo("1 Road");
+            return null;
+        });
+        assertThat(shippingCalculation
+                        .calculate(tenant, shopper.userId(), null, cart.cartVersion(), addressId, null)
+                        .context()
+                        .destination()
+                        .line1())
+                .isEqualTo("2 Road");
+        verifyCustomerRequiredCoupon(kit, shopper, addressId);
+        verifyCalculationVersusAnonymization(kit, shopper, addressId);
+    }
+
+    private void verifyCalculationVersusAnonymization(StoreFixture kit, ShopperSessionFixture shopper, UUID addressId)
+            throws Exception {
+        UUID tenant = kit.tenantId();
+        MvcResult request = suite.mockMvc()
+                .perform(suite.signedStorefrontPost(
+                        kit,
+                        "/api/v1/account/privacy-requests",
+                        shopper,
+                        Map.of("type", "DELETE", "operationKey", "checkout-delete")))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID requestId = UUID.fromString(jsonMapper
+                .readTree(request.getResponse().getContentAsString())
+                .path("id")
+                .asString());
+        var cart = cartReadFacade
+                .findActiveCartSnapshot(tenant, shopper.userId(), null)
+                .orElseThrow();
+        var actor = merchantActor(scenario.kitroomOwner().userId());
+        tenantTx.executeInTenantWriteRepeatableReadTransaction(tenant, () -> {
+            shippingCalculation.calculate(tenant, shopper.userId(), null, cart.cartVersion(), addressId, null);
+            Throwable failure = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                        try {
+                            suite.executeInTrustedTenantTx(tenant, () -> {
+                                jdbcClient
+                                        .sql("SET LOCAL lock_timeout = '500ms'")
+                                        .update();
+                                privacyRequestService.processForMerchant(
+                                        actor,
+                                        tenant,
+                                        requestId,
+                                        new ProcessPrivacyRequest(PrivacyProcessingAction.COMPLETE, "Erase shopper"));
+                                return null;
+                            });
+                            return (Throwable) null;
+                        } catch (Throwable ex) {
+                            return ex;
+                        }
+                    })
+                    .orTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                    .join();
+            assertThat(failure).isNotNull();
+            Throwable cause = failure;
+            while (cause != null && !(cause instanceof java.sql.SQLException)) {
+                cause = cause.getCause();
+            }
+            assertThat(cause).isInstanceOf(java.sql.SQLException.class);
+            assertThat(((java.sql.SQLException) cause).getSQLState()).isEqualTo("55P03");
+            return null;
+        });
+        privacyRequestService.processForMerchant(
+                actor, tenant, requestId, new ProcessPrivacyRequest(PrivacyProcessingAction.COMPLETE, "Erase shopper"));
+        assertThatThrownBy(() -> shippingCalculation.calculate(
+                        tenant, shopper.userId(), null, cart.cartVersion(), addressId, null))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class);
+    }
+
+    private void verifyCustomerRequiredCoupon(StoreFixture kit, ShopperSessionFixture shopper, UUID addressId)
+            throws Exception {
+        Instant now = IsolationTestSupport.currentTestSecond();
+        couponService.createCoupon(
+                merchantActor(scenario.kitroomOwner().userId()),
+                kit.tenantId(),
+                new CreateCouponRequest(
+                        "VERIFIED",
+                        "Verified customer",
+                        null,
+                        CouponDiscountType.FREE_SHIPPING,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "INR",
+                        now.minus(1, ChronoUnit.HOURS),
+                        now.plus(2, ChronoUnit.DAYS),
+                        10,
+                        null,
+                        true,
+                        true,
+                        CouponStatus.ACTIVE,
+                        List.of()));
+        var csrf = suite.fetchCsrf(kit.storefrontOrigin(), kit);
+        Cookie guest = addAsGuest(kit, csrf, null, kitCatalog.jerseyVarId(), 1, List.of());
+        suite.mockMvc()
+                .perform(guestMutate(
+                        put("/api/v1/cart/coupon"),
+                        "PUT",
+                        "/api/v1/cart/coupon",
+                        kit,
+                        csrf,
+                        guest,
+                        null,
+                        Map.of("couponCode", "VERIFIED")))
+                .andExpect(status().isConflict());
+        suite.mockMvc()
+                .perform(shopperMutate(
+                        put("/api/v1/cart/coupon"),
+                        "PUT",
+                        "/api/v1/cart/coupon",
+                        kit,
+                        shopper,
+                        null,
+                        Map.of("couponCode", "VERIFIED")))
+                .andExpect(status().isOk());
+        var updated = cartReadFacade
+                .findActiveCartSnapshot(kit.tenantId(), shopper.userId(), null)
+                .orElseThrow();
+        var calculation = shippingCalculation.calculate(
+                kit.tenantId(), shopper.userId(), null, updated.cartVersion(), addressId, null);
+        assertThat(calculation.coupon().discountType()).isEqualTo(CouponDiscountType.FREE_SHIPPING);
+        assertThat(calculation.shippingDiscountPaise()).isEqualTo(1);
     }
 
     @Test

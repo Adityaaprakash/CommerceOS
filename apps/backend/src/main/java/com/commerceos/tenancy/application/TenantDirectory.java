@@ -65,6 +65,14 @@ public class TenantDirectory {
         return repository.findTenantSettingsReadOnly(tenantId).map(TenantDirectory::toTaxSettings);
     }
 
+    /** Read the store-wide COD switch in the current tenant transaction. */
+    public boolean isCodEnabled(UUID tenantId) {
+        return repository
+                .findTenantSettingsReadOnly(tenantId)
+                .map(TenantModels.TenantSettingsRecord::codEnabled)
+                .orElse(false);
+    }
+
     private static TenantTaxSettings toTaxSettings(TenantModels.TenantSettingsRecord s) {
         return new TenantTaxSettings(
                 s.tenantId(),

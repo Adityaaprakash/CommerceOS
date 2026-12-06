@@ -28,6 +28,7 @@ public final class TenantSettingsDtos {
             String fiscalSeries,
             long shippingSettingsVersion,
             int reservationTtlMinutes,
+            boolean codEnabled,
             long version,
             Instant updatedAt) {}
 
@@ -65,5 +66,37 @@ public final class TenantSettingsDtos {
             @Size(max = 16, message = "Fiscal series must not exceed 16 characters.")
             String fiscalSeries,
 
-            Integer reservationTtlMinutes) {}
+            Integer reservationTtlMinutes,
+            Boolean codEnabled) {
+        public UpdateMerchantSettingsRequest(
+                String legalName,
+                String supportEmail,
+                String supportPhone,
+                String grievanceOfficerName,
+                String grievanceOfficerContact,
+                GstRegistrationType gstRegistrationType,
+                String gstin,
+                Boolean clearGstin,
+                String registeredStateCode,
+                Boolean clearRegisteredStateCode,
+                Boolean taxInclusivePricing,
+                String fiscalSeries,
+                Integer reservationTtlMinutes) {
+            this(
+                    legalName,
+                    supportEmail,
+                    supportPhone,
+                    grievanceOfficerName,
+                    grievanceOfficerContact,
+                    gstRegistrationType,
+                    gstin,
+                    clearGstin,
+                    registeredStateCode,
+                    clearRegisteredStateCode,
+                    taxInclusivePricing,
+                    fiscalSeries,
+                    reservationTtlMinutes,
+                    null);
+        }
+    }
 }

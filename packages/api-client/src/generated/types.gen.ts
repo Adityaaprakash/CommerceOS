@@ -888,6 +888,7 @@ export type MerchantCustomerSummaryResponse = {
  * Tenant-scoped merchant workspace and India GST registration settings.
  */
 export type MerchantSettingsResponse = {
+  codEnabled?: boolean;
   fiscalSeries?: string;
   grievanceOfficerContact?: string;
   grievanceOfficerName?: string;
@@ -2029,6 +2030,7 @@ export type UpdateInventoryThresholdRequest = {
 export type UpdateMerchantSettingsRequest = {
   clearGstin?: boolean;
   clearRegisteredStateCode?: boolean;
+  codEnabled?: boolean;
   fiscalSeries?: string;
   grievanceOfficerContact?: string;
   grievanceOfficerName?: string;

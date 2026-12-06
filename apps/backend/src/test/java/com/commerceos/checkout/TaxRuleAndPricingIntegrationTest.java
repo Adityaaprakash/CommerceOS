@@ -135,6 +135,34 @@ class TaxRuleAndPricingIntegrationTest {
     }
 
     @Test
+    void merchantCodSettingRequiresAuthorizedVersionedUpdate() throws Exception {
+        DualTenantScenario s = suite.provisionDualTenantScenario("cod.settings@commerceos.test");
+        var tenant = s.kitroom().tenantId();
+        suite.mockMvc()
+                .perform(merchantGet("/api/v1/merchant/settings", tenant, s.kitroomOwner()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codEnabled").value(false));
+        suite.mockMvc()
+                .perform(merchantPatch(
+                        "/api/v1/merchant/settings", tenant, s.kitroomOwner(), "\"1\"", Map.of("codEnabled", true)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codEnabled").value(true))
+                .andExpect(header().string("ETag", "\"2\""));
+        suite.mockMvc()
+                .perform(merchantPatch(
+                        "/api/v1/merchant/settings", tenant, s.kitroomOwner(), "\"1\"", Map.of("codEnabled", false)))
+                .andExpect(status().isPreconditionFailed());
+        suite.mockMvc()
+                .perform(merchantPatch(
+                        "/api/v1/merchant/settings", tenant, s.loomcraftOwner(), "\"2\"", Map.of("codEnabled", false)))
+                .andExpect(status().isForbidden());
+        suite.mockMvc()
+                .perform(merchantGet("/api/v1/merchant/settings", s.loomcraft().tenantId(), s.loomcraftOwner()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codEnabled").value(false));
+    }
+
+    @Test
     void merchantGstSettingsValidationIfMatchAuditAndAuthorization() throws Exception {
         DualTenantScenario s = suite.provisionDualTenantScenario("gst.set@commerceos.test");
         StoreFixture kit = s.kitroom();

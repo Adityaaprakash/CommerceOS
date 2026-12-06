@@ -29,6 +29,7 @@ public class JdbcTenantTransactionExecutor implements TenantTransactionExecutor 
     private final TransactionTemplate requiredTx;
     private final TransactionTemplate readOnlyTx;
     private final TransactionTemplate repeatableReadTx;
+    private final TransactionTemplate writeRepeatableReadTx;
     private final TransactionTemplate requiresNewTx;
 
     public JdbcTenantTransactionExecutor(JdbcClient jdbcClient, PlatformTransactionManager transactionManager) {
@@ -46,6 +47,10 @@ public class JdbcTenantTransactionExecutor implements TenantTransactionExecutor 
         this.repeatableReadTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
         this.repeatableReadTx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         this.repeatableReadTx.setReadOnly(true);
+
+        this.writeRepeatableReadTx = new TransactionTemplate(transactionManager);
+        this.writeRepeatableReadTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+        this.writeRepeatableReadTx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
 
         this.requiresNewTx = new TransactionTemplate(transactionManager);
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -77,6 +82,26 @@ public class JdbcTenantTransactionExecutor implements TenantTransactionExecutor 
         TransactionTemplate template =
                 TransactionSynchronizationManager.isActualTransactionActive() ? readOnlyTx : repeatableReadTx;
         return executeWithTemplate(template, tenantId, action);
+    }
+
+    @Override
+    public <T> T executeInTenantWriteRepeatableReadTransaction(UUID tenantId, Supplier<T> action) {
+        return executeWithTemplate(writeRepeatableReadTx, tenantId, () -> {
+            String isolation = jdbcClient
+                    .sql("SHOW transaction_isolation")
+                    .query(String.class)
+                    .single();
+            String readOnly = jdbcClient
+                    .sql("SHOW transaction_read_only")
+                    .query(String.class)
+                    .single();
+            if ((!"repeatable read".equals(isolation) && !"serializable".equals(isolation))
+                    || !"off".equals(readOnly)) {
+                throw new IllegalTransactionStateException(
+                        "Checkout requires a write-capable repeatable-read transaction.");
+            }
+            return action.get();
+        });
     }
 
     private <T> T executeWithTemplate(TransactionTemplate txTemplate, UUID tenantId, Supplier<T> action) {
