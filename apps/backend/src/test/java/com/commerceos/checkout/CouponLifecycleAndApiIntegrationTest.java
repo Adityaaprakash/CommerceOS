@@ -1087,6 +1087,8 @@ class CouponLifecycleAndApiIntegrationTest {
         UUID tenant = scenario.kitroom().tenantId();
         var owner = scenario.kitroomOwner();
         String path = "/api/v1/merchant/shipping-zones";
+        String shippingTax = UUID.randomUUID().toString();
+        String codTax = UUID.randomUUID().toString();
         Map<String, Object> zone = Map.of(
                 "name",
                 "North",
@@ -1095,12 +1097,14 @@ class CouponLifecycleAndApiIntegrationTest {
                 "method",
                 "FLAT",
                 "rateRules",
-                Map.of("flatChargePaise", 7900),
+                Map.of("flatChargePaise", 7900, "shippingTaxRuleId", shippingTax),
                 "codRules",
-                Map.of("enabled", true, "feePaise", 500));
+                Map.of("enabled", true, "feePaise", 500, "taxRuleId", codTax));
         var created = suite.mockMvc()
                 .perform(merchantPost(path, tenant, owner, zone))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.rateRules.shippingTaxRuleId").value(shippingTax))
+                .andExpect(jsonPath("$.codRules.taxRuleId").value(codTax))
                 .andReturn();
         String id = jsonMapper
                 .readTree(created.getResponse().getContentAsString())

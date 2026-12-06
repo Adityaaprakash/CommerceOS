@@ -67,7 +67,9 @@ public class CheckoutContextService {
             long codFeePaise,
             Long codMinimumPaise,
             Long codMaximumPaise,
-            boolean allowCustomItems) {
+            boolean allowCustomItems,
+            UUID shippingTaxRuleId,
+            UUID codTaxRuleId) {
         public ShippingRules {
             slabs = List.copyOf(slabs);
         }
@@ -162,7 +164,13 @@ public class CheckoutContextService {
                 cod.has("feePaise") ? cod.get("feePaise").asLong() : 0,
                 optionalAmount(cod, "minimumPaise"),
                 optionalAmount(cod, "maximumPaise"),
-                cod.has("allowCustomItems") && cod.get("allowCustomItems").asBoolean());
+                cod.has("allowCustomItems") && cod.get("allowCustomItems").asBoolean(),
+                optionalRuleId(rates, "shippingTaxRuleId"),
+                optionalRuleId(cod, "taxRuleId"));
+    }
+
+    private static UUID optionalRuleId(tools.jackson.databind.JsonNode node, String field) {
+        return node.has(field) ? UUID.fromString(node.get(field).asString()) : null;
     }
 
     private static Long optionalAmount(tools.jackson.databind.JsonNode node, String field) {

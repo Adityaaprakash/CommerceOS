@@ -30,6 +30,7 @@ public class CheckoutShippingCalculationService {
     private final CouponEvaluator coupons;
     private final TenantDirectory tenants;
     private final CatalogReadFacade catalog;
+    private final CheckoutAncillaryTaxService ancillaryTaxes;
 
     public CheckoutShippingCalculationService(
             TenantTransactionExecutor transactions,
@@ -38,7 +39,8 @@ public class CheckoutShippingCalculationService {
             PricingCalculator pricing,
             CouponEvaluator coupons,
             TenantDirectory tenants,
-            CatalogReadFacade catalog) {
+            CatalogReadFacade catalog,
+            CheckoutAncillaryTaxService ancillaryTaxes) {
         this.transactions = Objects.requireNonNull(transactions);
         this.contexts = Objects.requireNonNull(contexts);
         this.weights = Objects.requireNonNull(weights);
@@ -46,6 +48,7 @@ public class CheckoutShippingCalculationService {
         this.coupons = Objects.requireNonNull(coupons);
         this.tenants = Objects.requireNonNull(tenants);
         this.catalog = Objects.requireNonNull(catalog);
+        this.ancillaryTaxes = Objects.requireNonNull(ancillaryTaxes);
     }
 
     public enum PaymentMethod {
@@ -53,7 +56,16 @@ public class CheckoutShippingCalculationService {
         COD
     }
 
-    /** This intermediate result does not include ancillary GST. */
+    public record TaxTotals(
+            long taxablePaise,
+            long cgstPaise,
+            long sgstPaise,
+            long utgstPaise,
+            long igstPaise,
+            long totalGstPaise,
+            long payablePaise) {}
+
+    /** Immutable calculation, including authoritative merchandise and ancillary tax snapshots. */
     public record ShippingCalculation(
             CheckoutContext context,
             int weightGrams,
@@ -64,7 +76,10 @@ public class CheckoutShippingCalculationService {
             long shippingAfterDiscountPaise,
             PaymentMethod paymentMethod,
             boolean codEligible,
-            long codFeePaise) {}
+            long codFeePaise,
+            CheckoutAncillaryTaxService.ChargeTax shippingTax,
+            CheckoutAncillaryTaxService.ChargeTax codTax,
+            TaxTotals totals) {}
 
     public ShippingCalculation calculate(
             UUID tenantId,
@@ -134,7 +149,9 @@ public class CheckoutShippingCalculationService {
                 throw CommerceOsException.conflict("COD is not available for this checkout.");
             }
             long codFee = paymentMethod == PaymentMethod.COD ? rules.codFeePaise() : 0;
-            PricingMoneyArithmetic.checkedAdd(codBasis, codFee, "/checkoutAmount");
+            var shippingTax = ancillaryTaxes.calculate(merchandise, netShipping, rules.shippingTaxRuleId());
+            var codTax = ancillaryTaxes.calculate(merchandise, codFee, rules.codTaxRuleId());
+            var totals = calculateTotals(merchandise, shippingTax, codTax);
             return new ShippingCalculation(
                     context,
                     weight,
@@ -145,8 +162,56 @@ public class CheckoutShippingCalculationService {
                     netShipping,
                     paymentMethod,
                     codEligible,
-                    codFee);
+                    codFee,
+                    shippingTax,
+                    codTax,
+                    totals);
         });
+    }
+
+    private static TaxTotals calculateTotals(
+            PricingResult merchandise,
+            CheckoutAncillaryTaxService.ChargeTax shipping,
+            CheckoutAncillaryTaxService.ChargeTax cod) {
+        var ship = shipping.calculation();
+        var cash = cod.calculation();
+        long taxable = sum(
+                merchandise.totalTaxableAmount().amountMinor(),
+                ship.taxableAmount().amountMinor(),
+                cash.taxableAmount().amountMinor());
+        long cgst = sum(
+                merchandise.totalCgst().amountMinor(),
+                ship.taxBreakdown().cgst().amountMinor(),
+                cash.taxBreakdown().cgst().amountMinor());
+        long sgst = sum(
+                merchandise.totalSgst().amountMinor(),
+                ship.taxBreakdown().sgst().amountMinor(),
+                cash.taxBreakdown().sgst().amountMinor());
+        long utgst = sum(
+                merchandise.totalUtgst().amountMinor(),
+                ship.taxBreakdown().utgst().amountMinor(),
+                cash.taxBreakdown().utgst().amountMinor());
+        long igst = sum(
+                merchandise.totalIgst().amountMinor(),
+                ship.taxBreakdown().igst().amountMinor(),
+                cash.taxBreakdown().igst().amountMinor());
+        long totalGst = sum(
+                merchandise.totalGst().amountMinor(),
+                ship.taxBreakdown().totalTax().amountMinor(),
+                cash.taxBreakdown().totalTax().amountMinor());
+        long payable = sum(
+                merchandise.finalPayableAmount().amountMinor(),
+                ship.finalPayable().amountMinor(),
+                cash.finalPayable().amountMinor());
+        if (sum(cgst, sgst, sum(utgst, igst, 0)) != totalGst || sum(taxable, totalGst, 0) != payable) {
+            throw new IllegalStateException("Checkout tax totals failed reconciliation.");
+        }
+        return new TaxTotals(taxable, cgst, sgst, utgst, igst, totalGst, payable);
+    }
+
+    private static long sum(long first, long second, long third) {
+        return PricingMoneyArithmetic.checkedAdd(
+                PricingMoneyArithmetic.checkedAdd(first, second, "/checkoutTotal"), third, "/checkoutTotal");
     }
 
     private boolean isCodEligible(UUID tenantId, CheckoutContext context, long codBasis) {

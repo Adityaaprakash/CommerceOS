@@ -243,8 +243,9 @@ public class ShippingZoneService {
         requireKeys(
                 rates,
                 method == ShippingRatePolicy.Method.FLAT
-                        ? Set.of("flatChargePaise", "freeShippingThresholdPaise")
-                        : Set.of("slabs", "freeShippingThresholdPaise"));
+                        ? Set.of("flatChargePaise", "freeShippingThresholdPaise", "shippingTaxRuleId")
+                        : Set.of("slabs", "freeShippingThresholdPaise", "shippingTaxRuleId"));
+        validateRuleId(rates, "shippingTaxRuleId");
         if (rates.has("freeShippingThresholdPaise")) {
             amount(rates.get("freeShippingThresholdPaise"));
         }
@@ -268,7 +269,9 @@ public class ShippingZoneService {
     }
 
     static void validateCod(JsonNode cod) {
-        requireKeys(cod, Set.of("enabled", "feePaise", "minimumPaise", "maximumPaise", "allowCustomItems"));
+        requireKeys(
+                cod, Set.of("enabled", "feePaise", "minimumPaise", "maximumPaise", "allowCustomItems", "taxRuleId"));
+        validateRuleId(cod, "taxRuleId");
         for (String key : List.of("enabled", "allowCustomItems")) {
             if (cod.has(key) && !cod.get(key).isBoolean()) {
                 throw new IllegalArgumentException();
@@ -283,6 +286,15 @@ public class ShippingZoneService {
                 && cod.has("maximumPaise")
                 && amount(cod.get("minimumPaise")) > amount(cod.get("maximumPaise"))) {
             throw new IllegalArgumentException();
+        }
+    }
+
+    private static void validateRuleId(JsonNode node, String field) {
+        if (node.has(field)) {
+            if (!node.get(field).isString()) {
+                throw new IllegalArgumentException();
+            }
+            UUID.fromString(node.get(field).asString());
         }
     }
 

@@ -179,6 +179,305 @@ class CartLifecycleSecurityAndGoldenScenariosIntegrationTest {
     }
 
     @Test
+    void checkoutTaxesConfiguredShippingAndCodInSameSnapshot() throws Exception {
+        StoreFixture kit = scenario.kitroom();
+        UUID tenant = kit.tenantId();
+        UUID rule = UUID.randomUUID();
+        String prefix = "29ABCDE1234F1Z";
+        String gstin = prefix + com.commerceos.tenancy.application.GstinValidator.computeCheckDigit(prefix);
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.tenant_settings SET gst_registration_type='REGULAR', gstin=:gstin, registered_state_code='KA', tax_inclusive_pricing=false, cod_enabled=true WHERE tenant_id=:tenant")
+                    .param("gstin", gstin)
+                    .param("tenant", tenant)
+                    .update();
+            jdbcClient
+                    .sql(
+                            "INSERT INTO public.tax_rules(id,tenant_id,tax_class,hsn_code,min_unit_price_paise,gst_rate_bps,effective_from,status,version,created_at,updated_at) VALUES (:id,:tenant,'STANDARD',null,0,1800,now()-interval '1 day','ACTIVE',1,now(),now())")
+                    .param("id", rule)
+                    .param("tenant", tenant)
+                    .update();
+            jdbcClient
+                    .sql(
+                            "INSERT INTO public.shipping_zones(id,tenant_id,name,postal_rules,method,rate_rules,cod_rules,active,version,created_at,updated_at) VALUES (:id,:tenant,'zone',jsonb_build_object('pins',jsonb_build_array('560001','400001')),'FLAT',jsonb_build_object('flatChargePaise',10000,'shippingTaxRuleId',cast(:rule as text)),jsonb_build_object('enabled',true,'feePaise',5000,'allowCustomItems',true,'taxRuleId',cast(:rule as text)),true,1,now(),now())")
+                    .param("id", UUID.randomUUID())
+                    .param("tenant", tenant)
+                    .param("rule", rule)
+                    .update();
+            return null;
+        });
+        var csrf = suite.fetchCsrf(kit.storefrontOrigin(), kit);
+        var cookie = addAsGuest(kit, csrf, null, kitCatalog.jerseyVarId(), 1, List.of());
+        var cart = cartReadFacade
+                .findActiveCartSnapshot(tenant, null, cookie.getValue())
+                .orElseThrow();
+        var address = new AddressSnapshotData(
+                null, null, "Recipient", "9876543210", "1 Road", null, "Bengaluru", "KA", "560001", "IN");
+        var cod = com.commerceos.checkout.application.CheckoutShippingCalculationService.PaymentMethod.COD;
+        var result =
+                shippingCalculation.calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address, cod);
+        assertThat(result.shippingTax().calculation().taxBreakdown().totalTax().amountMinor())
+                .isEqualTo(1800);
+        assertThat(result.codTax().calculation().taxBreakdown().totalTax().amountMinor())
+                .isEqualTo(900);
+        assertThat(result.totals().taxablePaise()).isEqualTo(115000);
+        assertThat(result.totals().totalGstPaise()).isEqualTo(20700);
+        assertThat(result.totals().payablePaise()).isEqualTo(135700);
+        assertThat(result.totals().cgstPaise()).isEqualTo(10350);
+        assertThat(result.totals().sgstPaise()).isEqualTo(10350);
+        var inter = new AddressSnapshotData(
+                null, null, "Recipient", "9876543210", "1 Road", null, "Mumbai", "MH", "400001", "IN");
+        var interResult =
+                shippingCalculation.calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, inter, cod);
+        assertThat(interResult.totals().igstPaise()).isEqualTo(20700);
+        assertThat(interResult.totals().cgstPaise()).isZero();
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.shipping_zones SET rate_rules=rate_rules-'shippingTaxRuleId' WHERE tenant_id=:tenant")
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        assertThatThrownBy(() -> shippingCalculation.calculate(
+                        tenant, null, cookie.getValue(), cart.cartVersion(), null, address, cod))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class)
+                .hasMessageContaining("tax rule must be configured");
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql("UPDATE public.tenant_settings SET tax_inclusive_pricing=true WHERE tenant_id=:tenant")
+                    .param("tenant", tenant)
+                    .update();
+            jdbcClient
+                    .sql(
+                            "UPDATE public.shipping_zones SET rate_rules=jsonb_set(rate_rules, '{shippingTaxRuleId}', to_jsonb(cast(:rule as text))) WHERE tenant_id=:tenant")
+                    .param("rule", rule)
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        var inclusive =
+                shippingCalculation.calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address, cod);
+        assertThat(inclusive.totals().payablePaise()).isEqualTo(115000);
+        assertThat(inclusive.totals().totalGstPaise()).isEqualTo(17542);
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.shipping_zones SET rate_rules=jsonb_set(rate_rules-'shippingTaxRuleId', '{freeShippingThresholdPaise}', '0'::jsonb) WHERE tenant_id=:tenant")
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        var prepaid = shippingCalculation.calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address);
+        assertThat(prepaid.shippingTax().calculation().taxBreakdown().totalTax().amountMinor())
+                .isZero();
+        assertThat(prepaid.codTax().calculation().taxBreakdown().totalTax().amountMinor())
+                .isZero();
+        assertThat(prepaid.totals().payablePaise()).isEqualTo(100000);
+        verifyDiscountsWithAncillaryGst(kit, cookie, csrf, address, rule);
+    }
+
+    private void verifyDiscountsWithAncillaryGst(
+            StoreFixture kit, Cookie cookie, CsrfTokenBundle csrf, AddressSnapshotData address, UUID rule)
+            throws Exception {
+        UUID tenant = kit.tenantId();
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql("UPDATE public.tenant_settings SET tax_inclusive_pricing=false WHERE tenant_id=:tenant")
+                    .param("tenant", tenant)
+                    .update();
+            jdbcClient
+                    .sql(
+                            "UPDATE public.shipping_zones SET rate_rules=jsonb_build_object('flatChargePaise',10000,'shippingTaxRuleId',cast(:rule as text)) WHERE tenant_id=:tenant")
+                    .param("tenant", tenant)
+                    .param("rule", rule)
+                    .update();
+            return null;
+        });
+        Instant now = IsolationTestSupport.currentTestSecond();
+        for (var type :
+                List.of(CouponDiscountType.FIXED, CouponDiscountType.PERCENTAGE, CouponDiscountType.FREE_SHIPPING)) {
+            String code = "TAX" + type.name().replace("_", "");
+            couponService.createCoupon(
+                    merchantActor(scenario.kitroomOwner().userId()),
+                    tenant,
+                    new CreateCouponRequest(
+                            code,
+                            code,
+                            null,
+                            type,
+                            type == CouponDiscountType.FIXED ? 10000L : null,
+                            type == CouponDiscountType.PERCENTAGE ? 1000 : null,
+                            null,
+                            null,
+                            "INR",
+                            now.minus(1, ChronoUnit.HOURS),
+                            now.plus(2, ChronoUnit.DAYS),
+                            10,
+                            null,
+                            true,
+                            false,
+                            CouponStatus.ACTIVE,
+                            List.of()));
+            suite.mockMvc()
+                    .perform(guestMutate(
+                            put("/api/v1/cart/coupon"),
+                            "PUT",
+                            "/api/v1/cart/coupon",
+                            kit,
+                            csrf,
+                            cookie,
+                            null,
+                            Map.of("couponCode", code)))
+                    .andExpect(status().isOk());
+            var cart = cartReadFacade
+                    .findActiveCartSnapshot(tenant, null, cookie.getValue())
+                    .orElseThrow();
+            var result =
+                    shippingCalculation.calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address);
+            if (type == CouponDiscountType.FREE_SHIPPING) {
+                assertThat(result.shippingTax()
+                                .calculation()
+                                .taxBreakdown()
+                                .totalTax()
+                                .amountMinor())
+                        .isZero();
+                assertThat(result.merchandise().totalGst().amountMinor()).isEqualTo(18000);
+                assertThat(result.totals().payablePaise()).isEqualTo(118000);
+            } else {
+                assertThat(result.merchandise().totalDiscount().amountMinor()).isEqualTo(10000);
+                assertThat(result.merchandise().totalGst().amountMinor()).isEqualTo(16200);
+                assertThat(result.shippingTax()
+                                .calculation()
+                                .taxBreakdown()
+                                .totalTax()
+                                .amountMinor())
+                        .isEqualTo(1800);
+                assertThat(result.totals().payablePaise()).isEqualTo(118000);
+            }
+        }
+        var cart = cartReadFacade
+                .findActiveCartSnapshot(tenant, null, cookie.getValue())
+                .orElseThrow();
+        tenantTx.executeInTenantWriteRepeatableReadTransaction(tenant, () -> {
+            var before =
+                    shippingCalculation.calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address);
+            java.util.concurrent.CompletableFuture.runAsync(() -> suite.executeInTrustedTenantTx(tenant, () -> {
+                        jdbcClient
+                                .sql(
+                                        "UPDATE public.tax_rules SET gst_rate_bps=1200,version=version+1 WHERE tenant_id=:tenant AND id=:rule")
+                                .param("tenant", tenant)
+                                .param("rule", rule)
+                                .update();
+                        return null;
+                    }))
+                    .orTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                    .join();
+            var after =
+                    shippingCalculation.calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address);
+            assertThat(after.totals()).isEqualTo(before.totals());
+            return null;
+        });
+        assertThat(shippingCalculation
+                        .calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address)
+                        .totals()
+                        .totalGstPaise())
+                .isEqualTo(12000);
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            assertThat(jdbcClient
+                            .sql("SELECT count(*) FROM public.coupon_redemptions WHERE tenant_id=:tenant")
+                            .param("tenant", tenant)
+                            .query(Long.class)
+                            .single())
+                    .isZero();
+            assertThat(jdbcClient
+                            .sql("SELECT coalesce(sum(on_hand),0) FROM public.inventory_items WHERE tenant_id=:tenant")
+                            .param("tenant", tenant)
+                            .query(Long.class)
+                            .single())
+                    .isEqualTo(60L);
+            assertThat(jdbcClient
+                            .sql(
+                                    "SELECT coalesce(sum(reserved_count + redeemed_count),0) FROM public.coupon_counters WHERE tenant_id=:tenant")
+                            .param("tenant", tenant)
+                            .query(Long.class)
+                            .single())
+                    .isZero();
+            assertThat(jdbcClient
+                            .sql(
+                                    "SELECT coalesce(sum(reserved + allocated),0) FROM public.inventory_items WHERE tenant_id=:tenant")
+                            .param("tenant", tenant)
+                            .query(Long.class)
+                            .single())
+                    .isZero();
+            return null;
+        });
+        verifyMixedRatesAndBounds(kit, cookie, csrf, address);
+    }
+
+    private void verifyMixedRatesAndBounds(
+            StoreFixture kit, Cookie cookie, CsrfTokenBundle csrf, AddressSnapshotData address) throws Exception {
+        UUID tenant = kit.tenantId();
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql("UPDATE public.products SET tax_class='REDUCED' WHERE tenant_id=:tenant AND id=:product")
+                    .param("tenant", tenant)
+                    .param("product", kitCatalog.awayProdId())
+                    .update();
+            jdbcClient
+                    .sql(
+                            "INSERT INTO public.tax_rules(id,tenant_id,tax_class,hsn_code,min_unit_price_paise,gst_rate_bps,effective_from,status,version,created_at,updated_at) VALUES (:id,:tenant,'REDUCED',null,0,500,now()-interval '1 day','ACTIVE',1,now(),now())")
+                    .param("id", UUID.randomUUID())
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        addAsGuest(kit, csrf, cookie, kitCatalog.awayVarId(), 1, List.of());
+        var cart = cartReadFacade
+                .findActiveCartSnapshot(tenant, null, cookie.getValue())
+                .orElseThrow();
+        var mixed = shippingCalculation.calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address);
+        assertThat(mixed.merchandise().totalGst().amountMinor()).isEqualTo(16500);
+        assertThat(mixed.totals().payablePaise()).isEqualTo(206500);
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.product_variants SET price_paise=9007199254740991 WHERE tenant_id=:tenant AND id=:variant")
+                    .param("tenant", tenant)
+                    .param("variant", kitCatalog.jerseyVarId())
+                    .update();
+            return null;
+        });
+        assertThatThrownBy(() -> shippingCalculation.calculate(
+                        tenant, null, cookie.getValue(), cart.cartVersion(), null, address))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class);
+        suite.executeInTrustedTenantTx(tenant, () -> {
+            jdbcClient
+                    .sql(
+                            "UPDATE public.product_variants SET price_paise=100000 WHERE tenant_id=:tenant AND id=:variant")
+                    .param("tenant", tenant)
+                    .param("variant", kitCatalog.jerseyVarId())
+                    .update();
+            jdbcClient
+                    .sql(
+                            "UPDATE public.tenant_settings SET gst_registration_type='COMPOSITION' WHERE tenant_id=:tenant")
+                    .param("tenant", tenant)
+                    .update();
+            return null;
+        });
+        var composition =
+                shippingCalculation.calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, address);
+        assertThat(composition.totals().totalGstPaise()).isZero();
+        assertThat(composition.totals().payablePaise()).isEqualTo(190000);
+        var inter = new AddressSnapshotData(
+                null, null, "Recipient", "9876543210", "1 Road", null, "Mumbai", "MH", "400001", "IN");
+        assertThatThrownBy(() ->
+                        shippingCalculation.calculate(tenant, null, cookie.getValue(), cart.cartVersion(), null, inter))
+                .isInstanceOf(com.commerceos.shared.error.CommerceOsException.class);
+    }
+
+    @Test
     void checkoutShippingCalculationUsesTrustedGuestSnapshot() throws Exception {
         StoreFixture kit = scenario.kitroom();
         UUID tenant = kit.tenantId();
@@ -211,6 +510,17 @@ class CartLifecycleSecurityAndGoldenScenariosIntegrationTest {
         assertThat(calculated.shippingDiscountPaise()).isZero();
         assertThat(calculated.shippingAfterDiscountPaise()).isEqualTo(125);
         assertThat(calculated.merchandise().authoritative()).isTrue();
+        assertThat(calculated
+                        .shippingTax()
+                        .calculation()
+                        .taxBreakdown()
+                        .totalTax()
+                        .amountMinor())
+                .isZero();
+        assertThat(calculated.totals().totalGstPaise()).isZero();
+        assertThat(calculated.totals().payablePaise())
+                .isEqualTo(calculated.merchandise().finalPayableAmount().amountMinor() + 125);
+
         long basis = calculated.merchandise().configuredMerchandiseSubtotal().amountMinor()
                 - calculated.merchandise().totalDiscount().amountMinor();
         suite.executeInTrustedTenantTx(tenant, () -> {

@@ -144,6 +144,23 @@ public final class PurePricingEngine {
             int gstRateBps,
             PlaceOfSupplyOutcome placeOfSupply,
             GstRegistrationType gstMode) {
+        return calculateAncillaryChargeTax(
+                chargeAmount,
+                taxInclusive,
+                gstRateBps,
+                placeOfSupply,
+                gstMode,
+                gstRateBps == 0 ? ProductTaxClass.ZERO_RATED : ProductTaxClass.STANDARD);
+    }
+
+    public static AncillaryChargeTaxResult calculateAncillaryChargeTax(
+            Money chargeAmount,
+            boolean taxInclusive,
+            int gstRateBps,
+            PlaceOfSupplyOutcome placeOfSupply,
+            GstRegistrationType gstMode,
+            ProductTaxClass taxClass) {
+        Objects.requireNonNull(taxClass, "taxClass must not be null");
         PricingMoneyArithmetic.requireInr(chargeAmount, "/ancillaryCharge");
         Objects.requireNonNull(placeOfSupply, "placeOfSupply must not be null");
         Objects.requireNonNull(gstMode, "gstMode must not be null");
@@ -151,12 +168,7 @@ public final class PurePricingEngine {
             throw new IllegalArgumentException("gstRateBps out of bounds: " + gstRateBps);
         }
         TaxBreakdown breakdown = computeTaxBreakdown(
-                chargeAmount.amountMinor(),
-                gstMode,
-                taxInclusive,
-                gstRateBps,
-                gstRateBps == 0 ? ProductTaxClass.ZERO_RATED : ProductTaxClass.STANDARD,
-                placeOfSupply);
+                chargeAmount.amountMinor(), gstMode, taxInclusive, gstRateBps, taxClass, placeOfSupply);
         long taxable = resolveTaxableAmount(
                 chargeAmount.amountMinor(),
                 gstMode,
