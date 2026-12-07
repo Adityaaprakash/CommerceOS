@@ -31,6 +31,8 @@ public enum ApiErrorCode {
     NOT_FOUND(HttpStatus.NOT_FOUND, "Resource not found", "not-found"),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "Method not allowed", "method-not-allowed"),
     CONFLICT(HttpStatus.CONFLICT, "State conflict", "conflict"),
+    IDEMPOTENCY_CONFLICT(
+            HttpStatus.CONFLICT, "Idempotency key already used with different payload", "idempotency-conflict"),
     STOCK_UNAVAILABLE(HttpStatus.CONFLICT, "Insufficient available stock", "stock-unavailable"),
     QUOTE_EXPIRED(HttpStatus.CONFLICT, "Checkout quote has expired", "quote-expired"),
     QUOTE_CHANGED(HttpStatus.CONFLICT, "Checkout quote changed", "quote-changed"),
