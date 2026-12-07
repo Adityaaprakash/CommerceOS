@@ -74,15 +74,20 @@ public class CheckoutQuoteValidationService implements CheckoutQuoteValidator {
         }
         try {
             return transactions.executeInTenantWriteRepeatableReadTransaction(
-                    command.tenantId(), () -> validateInTx(command));
+                    command.tenantId(), () -> validateInTx(command, false));
         } catch (ConcurrencyFailureException ex) {
             throw CommerceOsException.conflict("Checkout quote state changed concurrently; retry validation.");
         }
     }
 
-    private ValidatedCheckoutQuote validateInTx(ValidateCheckoutQuoteCommand command) {
+    ValidatedCheckoutQuote validateWithinActiveTransactionForOrder(ValidateCheckoutQuoteCommand command) {
+        Objects.requireNonNull(command, "command must not be null");
+        return validateInTx(command, true);
+    }
+
+    private ValidatedCheckoutQuote validateInTx(ValidateCheckoutQuoteCommand command, boolean lockForUpdate) {
         UUID tenantId = command.tenantId();
-        // Lock order: tenants (FOR SHARE) -> customers (FOR SHARE) -> carts (FOR SHARE) -> checkout_quotes (FOR SHARE)
+        // Lock order: tenants (FOR SHARE) -> customers (FOR SHARE) -> carts -> checkout_quotes
         TenantRecord tenant = tenantDirectory
                 .lockTenantForAuthorization(tenantId)
                 .orElseThrow(() -> CommerceOsException.notFound("Checkout quote was not found."));
@@ -96,12 +101,14 @@ public class CheckoutQuoteValidationService implements CheckoutQuoteValidator {
                 .orElseThrow(() -> CommerceOsException.notFound("Checkout quote was not found."));
         assertRowOwnership(initial, customer, guestTokenHash);
 
-        Cart lockedCart = cartRepository
-                .lockByIdForShare(tenantId, initial.cartId())
+        Cart lockedCart = (lockForUpdate
+                        ? cartRepository.lockByIdForUpdate(tenantId, initial.cartId())
+                        : cartRepository.lockByIdForShare(tenantId, initial.cartId()))
                 .orElseThrow(() ->
                         CommerceOsException.of(ApiErrorCode.QUOTE_CHANGED, "Shopping cart is no longer available."));
-        CheckoutQuote lockedQuote = quoteRepository
-                .lockByIdForShare(tenantId, command.quoteId())
+        CheckoutQuote lockedQuote = (lockForUpdate
+                        ? quoteRepository.lockByIdForUpdate(tenantId, command.quoteId())
+                        : quoteRepository.lockByIdForShare(tenantId, command.quoteId()))
                 .orElseThrow(() -> CommerceOsException.notFound("Checkout quote was not found."));
         Instant dbNow = quoteRepository.dbClockNow(tenantId);
 

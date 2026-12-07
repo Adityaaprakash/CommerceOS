@@ -92,6 +92,10 @@ public class CheckoutQuoteJdbcRepository {
         return queryById(tenantId, quoteId, " FOR SHARE");
     }
 
+    public Optional<CheckoutQuote> lockByIdForUpdate(UUID tenantId, UUID quoteId) {
+        return queryById(tenantId, quoteId, " FOR UPDATE");
+    }
+
     public List<CheckoutQuote> findForPrivacyExport(UUID tenantId, UUID customerId, List<UUID> linkedCartIds) {
         return queryForPrivacy(tenantId, customerId, linkedCartIds, " ORDER BY created_at DESC, id DESC", "");
     }

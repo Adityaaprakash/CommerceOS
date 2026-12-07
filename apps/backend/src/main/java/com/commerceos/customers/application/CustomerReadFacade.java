@@ -99,6 +99,23 @@ public class CustomerReadFacade {
         return new AddressSnapshotData(null, null, null, name, phone, line1, line2, city, state, postal, country);
     }
 
+    public record ContactSnapshotData(String recipientName, String normalizedEmail, String phone) {}
+
+    /** Normalizes order contact email and phone inputs using platform customer input policies. */
+    public ContactSnapshotData validateOrderContact(
+            String rawEmail, String rawPhone, String fallbackRecipientName, String fallbackPhone) {
+        java.util.List<FieldViolation> errors = new ArrayList<>();
+        String normalizedEmail = CustomerInputPolicy.normalizeEmailOrNull(rawEmail, "/contactEmail", errors);
+        String phoneInput = (rawPhone == null || rawPhone.isBlank()) ? fallbackPhone : rawPhone;
+        String normalizedPhone = CustomerInputPolicy.normalizePhone(phoneInput, "/contactPhone", true, errors);
+        String recipientName =
+                CustomerInputPolicy.normalizeRecipientName(fallbackRecipientName, "/recipientName", errors);
+        if (!errors.isEmpty()) {
+            throw CommerceOsException.validationFailed("Invalid checkout contact details.", errors);
+        }
+        return new ContactSnapshotData(recipientName, normalizedEmail, normalizedPhone);
+    }
+
     public record GuestOrderLinkDecision(
             boolean eligible,
             GuestOrderLinkingPolicy.RejectionReason reason,

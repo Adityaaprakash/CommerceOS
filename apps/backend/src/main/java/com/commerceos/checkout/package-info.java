@@ -7,7 +7,8 @@
             "inventory :: application",
             "customers :: application",
             "tenancy :: application",
-            "orders",
+            "orders :: application",
+            "orders :: domain",
             "payments",
             "fulfilment",
             "shared :: *"

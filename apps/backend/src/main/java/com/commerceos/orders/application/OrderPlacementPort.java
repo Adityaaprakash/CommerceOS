@@ -5,6 +5,7 @@ import com.commerceos.orders.domain.OrderAddonType;
 import com.commerceos.orders.domain.OrderItem;
 import com.commerceos.orders.domain.OrderItemAddon;
 import com.commerceos.shared.audit.ActorType;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -19,6 +20,14 @@ public interface OrderPlacementPort {
     CreatedOrderDraft createPendingPrepaidOrder(CreateOrderCommand command);
 
     Order finalizeOrderPlacement(FinalizeOrderCommand command);
+
+    String deriveGuestOrderToken(UUID tenantId, UUID orderId, String idempotencyKeyHash);
+
+    String hashGuestOrderToken(UUID tenantId, UUID orderId, String rawGuestOrderToken);
+
+    Duration guestOrderAccessTtl();
+
+    Duration idempotencyTtl();
 
     record OrderAddonSnapshotInput(
             UUID addonDefinitionId,

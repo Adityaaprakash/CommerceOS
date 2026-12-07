@@ -6,6 +6,8 @@ import com.commerceos.orders.domain.OrderItemAddon;
 import com.commerceos.orders.domain.OrderNumber;
 import com.commerceos.orders.domain.OrderStatus;
 import com.commerceos.orders.domain.OrderStatusHistoryEntry;
+import com.commerceos.orders.internal.config.OrderProperties;
+import com.commerceos.orders.internal.persistence.OrderCursorCodec;
 import com.commerceos.orders.internal.persistence.OrderJdbcRepository;
 import com.commerceos.orders.internal.persistence.SequenceCounterJdbcRepository;
 import com.commerceos.shared.audit.AuditRecorder;
@@ -17,6 +19,7 @@ import com.commerceos.shared.outbox.TenantOutboxEvent;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import com.commerceos.tenancy.application.TenantDirectory;
 import com.commerceos.tenancy.application.TenantModels.TenantRecord;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -43,6 +46,8 @@ public class OrderPlacementService implements OrderPlacementPort {
     private final TenantTransactionExecutor tenantTxExecutor;
     private final AuditRecorder auditRecorder;
     private final OutboxPublisher outboxPublisher;
+    private final OrderCursorCodec cursorCodec;
+    private final OrderProperties orderProperties;
 
     public OrderPlacementService(
             OrderJdbcRepository orderRepository,
@@ -50,13 +55,47 @@ public class OrderPlacementService implements OrderPlacementPort {
             TenantDirectory tenantDirectory,
             TenantTransactionExecutor tenantTxExecutor,
             AuditRecorder auditRecorder,
-            OutboxPublisher outboxPublisher) {
+            OutboxPublisher outboxPublisher,
+            OrderCursorCodec cursorCodec,
+            OrderProperties orderProperties) {
         this.orderRepository = Objects.requireNonNull(orderRepository, "orderRepository must not be null");
         this.sequenceRepository = Objects.requireNonNull(sequenceRepository, "sequenceRepository must not be null");
         this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
         this.outboxPublisher = Objects.requireNonNull(outboxPublisher, "outboxPublisher must not be null");
+        this.cursorCodec = Objects.requireNonNull(cursorCodec, "cursorCodec must not be null");
+        this.orderProperties = Objects.requireNonNull(orderProperties, "orderProperties must not be null");
+    }
+
+    @Override
+    public String deriveGuestOrderToken(UUID tenantId, UUID orderId, String idempotencyKeyHash) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(orderId, "orderId must not be null");
+        if (idempotencyKeyHash == null || idempotencyKeyHash.isBlank()) {
+            throw new IllegalArgumentException("idempotencyKeyHash must not be blank");
+        }
+        return cursorCodec.hmacGuestHex("guest-order-token|" + tenantId + "|" + orderId + "|" + idempotencyKeyHash);
+    }
+
+    @Override
+    public String hashGuestOrderToken(UUID tenantId, UUID orderId, String rawGuestOrderToken) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(orderId, "orderId must not be null");
+        if (rawGuestOrderToken == null || rawGuestOrderToken.isBlank()) {
+            throw new IllegalArgumentException("rawGuestOrderToken must not be blank");
+        }
+        return cursorCodec.hmacGuestHex("guest-order-at-rest|" + tenantId + "|" + orderId + "|" + rawGuestOrderToken);
+    }
+
+    @Override
+    public Duration guestOrderAccessTtl() {
+        return orderProperties.guestOrderAccessTtl();
+    }
+
+    @Override
+    public Duration idempotencyTtl() {
+        return orderProperties.idempotencyTtl();
     }
 
     @Override

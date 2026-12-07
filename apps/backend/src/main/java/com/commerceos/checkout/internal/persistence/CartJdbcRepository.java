@@ -203,6 +203,20 @@ public class CartJdbcRepository {
                 .single();
     }
 
+    public Cart markConverted(UUID tenantId, UUID cartId, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("UPDATE public.carts "
+                        + "SET status = 'CONVERTED', version = version + 1, updated_at = :now "
+                        + "WHERE tenant_id = :tenantId AND id = :id AND status = 'ACTIVE' "
+                        + "RETURNING " + CART_COLUMNS)
+                .param("tenantId", tenantId)
+                .param("id", cartId)
+                .param("now", toUtc(now))
+                .query(this::mapCart)
+                .single();
+    }
+
     public Cart updateCartCouponAndBump(
             UUID tenantId, UUID cartId, String appliedCouponCode, Instant expiresAt, Instant now) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
