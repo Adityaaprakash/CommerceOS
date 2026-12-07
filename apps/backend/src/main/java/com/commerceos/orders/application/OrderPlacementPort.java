@@ -5,6 +5,7 @@ import com.commerceos.orders.domain.OrderAddonType;
 import com.commerceos.orders.domain.OrderItem;
 import com.commerceos.orders.domain.OrderItemAddon;
 import com.commerceos.shared.audit.ActorType;
+import com.commerceos.shared.ratelimit.PublicRateLimiter.OutagePolicy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -25,9 +26,15 @@ public interface OrderPlacementPort {
 
     String hashGuestOrderToken(UUID tenantId, UUID orderId, String rawGuestOrderToken);
 
+    boolean verifyGuestOrderToken(UUID tenantId, Order order, String rawGuestOrderToken, Instant dbNow);
+
     Duration guestOrderAccessTtl();
 
     Duration idempotencyTtl();
+
+    OrderRateLimitConfig orderRateLimitConfig();
+
+    record OrderRateLimitConfig(Duration window, int maxRequestsPerIp, OutagePolicy outagePolicy) {}
 
     record OrderAddonSnapshotInput(
             UUID addonDefinitionId,

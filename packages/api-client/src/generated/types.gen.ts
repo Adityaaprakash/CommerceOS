@@ -1024,6 +1024,215 @@ export type MerchantCustomerSummaryResponse = {
   version?: number;
 };
 
+export type MerchantOrderAddonView = {
+  addonCode?: string;
+  addonDefinitionId?: string;
+  addonId?: string;
+  componentUnitsPerItem?: number;
+  componentVariantId?: string;
+  inputValue?: string;
+  label?: string;
+  pricePaise?: number;
+  quantity?: number;
+  taxPaise?: number;
+  type?: "TEXT" | "NUMBER" | "OPTION_COMPONENT";
+};
+
+export type MerchantOrderAddressView = {
+  addressId?: string;
+  addressVersion?: number;
+  city?: string;
+  country?: string;
+  line1?: string;
+  line2?: string;
+  phone?: string;
+  postalCode?: string;
+  recipientName?: string;
+  stateCode?: string;
+};
+
+export type MerchantOrderContactView = {
+  email?: string;
+  ownershipType?: string;
+  phone?: string;
+  recipientName?: string;
+};
+
+/**
+ * Full immutable merchant order detail view without sensitive credential hashes.
+ */
+export type MerchantOrderDetailResponse = {
+  anonymizedAt?: string;
+  cancelledAt?: string;
+  cgstPaise?: number;
+  codFeePaise?: number;
+  completedAt?: string;
+  confirmedAt?: string;
+  contact?: MerchantOrderContactView;
+  couponId?: string;
+  couponRedemptionId?: string;
+  createdAt?: string;
+  currency?: string;
+  customerId?: string;
+  discountPaise?: number;
+  exceptionFlag?: boolean;
+  expiredAt?: string;
+  grandTotalPaise?: number;
+  historicalCustomerExcluded?: boolean;
+  igstPaise?: number;
+  items?: Array<MerchantOrderLineView>;
+  orderId?: string;
+  orderNumber?: string;
+  ownershipType?: "ACCOUNT" | "GUEST" | "ANONYMIZED";
+  paymentMethod?: "PREPAID" | "COD";
+  policy?: MerchantOrderPolicyView;
+  quoteId?: string;
+  reservationExpiresAt?: string;
+  sgstPaise?: number;
+  shippingAddress?: MerchantOrderAddressView;
+  shippingDiscountPaise?: number;
+  shippingPaise?: number;
+  status?:
+    | "PENDING_PAYMENT"
+    | "CONFIRMED"
+    | "PROCESSING"
+    | "COMPLETED"
+    | "CANCELLED"
+    | "EXPIRED"
+    | "RTO_RETURNED";
+  statusHistory?: Array<MerchantOrderHistoryView>;
+  stockReservationGroupId?: string;
+  subtotalPaise?: number;
+  taxPaise?: number;
+  taxablePaise?: number;
+  testOrder?: boolean;
+  updatedAt?: string;
+  utgstPaise?: number;
+  version?: number;
+};
+
+export type MerchantOrderHistoryView = {
+  actor?: string;
+  actorType?: "SHOPPER" | "MERCHANT_USER" | "PLATFORM_USER" | "SYSTEM" | "WEBHOOK" | "ANONYMOUS";
+  correlationId?: string;
+  id?: string;
+  newStatus?:
+    | "PENDING_PAYMENT"
+    | "CONFIRMED"
+    | "PROCESSING"
+    | "COMPLETED"
+    | "CANCELLED"
+    | "EXPIRED"
+    | "RTO_RETURNED";
+  occurredAt?: string;
+  priorStatus?:
+    | "PENDING_PAYMENT"
+    | "CONFIRMED"
+    | "PROCESSING"
+    | "COMPLETED"
+    | "CANCELLED"
+    | "EXPIRED"
+    | "RTO_RETURNED";
+  reason?: string;
+};
+
+export type MerchantOrderLineView = {
+  addonTotalPaise?: number;
+  addonUnitTotalPaise?: number;
+  addons?: Array<MerchantOrderAddonView>;
+  allocatedQty?: number;
+  cancelledQty?: number;
+  cartLineId?: string;
+  cgstPaise?: number;
+  codAllowed?: boolean;
+  configuredUnitPricePaise?: number;
+  deliveredQty?: number;
+  discountPaise?: number;
+  gstRateBps?: number;
+  hsnCode?: string;
+  igstPaise?: number;
+  itemId?: string;
+  lineSubtotalPaise?: number;
+  lineTotalPaise?: number;
+  optionSignature?: string;
+  orderedQty?: number;
+  productId?: string;
+  productSlug?: string;
+  refundedQty?: number;
+  replacementQty?: number;
+  returnedQty?: number;
+  sgstPaise?: number;
+  shippedQty?: number;
+  shippingPaise?: number;
+  sku?: string;
+  taxClass?: string;
+  taxRuleId?: string;
+  taxRuleVersion?: number;
+  taxablePaise?: number;
+  title?: string;
+  unitPricePaise?: number;
+  utgstPaise?: number;
+  variantId?: string;
+};
+
+/**
+ * Keyset cursor paginated merchant orders page.
+ */
+export type MerchantOrderPageResponse = {
+  hasMore?: boolean;
+  items?: Array<MerchantOrderSummaryView>;
+  nextCursor?: string;
+};
+
+export type MerchantOrderPolicyView = {
+  couponCode?: string;
+  couponId?: string;
+  gstRegistrationType?: string;
+  originLocationId?: string;
+  originStateCode?: string;
+  originVersion?: number;
+  shippingMethod?: string;
+  shippingZoneId?: string;
+  shippingZoneVersion?: number;
+  snapshotFormatVersion?: number;
+  stateComponentType?: string;
+  supplyType?: string;
+  taxInclusivePricing?: boolean;
+  taxPolicyVersion?: number;
+};
+
+/**
+ * Merchant order summary row for cursor-paginated order management lists.
+ */
+export type MerchantOrderSummaryView = {
+  createdAt?: string;
+  currency?: string;
+  customerId?: string;
+  discountPaise?: number;
+  exceptionFlag?: boolean;
+  grandTotalPaise?: number;
+  historicalCustomerExcluded?: boolean;
+  orderId?: string;
+  orderNumber?: string;
+  ownershipType?: "ACCOUNT" | "GUEST" | "ANONYMIZED";
+  paymentMethod?: "PREPAID" | "COD";
+  reservationExpiresAt?: string;
+  shippingDiscountPaise?: number;
+  shippingPaise?: number;
+  status?:
+    | "PENDING_PAYMENT"
+    | "CONFIRMED"
+    | "PROCESSING"
+    | "COMPLETED"
+    | "CANCELLED"
+    | "EXPIRED"
+    | "RTO_RETURNED";
+  subtotalPaise?: number;
+  taxPaise?: number;
+  taxablePaise?: number;
+  updatedAt?: string;
+};
+
 /**
  * Tenant-scoped merchant workspace and India GST registration settings.
  */
@@ -1144,6 +1353,67 @@ export type Money = {
   zero?: boolean;
 };
 
+export type OrderPlacementResponse = {
+  cgstPaise?: number;
+  couponId?: string;
+  currency?: string;
+  discountPaise?: number;
+  grandTotalPaise?: number;
+  guestAccessGranted?: boolean;
+  idempotentReplay?: boolean;
+  igstPaise?: number;
+  items?: Array<OrderSummaryLineView>;
+  orderId?: string;
+  orderNumber?: string;
+  ownershipType?: "ACCOUNT" | "GUEST" | "ANONYMIZED";
+  paymentMethod?: "PREPAID" | "COD";
+  placedAt?: string;
+  reservationExpiresAt?: string;
+  sgstPaise?: number;
+  shippingDiscountPaise?: number;
+  shippingPaise?: number;
+  status?:
+    | "PENDING_PAYMENT"
+    | "CONFIRMED"
+    | "PROCESSING"
+    | "COMPLETED"
+    | "CANCELLED"
+    | "EXPIRED"
+    | "RTO_RETURNED";
+  subtotalPaise?: number;
+  taxPaise?: number;
+  taxablePaise?: number;
+  utgstPaise?: number;
+};
+
+export type OrderSummaryAddonView = {
+  addonCode?: string;
+  addonId?: string;
+  inputValue?: string;
+  label?: string;
+  pricePaise?: number;
+  quantity?: number;
+  taxPaise?: number;
+  type?: "TEXT" | "NUMBER" | "OPTION_COMPONENT";
+};
+
+export type OrderSummaryLineView = {
+  addonUnitTotalPaise?: number;
+  addons?: Array<OrderSummaryAddonView>;
+  configuredUnitPricePaise?: number;
+  discountPaise?: number;
+  itemId?: string;
+  lineTotalPaise?: number;
+  optionSignature?: string;
+  productId?: string;
+  quantity?: number;
+  sku?: string;
+  taxablePaise?: number;
+  title?: string;
+  unitPricePaise?: number;
+  variantId?: string;
+};
+
 /**
  * Physical parcel dimensions in explicit engineering units.
  */
@@ -1185,6 +1455,12 @@ export type PersonalDataExportResponse = {
   profile?: CustomerProfileResponse;
   requestId?: string;
   tenantId?: string;
+};
+
+export type PlaceOrderRequest = {
+  contactEmail?: string;
+  contactPhone?: string;
+  quoteId: string;
 };
 
 /**
@@ -2952,6 +3228,43 @@ export type RetryMergeResponses = {
 
 export type RetryMergeResponse = RetryMergeResponses[keyof RetryMergeResponses];
 
+export type PlaceOrderData = {
+  body: PlaceOrderRequest;
+  headers: {
+    "Idempotency-Key": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/checkout/orders";
+};
+
+export type PlaceOrderResponses = {
+  /**
+   * OK
+   */
+  200: OrderPlacementResponse;
+};
+
+export type PlaceOrderResponse = PlaceOrderResponses[keyof PlaceOrderResponses];
+
+export type GetOrderStatusData = {
+  body?: never;
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/checkout/orders/{orderId}/status";
+};
+
+export type GetOrderStatusResponses = {
+  /**
+   * OK
+   */
+  200: OrderPlacementResponse;
+};
+
+export type GetOrderStatusResponse = GetOrderStatusResponses[keyof GetOrderStatusResponses];
+
 export type CreateQuoteData = {
   body: CreateCheckoutQuoteRequest;
   path?: never;
@@ -3731,6 +4044,61 @@ export type CompleteUploadResponses = {
 };
 
 export type CompleteUploadResponse = CompleteUploadResponses[keyof CompleteUploadResponses];
+
+export type ListOrdersData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    status?:
+      | "PENDING_PAYMENT"
+      | "CONFIRMED"
+      | "PROCESSING"
+      | "COMPLETED"
+      | "CANCELLED"
+      | "EXPIRED"
+      | "RTO_RETURNED";
+    paymentMethod?: "PREPAID" | "COD";
+    q?: string;
+    from?: string;
+    to?: string;
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/merchant/orders";
+};
+
+export type ListOrdersResponses = {
+  /**
+   * OK
+   */
+  200: MerchantOrderPageResponse;
+};
+
+export type ListOrdersResponse = ListOrdersResponses[keyof ListOrdersResponses];
+
+export type GetOrderDetailData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/orders/{orderId}";
+};
+
+export type GetOrderDetailResponses = {
+  /**
+   * OK
+   */
+  200: MerchantOrderDetailResponse;
+};
+
+export type GetOrderDetailResponse = GetOrderDetailResponses[keyof GetOrderDetailResponses];
 
 export type ListPrivacyRequests1Data = {
   body?: never;

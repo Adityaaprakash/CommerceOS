@@ -131,7 +131,7 @@ public class OrderReadService {
 
     private static String buildFilterFingerprint(MerchantOrderFilter filter) {
         return String.join(
-                "|",
+                ";",
                 filter.status() == null ? "" : filter.status().name(),
                 filter.paymentMethod() == null ? "" : filter.paymentMethod().name(),
                 filter.searchDisplayNumberPrefix() == null

@@ -20,6 +20,8 @@ import com.commerceos.checkout.domain.CheckoutQuoteSnapshot;
 import com.commerceos.checkout.domain.CheckoutQuoteSnapshot.QuoteLineSnapshot;
 import com.commerceos.checkout.domain.CheckoutQuoteSnapshot.QuotePaymentMethod;
 import com.commerceos.checkout.domain.PricingDomainModels.PricingCalculationMode;
+import com.commerceos.checkout.internal.config.GuestCartCookieHelper;
+import com.commerceos.checkout.internal.config.GuestOrderCookieHelper;
 import com.commerceos.checkout.internal.persistence.CartJdbcRepository;
 import com.commerceos.checkout.internal.persistence.CheckoutCursorCodec;
 import com.commerceos.customers.application.CustomerReadFacade;
@@ -38,6 +40,7 @@ import com.commerceos.orders.application.OrderPlacementPort.CreatedOrderDraft;
 import com.commerceos.orders.application.OrderPlacementPort.FinalizeOrderCommand;
 import com.commerceos.orders.application.OrderPlacementPort.OrderAddonSnapshotInput;
 import com.commerceos.orders.application.OrderPlacementPort.OrderLineSnapshotInput;
+import com.commerceos.orders.application.OrderPlacementPort.OrderRateLimitConfig;
 import com.commerceos.orders.application.OrderReadService;
 import com.commerceos.orders.application.OrderReadService.OrderDetailProjection;
 import com.commerceos.orders.domain.Order;
@@ -47,6 +50,7 @@ import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
+import com.commerceos.shared.ratelimit.PublicRateLimiter;
 import com.commerceos.shared.security.AuthAudience;
 import com.commerceos.shared.security.AuthSessionState;
 import com.commerceos.shared.security.AuthenticatedActor;
@@ -54,6 +58,8 @@ import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import com.commerceos.tenancy.application.TenantDirectory;
 import com.commerceos.tenancy.application.TenantModels.TenantRecord;
 import com.commerceos.tenancy.application.TenantModels.TenantStatus;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -97,6 +103,9 @@ public class CheckoutOrderService {
     private final OrderReadService orderReadService;
     private final CheckoutCursorCodec cursorCodec;
     private final ObjectMapper objectMapper;
+    private final PublicRateLimiter publicRateLimiter;
+    private final GuestCartCookieHelper guestCartCookieHelper;
+    private final GuestOrderCookieHelper guestOrderCookieHelper;
 
     public CheckoutOrderService(
             TenantTransactionExecutor transactions,
@@ -111,7 +120,10 @@ public class CheckoutOrderService {
             OrderIdempotencyPort orderIdempotencyPort,
             OrderReadService orderReadService,
             CheckoutCursorCodec cursorCodec,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            PublicRateLimiter publicRateLimiter,
+            GuestCartCookieHelper guestCartCookieHelper,
+            GuestOrderCookieHelper guestOrderCookieHelper) {
         this.transactions = Objects.requireNonNull(transactions, "transactions must not be null");
         this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.customerReadFacade = Objects.requireNonNull(customerReadFacade, "customerReadFacade must not be null");
@@ -130,6 +142,92 @@ public class CheckoutOrderService {
         this.orderReadService = Objects.requireNonNull(orderReadService, "orderReadService must not be null");
         this.cursorCodec = Objects.requireNonNull(cursorCodec, "cursorCodec must not be null");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
+        this.publicRateLimiter = Objects.requireNonNull(publicRateLimiter, "publicRateLimiter must not be null");
+        this.guestCartCookieHelper =
+                Objects.requireNonNull(guestCartCookieHelper, "guestCartCookieHelper must not be null");
+        this.guestOrderCookieHelper =
+                Objects.requireNonNull(guestOrderCookieHelper, "guestOrderCookieHelper must not be null");
+    }
+
+    public OrderPlacementResponse placeOrderHttp(
+            AuthenticatedActor actor,
+            UUID tenantId,
+            PlaceOrderRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse,
+            String rawIdempotencyKey) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(request, "request must not be null");
+        OrderRateLimitConfig rateLimit = orderPlacementPort.orderRateLimitConfig();
+        publicRateLimiter.checkTenantIpLimit(
+                "checkout-order",
+                tenantId,
+                httpRequest,
+                rateLimit.maxRequestsPerIp(),
+                rateLimit.window(),
+                rateLimit.outagePolicy());
+        String rawGuestCartToken = actor == null
+                ? guestCartCookieHelper.readRawGuestToken(httpRequest).orElse(null)
+                : null;
+        OrderPlacementExecution execution;
+        try {
+            execution = placeOrder(actor, tenantId, rawGuestCartToken, rawIdempotencyKey, request);
+        } catch (CommerceOsException ex) {
+            if (actor == null && ex.errorCode() == ApiErrorCode.AUTHENTICATION_REQUIRED) {
+                guestCartCookieHelper.clearGuestCookie(httpResponse);
+            }
+            throw ex;
+        }
+        if (execution.rawGuestOrderToken() != null) {
+            guestOrderCookieHelper.appendTokenAndWriteCookie(
+                    httpRequest,
+                    httpResponse,
+                    execution.rawGuestOrderToken(),
+                    orderPlacementPort.guestOrderAccessTtl());
+        }
+        if (execution.clearGuestCartCookie()) {
+            guestCartCookieHelper.clearGuestCookie(httpResponse);
+        }
+        return execution.response();
+    }
+
+    public OrderPlacementResponse getStorefrontOrderStatus(
+            AuthenticatedActor actor, UUID tenantId, UUID orderId, HttpServletRequest httpRequest) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(orderId, "orderId must not be null");
+        UUID shopperId = validateShopperActor(actor, tenantId);
+        List<String> guestTokens = shopperId == null ? guestOrderCookieHelper.readTokens(httpRequest) : List.of();
+        if (shopperId == null && guestTokens.isEmpty()) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.AUTHENTICATION_REQUIRED,
+                    "Storefront shopper session or guest order access cookie is required.");
+        }
+        return transactions.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            TenantRecord tenant = tenantDirectory
+                    .findTenantById(tenantId)
+                    .orElseThrow(() -> CommerceOsException.notFound("Order was not found."));
+            assertTenantEligibleForCheckout(tenant);
+            Order order = orderReadService
+                    .findById(tenantId, orderId)
+                    .orElseThrow(() -> CommerceOsException.notFound("Order was not found."));
+            Instant dbNow = orderReadService.dbClockNow(tenantId);
+            if (shopperId != null) {
+                CustomerCheckoutSummary customer = customerReadFacade
+                        .findActiveCustomerForShopper(tenantId, shopperId)
+                        .orElseThrow(() -> CommerceOsException.notFound("Order was not found."));
+                if (!customer.customerId().equals(order.customerId())) {
+                    throw CommerceOsException.notFound("Order was not found.");
+                }
+            } else {
+                boolean validToken = guestTokens.stream()
+                        .anyMatch(token -> orderPlacementPort.verifyGuestOrderToken(tenantId, order, token, dbNow));
+                if (!validToken) {
+                    throw CommerceOsException.notFound("Order was not found.");
+                }
+            }
+            OrderDetailProjection detail = orderReadService.getOrderDetail(tenantId, orderId);
+            return OrderPlacementResponse.fromProjection(detail, false, shopperId == null);
+        });
     }
 
     public OrderPlacementExecution placeOrder(
@@ -599,8 +697,11 @@ public class CheckoutOrderService {
         if (actor == null) {
             return null;
         }
-        if (actor.audience() != AuthAudience.SHOPPER
-                || actor.authState() != AuthSessionState.AUTHENTICATED
+        if (actor.audience() != AuthAudience.SHOPPER) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.AUDIENCE_MISMATCH, "Only shopper or storefront guest sessions may access checkout.");
+        }
+        if (actor.authState() != AuthSessionState.AUTHENTICATED
                 || actor.userId() == null
                 || !tenantId.equals(actor.tenantId())) {
             throw CommerceOsException.of(ApiErrorCode.AUTHENTICATION_REQUIRED, "Valid shopper session required.");

@@ -2523,6 +2523,627 @@
         },
         "type": "object"
       },
+      "MerchantOrderAddonView": {
+        "properties": {
+          "addonCode": {
+            "type": "string"
+          },
+          "addonDefinitionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "addonId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "componentUnitsPerItem": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "componentVariantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inputValue": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "pricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "taxPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "enum": ["TEXT", "NUMBER", "OPTION_COMPONENT"],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantOrderAddressView": {
+        "properties": {
+          "addressId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "addressVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "city": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "recipientName": {
+            "type": "string"
+          },
+          "stateCode": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantOrderContactView": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "ownershipType": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "recipientName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantOrderDetailResponse": {
+        "description": "Full immutable merchant order detail view without sensitive credential hashes.",
+        "properties": {
+          "anonymizedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "cancelledAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "cgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codFeePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "completedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "confirmedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "contact": {
+            "$ref": "#/components/schemas/MerchantOrderContactView"
+          },
+          "couponId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "couponRedemptionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customerId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "discountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "exceptionFlag": {
+            "type": "boolean"
+          },
+          "expiredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "grandTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "historicalCustomerExcluded": {
+            "type": "boolean"
+          },
+          "igstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantOrderLineView"
+            },
+            "type": "array"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "ownershipType": {
+            "enum": ["ACCOUNT", "GUEST", "ANONYMIZED"],
+            "type": "string"
+          },
+          "paymentMethod": {
+            "enum": ["PREPAID", "COD"],
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/MerchantOrderPolicyView"
+          },
+          "quoteId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reservationExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shippingAddress": {
+            "$ref": "#/components/schemas/MerchantOrderAddressView"
+          },
+          "shippingDiscountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shippingPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "PENDING_PAYMENT",
+              "CONFIRMED",
+              "PROCESSING",
+              "COMPLETED",
+              "CANCELLED",
+              "EXPIRED",
+              "RTO_RETURNED"
+            ],
+            "type": "string"
+          },
+          "statusHistory": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantOrderHistoryView"
+            },
+            "type": "array"
+          },
+          "stockReservationGroupId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "subtotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxablePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "testOrder": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "utgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantOrderHistoryView": {
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "actorType": {
+            "enum": ["SHOPPER", "MERCHANT_USER", "PLATFORM_USER", "SYSTEM", "WEBHOOK", "ANONYMOUS"],
+            "type": "string"
+          },
+          "correlationId": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "newStatus": {
+            "enum": [
+              "PENDING_PAYMENT",
+              "CONFIRMED",
+              "PROCESSING",
+              "COMPLETED",
+              "CANCELLED",
+              "EXPIRED",
+              "RTO_RETURNED"
+            ],
+            "type": "string"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "priorStatus": {
+            "enum": [
+              "PENDING_PAYMENT",
+              "CONFIRMED",
+              "PROCESSING",
+              "COMPLETED",
+              "CANCELLED",
+              "EXPIRED",
+              "RTO_RETURNED"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantOrderLineView": {
+        "properties": {
+          "addonTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "addonUnitTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "addons": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantOrderAddonView"
+            },
+            "type": "array"
+          },
+          "allocatedQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "cancelledQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "cartLineId": {
+            "type": "string"
+          },
+          "cgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codAllowed": {
+            "type": "boolean"
+          },
+          "configuredUnitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deliveredQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "discountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gstRateBps": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "hsnCode": {
+            "type": "string"
+          },
+          "igstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "itemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lineSubtotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lineTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "optionSignature": {
+            "type": "string"
+          },
+          "orderedQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "productSlug": {
+            "type": "string"
+          },
+          "refundedQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "replacementQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "returnedQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shippedQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "shippingPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "taxClass": {
+            "type": "string"
+          },
+          "taxRuleId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "taxRuleVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxablePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "utgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantOrderPageResponse": {
+        "description": "Keyset cursor paginated merchant orders page.",
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantOrderSummaryView"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantOrderPolicyView": {
+        "properties": {
+          "couponCode": {
+            "type": "string"
+          },
+          "couponId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "gstRegistrationType": {
+            "type": "string"
+          },
+          "originLocationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "originStateCode": {
+            "type": "string"
+          },
+          "originVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shippingMethod": {
+            "type": "string"
+          },
+          "shippingZoneId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "shippingZoneVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "snapshotFormatVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "stateComponentType": {
+            "type": "string"
+          },
+          "supplyType": {
+            "type": "string"
+          },
+          "taxInclusivePricing": {
+            "type": "boolean"
+          },
+          "taxPolicyVersion": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantOrderSummaryView": {
+        "description": "Merchant order summary row for cursor-paginated order management lists.",
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customerId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "discountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "exceptionFlag": {
+            "type": "boolean"
+          },
+          "grandTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "historicalCustomerExcluded": {
+            "type": "boolean"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "ownershipType": {
+            "enum": ["ACCOUNT", "GUEST", "ANONYMIZED"],
+            "type": "string"
+          },
+          "paymentMethod": {
+            "enum": ["PREPAID", "COD"],
+            "type": "string"
+          },
+          "reservationExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "shippingDiscountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shippingPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "PENDING_PAYMENT",
+              "CONFIRMED",
+              "PROCESSING",
+              "COMPLETED",
+              "CANCELLED",
+              "EXPIRED",
+              "RTO_RETURNED"
+            ],
+            "type": "string"
+          },
+          "subtotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxablePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "MerchantSettingsResponse": {
         "description": "Tenant-scoped merchant workspace and India GST registration settings.",
         "properties": {
@@ -2755,6 +3376,203 @@
         },
         "type": "object"
       },
+      "OrderPlacementResponse": {
+        "properties": {
+          "cgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "couponId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "discountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "grandTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "guestAccessGranted": {
+            "type": "boolean"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "igstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderSummaryLineView"
+            },
+            "type": "array"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "ownershipType": {
+            "enum": ["ACCOUNT", "GUEST", "ANONYMIZED"],
+            "type": "string"
+          },
+          "paymentMethod": {
+            "enum": ["PREPAID", "COD"],
+            "type": "string"
+          },
+          "placedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reservationExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shippingDiscountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shippingPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "PENDING_PAYMENT",
+              "CONFIRMED",
+              "PROCESSING",
+              "COMPLETED",
+              "CANCELLED",
+              "EXPIRED",
+              "RTO_RETURNED"
+            ],
+            "type": "string"
+          },
+          "subtotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxablePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "utgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "OrderSummaryAddonView": {
+        "properties": {
+          "addonCode": {
+            "type": "string"
+          },
+          "addonId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inputValue": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "pricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "taxPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "enum": ["TEXT", "NUMBER", "OPTION_COMPONENT"],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "OrderSummaryLineView": {
+        "properties": {
+          "addonUnitTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "addons": {
+            "items": {
+              "$ref": "#/components/schemas/OrderSummaryAddonView"
+            },
+            "type": "array"
+          },
+          "configuredUnitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "discountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "itemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lineTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "optionSignature": {
+            "type": "string"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "taxablePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PackageDimensionsDto": {
         "description": "Physical parcel dimensions in explicit engineering units.",
         "properties": {
@@ -2859,6 +3677,26 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "PlaceOrderRequest": {
+        "properties": {
+          "contactEmail": {
+            "maxLength": 320,
+            "minLength": 0,
+            "type": "string"
+          },
+          "contactPhone": {
+            "maxLength": 24,
+            "minLength": 0,
+            "type": "string"
+          },
+          "quoteId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": ["quoteId"],
         "type": "object"
       },
       "PrivacyRequestPageResponse": {
@@ -6727,6 +7565,75 @@
         "tags": ["Shopping Cart"]
       }
     },
+    "/api/v1/checkout/orders": {
+      "post": {
+        "operationId": "placeOrder",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPlacementResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Atomically validate a checkout quote and create a pending prepaid order",
+        "tags": ["Checkout Orders"]
+      }
+    },
+    "/api/v1/checkout/orders/{orderId}/status": {
+      "get": {
+        "operationId": "getOrderStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPlacementResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve safe order placement status for the owning shopper or guest order cookie",
+        "tags": ["Checkout Orders"]
+      }
+    },
     "/api/v1/checkout/quote": {
       "post": {
         "operationId": "createQuote",
@@ -8493,6 +9400,144 @@
         },
         "summary": "Signal upload completion and queue asynchronous ClamAV scan and sanitization (requires If-Match)",
         "tags": ["Merchant Media"]
+      }
+    },
+    "/api/v1/merchant/orders": {
+      "get": {
+        "operationId": "listOrders",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "PENDING_PAYMENT",
+                "CONFIRMED",
+                "PROCESSING",
+                "COMPLETED",
+                "CANCELLED",
+                "EXPIRED",
+                "RTO_RETURNED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "paymentMethod",
+            "required": false,
+            "schema": {
+              "enum": ["PREPAID", "COD"],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantOrderPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List tenant orders with cursor pagination and status/payment/date/prefix filters",
+        "tags": ["Merchant Orders"]
+      }
+    },
+    "/api/v1/merchant/orders/{orderId}": {
+      "get": {
+        "operationId": "getOrderDetail",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantOrderDetailResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve immutable commercial order detail, line items, add-ons, and status history",
+        "tags": ["Merchant Orders"]
       }
     },
     "/api/v1/merchant/privacy-requests": {
@@ -11016,6 +12061,10 @@
   ],
   "tags": [
     {
+      "description": "Tenant-scoped order listing and immutable order snapshot views",
+      "name": "Merchant Orders"
+    },
+    {
       "description": "Domain-neutral SKU variant, option combination, and pricing APIs",
       "name": "Merchant Variants"
     },
@@ -11030,6 +12079,10 @@
     {
       "description": "Dual-control time-bounded platform support grant workflows",
       "name": "Platform Support Grants"
+    },
+    {
+      "description": "Atomic storefront order placement and shopper order status",
+      "name": "Checkout Orders"
     },
     {
       "description": "Identity, session, and workspace discovery endpoints",

@@ -19,6 +19,8 @@ import com.commerceos.shared.outbox.TenantOutboxEvent;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import com.commerceos.tenancy.application.TenantDirectory;
 import com.commerceos.tenancy.application.TenantModels.TenantRecord;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -96,6 +98,34 @@ public class OrderPlacementService implements OrderPlacementPort {
     @Override
     public Duration idempotencyTtl() {
         return orderProperties.idempotencyTtl();
+    }
+
+    @Override
+    public boolean verifyGuestOrderToken(UUID tenantId, Order order, String rawGuestOrderToken, Instant dbNow) {
+        if (tenantId == null
+                || order == null
+                || rawGuestOrderToken == null
+                || rawGuestOrderToken.isBlank()
+                || dbNow == null) {
+            return false;
+        }
+        if (!tenantId.equals(order.tenantId())
+                || order.customerId() != null
+                || order.guestAccessHash() == null
+                || order.guestAccessExpiresAt() == null
+                || !order.guestAccessExpiresAt().isAfter(dbNow)) {
+            return false;
+        }
+        String candidateHash = hashGuestOrderToken(tenantId, order.id(), rawGuestOrderToken);
+        return MessageDigest.isEqual(
+                candidateHash.getBytes(StandardCharsets.UTF_8),
+                order.guestAccessHash().getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Override
+    public OrderRateLimitConfig orderRateLimitConfig() {
+        var cfg = orderProperties.orderRateLimit();
+        return new OrderRateLimitConfig(cfg.window(), cfg.maxRequestsPerIp(), cfg.outagePolicy());
     }
 
     @Override

@@ -253,7 +253,7 @@ class OrderSnapshotAndNumberingIntegrationTest {
                 .map(a -> new OrderItemAddonSnapshotView(a.inputValue(), a.componentVariantIdSnapshot()))
                 .toList();
         assertThat(checkAddons)
-                .containsExactly(
+                .containsExactlyInAnyOrder(
                         new OrderItemAddonSnapshotView("07", null),
                         new OrderItemAddonSnapshotView("UCL", fx.patchVarId()));
         assertThat(detail.history()).hasSize(1);

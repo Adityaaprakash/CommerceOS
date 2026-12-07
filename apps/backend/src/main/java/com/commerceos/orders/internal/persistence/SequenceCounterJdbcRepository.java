@@ -43,7 +43,7 @@ public class SequenceCounterJdbcRepository {
                         ON CONFLICT (tenant_id, series_type, fiscal_series)
                         DO UPDATE SET
                             next_number = public.sequence_counters.next_number + 1,
-                            updated_at = EXCLUDED.updated_at
+                            updated_at = GREATEST(public.sequence_counters.updated_at, EXCLUDED.updated_at)
                         RETURNING next_number - 1
                         """)
                 .param("id", UUID.randomUUID())
