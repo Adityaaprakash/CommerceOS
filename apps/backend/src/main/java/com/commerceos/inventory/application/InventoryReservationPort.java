@@ -77,7 +77,12 @@ public interface InventoryReservationPort {
             Instant expiresAt,
             Instant resolvedAt,
             boolean idempotentReplay,
-            List<ReservationLineResult> lines) {}
+            List<ReservationLineResult> lines) {
+
+        public boolean isActive() {
+            return status == ReservationStatus.ACTIVE;
+        }
+    }
 
     record ReservationLineResult(
             UUID id,

@@ -327,6 +327,31 @@ public class OrderJdbcRepository {
         return queryOrderById(tenantId, orderId, " FOR UPDATE");
     }
 
+    public Optional<Order> lockByIdForShare(UUID tenantId, UUID orderId) {
+        return queryOrderById(tenantId, orderId, " FOR SHARE");
+    }
+
+    public boolean isCouponRedemptionActive(UUID tenantId, UUID couponRedemptionId, Instant dbNow) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Boolean active = jdbcClient
+                .sql("""
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM public.coupon_redemptions
+                            WHERE tenant_id = :tid
+                              AND id = :rid
+                              AND state = 'RESERVED'
+                              AND expires_at > :now
+                        )
+                        """)
+                .param("tid", tenantId)
+                .param("rid", couponRedemptionId)
+                .param("now", utc(dbNow))
+                .query(Boolean.class)
+                .single();
+        return Boolean.TRUE.equals(active);
+    }
+
     public Optional<Order> findByQuoteId(UUID tenantId, UUID quoteId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient

@@ -101,6 +101,16 @@ public class PaymentAttemptJdbcRepository {
                 .update();
     }
 
+    public void acquireOrderLock(UUID tenantId, UUID orderId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        jdbcClient
+                .sql("SELECT pg_advisory_xact_lock(hashtext(:tid), hashtext(:key))")
+                .param("tid", tenantId.toString())
+                .param("key", "pay-order:" + orderId)
+                .query(Object.class)
+                .optional();
+    }
+
     public Optional<PaymentAttempt> findById(UUID tenantId, UUID attemptId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient
