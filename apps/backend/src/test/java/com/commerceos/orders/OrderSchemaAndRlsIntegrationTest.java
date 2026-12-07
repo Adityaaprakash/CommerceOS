@@ -41,6 +41,7 @@ class OrderSchemaAndRlsIntegrationTest {
         Flyway flyway = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
                 .locations("classpath:db/migration")
+                .target("038")
                 .cleanDisabled(true)
                 .validateOnMigrate(true)
                 .load();

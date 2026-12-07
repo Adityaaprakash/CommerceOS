@@ -146,13 +146,14 @@ class CatalogMigrationUpgradeIntegrationTest {
                 .locations("classpath:db/migration")
                 .validateOnMigrate(true)
                 .load();
-        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(6);
+        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(7);
         assertThat(latestFlyway.migrate().migrationsExecuted).isZero();
         latestFlyway.validate();
 
         verifyPhase5BUpgradeV033ToV034(kitId, loomId, kitProductId);
         verifyPhase5CUpgradeV035(kitId, loomId, kitProductId);
         verifyPhase6AUpgradeV038(kitId, loomId, kitProductId);
+        verifyPhase6BUpgradeV039(kitId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -1161,6 +1162,30 @@ class CatalogMigrationUpgradeIntegrationTest {
                     .isEqualTo(1);
             setTenant(appConn, loomId);
             assertThat(countRows(appConn, "SELECT count(*) FROM public.orders")).isZero();
+            appConn.rollback();
+        }
+    }
+
+    private void verifyPhase6BUpgradeV039(UUID kitId) throws SQLException {
+        try (Connection migConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
+            int phase6bForced = countRows(migConn, """
+                    SELECT count(*) FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public'
+                      AND c.relname IN ('payment_connections', 'payment_attempts')
+                      AND c.relrowsecurity AND c.relforcerowsecurity
+                    """);
+            assertThat(phase6bForced).isEqualTo(2);
+        }
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+            setTenant(appConn, kitId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.payment_connections"))
+                    .isZero();
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.payment_attempts"))
+                    .isZero();
             appConn.rollback();
         }
     }

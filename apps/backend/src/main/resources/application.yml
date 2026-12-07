@@ -138,6 +138,24 @@ commerceos:
       window: ${COMMERCEOS_ORDERS_RATE_WINDOW:1m}
       max-requests-per-ip: ${COMMERCEOS_ORDERS_RATE_MAX_REQUESTS:30}
       outage-policy: ${COMMERCEOS_ORDERS_RATE_OUTAGE_POLICY:FAIL_CLOSED}
+  payments:
+    active-kek-id: ${COMMERCEOS_PAYMENTS_ACTIVE_KEK_ID:kek-v1}
+    master-encryption-key: ${COMMERCEOS_PAYMENTS_KEK_KEY:}
+    previous-master-keys: {}
+    fake-adapter-enabled: ${COMMERCEOS_PAYMENTS_FAKE_ADAPTER_ENABLED:false}
+    lease-duration: ${COMMERCEOS_PAYMENTS_LEASE_DURATION:60s}
+    attempt-ttl: ${COMMERCEOS_PAYMENTS_ATTEMPT_TTL:15m}
+    min-remaining-hold: ${COMMERCEOS_PAYMENTS_MIN_REMAINING_HOLD:60s}
+    max-reconcile-attempts: ${COMMERCEOS_PAYMENTS_MAX_RECONCILE_ATTEMPTS:5}
+    rate-limit:
+      window: ${COMMERCEOS_PAYMENTS_RATE_WINDOW:1m}
+      max-requests-per-ip: ${COMMERCEOS_PAYMENTS_RATE_MAX_REQUESTS:30}
+      outage-policy: ${COMMERCEOS_PAYMENTS_RATE_OUTAGE_POLICY:FAIL_CLOSED}
+    razorpay:
+      base-url: ${COMMERCEOS_PAYMENTS_RAZORPAY_BASE_URL:https://api.razorpay.com}
+      allow-custom-base-url: ${COMMERCEOS_PAYMENTS_RAZORPAY_ALLOW_CUSTOM_BASE_URL:false}
+      connect-timeout: ${COMMERCEOS_PAYMENTS_RAZORPAY_CONNECT_TIMEOUT:5s}
+      read-timeout: ${COMMERCEOS_PAYMENTS_RAZORPAY_READ_TIMEOUT:10s}
   checkout:
     cursor-hmac-key: ${COMMERCEOS_CHECKOUT_CURSOR_HMAC_KEY:${COMMERCEOS_CATALOG_CURSOR_HMAC_KEY:}}
     quote-hmac-key: ${COMMERCEOS_CHECKOUT_QUOTE_HMAC_KEY:${COMMERCEOS_CHECKOUT_CURSOR_HMAC_KEY:${COMMERCEOS_CATALOG_CURSOR_HMAC_KEY:}}}

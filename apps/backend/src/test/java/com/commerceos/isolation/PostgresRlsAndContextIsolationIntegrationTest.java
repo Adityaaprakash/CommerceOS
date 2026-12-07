@@ -156,7 +156,9 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         ORDER_ITEMS("order_items", true, true),
         ORDER_ITEM_ADDONS("order_item_addons", true, true),
         ORDER_STATUS_HISTORY("order_status_history", false, true),
-        IDEMPOTENCY_RECORDS("idempotency_records", true, false);
+        IDEMPOTENCY_RECORDS("idempotency_records", true, false),
+        PAYMENT_CONNECTIONS("payment_connections", true, false),
+        PAYMENT_ATTEMPTS("payment_attempts", true, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -207,6 +209,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "outbox_events",
             "page_sections",
             "pages",
+            "payment_attempts",
+            "payment_connections",
             "privacy_requests",
             "product_addons",
             "product_attribute_values",
@@ -437,6 +441,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededCartIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededOrderIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededOrderItemIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededPaymentConnectionIds = new ConcurrentHashMap<>();
 
     private void seedExtraCrossTenantRows(DualTenantScenario s) {
         seedTenantExtraRows(s.kitroom().tenantId(), "kit");
@@ -985,6 +990,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             seedPhase5BCouponRows(tenantId, prefix, customerId);
             seedPhase5CCartRows(tenantId, customerId);
             seedPhase6AOrderRows(tenantId, prefix, customerId);
+            seedPhase6BPaymentRows(tenantId, prefix, seededOrderIds.get(tenantId));
             return null;
         });
     }
@@ -1089,6 +1095,55 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 .param("tid", tenantId)
                 .param("scope", "customer:" + prefix + "-" + customerId)
                 .param("oid", orderId)
+                .update();
+    }
+
+    private void seedPhase6BPaymentRows(UUID tenantId, String prefix, UUID orderId) {
+        UUID connectionId = UUID.randomUUID();
+        UUID attemptId = UUID.randomUUID();
+        seededPaymentConnectionIds.put(tenantId, connectionId);
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.payment_connections (
+                            id, tenant_id, connection_ref, provider, mode, external_account_id,
+                            key_id_masked, encrypted_credentials, encrypted_webhook_secret,
+                            encryption_key_id, credential_version, status, validation_status,
+                            version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :ref, 'RAZORPAY', 'TEST', :acct,
+                            'rzp_test_****1234', 'env:v1:kek-v1:cipher', NULL,
+                            'kek-v1', 1, 'ACTIVE', 'UNVERIFIED', 1, now(), now()
+                        )
+                        """)
+                .param("id", connectionId)
+                .param("tid", tenantId)
+                .param("ref", "pconn_" + prefix + "_" + connectionId.toString().substring(0, 8))
+                .param("acct", "acc_" + prefix + "_001")
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.payment_attempts (
+                            id, tenant_id, order_id, connection_id, connection_ref, credential_version,
+                            provider, mode, expected_external_account_id, attempt_number,
+                            local_operation_key, request_hash, state, outcome_uncertainty,
+                            expected_amount_paise, currency, expires_at, version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :oid, :cid, :ref, 1,
+                            'RAZORPAY', 'TEST', :acct, 1,
+                            :opKey, repeat('a', 64), 'CREATED', 'NONE',
+                            11200, 'INR', now() + interval '15 minutes', 1, now(), now()
+                        )
+                        """)
+                .param("id", attemptId)
+                .param("tid", tenantId)
+                .param("oid", orderId)
+                .param("cid", connectionId)
+                .param("ref", "pconn_" + prefix + "_" + connectionId.toString().substring(0, 8))
+                .param("acct", "acc_" + prefix + "_001")
+                .param(
+                        "opKey",
+                        "rcp_" + prefix + "_"
+                                + attemptId.toString().replace("-", "").substring(0, 16))
                 .update();
     }
 
@@ -1232,9 +1287,34 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             case CARTS, CART_ITEMS -> buildCartSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case SEQUENCE_COUNTERS, ORDERS, ORDER_ITEMS, ORDER_ITEM_ADDONS, ORDER_STATUS_HISTORY, IDEMPOTENCY_RECORDS ->
                 buildOrderSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
+            case PAYMENT_CONNECTIONS, PAYMENT_ATTEMPTS ->
+                buildPaymentSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             default -> buildCoreSyntheticSql(table, s, targetTenantId, rowId);
         };
         execSql(conn, sql);
+    }
+
+    private String buildPaymentSyntheticSql(TenantRlsTable table, UUID loomId, UUID targetTenantId, UUID rowId) {
+        return switch (table) {
+            case PAYMENT_CONNECTIONS ->
+                "INSERT INTO public.payment_connections (id, tenant_id, connection_ref, provider, mode, "
+                        + "external_account_id, key_id_masked, encrypted_credentials, encryption_key_id, "
+                        + "credential_version, status, validation_status, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'pconn_prb_"
+                        + rowId.toString().substring(0, 8) + "', 'RAZORPAY', 'LIVE', 'acc_prb_1', "
+                        + "'rzp_live_****9999', 'env:v1:kek-v1:prb', 'kek-v1', 1, 'ACTIVE', 'UNVERIFIED', 1, now(), now())";
+            case PAYMENT_ATTEMPTS ->
+                "INSERT INTO public.payment_attempts (id, tenant_id, order_id, connection_id, connection_ref, "
+                        + "credential_version, provider, mode, expected_external_account_id, attempt_number, "
+                        + "local_operation_key, request_hash, state, outcome_uncertainty, expected_amount_paise, "
+                        + "currency, expires_at, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededOrderIds.get(loomId)
+                        + "', '" + seededPaymentConnectionIds.get(loomId) + "', 'pconn_prb', 1, "
+                        + "'RAZORPAY', 'TEST', 'acc_loom_001', 2, 'rcp_prb_"
+                        + rowId.toString().replace("-", "").substring(0, 16)
+                        + "', repeat('b', 64), 'FAILED', 'NONE', 11200, 'INR', now() + interval '15 minutes', 1, now(), now())";
+            default -> throw new IllegalStateException("Unexpected payment table: " + table);
+        };
     }
 
     private String buildOrderSyntheticSql(TenantRlsTable table, UUID loomId, UUID targetTenantId, UUID rowId) {
@@ -1544,9 +1624,22 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             case CARTS, CART_ITEMS -> buildCartCrossTenantFkSql(table, loomId, kitId, rowId);
             case ORDERS, ORDER_ITEMS, ORDER_ITEM_ADDONS, ORDER_STATUS_HISTORY ->
                 buildOrderCrossTenantFkSql(table, loomId, kitId, rowId);
+            case PAYMENT_ATTEMPTS -> buildPaymentCrossTenantFkSql(loomId, kitId, rowId);
             default -> buildCatalogAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
         };
         execSql(conn, sql);
+    }
+
+    private String buildPaymentCrossTenantFkSql(UUID loomId, UUID kitId, UUID rowId) {
+        return "INSERT INTO public.payment_attempts (id, tenant_id, order_id, connection_id, connection_ref, "
+                + "credential_version, provider, mode, expected_external_account_id, attempt_number, "
+                + "local_operation_key, request_hash, state, outcome_uncertainty, expected_amount_paise, "
+                + "currency, expires_at, version, created_at, updated_at) "
+                + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededOrderIds.get(kitId)
+                + "', '" + seededPaymentConnectionIds.get(loomId) + "', 'pconn_fk', 1, "
+                + "'RAZORPAY', 'TEST', 'acc_fk_001', 3, 'rcp_fk_"
+                + rowId.toString().replace("-", "").substring(0, 16)
+                + "', repeat('c', 64), 'FAILED', 'NONE', 11200, 'INR', now() + interval '15 minutes', 1, now(), now())";
     }
 
     private String buildOrderCrossTenantFkSql(TenantRlsTable table, UUID loomId, UUID kitId, UUID rowId) {

@@ -50,12 +50,28 @@ public enum ApiErrorCode {
     UNSUPPORTED_TAX_SCENARIO(
             HttpStatus.UNPROCESSABLE_CONTENT, "Taxation scenario is unsupported in v1", "unsupported-tax-scenario"),
     INVALID_SUPPORT_SCOPE(HttpStatus.UNPROCESSABLE_CONTENT, "Invalid support grant scope", "invalid-support-scope"),
+    PAYMENT_CONNECTION_UNAVAILABLE(
+            HttpStatus.CONFLICT, "Active merchant payment connection is unavailable", "payment-connection-unavailable"),
+    PAYMENT_INITIATION_IN_PROGRESS(
+            HttpStatus.CONFLICT, "Payment initiation is already in progress", "payment-initiation-in-progress"),
+    PAYMENT_OUTCOME_UNRESOLVED(
+            HttpStatus.CONFLICT, "Payment initiation outcome requires reconciliation", "payment-outcome-unresolved"),
+    PAYMENT_CONFIGURATION_INVALID(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            "Payment gateway configuration or credentials are invalid",
+            "payment-configuration-invalid"),
+    PAYMENT_VERIFICATION_FAILED(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            "Payment signature or gateway verification failed",
+            "payment-verification-failed"),
     RATE_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "Rate limit exceeded", "rate-limit-exceeded"),
     AUTH_INFRASTRUCTURE_UNAVAILABLE(
             HttpStatus.SERVICE_UNAVAILABLE,
             "Authentication infrastructure unavailable",
             "auth-infrastructure-unavailable"),
     MEDIA_STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Media storage unavailable", "media-storage-unavailable"),
+    PROVIDER_UNAVAILABLE(
+            HttpStatus.SERVICE_UNAVAILABLE, "External payment provider unavailable", "provider-unavailable"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error", "internal-error");
 
     private static final String PROBLEM_TYPE_PREFIX = "https://commerceos.example/problems/";
