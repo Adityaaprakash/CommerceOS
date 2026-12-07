@@ -197,7 +197,8 @@ class CheckoutQuotePrivacyIntegrationTest {
                 .perform(shopperGet(kit, "/api/v1/account/privacy-requests/" + exportReqId + "/export", shopper))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.coveredModules[6]").value("checkout_quotes"))
-                .andExpect(jsonPath("$.deferredFutureModules[0]").value("orders"))
+                .andExpect(jsonPath("$.coveredModules[7]").value("orders"))
+                .andExpect(jsonPath("$.deferredFutureModules[0]").value("payments"))
                 .andReturn();
 
         String rawJson = res.getResponse().getContentAsString();
