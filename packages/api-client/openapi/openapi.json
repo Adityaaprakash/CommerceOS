@@ -1101,6 +1101,40 @@
         },
         "type": "object"
       },
+      "ConfigurePaymentConnectionRequest": {
+        "properties": {
+          "externalAccountId": {
+            "maxLength": 128,
+            "minLength": 4,
+            "type": "string"
+          },
+          "keyId": {
+            "maxLength": 64,
+            "minLength": 8,
+            "type": "string"
+          },
+          "keySecret": {
+            "maxLength": 128,
+            "minLength": 12,
+            "type": "string"
+          },
+          "mode": {
+            "enum": ["TEST", "LIVE"],
+            "type": "string"
+          },
+          "provider": {
+            "enum": ["RAZORPAY"],
+            "type": "string"
+          },
+          "webhookSecret": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["externalAccountId", "keyId", "keySecret", "mode", "provider"],
+        "type": "object"
+      },
       "CouponPageResponse": {
         "description": "Cursor-paginated merchant coupon response.",
         "properties": {
@@ -2156,6 +2190,14 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "InitiatePaymentRequest": {
+        "properties": {
+          "checkoutChannel": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -3376,6 +3418,27 @@
         },
         "type": "object"
       },
+      "MultiValueMapStringString": {
+        "additionalProperties": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "properties": {
+          "all": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "writeOnly": true
+          },
+          "empty": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "OrderPlacementResponse": {
         "properties": {
           "cgstPaise": {
@@ -3619,6 +3682,250 @@
           }
         },
         "required": ["newPassword", "token"],
+        "type": "object"
+      },
+      "PaymentAttemptResponse": {
+        "properties": {
+          "attemptId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "attemptNumber": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "connectionRef": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "expectedAmountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "localOperationKey": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": ["TEST", "LIVE"],
+            "type": "string"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "outcomeUncertainty": {
+            "enum": [
+              "NONE",
+              "TIMEOUT_AMBIGUOUS",
+              "AMBIGUOUS_MULTIPLE_MATCHES",
+              "RECONCILIATION_FAILED",
+              "LOCAL_PERSIST_FAILED"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "enum": ["RAZORPAY"],
+            "type": "string"
+          },
+          "providerOrderId": {
+            "type": "string"
+          },
+          "providerPaymentId": {
+            "type": "string"
+          },
+          "providerPaymentStatus": {
+            "type": "string"
+          },
+          "publicKeyId": {
+            "type": "string"
+          },
+          "reusedExistingAttempt": {
+            "type": "boolean"
+          },
+          "signatureVerified": {
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "CREATED",
+              "INITIATING",
+              "PENDING",
+              "AUTHORIZED",
+              "CAPTURED",
+              "FAILED",
+              "EXPIRED"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PaymentConnectionListResponse": {
+        "properties": {
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentConnectionView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PaymentConnectionTestResponse": {
+        "properties": {
+          "connectionRef": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mode": {
+            "enum": ["TEST", "LIVE"],
+            "type": "string"
+          },
+          "safeSummary": {
+            "type": "string"
+          },
+          "validatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validationStatus": {
+            "enum": ["UNVERIFIED", "VERIFIED", "INVALID"],
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PaymentConnectionView": {
+        "properties": {
+          "connectionRef": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "credentialVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "encryptionKeyId": {
+            "type": "string"
+          },
+          "externalAccountId": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "keyIdMasked": {
+            "type": "string"
+          },
+          "lastValidatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastValidationError": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": ["TEST", "LIVE"],
+            "type": "string"
+          },
+          "provider": {
+            "enum": ["RAZORPAY"],
+            "type": "string"
+          },
+          "status": {
+            "enum": ["ACTIVE", "DISABLED"],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validationStatus": {
+            "enum": ["UNVERIFIED", "VERIFIED", "INVALID"],
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "webhookSecretConfigured": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "PaymentVerificationResponse": {
+        "properties": {
+          "attemptId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "expectedAmountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "orderConfirmedByVerification": {
+            "type": "boolean"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "paymentCaptured": {
+            "type": "boolean"
+          },
+          "providerOrderId": {
+            "type": "string"
+          },
+          "providerPaymentId": {
+            "type": "string"
+          },
+          "providerPaymentStatus": {
+            "type": "string"
+          },
+          "signatureVerified": {
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "CREATED",
+              "INITIATING",
+              "PENDING",
+              "AUTHORIZED",
+              "CAPTURED",
+              "FAILED",
+              "EXPIRED"
+            ],
+            "type": "string"
+          },
+          "verifiedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "PersonalDataExportResponse": {
@@ -6609,6 +6916,31 @@
         "required": ["token"],
         "type": "object"
       },
+      "VerifyPaymentRequest": {
+        "properties": {
+          "attemptId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "razorpayOrderId": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          },
+          "razorpayPaymentId": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          },
+          "razorpaySignature": {
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          }
+        },
+        "required": ["attemptId", "razorpayOrderId", "razorpayPaymentId", "razorpaySignature"],
+        "type": "object"
+      },
       "WorkspaceListResponse": {
         "description": "Authorized workspaces available to the authenticated merchant user.",
         "properties": {
@@ -7602,6 +7934,53 @@
         },
         "summary": "Atomically validate a checkout quote and create a pending prepaid order",
         "tags": ["Checkout Orders"]
+      }
+    },
+    "/api/v1/checkout/orders/{orderId}/payment-attempts": {
+      "post": {
+        "operationId": "initiatePaymentAttempt",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InitiatePaymentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAttemptResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Initiate or reuse a leased Razorpay checkout payment attempt for a pending prepaid order",
+        "tags": ["Checkout Payments"]
       }
     },
     "/api/v1/checkout/orders/{orderId}/status": {
@@ -9009,6 +9388,208 @@
         },
         "summary": "Inspect operational merchant summary for a single tenant customer",
         "tags": ["Merchant Customers"]
+      }
+    },
+    "/api/v1/merchant/integrations/payments": {
+      "get": {
+        "operationId": "listConnections",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentConnectionListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List masked merchant payment gateway connections for the workspace",
+        "tags": ["Merchant Payment Integrations"]
+      },
+      "put": {
+        "operationId": "upsertOrRotateConnection",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigurePaymentConnectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentConnectionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create or rotate an active TEST or LIVE Razorpay connection (If-Match required when rotating)",
+        "tags": ["Merchant Payment Integrations"]
+      }
+    },
+    "/api/v1/merchant/integrations/payments/test": {
+      "post": {
+        "operationId": "testActiveConnection",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "TEST",
+              "enum": ["TEST", "LIVE"],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentConnectionTestResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Validate the active TEST or LIVE Razorpay credentials with a read-only gateway call",
+        "tags": ["Merchant Payment Integrations"]
+      }
+    },
+    "/api/v1/merchant/integrations/payments/{connectionId}": {
+      "get": {
+        "operationId": "getConnection",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "connectionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentConnectionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve a single masked merchant payment gateway connection with ETag version",
+        "tags": ["Merchant Payment Integrations"]
+      }
+    },
+    "/api/v1/merchant/integrations/payments/{connectionId}/disable": {
+      "post": {
+        "operationId": "disableConnection",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "connectionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentConnectionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Disable a payment connection when no unresolved payment attempts remain (requires If-Match)",
+        "tags": ["Merchant Payment Integrations"]
       }
     },
     "/api/v1/merchant/inventory": {
@@ -11520,6 +12101,73 @@
         "tags": ["Merchant Tax Rules"]
       }
     },
+    "/api/v1/payments/callback/{attemptId}": {
+      "post": {
+        "operationId": "handleRazorpayCallback",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attemptId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "formParams": {
+                    "$ref": "#/components/schemas/MultiValueMapStringString"
+                  }
+                },
+                "required": ["formParams"],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Handle Razorpay hosted checkout browser callback form POST and redirect 303 to verified storefront origin",
+        "tags": ["Payment Verification"]
+      }
+    },
+    "/api/v1/payments/verify": {
+      "post": {
+        "operationId": "verifyPayment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyPaymentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentVerificationResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Verify a completed Razorpay Checkout payment against gateway signature and server state",
+        "tags": ["Payment Verification"]
+      }
+    },
     "/api/v1/platform/support-grants": {
       "get": {
         "operationId": "listGrants",
@@ -12065,40 +12713,24 @@
       "name": "Merchant Orders"
     },
     {
-      "description": "Domain-neutral SKU variant, option combination, and pricing APIs",
-      "name": "Merchant Variants"
-    },
-    {
-      "description": "Audience-isolated identity, sessions, CSRF, MFA, and recovery APIs",
-      "name": "Authentication"
-    },
-    {
-      "description": "Tenant-scoped India GST tax rate rules and lifecycle management",
-      "name": "Merchant Tax Rules"
-    },
-    {
-      "description": "Dual-control time-bounded platform support grant workflows",
-      "name": "Platform Support Grants"
+      "description": "Razorpay signature verification and redirect callback handling",
+      "name": "Payment Verification"
     },
     {
       "description": "Atomic storefront order placement and shopper order status",
       "name": "Checkout Orders"
     },
     {
+      "description": "Encrypted merchant gateway configuration and health verification",
+      "name": "Merchant Payment Integrations"
+    },
+    {
       "description": "Identity, session, and workspace discovery endpoints",
       "name": "Authentication"
     },
     {
-      "description": "Tenant-scoped anonymous storefront catalog, theme, and search APIs",
-      "name": "Public Storefront"
-    },
-    {
       "description": "Authenticated shopper customer profile, delivery addresses, and DPDP privacy workflows",
       "name": "Shopper Account"
-    },
-    {
-      "description": "Domain-neutral generic catalog add-on definitions",
-      "name": "Merchant Add-Ons"
     },
     {
       "description": "Domain-neutral attribute and option-value management APIs",
@@ -12125,14 +12757,6 @@
       "name": "Merchant Customers"
     },
     {
-      "description": "Manually curated ordered collection lifecycle APIs",
-      "name": "Merchant Collections"
-    },
-    {
-      "description": "Domain-neutral reusable size-guide template APIs",
-      "name": "Merchant Size Guides"
-    },
-    {
       "description": "Server-authoritative 10-minute checkout quote calculation and persistence",
       "name": "Checkout Quote"
     },
@@ -12151,6 +12775,42 @@
     {
       "description": "Tenant-scoped guest and authenticated shopping cart operations, pricing preview, and coupons",
       "name": "Shopping Cart"
+    },
+    {
+      "description": "Domain-neutral SKU variant, option combination, and pricing APIs",
+      "name": "Merchant Variants"
+    },
+    {
+      "description": "Audience-isolated identity, sessions, CSRF, MFA, and recovery APIs",
+      "name": "Authentication"
+    },
+    {
+      "description": "Tenant-scoped India GST tax rate rules and lifecycle management",
+      "name": "Merchant Tax Rules"
+    },
+    {
+      "description": "Dual-control time-bounded platform support grant workflows",
+      "name": "Platform Support Grants"
+    },
+    {
+      "description": "Tenant-scoped anonymous storefront catalog, theme, and search APIs",
+      "name": "Public Storefront"
+    },
+    {
+      "description": "Domain-neutral generic catalog add-on definitions",
+      "name": "Merchant Add-Ons"
+    },
+    {
+      "description": "Manually curated ordered collection lifecycle APIs",
+      "name": "Merchant Collections"
+    },
+    {
+      "description": "Domain-neutral reusable size-guide template APIs",
+      "name": "Merchant Size Guides"
+    },
+    {
+      "description": "Storefront checkout payment attempt initiation and gateway handshake",
+      "name": "Checkout Payments"
     },
     {
       "description": "Tenant-scoped inventory balances, stock movements, manual adjustments, thresholds, and locations",

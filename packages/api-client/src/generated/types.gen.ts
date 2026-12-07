@@ -481,6 +481,15 @@ export type CollectionSummaryResponse = {
   version?: number;
 };
 
+export type ConfigurePaymentConnectionRequest = {
+  externalAccountId: string;
+  keyId: string;
+  keySecret: string;
+  mode: "TEST" | "LIVE";
+  provider: "RAZORPAY";
+  webhookSecret?: string;
+};
+
 /**
  * Cursor-paginated merchant coupon response.
  */
@@ -884,6 +893,10 @@ export type InitiateMediaUploadResponse = {
   uploadAuthorization?: UploadAuthorizationDto;
   variantId?: string;
   version?: number;
+};
+
+export type InitiatePaymentRequest = {
+  checkoutChannel?: string;
 };
 
 /**
@@ -1353,6 +1366,11 @@ export type Money = {
   zero?: boolean;
 };
 
+export type MultiValueMapStringString = {
+  empty?: boolean;
+  [key: string]: Array<string> | boolean | undefined;
+};
+
 export type OrderPlacementResponse = {
   cgstPaise?: number;
   couponId?: string;
@@ -1435,6 +1453,81 @@ export type PageSeo = {
 export type PasswordResetRequest = {
   newPassword: string;
   token: string;
+};
+
+export type PaymentAttemptResponse = {
+  attemptId?: string;
+  attemptNumber?: number;
+  connectionRef?: string;
+  currency?: string;
+  expectedAmountPaise?: number;
+  expiresAt?: string;
+  idempotentReplay?: boolean;
+  localOperationKey?: string;
+  mode?: "TEST" | "LIVE";
+  orderId?: string;
+  outcomeUncertainty?:
+    | "NONE"
+    | "TIMEOUT_AMBIGUOUS"
+    | "AMBIGUOUS_MULTIPLE_MATCHES"
+    | "RECONCILIATION_FAILED"
+    | "LOCAL_PERSIST_FAILED";
+  provider?: "RAZORPAY";
+  providerOrderId?: string;
+  providerPaymentId?: string;
+  providerPaymentStatus?: string;
+  publicKeyId?: string;
+  reusedExistingAttempt?: boolean;
+  signatureVerified?: boolean;
+  state?: "CREATED" | "INITIATING" | "PENDING" | "AUTHORIZED" | "CAPTURED" | "FAILED" | "EXPIRED";
+};
+
+export type PaymentConnectionListResponse = {
+  connections?: Array<PaymentConnectionView>;
+};
+
+export type PaymentConnectionTestResponse = {
+  connectionRef?: string;
+  id?: string;
+  mode?: "TEST" | "LIVE";
+  safeSummary?: string;
+  validatedAt?: string;
+  validationStatus?: "UNVERIFIED" | "VERIFIED" | "INVALID";
+  version?: number;
+};
+
+export type PaymentConnectionView = {
+  connectionRef?: string;
+  createdAt?: string;
+  credentialVersion?: number;
+  encryptionKeyId?: string;
+  externalAccountId?: string;
+  id?: string;
+  keyIdMasked?: string;
+  lastValidatedAt?: string;
+  lastValidationError?: string;
+  mode?: "TEST" | "LIVE";
+  provider?: "RAZORPAY";
+  status?: "ACTIVE" | "DISABLED";
+  updatedAt?: string;
+  validationStatus?: "UNVERIFIED" | "VERIFIED" | "INVALID";
+  version?: number;
+  webhookSecretConfigured?: boolean;
+};
+
+export type PaymentVerificationResponse = {
+  attemptId?: string;
+  currency?: string;
+  expectedAmountPaise?: number;
+  orderConfirmedByVerification?: boolean;
+  orderId?: string;
+  paymentCaptured?: boolean;
+  providerOrderId?: string;
+  providerPaymentId?: string;
+  providerPaymentStatus?: string;
+  signatureVerified?: boolean;
+  state?: "CREATED" | "INITIATING" | "PENDING" | "AUTHORIZED" | "CAPTURED" | "FAILED" | "EXPIRED";
+  verifiedAt?: string;
 };
 
 /**
@@ -2623,11 +2716,32 @@ export type VerifyEmailRequest = {
   token: string;
 };
 
+export type VerifyPaymentRequest = {
+  attemptId: string;
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  razorpaySignature: string;
+};
+
 /**
  * Authorized workspaces available to the authenticated merchant user.
  */
 export type WorkspaceListResponse = {
   workspaces?: Array<MerchantWorkspaceSummary>;
+};
+
+export type MultiValueMapStringStringWritable = {
+  all?: {
+    [key: string]: string;
+  };
+  empty?: boolean;
+  [key: string]:
+    | Array<string>
+    | {
+        [key: string]: string;
+      }
+    | boolean
+    | undefined;
 };
 
 export type ListAddressesData = {
@@ -3246,6 +3360,28 @@ export type PlaceOrderResponses = {
 };
 
 export type PlaceOrderResponse = PlaceOrderResponses[keyof PlaceOrderResponses];
+
+export type InitiatePaymentAttemptData = {
+  body?: InitiatePaymentRequest;
+  headers: {
+    "Idempotency-Key": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/checkout/orders/{orderId}/payment-attempts";
+};
+
+export type InitiatePaymentAttemptResponses = {
+  /**
+   * OK
+   */
+  200: PaymentAttemptResponse;
+};
+
+export type InitiatePaymentAttemptResponse =
+  InitiatePaymentAttemptResponses[keyof InitiatePaymentAttemptResponses];
 
 export type GetOrderStatusData = {
   body?: never;
@@ -3870,6 +4006,112 @@ export type GetCustomerResponses = {
 };
 
 export type GetCustomerResponse = GetCustomerResponses[keyof GetCustomerResponses];
+
+export type ListConnectionsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/integrations/payments";
+};
+
+export type ListConnectionsResponses = {
+  /**
+   * OK
+   */
+  200: PaymentConnectionListResponse;
+};
+
+export type ListConnectionsResponse = ListConnectionsResponses[keyof ListConnectionsResponses];
+
+export type UpsertOrRotateConnectionData = {
+  body: ConfigurePaymentConnectionRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match"?: string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/integrations/payments";
+};
+
+export type UpsertOrRotateConnectionResponses = {
+  /**
+   * OK
+   */
+  200: PaymentConnectionView;
+};
+
+export type UpsertOrRotateConnectionResponse =
+  UpsertOrRotateConnectionResponses[keyof UpsertOrRotateConnectionResponses];
+
+export type TestActiveConnectionData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    mode?: "TEST" | "LIVE";
+  };
+  url: "/api/v1/merchant/integrations/payments/test";
+};
+
+export type TestActiveConnectionResponses = {
+  /**
+   * OK
+   */
+  200: PaymentConnectionTestResponse;
+};
+
+export type TestActiveConnectionResponse =
+  TestActiveConnectionResponses[keyof TestActiveConnectionResponses];
+
+export type GetConnectionData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    connectionId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/integrations/payments/{connectionId}";
+};
+
+export type GetConnectionResponses = {
+  /**
+   * OK
+   */
+  200: PaymentConnectionView;
+};
+
+export type GetConnectionResponse = GetConnectionResponses[keyof GetConnectionResponses];
+
+export type DisableConnectionData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    connectionId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/integrations/payments/{connectionId}/disable";
+};
+
+export type DisableConnectionResponses = {
+  /**
+   * OK
+   */
+  200: PaymentConnectionView;
+};
+
+export type DisableConnectionResponse =
+  DisableConnectionResponses[keyof DisableConnectionResponses];
 
 export type ListInventoryData = {
   body?: never;
@@ -5019,6 +5261,40 @@ export type UpdateTaxRuleResponses = {
 };
 
 export type UpdateTaxRuleResponse = UpdateTaxRuleResponses[keyof UpdateTaxRuleResponses];
+
+export type HandleRazorpayCallbackData = {
+  body?: {
+    formParams: MultiValueMapStringStringWritable;
+  };
+  path: {
+    attemptId: string;
+  };
+  query?: never;
+  url: "/api/v1/payments/callback/{attemptId}";
+};
+
+export type HandleRazorpayCallbackResponses = {
+  /**
+   * OK
+   */
+  200: unknown;
+};
+
+export type VerifyPaymentData = {
+  body: VerifyPaymentRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/payments/verify";
+};
+
+export type VerifyPaymentResponses = {
+  /**
+   * OK
+   */
+  200: PaymentVerificationResponse;
+};
+
+export type VerifyPaymentResponse = VerifyPaymentResponses[keyof VerifyPaymentResponses];
 
 export type ListGrantsData = {
   body?: never;
