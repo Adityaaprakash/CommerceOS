@@ -179,8 +179,9 @@ class StockReservationLifecycleAndWorkerIntegrationTest {
 
         // Reserve 2x home jersey + patch (2 jersey, 2 patch) + 1x away jersey + patch (1 away, 1 patch)
         // plus direct 1x patch -> total demand must aggregate to 2 home jersey, 1 away jersey, 4 patch!
-        UUID orderItem1 = UUID.randomUUID();
-        UUID orderItem2 = UUID.randomUUID();
+        UUID stubOrder = suite.createStubOrder(kitId);
+        UUID orderItem1 = suite.createStubOrderItem(kitId, stubOrder, jerseyProd, jerseyVar);
+        UUID orderItem2 = suite.createStubOrderItem(kitId, stubOrder, awayJerseyProd, awayJerseyVar);
         ReservationResult first = reservationPort.reserve(new ReserveStockCommand(
                 kitId,
                 "chk-golden-01",
@@ -277,7 +278,7 @@ class StockReservationLifecycleAndWorkerIntegrationTest {
                 .isEqualTo(ApiErrorCode.CONFLICT);
 
         // Allocate converts ACTIVE -> ALLOCATED and binds orderId.
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = suite.createStubOrder(kitId);
         ReservationResult allocated = reservationPort.allocate(new AllocateReservationCommand(
                 kitId, first.reservationId(), null, orderId, ActorType.SYSTEM, "order-svc", "Payment captured"));
         assertThat(allocated.status()).isEqualTo(ReservationStatus.ALLOCATED);
@@ -663,7 +664,7 @@ class StockReservationLifecycleAndWorkerIntegrationTest {
 
         // Replay after terminal ALLOCATED transition returns ALLOCATED without reopening.
         reservationPort.allocate(new AllocateReservationCommand(
-                kitId, original.reservationId(), null, UUID.randomUUID(), ActorType.SYSTEM, "orders", null));
+                kitId, original.reservationId(), null, suite.createStubOrder(kitId), ActorType.SYSTEM, "orders", null));
         ReservationResult replayAllocated = reservationPort.reserve(originalCmd);
         assertThat(replayAllocated.idempotentReplay()).isTrue();
         assertThat(replayAllocated.status()).isEqualTo(ReservationStatus.ALLOCATED);

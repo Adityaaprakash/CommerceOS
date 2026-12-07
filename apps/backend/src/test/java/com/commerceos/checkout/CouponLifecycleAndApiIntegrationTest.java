@@ -245,7 +245,7 @@ class CouponLifecycleAndApiIntegrationTest {
                 .isZero();
 
         // Scenario A, C, D: Reserve -> idempotent replay -> conflict -> redeem -> idempotent redeem
-        UUID order1 = UUID.randomUUID();
+        UUID order1 = suite.createStubOrder(kit.tenantId());
         CouponReservationResult r1 = couponReservationPort.reserve(new ReserveCouponCommand(
                 kit.tenantId(),
                 "op-life-1",
@@ -641,7 +641,7 @@ class CouponLifecycleAndApiIntegrationTest {
                 "op-dpdp-1",
                 "DPDP10",
                 customerId,
-                UUID.randomUUID(),
+                suite.createStubOrder(kit.tenantId()),
                 null,
                 cmd,
                 ActorType.SHOPPER,

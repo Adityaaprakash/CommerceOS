@@ -245,8 +245,8 @@ class CouponConcurrencyAndExpiryIntegrationTest {
 
         // Scenario 4: Same operationKey conflicting payload race
         createCoupon(fx, "CONFLICT10", 10, null, false, now);
-        UUID orderA = UUID.randomUUID();
-        UUID orderB = UUID.randomUUID();
+        UUID orderA = suite.createStubOrder(fx.tenantId());
+        UUID orderB = suite.createStubOrder(fx.tenantId());
         List<Outcome<CouponReservationResult>> r4 = runWithBarrier(
                 2,
                 i -> couponReservationPort.reserve(new ReserveCouponCommand(
@@ -266,7 +266,7 @@ class CouponConcurrencyAndExpiryIntegrationTest {
 
         // Scenario 5: Same (tenant, coupon, orderId) distinct operationKeys -> uk_coupon_redemptions_active_order
         var cOrder = createCoupon(fx, "ORDERUNIQ", 10, null, false, now);
-        UUID sharedOrder = UUID.randomUUID();
+        UUID sharedOrder = suite.createStubOrder(fx.tenantId());
         List<Outcome<CouponReservationResult>> r5 = runWithBarrier(
                 8,
                 i -> couponReservationPort.reserve(new ReserveCouponCommand(
@@ -308,16 +308,12 @@ class CouponConcurrencyAndExpiryIntegrationTest {
                 ActorType.SHOPPER,
                 "g",
                 "hold"));
+        UUID ord6 = suite.createStubOrder(fx.tenantId());
         List<Outcome<CouponReservationResult>> r6 = runWithBarrier(
                 2,
                 i -> i == 0
                         ? couponReservationPort.redeem(new RedeemCouponCommand(
-                                fx.tenantId(),
-                                res6.reservationId(),
-                                UUID.randomUUID(),
-                                ActorType.SYSTEM,
-                                "pay",
-                                "capture"))
+                                fx.tenantId(), res6.reservationId(), ord6, ActorType.SYSTEM, "pay", "capture"))
                         : couponReservationPort.release(new ReleaseCouponCommand(
                                 fx.tenantId(), res6.reservationId(), ActorType.SHOPPER, "g", "cancel")));
         assertThat(countSucceeded(r6)).isEqualTo(1);
@@ -339,7 +335,7 @@ class CouponConcurrencyAndExpiryIntegrationTest {
                 ActorType.SHOPPER,
                 "g",
                 "hold"));
-        UUID ord7 = UUID.randomUUID();
+        UUID ord7 = suite.createStubOrder(fx.tenantId());
         List<Outcome<CouponReservationResult>> r7 = runWithBarrier(
                 10,
                 i -> couponReservationPort.redeem(new RedeemCouponCommand(
@@ -498,6 +494,7 @@ class CouponConcurrencyAndExpiryIntegrationTest {
                 ActorType.SHOPPER,
                 "g",
                 "hold"));
+        UUID ord11 = suite.createStubOrder(fx.tenantId());
         backdateRedemptionsAsExpired(fx.tenantId(), List.of(r11.reservationId()));
         List<Outcome<String>> r11Race = runWithBarrier(2, i -> {
             if (i == 0) {
@@ -505,7 +502,7 @@ class CouponConcurrencyAndExpiryIntegrationTest {
                         + expiryProcessor.expireTenantBatch(fx.tenantId(), 10).expiredCount();
             }
             couponReservationPort.redeem(new RedeemCouponCommand(
-                    fx.tenantId(), r11.reservationId(), UUID.randomUUID(), ActorType.SYSTEM, "pay", "late"));
+                    fx.tenantId(), r11.reservationId(), ord11, ActorType.SYSTEM, "pay", "late"));
             return "REDEEMED";
         });
         assertNoDeadlock(r11Race);

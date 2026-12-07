@@ -51,6 +51,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import javax.crypto.spec.SecretKeySpec;
@@ -58,6 +59,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -91,6 +93,7 @@ public final class TenantIsolationSuite {
     private final MutableIsolationClock clock;
     private final CapturingAuthEmailBus authEmails;
     private final CapturingInvitationEmailBus invitationEmails;
+    private final AtomicInteger stubOrderSeq = new AtomicInteger(90_000);
     private volatile MockMvc mockMvc;
 
     public TenantIsolationSuite(
@@ -789,6 +792,66 @@ public final class TenantIsolationSuite {
         assertThat(after.productAddonCount()).isEqualTo(before.productAddonCount());
         assertThat(after.themeCount()).isEqualTo(before.themeCount());
         assertThat(after.pageCount()).isEqualTo(before.pageCount());
+    }
+
+    public UUID createStubOrder(UUID tenantId) {
+        UUID orderId = UUID.randomUUID();
+        String displayNumber = "ORD-2026-" + stubOrderSeq.incrementAndGet();
+        JdbcClient jdbc = webContext.getBean(JdbcClient.class);
+        tenantTxExecutor.executeInNewTenantTransaction(tenantId, () -> {
+            jdbc.sql("""
+                    INSERT INTO public.orders (
+                        id, tenant_id, display_number, customer_id, quote_id, cart_id,
+                        payment_method, contact_snapshot, address_snapshot, policy_snapshot, currency,
+                        subtotal_paise, discount_paise, shipping_paise, shipping_discount_paise,
+                        cod_fee_paise, taxable_paise, cgst_paise, sgst_paise, utgst_paise, igst_paise,
+                        tax_paise, grand_total_paise, status, version, created_at, updated_at
+                    ) VALUES (
+                        :id, :tid, :num, NULL, NULL, NULL,
+                        'PREPAID', '{"recipientName":"Test Stub"}'::jsonb,
+                        '{"postalCode":"560001"}'::jsonb, '{}'::jsonb, 'INR',
+                        10000, 0, 0, 0, 0, 10000, 600, 600, 0, 0, 1200, 11200,
+                        'PENDING_PAYMENT', 1, now(), now()
+                    )
+                    """)
+                    .param("id", orderId)
+                    .param("tid", tenantId)
+                    .param("num", displayNumber)
+                    .update();
+            return null;
+        });
+        return orderId;
+    }
+
+    public UUID createStubOrderItem(UUID tenantId, UUID orderId, UUID productId, UUID variantId) {
+        UUID itemId = UUID.randomUUID();
+        JdbcClient jdbc = webContext.getBean(JdbcClient.class);
+        tenantTxExecutor.executeInNewTenantTransaction(tenantId, () -> {
+            jdbc.sql("""
+                    INSERT INTO public.order_items (
+                        id, tenant_id, order_id, product_id, variant_id, cart_line_id,
+                        product_slug_snapshot, sku_snapshot, title_snapshot, option_signature_snapshot,
+                        options_snapshot, hsn_code, tax_class, gst_rate_bps, cod_allowed_snapshot,
+                        ordered_qty, unit_price_paise, addon_unit_total_paise, configured_unit_price_paise,
+                        addon_total_paise, line_subtotal_paise, discount_paise, taxable_paise,
+                        cgst_paise, sgst_paise, utgst_paise, igst_paise, shipping_paise, line_total_paise,
+                        has_addons, created_at
+                    ) VALUES (
+                        :id, :tid, :oid, :pid, :vid, 'stub-line',
+                        'stub-slug', 'STUB-SKU', 'Stub Item', 'DEFAULT',
+                        '{}'::jsonb, '6109', 'STANDARD', 1200, false,
+                        1, 10000, 0, 10000, 0, 10000, 0, 10000, 600, 600, 0, 0, 0, 11200, false, now()
+                    )
+                    """)
+                    .param("id", itemId)
+                    .param("tid", tenantId)
+                    .param("oid", orderId)
+                    .param("pid", productId)
+                    .param("vid", variantId)
+                    .update();
+            return null;
+        });
+        return itemId;
     }
 
     public <T> List<T> runConcurrently(List<Callable<T>> tasks, Duration timeout) throws Exception {

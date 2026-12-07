@@ -746,7 +746,13 @@ class InventoryAdjustmentAndAlertIntegrationTest {
         assertThat(countLowStockOutboxEvents(kitId, item.inventoryId())).isEqualTo(1);
 
         reservationPort.allocate(new AllocateReservationCommand(
-                kitId, holdA.reservationId(), "pay-a", UUID.randomUUID(), ActorType.SYSTEM, "pay", "Captured"));
+                kitId,
+                holdA.reservationId(),
+                "pay-a",
+                suite.createStubOrder(kitId),
+                ActorType.SYSTEM,
+                "pay",
+                "Captured"));
         performAdjustment(
                         s.kitroomOwner(), kitId, item.inventoryId(), "COUNT_CORRECTION", -1, null, "Drop to 2", "ep-2")
                 .andExpect(status().isOk())
@@ -863,7 +869,13 @@ class InventoryAdjustmentAndAlertIntegrationTest {
             MerchantSessionFixture owner, UUID kitId, UUID sku1, UUID item1Id) throws Exception {
         ReservationResult hold = reservationPort.reserve(reserveCmd(kitId, "4c-hold-1", sku1, 5));
         reservationPort.allocate(new AllocateReservationCommand(
-                kitId, hold.reservationId(), "pay:4c", UUID.randomUUID(), ActorType.SYSTEM, "pay", "Captured"));
+                kitId,
+                hold.reservationId(),
+                "pay:4c",
+                suite.createStubOrder(kitId),
+                ActorType.SYSTEM,
+                "pay",
+                "Captured"));
         reservationPort.reserve(reserveCmd(kitId, "4c-hold-2", sku1, 3));
         assertThat(countLowStockOutboxEvents(kitId, item1Id)).isEqualTo(2);
 

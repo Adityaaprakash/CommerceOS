@@ -307,11 +307,12 @@ class StockReservationConcurrencyAndIsolationIntegrationTest {
         // 7. Concurrent allocate vs release on same active reservation -> exactly 1 winner
         ReservationResult r7 = reserveDirect(
                 kitId, loc.id(), "op-alloc-rel", List.of(new ReservationLineInput(sku, loc.id(), 2, null, null)));
+        UUID order7 = suite.createStubOrder(kitId);
         List<ConcurrentOutcome<ReservationResult>> allocVsRel = runBarrier(
                 2,
                 i -> () -> i == 0
                         ? reservationPort.allocate(new AllocateReservationCommand(
-                                kitId, r7.reservationId(), null, UUID.randomUUID(), ActorType.SYSTEM, "orders", null))
+                                kitId, r7.reservationId(), null, order7, ActorType.SYSTEM, "orders", null))
                         : reservationPort.release(new ReleaseReservationCommand(
                                 kitId, r7.reservationId(), null, ActorType.SYSTEM, "chk", null)));
         assertZeroDeadlocks(allocVsRel);
@@ -321,10 +322,11 @@ class StockReservationConcurrencyAndIsolationIntegrationTest {
         // 8. Concurrent double-allocate -> exactly 1 succeeds, 3 reject INVALID_TRANSITION
         ReservationResult r8 = reserveDirect(
                 kitId, loc.id(), "op-dbl-alloc", List.of(new ReservationLineInput(sku, loc.id(), 3, null, null)));
+        UUID order8 = suite.createStubOrder(kitId);
         List<ConcurrentOutcome<ReservationResult>> dblAlloc = runBarrier(
                 4,
                 i -> () -> reservationPort.allocate(new AllocateReservationCommand(
-                        kitId, r8.reservationId(), null, UUID.randomUUID(), ActorType.SYSTEM, "orders", null)));
+                        kitId, r8.reservationId(), null, order8, ActorType.SYSTEM, "orders", null)));
         assertZeroDeadlocks(dblAlloc);
         assertThat(dblAlloc.stream().filter(ConcurrentOutcome::succeeded).count())
                 .isEqualTo(1);
@@ -369,19 +371,14 @@ class StockReservationConcurrencyAndIsolationIntegrationTest {
         // 12. Worker expiry vs allocate race on due reservation -> allocate rejectspast expires_at; worker expires once
         ReservationResult r12 = reserveDirect(
                 kitId, loc.id(), "op-exp-alloc-race", List.of(new ReservationLineInput(sku, loc.id(), 2, null, null)));
+        UUID order12 = suite.createStubOrder(kitId);
         backdateGroupExpiry(kitId, r12.reservationId());
         List<ConcurrentOutcome<Object>> expVsAlloc = runBarrier(
                 2,
                 i -> () -> i == 0
                         ? expiryProcessor.expireTenantBatch(kitId, 10)
                         : reservationPort.allocate(new AllocateReservationCommand(
-                                kitId,
-                                r12.reservationId(),
-                                null,
-                                UUID.randomUUID(),
-                                ActorType.SYSTEM,
-                                "orders",
-                                null)));
+                                kitId, r12.reservationId(), null, order12, ActorType.SYSTEM, "orders", null)));
         assertZeroDeadlocks(expVsAlloc);
         assertThat(expVsAlloc.getFirst().succeeded()).isTrue();
         assertThat(expVsAlloc.get(1).error()).isInstanceOf(CommerceOsException.class);
@@ -465,11 +462,12 @@ class StockReservationConcurrencyAndIsolationIntegrationTest {
                 st.execute("SELECT id FROM public.inventory_items WHERE id = '" + item.id() + "' FOR UPDATE");
             }
 
+            UUID waitOrder = suite.createStubOrder(kitId);
             CountDownLatch aboutToAllocate = new CountDownLatch(1);
             Future<ReservationResult> allocFuture = pool.submit(() -> {
                 aboutToAllocate.countDown();
                 return reservationPort.allocate(new AllocateReservationCommand(
-                        kitId, hold.reservationId(), null, UUID.randomUUID(), ActorType.SYSTEM, "orders", null));
+                        kitId, hold.reservationId(), null, waitOrder, ActorType.SYSTEM, "orders", null));
             });
 
             aboutToAllocate.await(5, TimeUnit.SECONDS);

@@ -150,7 +150,13 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         COUPON_COUNTERS("coupon_counters", true, true),
         COUPON_REDEMPTIONS("coupon_redemptions", true, true),
         CARTS("carts", true, true),
-        CART_ITEMS("cart_items", true, true);
+        CART_ITEMS("cart_items", true, true),
+        SEQUENCE_COUNTERS("sequence_counters", true, false),
+        ORDERS("orders", true, true),
+        ORDER_ITEMS("order_items", true, true),
+        ORDER_ITEM_ADDONS("order_item_addons", true, true),
+        ORDER_STATUS_HISTORY("order_status_history", false, true),
+        IDEMPOTENCY_RECORDS("idempotency_records", true, false);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -189,10 +195,15 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "coupons",
             "customer_addresses",
             "customers",
+            "idempotency_records",
             "inventory_adjustments",
             "inventory_items",
             "memberships",
             "onboarding_states",
+            "order_item_addons",
+            "order_items",
+            "order_status_history",
+            "orders",
             "outbox_events",
             "page_sections",
             "pages",
@@ -204,6 +215,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "product_variants",
             "products",
             "promotion_rules",
+            "sequence_counters",
             "shopper_identities",
             "shopper_sessions",
             "shopper_verification_tokens",
@@ -423,6 +435,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededCustomerIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededCouponIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededCartIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededOrderIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededOrderItemIds = new ConcurrentHashMap<>();
 
     private void seedExtraCrossTenantRows(DualTenantScenario s) {
         seedTenantExtraRows(s.kitroom().tenantId(), "kit");
@@ -970,8 +984,112 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     .update();
             seedPhase5BCouponRows(tenantId, prefix, customerId);
             seedPhase5CCartRows(tenantId, customerId);
+            seedPhase6AOrderRows(tenantId, prefix, customerId);
             return null;
         });
+    }
+
+    private void seedPhase6AOrderRows(UUID tenantId, String prefix, UUID customerId) {
+        UUID orderId = UUID.randomUUID();
+        UUID itemId = UUID.randomUUID();
+        seededOrderIds.put(tenantId, orderId);
+        seededOrderItemIds.put(tenantId, itemId);
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.sequence_counters (
+                            id, tenant_id, series_type, fiscal_series, next_number, created_at, updated_at
+                        ) VALUES (:id, :tid, 'ORDER', '2026', 2, now(), now())
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.orders (
+                            id, tenant_id, display_number, customer_id, quote_id, cart_id,
+                            payment_method, contact_snapshot, address_snapshot, policy_snapshot,
+                            currency, subtotal_paise, discount_paise, shipping_paise, shipping_discount_paise,
+                            cod_fee_paise, taxable_paise, cgst_paise, sgst_paise, utgst_paise, igst_paise,
+                            tax_paise, grand_total_paise, status, version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :num, :cid, NULL, :cartId,
+                            'PREPAID', '{"recipientName":"RLS"}'::jsonb, '{"postalCode":"560001"}'::jsonb, '{}'::jsonb,
+                            'INR', 10000, 0, 0, 0, 0, 10000, 600, 600, 0, 0,
+                            1200, 11200, 'PENDING_PAYMENT', 1, now(), now()
+                        )
+                        """)
+                .param("id", orderId)
+                .param("tid", tenantId)
+                .param("num", "ORD-2026-00001")
+                .param("cid", customerId)
+                .param("cartId", seededCartIds.get(tenantId))
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.order_items (
+                            id, tenant_id, order_id, product_id, variant_id, cart_line_id,
+                            product_slug_snapshot, sku_snapshot, title_snapshot, option_signature_snapshot,
+                            options_snapshot, hsn_code, tax_class, gst_rate_bps, cod_allowed_snapshot,
+                            ordered_qty, unit_price_paise, addon_unit_total_paise, configured_unit_price_paise,
+                            addon_total_paise, line_subtotal_paise, discount_paise, taxable_paise,
+                            cgst_paise, sgst_paise, utgst_paise, igst_paise, shipping_paise, line_total_paise,
+                            has_addons, created_at
+                        ) VALUES (
+                            :id, :tid, :oid, :pid, :vid, 'line-1',
+                            'rls-slug', 'RLS-SKU', 'RLS Item', 'DEFAULT',
+                            '{}'::jsonb, '6109', 'STANDARD', 1200, false,
+                            1, 10000, 0, 10000, 0, 10000, 0, 10000, 600, 600, 0, 0, 0, 11200, true, now()
+                        )
+                        """)
+                .param("id", itemId)
+                .param("tid", tenantId)
+                .param("oid", orderId)
+                .param("pid", seededProductIds.get(tenantId))
+                .param("vid", seededVariantIds.get(tenantId))
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.order_item_addons (
+                            id, tenant_id, order_item_id, addon_definition_id, addon_code_snapshot,
+                            type, label_snapshot, input_value, configuration_hash_snapshot, quantity,
+                            price_paise, tax_paise, component_variant_id_snapshot, component_units_per_item, created_at
+                        ) VALUES (
+                            :id, :tid, :iid, NULL, 'RLS_TEXT',
+                            'TEXT', 'Label', 'VALUE', repeat('1', 64), 1,
+                            0, 0, NULL, 0, now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("iid", itemId)
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.order_status_history (
+                            id, tenant_id, order_id, prior_status, new_status, actor, actor_type, reason, occurred_at
+                        ) VALUES (
+                            :id, :tid, :oid, NULL, 'PENDING_PAYMENT', 'shopper:rls', 'SHOPPER', 'RLS seed', now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("oid", orderId)
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.idempotency_records (
+                            id, tenant_id, actor_scope, operation, key_hash, request_hash,
+                            resource_id, response_state, expires_at, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :scope, 'checkout.create_order', repeat('2', 64), repeat('3', 64),
+                            :oid, 'COMPLETED', now() + interval '7 days', now(), now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("scope", "customer:" + prefix + "-" + customerId)
+                .param("oid", orderId)
+                .update();
     }
 
     private void seedPhase5CCartRows(UUID tenantId, UUID customerId) {
@@ -1112,9 +1230,57 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             case COUPONS, PROMOTION_RULES, COUPON_COUNTERS, COUPON_REDEMPTIONS ->
                 buildCouponSyntheticSql(table, s, targetTenantId, rowId);
             case CARTS, CART_ITEMS -> buildCartSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
+            case SEQUENCE_COUNTERS, ORDERS, ORDER_ITEMS, ORDER_ITEM_ADDONS, ORDER_STATUS_HISTORY, IDEMPOTENCY_RECORDS ->
+                buildOrderSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             default -> buildCoreSyntheticSql(table, s, targetTenantId, rowId);
         };
         execSql(conn, sql);
+    }
+
+    private String buildOrderSyntheticSql(TenantRlsTable table, UUID loomId, UUID targetTenantId, UUID rowId) {
+        return switch (table) {
+            case SEQUENCE_COUNTERS ->
+                "INSERT INTO public.sequence_counters (id, tenant_id, series_type, fiscal_series, next_number, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'ORDER', '2027', 1, now(), now())";
+            case ORDERS ->
+                "INSERT INTO public.orders (id, tenant_id, display_number, customer_id, quote_id, cart_id, "
+                        + "payment_method, contact_snapshot, address_snapshot, policy_snapshot, currency, "
+                        + "subtotal_paise, discount_paise, shipping_paise, shipping_discount_paise, cod_fee_paise, "
+                        + "taxable_paise, cgst_paise, sgst_paise, utgst_paise, igst_paise, tax_paise, grand_total_paise, "
+                        + "status, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'ORD-2026-9"
+                        + rowId.toString().substring(0, 4).toUpperCase()
+                        + "', NULL, NULL, NULL, 'PREPAID', '{\"recipientName\":\"Probe\"}'::jsonb, "
+                        + "'{\"postalCode\":\"560001\"}'::jsonb, '{}'::jsonb, 'INR', 10000, 0, 0, 0, 0, "
+                        + "10000, 600, 600, 0, 0, 1200, 11200, 'PENDING_PAYMENT', 1, now(), now())";
+            case ORDER_ITEMS ->
+                "INSERT INTO public.order_items (id, tenant_id, order_id, product_id, variant_id, cart_line_id, "
+                        + "product_slug_snapshot, sku_snapshot, title_snapshot, option_signature_snapshot, options_snapshot, "
+                        + "tax_class, gst_rate_bps, cod_allowed_snapshot, ordered_qty, unit_price_paise, "
+                        + "addon_unit_total_paise, configured_unit_price_paise, addon_total_paise, line_subtotal_paise, "
+                        + "discount_paise, taxable_paise, cgst_paise, sgst_paise, utgst_paise, igst_paise, shipping_paise, "
+                        + "line_total_paise, has_addons, created_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededOrderIds.get(loomId)
+                        + "', '" + seededProductIds.get(loomId) + "', '" + seededVariantIds.get(loomId)
+                        + "', 'probe-line', 'prb', 'PRB', 'Prb', 'DEF', '{}'::jsonb, 'STANDARD', 1200, false, "
+                        + "1, 10000, 0, 10000, 0, 10000, 0, 10000, 600, 600, 0, 0, 0, 11200, false, now())";
+            case ORDER_ITEM_ADDONS ->
+                "INSERT INTO public.order_item_addons (id, tenant_id, order_item_id, addon_code_snapshot, type, "
+                        + "label_snapshot, input_value, configuration_hash_snapshot, quantity, price_paise, tax_paise, "
+                        + "component_units_per_item, created_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededOrderItemIds.get(loomId)
+                        + "', 'PRB_ADDON', 'TEXT', 'Prb', 'VAL', repeat('4', 64), 1, 0, 0, 0, now())";
+            case ORDER_STATUS_HISTORY ->
+                "INSERT INTO public.order_status_history (id, tenant_id, order_id, prior_status, new_status, actor, actor_type, reason, occurred_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededOrderIds.get(loomId)
+                        + "', NULL, 'PENDING_PAYMENT', 'shopper:probe', 'SHOPPER', 'Probe', now())";
+            case IDEMPOTENCY_RECORDS ->
+                "INSERT INTO public.idempotency_records (id, tenant_id, actor_scope, operation, key_hash, request_hash, response_state, expires_at, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'guest:probe', 'checkout.create_order', '"
+                        + rowId.toString().replace("-", "").repeat(2)
+                        + "', repeat('5', 64), 'IN_PROGRESS', now() + interval '7 days', now(), now())";
+            default -> throw new IllegalStateException("Unexpected order table: " + table);
+        };
     }
 
     private String buildCouponSyntheticSql(
@@ -1376,9 +1542,49 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             case PROMOTION_RULES, COUPON_COUNTERS, COUPON_REDEMPTIONS ->
                 buildCouponCrossTenantFkSql(table, loomId, kitId, rowId);
             case CARTS, CART_ITEMS -> buildCartCrossTenantFkSql(table, loomId, kitId, rowId);
+            case ORDERS, ORDER_ITEMS, ORDER_ITEM_ADDONS, ORDER_STATUS_HISTORY ->
+                buildOrderCrossTenantFkSql(table, loomId, kitId, rowId);
             default -> buildCatalogAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
         };
         execSql(conn, sql);
+    }
+
+    private String buildOrderCrossTenantFkSql(TenantRlsTable table, UUID loomId, UUID kitId, UUID rowId) {
+        return switch (table) {
+            case ORDERS ->
+                "INSERT INTO public.orders (id, tenant_id, display_number, customer_id, quote_id, cart_id, "
+                        + "payment_method, contact_snapshot, address_snapshot, policy_snapshot, currency, "
+                        + "subtotal_paise, discount_paise, shipping_paise, shipping_discount_paise, cod_fee_paise, "
+                        + "taxable_paise, cgst_paise, sgst_paise, utgst_paise, igst_paise, tax_paise, grand_total_paise, "
+                        + "status, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', 'ORD-2026-88888', '"
+                        + seededCustomerIds.get(kitId)
+                        + "', NULL, NULL, 'PREPAID', '{\"recipientName\":\"FK\"}'::jsonb, "
+                        + "'{\"postalCode\":\"560001\"}'::jsonb, '{}'::jsonb, 'INR', 10000, 0, 0, 0, 0, "
+                        + "10000, 600, 600, 0, 0, 1200, 11200, 'PENDING_PAYMENT', 1, now(), now())";
+            case ORDER_ITEMS ->
+                "INSERT INTO public.order_items (id, tenant_id, order_id, product_id, variant_id, cart_line_id, "
+                        + "product_slug_snapshot, sku_snapshot, title_snapshot, option_signature_snapshot, options_snapshot, "
+                        + "tax_class, gst_rate_bps, cod_allowed_snapshot, ordered_qty, unit_price_paise, "
+                        + "addon_unit_total_paise, configured_unit_price_paise, addon_total_paise, line_subtotal_paise, "
+                        + "discount_paise, taxable_paise, cgst_paise, sgst_paise, utgst_paise, igst_paise, shipping_paise, "
+                        + "line_total_paise, has_addons, created_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededOrderIds.get(kitId)
+                        + "', '" + seededProductIds.get(loomId) + "', '" + seededVariantIds.get(loomId)
+                        + "', 'fk-line', 'fk', 'FK', 'Fk', 'DEF', '{}'::jsonb, 'STANDARD', 1200, false, "
+                        + "1, 10000, 0, 10000, 0, 10000, 0, 10000, 600, 600, 0, 0, 0, 11200, false, now())";
+            case ORDER_ITEM_ADDONS ->
+                "INSERT INTO public.order_item_addons (id, tenant_id, order_item_id, addon_code_snapshot, type, "
+                        + "label_snapshot, input_value, configuration_hash_snapshot, quantity, price_paise, tax_paise, "
+                        + "component_units_per_item, created_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededOrderItemIds.get(kitId)
+                        + "', 'FK_ADDON', 'TEXT', 'Fk', 'VAL', repeat('6', 64), 1, 0, 0, 0, now())";
+            case ORDER_STATUS_HISTORY ->
+                "INSERT INTO public.order_status_history (id, tenant_id, order_id, prior_status, new_status, actor, actor_type, reason, occurred_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededOrderIds.get(kitId)
+                        + "', NULL, 'PENDING_PAYMENT', 'shopper:fk', 'SHOPPER', 'FK', now())";
+            default -> throw new IllegalStateException("Unexpected order FK table: " + table);
+        };
     }
 
     private String buildCouponCrossTenantFkSql(TenantRlsTable table, UUID loomId, UUID kitId, UUID rowId) {

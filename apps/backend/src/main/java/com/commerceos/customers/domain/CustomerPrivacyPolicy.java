@@ -21,9 +21,10 @@ public final class CustomerPrivacyPolicy {
             "privacy_requests",
             "coupon_redemptions",
             "carts",
-            "checkout_quotes");
+            "checkout_quotes",
+            "orders");
     public static final List<String> EXPORT_DEFERRED_MODULES =
-            List.of("orders", "payments", "fulfilment", "returns", "notifications");
+            List.of("payments", "fulfilment", "returns", "notifications");
 
     private CustomerPrivacyPolicy() {}
 

@@ -363,6 +363,38 @@ public class OrderJdbcRepository {
                 .list();
     }
 
+    public List<OrderItem> findItemsByOrderIds(UUID tenantId, List<UUID> orderIds) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (orderIds == null || orderIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbcClient
+                .sql("SELECT " + ITEM_COLUMNS
+                        + " FROM public.order_items WHERE tenant_id = :tenantId AND order_id IN (:orderIds)"
+                        + " ORDER BY created_at ASC, id ASC")
+                .param("tenantId", tenantId)
+                .param("orderIds", orderIds)
+                .query(this::mapOrderItem)
+                .list();
+    }
+
+    public List<OrderItemAddon> findAddonsByOrderIds(UUID tenantId, List<UUID> orderIds) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (orderIds == null || orderIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbcClient
+                .sql("SELECT " + ADDON_COLUMNS
+                        + " FROM public.order_item_addons a"
+                        + " JOIN public.order_items i ON i.tenant_id = a.tenant_id AND i.id = a.order_item_id"
+                        + " WHERE a.tenant_id = :tenantId AND i.order_id IN (:orderIds)"
+                        + " ORDER BY a.created_at ASC, a.id ASC")
+                .param("tenantId", tenantId)
+                .param("orderIds", orderIds)
+                .query(this::mapAddon)
+                .list();
+    }
+
     public List<OrderStatusHistoryEntry> findStatusHistoryByOrderId(UUID tenantId, UUID orderId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient

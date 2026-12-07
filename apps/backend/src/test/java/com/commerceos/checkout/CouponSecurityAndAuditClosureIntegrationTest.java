@@ -211,7 +211,12 @@ class CouponSecurityAndAuditClosureIntegrationTest {
                 custId.toString(),
                 "1"));
         couponReservationPort.redeem(new RedeemCouponCommand(
-                kit.tenantId(), r1.reservationId(), UUID.randomUUID(), ActorType.SYSTEM, "pay", "done"));
+                kit.tenantId(),
+                r1.reservationId(),
+                suite.createStubOrder(kit.tenantId()),
+                ActorType.SYSTEM,
+                "pay",
+                "done"));
         CouponReservationResult r2Open = couponReservationPort.reserve(new ReserveCouponCommand(
                 kit.tenantId(),
                 "adp-2",
@@ -551,8 +556,9 @@ class CouponSecurityAndAuditClosureIntegrationTest {
                     ActorType.SHOPPER,
                     custId.toString(),
                     "hist"));
-            couponReservationPort.redeem(new RedeemCouponCommand(
-                    kit.tenantId(), r.reservationId(), UUID.randomUUID(), ActorType.SYSTEM, "pay", "done"));
+            UUID ordId = suite.createStubOrder(kit.tenantId());
+            couponReservationPort.redeem(
+                    new RedeemCouponCommand(kit.tenantId(), r.reservationId(), ordId, ActorType.SYSTEM, "pay", "done"));
         }
 
         // Explicit verifiedCustomerRequired=false + perCustomerCap rejected 422; perCustomerCap=1 rejected 409 CONFLICT
@@ -632,7 +638,7 @@ class CouponSecurityAndAuditClosureIntegrationTest {
         CouponReservationResult redeemedAfterArchive = couponReservationPort.redeem(new RedeemCouponCommand(
                 kit.tenantId(),
                 holdBeforeExp.reservationId(),
-                UUID.randomUUID(),
+                suite.createStubOrder(kit.tenantId()),
                 ActorType.SYSTEM,
                 "pay",
                 "post-arch"));

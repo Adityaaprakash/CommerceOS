@@ -429,15 +429,17 @@ class InventoryAdjustmentConcurrencyIntegrationTest {
             ReservationResult alloc1,
             ReservationResult alloc2,
             ReservationResult rel1) {
+        UUID stubOrder1 = suite.createStubOrder(kitId);
+        UUID stubOrder2 = suite.createStubOrder(kitId);
         List<Callable<Void>> tasks = new ArrayList<>();
         tasks.add(() -> {
             reservationPort.allocate(new AllocateReservationCommand(
-                    kitId, alloc1.reservationId(), "alloc-1", UUID.randomUUID(), ActorType.SYSTEM, "test", "alloc1"));
+                    kitId, alloc1.reservationId(), "alloc-1", stubOrder1, ActorType.SYSTEM, "test", "alloc1"));
             return null;
         });
         tasks.add(() -> {
             reservationPort.allocate(new AllocateReservationCommand(
-                    kitId, alloc2.reservationId(), "alloc-2", UUID.randomUUID(), ActorType.SYSTEM, "test", "alloc2"));
+                    kitId, alloc2.reservationId(), "alloc-2", stubOrder2, ActorType.SYSTEM, "test", "alloc2"));
             return null;
         });
         tasks.add(() -> {
