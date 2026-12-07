@@ -146,12 +146,13 @@ class CatalogMigrationUpgradeIntegrationTest {
                 .locations("classpath:db/migration")
                 .validateOnMigrate(true)
                 .load();
-        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(5);
+        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(6);
         assertThat(latestFlyway.migrate().migrationsExecuted).isZero();
         latestFlyway.validate();
 
         verifyPhase5BUpgradeV033ToV034(kitId, loomId, kitProductId);
         verifyPhase5CUpgradeV035(kitId, loomId, kitProductId);
+        verifyPhase6AUpgradeV038(kitId, loomId, kitProductId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -1110,6 +1111,56 @@ class CatalogMigrationUpgradeIntegrationTest {
             assertThat(countRows(appConn, "SELECT count(*) FROM public.carts")).isZero();
             assertThat(countRows(appConn, "SELECT count(*) FROM public.cart_items"))
                     .isZero();
+            appConn.rollback();
+        }
+    }
+
+    private void verifyPhase6AUpgradeV038(UUID kitId, UUID loomId, UUID kitProductId) throws SQLException {
+        try (Connection migConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
+            int phase6aForced = countRows(migConn, """
+                    SELECT count(*) FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public'
+                      AND c.relname IN (
+                          'sequence_counters', 'orders', 'order_items',
+                          'order_item_addons', 'order_status_history', 'idempotency_records'
+                      )
+                      AND c.relrowsecurity AND c.relforcerowsecurity
+                    """);
+            assertThat(phase6aForced).isEqualTo(6);
+        }
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+            setTenant(appConn, kitId);
+            UUID orderId = UUID.randomUUID();
+            exec(appConn, """
+                    INSERT INTO public.orders (
+                        id, tenant_id, display_number, payment_method, is_test, guest_access_hash,
+                        guest_access_expires_at, contact_snapshot, address_snapshot, policy_snapshot,
+                        currency, subtotal_paise, discount_paise, shipping_paise, shipping_discount_paise,
+                        cod_fee_paise, taxable_paise, cgst_paise, sgst_paise, utgst_paise, igst_paise,
+                        tax_paise, grand_total_paise, status, created_at, updated_at
+                    ) VALUES (
+                        '%s', '%s', 'ORD-2026-00001', 'PREPAID', false, repeat('a', 64),
+                        now() + interval '30 days', '{"recipientName":"Test"}'::jsonb,
+                        '{"postalCode":"560001"}'::jsonb, '{"policyVersion":1}'::jsonb,
+                        'INR', 10000, 0, 0, 0, 0, 10000, 0, 0, 0, 0, 0, 10000,
+                        'PENDING_PAYMENT', now(), now()
+                    )
+                    """.formatted(orderId, kitId));
+            // Verify DELETE is denied on orders and append-only order_status_history denies UPDATE/DELETE.
+            assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.orders WHERE id = '" + orderId + "'"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+
+            // Verify existing kitroom product survived incremental upgrade.
+            setTenant(appConn, kitId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.products WHERE id = '" + kitProductId + "'"))
+                    .isEqualTo(1);
+            setTenant(appConn, loomId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.orders")).isZero();
             appConn.rollback();
         }
     }

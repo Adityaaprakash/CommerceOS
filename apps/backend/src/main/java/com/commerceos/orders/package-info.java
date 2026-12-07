@@ -1,5 +1,11 @@
 @org.springframework.modulith.ApplicationModule(
         id = "orders",
         displayName = "Orders",
-        allowedDependencies = {"catalog", "inventory", "customers", "tenancy", "shared :: *"})
+        allowedDependencies = {
+            "catalog :: application",
+            "inventory :: application",
+            "customers :: application",
+            "tenancy :: application",
+            "shared :: *"
+        })
 package com.commerceos.orders;

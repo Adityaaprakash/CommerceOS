@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(35);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("037");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(36);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("038");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(37);
+        assertThat(fullMigrate.info().applied()).hasSize(38);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -202,6 +202,7 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[35].getScript())
                 .isEqualTo("V036__shipping_zones_and_checkout_quotes.sql");
         assertThat(fullMigrate.info().applied()[36].getScript()).isEqualTo("V037__tenant_cod_enabled.sql");
+        assertThat(fullMigrate.info().applied()[37].getScript()).isEqualTo("V038__orders_and_atomic_checkout.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
