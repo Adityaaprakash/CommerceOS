@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Component;
  * completely while never touching or exposing guest secrets.
  */
 @Component
+@Order(20)
 public class CartCustomerPrivacyParticipant implements CustomerPrivacyParticipant {
 
     private final CartJdbcRepository cartRepository;

@@ -273,6 +273,29 @@ public class CartJdbcRepository {
                 .update();
     }
 
+    public List<UUID> findCustomerAndMergedCartIds(UUID tenantId, UUID customerId) {
+        return queryCustomerAndMergedCartIds(tenantId, customerId, "");
+    }
+
+    public List<UUID> lockCustomerAndMergedCartIdsForUpdate(UUID tenantId, UUID customerId) {
+        return queryCustomerAndMergedCartIds(tenantId, customerId, " FOR UPDATE");
+    }
+
+    private List<UUID> queryCustomerAndMergedCartIds(UUID tenantId, UUID customerId, String lockClause) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT id FROM public.carts WHERE tenant_id = :tenantId AND ("
+                        + "customer_id = :customerId "
+                        + "OR merged_into_cart_id IN ("
+                        + "  SELECT acct.id FROM public.carts acct WHERE acct.tenant_id = :tenantId AND acct.customer_id = :customerId"
+                        + ")) ORDER BY id ASC"
+                        + lockClause)
+                .param("tenantId", tenantId)
+                .param("customerId", customerId)
+                .query(UUID.class)
+                .list();
+    }
+
     public List<CartItem> findItemsByCartId(UUID tenantId, UUID cartId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient

@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Component;
  * identifiers.
  */
 @Component
+@Order(30)
 public class CouponCustomerPrivacyParticipant implements CustomerPrivacyParticipant {
 
     private static final String PARTICIPANT_NAME = "checkout_coupons";

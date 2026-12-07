@@ -8,6 +8,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -89,6 +90,75 @@ public class CheckoutQuoteJdbcRepository {
 
     public Optional<CheckoutQuote> lockByIdForShare(UUID tenantId, UUID quoteId) {
         return queryById(tenantId, quoteId, " FOR SHARE");
+    }
+
+    public List<CheckoutQuote> findForPrivacyExport(UUID tenantId, UUID customerId, List<UUID> linkedCartIds) {
+        return queryForPrivacy(tenantId, customerId, linkedCartIds, " ORDER BY created_at DESC, id DESC", "");
+    }
+
+    public List<CheckoutQuote> lockForPrivacyErasure(UUID tenantId, UUID customerId, List<UUID> linkedCartIds) {
+        return queryForPrivacy(tenantId, customerId, linkedCartIds, " ORDER BY id ASC", " FOR UPDATE");
+    }
+
+    public int anonymizeQuote(
+            UUID tenantId,
+            UUID quoteId,
+            String erasedGuestTokenHash,
+            String sanitizedComponentsJson,
+            String erasedAddressJson,
+            Instant invalidatedAt) {
+        Objects.requireNonNull(quoteId, "quoteId must not be null");
+        Objects.requireNonNull(erasedGuestTokenHash, "erasedGuestTokenHash must not be null");
+        Objects.requireNonNull(sanitizedComponentsJson, "sanitizedComponentsJson must not be null");
+        Objects.requireNonNull(erasedAddressJson, "erasedAddressJson must not be null");
+        Objects.requireNonNull(invalidatedAt, "invalidatedAt must not be null");
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.checkout_quotes
+                        SET customer_id = NULL,
+                            guest_cart_token_hash = :erasedGuestTokenHash,
+                            components = cast(:sanitizedComponentsJson as jsonb),
+                            address_snapshot = cast(:erasedAddressJson as jsonb),
+                            status = 'INVALIDATED',
+                            invalidated_at = COALESCE(invalidated_at, :invalidatedAt)
+                        WHERE tenant_id = :tenantId AND id = :quoteId
+                        """)
+                .param("tenantId", tenantId)
+                .param("quoteId", quoteId)
+                .param("erasedGuestTokenHash", erasedGuestTokenHash)
+                .param("sanitizedComponentsJson", sanitizedComponentsJson)
+                .param("erasedAddressJson", erasedAddressJson)
+                .param("invalidatedAt", utc(invalidatedAt))
+                .update();
+    }
+
+    private List<CheckoutQuote> queryForPrivacy(
+            UUID tenantId, UUID customerId, List<UUID> linkedCartIds, String orderBy, String lockClause) {
+        Objects.requireNonNull(customerId, "customerId must not be null");
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (linkedCartIds == null || linkedCartIds.isEmpty()) {
+            return jdbcClient
+                    .sql("SELECT " + COLUMNS
+                            + " FROM public.checkout_quotes WHERE tenant_id = :tenantId AND customer_id = :customerId"
+                            + orderBy
+                            + lockClause)
+                    .param("tenantId", tenantId)
+                    .param("customerId", customerId)
+                    .query(this::mapRow)
+                    .list();
+        }
+        return jdbcClient
+                .sql("SELECT " + COLUMNS
+                        + " FROM public.checkout_quotes WHERE tenant_id = :tenantId"
+                        + " AND (customer_id = :customerId OR cart_id IN (:linkedCartIds))"
+                        + orderBy
+                        + lockClause)
+                .param("tenantId", tenantId)
+                .param("customerId", customerId)
+                .param("linkedCartIds", linkedCartIds)
+                .query(this::mapRow)
+                .list();
     }
 
     private Optional<CheckoutQuote> queryById(UUID tenantId, UUID quoteId, String lockClause) {

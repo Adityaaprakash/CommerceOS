@@ -24,13 +24,18 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Domain-separated keyed HMAC-SHA256 signer/verifier and strict JSONB codec for
@@ -43,6 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class CheckoutQuoteIntegrityCodec {
 
     public static final String KEY_ID = "quote-v1";
+    public static final String ERASED_ADDRESS_JSON = "{\"erased\":true}";
     private static final String HMAC_ALG = "HmacSHA256";
     private static final byte[] SUBKEY_DOMAIN_LABEL =
             "commerceos:checkout:quote:hmac-key:v1".getBytes(StandardCharsets.UTF_8);
@@ -136,6 +142,79 @@ public class CheckoutQuoteIntegrityCodec {
             throw new IllegalStateException("Checkout quote HMAC signature verification failed.");
         }
         return snapshot;
+    }
+
+    /**
+     * Deserializes a non-erased quote snapshot strictly for DPDP privacy export (without requiring
+     * active status), returning empty if the persisted JSONB has already been erased.
+     */
+    public Optional<CheckoutQuoteSnapshot> tryDeserializeUnverifiedForExport(CheckoutQuote quote) {
+        Objects.requireNonNull(quote, "quote must not be null");
+        JsonNode compTree = strictMapper.readTree(quote.componentsJson());
+        JsonNode addrTree = strictMapper.readTree(quote.addressSnapshotJson());
+        if (compTree.path("erased").asBoolean(false) || addrTree.path("erased").asBoolean(false)) {
+            return Optional.empty();
+        }
+        PersistedQuoteComponents comp = strictMapper.readValue(quote.componentsJson(), PersistedQuoteComponents.class);
+        QuoteAddressSnapshot addr = strictMapper.readValue(quote.addressSnapshotJson(), QuoteAddressSnapshot.class);
+        return Optional.of(new CheckoutQuoteSnapshot(
+                comp.snapshotFormatVersion(),
+                comp.integrityFormatVersion(),
+                comp.keyId(),
+                comp.identity(),
+                comp.lines(),
+                addr,
+                comp.stockOrigin(),
+                comp.shipping(),
+                comp.coupon(),
+                comp.payment(),
+                comp.taxContext(),
+                comp.totals(),
+                comp.lifecycle()));
+    }
+
+    /**
+     * Scrubs customer identifiers, guest digests, and personalized line add-on inputs from
+     * persisted JSONB without altering non-personal monetary totals or re-signing {@code quote_hash}.
+     */
+    public String scrubComponentsForAnonymization(String rawComponentsJson, UUID quoteId) {
+        try {
+            JsonNode tree = strictMapper.readTree(rawComponentsJson);
+            if (!(tree instanceof ObjectNode root)) {
+                return "{\"erased\":true,\"quoteId\":\"" + quoteId + "\"}";
+            }
+            root.put("erased", true);
+            if (root.get("identity") instanceof ObjectNode identityNode) {
+                identityNode.putNull("customerId");
+                identityNode.putNull("guestCartTokenHash");
+            }
+            if (root.get("lines") instanceof ArrayNode linesNode) {
+                for (JsonNode line : linesNode) {
+                    if (line instanceof ObjectNode lineObj) {
+                        scrubLinePersonalization(lineObj);
+                    }
+                }
+            }
+            return strictMapper.writeValueAsString(root);
+        } catch (RuntimeException ex) {
+            return "{\"erased\":true,\"quoteId\":\"" + quoteId + "\"}";
+        }
+    }
+
+    private static void scrubLinePersonalization(ObjectNode lineObj) {
+        lineObj.put("configurationHash", "erased");
+        if (!(lineObj.get("addons") instanceof ArrayNode addonsNode)) {
+            return;
+        }
+        for (JsonNode addon : addonsNode) {
+            if (!(addon instanceof ObjectNode addonObj)) {
+                continue;
+            }
+            String type = addonObj.path("type").asString("");
+            if ("TEXT".equalsIgnoreCase(type) || "NUMBER".equalsIgnoreCase(type)) {
+                addonObj.put("normalizedValue", "[ERASED]");
+            }
+        }
     }
 
     private static void assertColumnsMatchSnapshot(CheckoutQuote quote, CheckoutQuoteSnapshot snapshot) {
