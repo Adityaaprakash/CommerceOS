@@ -32,6 +32,8 @@ public enum ApiErrorCode {
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "Method not allowed", "method-not-allowed"),
     CONFLICT(HttpStatus.CONFLICT, "State conflict", "conflict"),
     STOCK_UNAVAILABLE(HttpStatus.CONFLICT, "Insufficient available stock", "stock-unavailable"),
+    QUOTE_EXPIRED(HttpStatus.CONFLICT, "Checkout quote has expired", "quote-expired"),
+    QUOTE_CHANGED(HttpStatus.CONFLICT, "Checkout quote changed", "quote-changed"),
     COUPON_INVALID(HttpStatus.CONFLICT, "Coupon is invalid or ineligible", "coupon-invalid"),
     COUPON_CAP_REACHED(HttpStatus.CONFLICT, "Coupon usage limit reached", "coupon-cap-reached"),
     INVALID_TRANSITION(HttpStatus.CONFLICT, "Invalid state transition", "invalid-transition"),

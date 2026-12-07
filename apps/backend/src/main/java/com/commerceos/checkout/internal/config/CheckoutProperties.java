@@ -11,9 +11,11 @@ import org.springframework.boot.context.properties.bind.ConstructorBinding;
 @ConfigurationProperties(prefix = "commerceos.checkout")
 public record CheckoutProperties(
         String cursorHmacKey,
+        String quoteHmacKey,
         CouponExpiryProperties couponExpiry,
         CouponProbeRateLimitProperties couponProbeRateLimit,
-        CartProperties cart) {
+        CartProperties cart,
+        QuoteRateLimitProperties quoteRateLimit) {
 
     @ConstructorBinding
     public CheckoutProperties {
@@ -26,13 +28,30 @@ public record CheckoutProperties(
         if (cart == null) {
             cart = CartProperties.defaults();
         }
+        if (quoteRateLimit == null) {
+            quoteRateLimit = QuoteRateLimitProperties.defaults();
+        }
+    }
+
+    public CheckoutProperties(
+            String cursorHmacKey,
+            CouponExpiryProperties couponExpiry,
+            CouponProbeRateLimitProperties couponProbeRateLimit,
+            CartProperties cart) {
+        this(cursorHmacKey, null, couponExpiry, couponProbeRateLimit, cart, QuoteRateLimitProperties.defaults());
     }
 
     public CheckoutProperties(
             String cursorHmacKey,
             CouponExpiryProperties couponExpiry,
             CouponProbeRateLimitProperties couponProbeRateLimit) {
-        this(cursorHmacKey, couponExpiry, couponProbeRateLimit, CartProperties.defaults());
+        this(
+                cursorHmacKey,
+                null,
+                couponExpiry,
+                couponProbeRateLimit,
+                CartProperties.defaults(),
+                QuoteRateLimitProperties.defaults());
     }
 
     public record CartProperties(
@@ -118,6 +137,28 @@ public record CheckoutProperties(
 
         public static CouponProbeRateLimitProperties defaults() {
             return new CouponProbeRateLimitProperties(DEFAULT_WINDOW, DEFAULT_MAX_REQUESTS, OutagePolicy.FAIL_CLOSED);
+        }
+    }
+
+    public record QuoteRateLimitProperties(Duration window, int maxRequestsPerIp, OutagePolicy outagePolicy) {
+
+        public static final Duration DEFAULT_WINDOW = Duration.ofMinutes(1);
+        public static final int DEFAULT_MAX_REQUESTS = 30;
+
+        public QuoteRateLimitProperties {
+            if (window == null || window.isZero() || window.isNegative()) {
+                window = DEFAULT_WINDOW;
+            }
+            if (maxRequestsPerIp < 1) {
+                maxRequestsPerIp = DEFAULT_MAX_REQUESTS;
+            }
+            if (outagePolicy == null) {
+                outagePolicy = OutagePolicy.FAIL_CLOSED;
+            }
+        }
+
+        public static QuoteRateLimitProperties defaults() {
+            return new QuoteRateLimitProperties(DEFAULT_WINDOW, DEFAULT_MAX_REQUESTS, OutagePolicy.FAIL_CLOSED);
         }
     }
 }

@@ -77,6 +77,16 @@ public class CartJdbcRepository {
                 .optional();
     }
 
+    public Optional<Cart> lockByIdForShare(UUID tenantId, UUID cartId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + CART_COLUMNS + " FROM public.carts WHERE tenant_id = :tenantId AND id = :id FOR SHARE")
+                .param("tenantId", tenantId)
+                .param("id", cartId)
+                .query(this::mapCart)
+                .optional();
+    }
+
     public List<Cart> lockByIdsAscendingForUpdate(UUID tenantId, List<UUID> cartIds) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         if (cartIds == null || cartIds.isEmpty()) {

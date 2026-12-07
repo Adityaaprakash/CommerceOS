@@ -1,6 +1,8 @@
 package com.commerceos.checkout.application;
 
 import com.commerceos.catalog.application.CatalogReadFacade;
+import com.commerceos.catalog.application.CatalogReadFacade.ProductSnapshot;
+import com.commerceos.catalog.application.CatalogReadFacade.VariantSnapshot;
 import com.commerceos.checkout.application.CheckoutContextService.CheckoutContext;
 import com.commerceos.checkout.application.CouponEvaluator.CouponEvaluationCommand;
 import com.commerceos.checkout.application.CouponEvaluator.CouponEvaluationResult;
@@ -12,10 +14,14 @@ import com.commerceos.checkout.domain.PricingDomainModels.PricingCalculationMode
 import com.commerceos.checkout.domain.PricingDomainModels.PricingResult;
 import com.commerceos.checkout.domain.PricingMoneyArithmetic;
 import com.commerceos.checkout.domain.ShippingRatePolicy;
+import com.commerceos.checkout.domain.ShippingRatePolicy.Method;
+import com.commerceos.checkout.domain.ShippingRatePolicy.WeightSlab;
 import com.commerceos.customers.application.CustomerReadFacade.AddressSnapshotData;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import com.commerceos.tenancy.application.TenantDirectory;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -65,6 +71,8 @@ public class CheckoutShippingCalculationService {
             long totalGstPaise,
             long payablePaise) {}
 
+    public record LineCatalogDetail(String productSlug, String optionSignature, boolean codAllowed) {}
+
     /** Immutable calculation, including authoritative merchandise and ancillary tax snapshots. */
     public record ShippingCalculation(
             CheckoutContext context,
@@ -79,7 +87,50 @@ public class CheckoutShippingCalculationService {
             long codFeePaise,
             CheckoutAncillaryTaxService.ChargeTax shippingTax,
             CheckoutAncillaryTaxService.ChargeTax codTax,
-            TaxTotals totals) {}
+            TaxTotals totals,
+            boolean storeCodEnabled,
+            boolean thresholdReached,
+            WeightSlab selectedSlab,
+            Map<String, LineCatalogDetail> lineCatalogDetails) {
+
+        public ShippingCalculation {
+            lineCatalogDetails = lineCatalogDetails == null ? Map.of() : Map.copyOf(lineCatalogDetails);
+        }
+
+        public ShippingCalculation(
+                CheckoutContext context,
+                int weightGrams,
+                PricingResult merchandise,
+                CouponEvaluationResult coupon,
+                long shippingBeforeDiscountPaise,
+                long shippingDiscountPaise,
+                long shippingAfterDiscountPaise,
+                PaymentMethod paymentMethod,
+                boolean codEligible,
+                long codFeePaise,
+                CheckoutAncillaryTaxService.ChargeTax shippingTax,
+                CheckoutAncillaryTaxService.ChargeTax codTax,
+                TaxTotals totals) {
+            this(
+                    context,
+                    weightGrams,
+                    merchandise,
+                    coupon,
+                    shippingBeforeDiscountPaise,
+                    shippingDiscountPaise,
+                    shippingAfterDiscountPaise,
+                    paymentMethod,
+                    codEligible,
+                    codFeePaise,
+                    shippingTax,
+                    codTax,
+                    totals,
+                    false,
+                    false,
+                    null,
+                    Map.of());
+        }
+    }
 
     public ShippingCalculation calculate(
             UUID tenantId,
@@ -133,6 +184,7 @@ public class CheckoutShippingCalculationService {
             PricingResult merchandise = coupon == null ? pricing.calculate(command) : coupon.pricingResult();
             var rules = context.shippingRules();
             long charge = ShippingRatePolicy.calculate(rules.method(), rules.flatChargePaise(), rules.slabs(), weight);
+            WeightSlab selectedSlab = selectSlab(rules.method(), rules.slabs(), weight);
             long basis = PricingMoneyArithmetic.checkedSubtract(
                     merchandise.configuredMerchandiseSubtotal().amountMinor(),
                     merchandise.totalDiscount().amountMinor(),
@@ -144,7 +196,9 @@ public class CheckoutShippingCalculationService {
             long netShipping = PricingMoneyArithmetic.checkedSubtract(charge, discount, "/shipping");
             long codBasis = PricingMoneyArithmetic.checkedAdd(
                     merchandise.finalPayableAmount().amountMinor(), netShipping, "/codOrderValue");
-            boolean codEligible = isCodEligible(tenantId, context, codBasis);
+            Map<String, LineCatalogDetail> lineCatalogDetails = resolveLineCatalogDetails(tenantId, context);
+            boolean storeCodEnabled = tenants.isCodEnabled(tenantId);
+            boolean codEligible = isCodEligible(storeCodEnabled, context, codBasis, lineCatalogDetails);
             if (paymentMethod == PaymentMethod.COD && !codEligible) {
                 throw CommerceOsException.conflict("COD is not available for this checkout.");
             }
@@ -165,7 +219,11 @@ public class CheckoutShippingCalculationService {
                     codFee,
                     shippingTax,
                     codTax,
-                    totals);
+                    totals,
+                    storeCodEnabled,
+                    thresholdReached,
+                    selectedSlab,
+                    lineCatalogDetails);
         });
     }
 
@@ -214,18 +272,54 @@ public class CheckoutShippingCalculationService {
                 PricingMoneyArithmetic.checkedAdd(first, second, "/checkoutTotal"), third, "/checkoutTotal");
     }
 
-    private boolean isCodEligible(UUID tenantId, CheckoutContext context, long codBasis) {
+    private static WeightSlab selectSlab(Method method, java.util.List<WeightSlab> slabs, int weightGrams) {
+        if (method != Method.WEIGHT_SLAB) {
+            return null;
+        }
+        return ShippingRatePolicy.validateSlabs(slabs).stream()
+                .filter(s -> weightGrams > s.minimumExclusiveGrams() && weightGrams <= s.maximumInclusiveGrams())
+                .findFirst()
+                .orElse(null);
+    }
+
+    private Map<String, LineCatalogDetail> resolveLineCatalogDetails(UUID tenantId, CheckoutContext context) {
+        Map<UUID, ProductSnapshot> productsById = new LinkedHashMap<>();
+        Map<UUID, VariantSnapshot> variantsById = new LinkedHashMap<>();
+        Map<String, LineCatalogDetail> details = new LinkedHashMap<>();
+        for (var line : context.cart().lines()) {
+            ProductSnapshot product = productsById.computeIfAbsent(
+                    line.productId(),
+                    pid -> catalog.findProductSnapshot(tenantId, pid).orElse(null));
+            VariantSnapshot variant = variantsById.computeIfAbsent(
+                    line.variantId(),
+                    vid -> catalog.findVariantSnapshot(tenantId, vid).orElse(null));
+            details.put(
+                    line.itemId().toString(),
+                    new LineCatalogDetail(
+                            product != null ? product.slug() : null,
+                            variant != null ? variant.optionSignature() : null,
+                            product != null && product.codAllowed()));
+        }
+        return details;
+    }
+
+    private static boolean isCodEligible(
+            boolean storeCodEnabled,
+            CheckoutContext context,
+            long codBasis,
+            Map<String, LineCatalogDetail> lineCatalogDetails) {
         var rules = context.shippingRules();
-        return tenants.isCodEnabled(tenantId)
+        return storeCodEnabled
                 && rules.codEnabled()
                 && (rules.codMinimumPaise() == null || codBasis >= rules.codMinimumPaise())
                 && (rules.codMaximumPaise() == null || codBasis <= rules.codMaximumPaise())
                 && (rules.allowCustomItems()
                         || context.cart().lines().stream()
                                 .allMatch(line -> line.storedConfiguration().isEmpty()))
-                && context.cart().lines().stream()
-                        .allMatch(line -> catalog.findProductSnapshot(tenantId, line.productId())
-                                .map(product -> product.codAllowed())
-                                .orElse(false));
+                && context.cart().lines().stream().allMatch(line -> {
+                    LineCatalogDetail detail =
+                            lineCatalogDetails.get(line.itemId().toString());
+                    return detail != null && detail.codAllowed();
+                });
     }
 }

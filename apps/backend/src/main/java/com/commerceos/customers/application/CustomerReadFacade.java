@@ -54,6 +54,7 @@ public class CustomerReadFacade {
     public record AddressSnapshotData(
             UUID addressId,
             UUID customerId,
+            Long addressVersion,
             String recipientName,
             String phone,
             String line1,
@@ -61,11 +62,26 @@ public class CustomerReadFacade {
             String city,
             String stateCode,
             String postalCode,
-            String country) {}
+            String country) {
+
+        public AddressSnapshotData(
+                UUID addressId,
+                UUID customerId,
+                String recipientName,
+                String phone,
+                String line1,
+                String line2,
+                String city,
+                String stateCode,
+                String postalCode,
+                String country) {
+            this(addressId, customerId, null, recipientName, phone, line1, line2, city, stateCode, postalCode, country);
+        }
+    }
 
     /** Validates an unregistered guest address using the same policy as saved addresses. */
     public AddressSnapshotData validateGuestAddress(AddressSnapshotData raw) {
-        if (raw == null || raw.addressId() != null || raw.customerId() != null) {
+        if (raw == null || raw.addressId() != null || raw.customerId() != null || raw.addressVersion() != null) {
             throw CommerceOsException.validationFailed("Invalid guest address.", java.util.List.of());
         }
         java.util.List<FieldViolation> errors = new ArrayList<>();
@@ -80,7 +96,7 @@ public class CustomerReadFacade {
         if (!errors.isEmpty()) {
             throw CommerceOsException.validationFailed("Invalid guest address.", errors);
         }
-        return new AddressSnapshotData(null, null, name, phone, line1, line2, city, state, postal, country);
+        return new AddressSnapshotData(null, null, null, name, phone, line1, line2, city, state, postal, country);
     }
 
     public record GuestOrderLinkDecision(
@@ -253,6 +269,7 @@ public class CustomerReadFacade {
         return new AddressSnapshotData(
                 address.id(),
                 address.customerId(),
+                address.version(),
                 address.recipientName(),
                 address.phone(),
                 address.line1(),

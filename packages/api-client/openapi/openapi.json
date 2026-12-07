@@ -683,6 +683,293 @@
         },
         "type": "object"
       },
+      "CheckoutQuoteAddonView": {
+        "description": "Configured add-on selection preserved on a quoted line item.",
+        "properties": {
+          "addonId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "normalizedValue": {
+            "type": "string"
+          },
+          "type": {
+            "enum": ["TEXT", "NUMBER", "OPTION_COMPONENT"],
+            "type": "string"
+          },
+          "unitPrice": {
+            "$ref": "#/components/schemas/Money"
+          }
+        },
+        "type": "object"
+      },
+      "CheckoutQuoteAddressView": {
+        "description": "Validated delivery address snapshot bound to the quote.",
+        "properties": {
+          "addressId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "recipientName": {
+            "type": "string"
+          },
+          "stateCode": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CheckoutQuoteCouponView": {
+        "description": "Applied coupon benefit summary inside the checkout quote.",
+        "properties": {
+          "couponId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "discountType": {
+            "enum": ["FIXED", "PERCENTAGE", "FREE_SHIPPING"],
+            "type": "string"
+          },
+          "freeShippingApplied": {
+            "type": "boolean"
+          },
+          "merchandiseDiscount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "normalizedCode": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CheckoutQuoteGstSummaryView": {
+        "description": "Aggregate GST summary across merchandise, shipping, and COD fee.",
+        "properties": {
+          "cgst": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "gstRegistrationType": {
+            "enum": ["UNREGISTERED", "REGULAR", "COMPOSITION"],
+            "type": "string"
+          },
+          "igst": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "sgst": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "supplyType": {
+            "enum": ["INTRA_STATE", "INTER_STATE", "NOT_APPLICABLE"],
+            "type": "string"
+          },
+          "taxInclusivePricing": {
+            "type": "boolean"
+          },
+          "totalGst": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "utgst": {
+            "$ref": "#/components/schemas/Money"
+          }
+        },
+        "type": "object"
+      },
+      "CheckoutQuoteLineTaxView": {
+        "description": "Itemized GST breakdown for a quoted line item.",
+        "properties": {
+          "cgst": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "gstRateBps": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "igst": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "sgst": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "totalTax": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "utgst": {
+            "$ref": "#/components/schemas/Money"
+          }
+        },
+        "type": "object"
+      },
+      "CheckoutQuoteLineView": {
+        "description": "Quoted merchandise line item with authoritative pricing and GST.",
+        "properties": {
+          "addonUnitTotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "addons": {
+            "items": {
+              "$ref": "#/components/schemas/CheckoutQuoteAddonView"
+            },
+            "type": "array"
+          },
+          "baseUnitPrice": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "configuredUnitPrice": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "lineDiscount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "lineId": {
+            "type": "string"
+          },
+          "lineSubtotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "lineTotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "optionSignature": {
+            "type": "string"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "productTitle": {
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "taxBreakdown": {
+            "$ref": "#/components/schemas/CheckoutQuoteLineTaxView"
+          },
+          "taxableAmount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CheckoutQuoteResponse": {
+        "description": "Shopper-safe server-authoritative checkout quote valid for 10 minutes.",
+        "properties": {
+          "appliedCouponCode": {
+            "type": "string"
+          },
+          "cartId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "cartVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codFee": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "codPayable": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "coupon": {
+            "$ref": "#/components/schemas/CheckoutQuoteCouponView"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "deliveryAddress": {
+            "$ref": "#/components/schemas/CheckoutQuoteAddressView"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "grandTotalPayable": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "gstBreakdown": {
+            "$ref": "#/components/schemas/CheckoutQuoteGstSummaryView"
+          },
+          "guestCart": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CheckoutQuoteLineView"
+            },
+            "type": "array"
+          },
+          "merchandiseDiscount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "merchandisePayable": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "merchandiseSubtotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "paymentMethod": {
+            "enum": ["PREPAID", "COD"],
+            "type": "string"
+          },
+          "quoteId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "shippingBeforeDiscount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "shippingDiscount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "shippingPayable": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "totalGst": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "totalTaxableAmount": {
+            "$ref": "#/components/schemas/Money"
+          }
+        },
+        "type": "object"
+      },
       "CollectionPageResponse": {
         "description": "Keyset-paginated merchant collections response.",
         "properties": {
@@ -1067,6 +1354,29 @@
           }
         },
         "required": ["slug", "title"],
+        "type": "object"
+      },
+      "CreateCheckoutQuoteRequest": {
+        "description": "Request to calculate and persist an immutable 10-minute checkout quote.",
+        "properties": {
+          "addressId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "cartVersion": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "guestAddress": {
+            "$ref": "#/components/schemas/GuestAddressInput"
+          },
+          "paymentMethod": {
+            "enum": ["PREPAID", "COD"],
+            "type": "string"
+          }
+        },
+        "required": ["cartVersion", "paymentMethod"],
         "type": "object"
       },
       "CreateCollectionRequest": {
@@ -1721,6 +2031,53 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "GuestAddressInput": {
+        "description": "Validated guest delivery address input when creating a guest checkout quote.",
+        "properties": {
+          "city": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "country": {
+            "maxLength": 8,
+            "minLength": 0,
+            "type": "string"
+          },
+          "line1": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          },
+          "line2": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 32,
+            "minLength": 0,
+            "type": "string"
+          },
+          "postalCode": {
+            "maxLength": 12,
+            "minLength": 0,
+            "type": "string"
+          },
+          "recipientName": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "stateCode": {
+            "maxLength": 16,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["city", "line1", "phone", "postalCode", "recipientName", "stateCode"],
         "type": "object"
       },
       "InitiateMediaUploadRequest": {
@@ -6370,6 +6727,35 @@
         "tags": ["Shopping Cart"]
       }
     },
+    "/api/v1/checkout/quote": {
+      "post": {
+        "operationId": "createQuote",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCheckoutQuoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutQuoteResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Calculate and persist an immutable 10-minute checkout quote",
+        "tags": ["Checkout Quote"]
+      }
+    },
     "/api/v1/merchant/addons": {
       "get": {
         "operationId": "listAddons",
@@ -10692,6 +11078,10 @@
     {
       "description": "Domain-neutral reusable size-guide template APIs",
       "name": "Merchant Size Guides"
+    },
+    {
+      "description": "Server-authoritative 10-minute checkout quote calculation and persistence",
+      "name": "Checkout Quote"
     },
     {
       "description": "Tenant-scoped coupons, promotion rules, caps, and usage summaries",

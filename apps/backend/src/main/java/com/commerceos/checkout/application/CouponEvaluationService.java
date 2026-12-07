@@ -1,6 +1,8 @@
 package com.commerceos.checkout.application;
 
 import com.commerceos.catalog.application.CatalogReadFacade;
+import com.commerceos.checkout.application.CouponEvaluator.CouponConditionsSnapshot;
+import com.commerceos.checkout.application.CouponEvaluator.PromotionRuleSnapshot;
 import com.commerceos.checkout.application.PricingModels.PricingCommand;
 import com.commerceos.checkout.application.PricingModels.PricingDiscountInput;
 import com.commerceos.checkout.application.PricingModels.PricingLineCommand;
@@ -147,7 +149,7 @@ public class CouponEvaluationService implements CouponEvaluator {
                 promoResult.discountAmountPaise(),
                 "COUPON:" + coupon.normalizedCode(),
                 Set.copyOf(promoResult.eligibleLineIds()));
-        return new PureEvaluationWithPricing(promoResult, discountedResult);
+        return new PureEvaluationWithPricing(promoResult, discountedResult, rules);
     }
 
     private CouponEvaluationResult evaluateInSnapshot(
@@ -191,6 +193,21 @@ public class CouponEvaluationService implements CouponEvaluator {
         }
 
         PurePromotionResult promo = evaluated.promoResult();
+        List<PromotionRuleSnapshot> ruleSnapshots = evaluated.rules().stream()
+                .map(r -> new PromotionRuleSnapshot(r.ruleType(), r.productId(), r.collectionId()))
+                .toList();
+        CouponConditionsSnapshot conditions = new CouponConditionsSnapshot(
+                coupon.discountAmountPaise(),
+                coupon.discountRateBps(),
+                coupon.maxDiscountPaise(),
+                coupon.minSubtotalPaise(),
+                coupon.validFrom(),
+                coupon.validUntil(),
+                coupon.usageCap(),
+                coupon.perCustomerCap(),
+                coupon.appliesToAll(),
+                coupon.verifiedCustomerRequired(),
+                ruleSnapshots);
         return new CouponEvaluationResult(
                 promo.couponId(),
                 promo.normalizedCode(),
@@ -202,7 +219,8 @@ public class CouponEvaluationService implements CouponEvaluator {
                 promo.excludedLineIds(),
                 globalRemaining,
                 customerRemaining,
-                evaluated.pricingResult());
+                evaluated.pricingResult(),
+                conditions);
     }
 
     private CustomerCheckoutSummary resolveCustomerSummary(UUID tenantId, UUID customerId) {
@@ -280,5 +298,10 @@ public class CouponEvaluationService implements CouponEvaluator {
         }
     }
 
-    record PureEvaluationWithPricing(PurePromotionResult promoResult, PricingResult pricingResult) {}
+    record PureEvaluationWithPricing(
+            PurePromotionResult promoResult, PricingResult pricingResult, List<PromotionRule> rules) {
+        PureEvaluationWithPricing(PurePromotionResult promoResult, PricingResult pricingResult) {
+            this(promoResult, pricingResult, List.of());
+        }
+    }
 }

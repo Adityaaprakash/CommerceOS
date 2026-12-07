@@ -314,6 +314,122 @@ export type CategoryResponse = {
 };
 
 /**
+ * Configured add-on selection preserved on a quoted line item.
+ */
+export type CheckoutQuoteAddonView = {
+  addonId?: string;
+  code?: string;
+  label?: string;
+  normalizedValue?: string;
+  type?: "TEXT" | "NUMBER" | "OPTION_COMPONENT";
+  unitPrice?: Money;
+};
+
+/**
+ * Validated delivery address snapshot bound to the quote.
+ */
+export type CheckoutQuoteAddressView = {
+  addressId?: string;
+  city?: string;
+  country?: string;
+  line1?: string;
+  line2?: string;
+  phone?: string;
+  postalCode?: string;
+  recipientName?: string;
+  stateCode?: string;
+};
+
+/**
+ * Applied coupon benefit summary inside the checkout quote.
+ */
+export type CheckoutQuoteCouponView = {
+  couponId?: string;
+  discountType?: "FIXED" | "PERCENTAGE" | "FREE_SHIPPING";
+  freeShippingApplied?: boolean;
+  merchandiseDiscount?: Money;
+  normalizedCode?: string;
+};
+
+/**
+ * Aggregate GST summary across merchandise, shipping, and COD fee.
+ */
+export type CheckoutQuoteGstSummaryView = {
+  cgst?: Money;
+  gstRegistrationType?: "UNREGISTERED" | "REGULAR" | "COMPOSITION";
+  igst?: Money;
+  sgst?: Money;
+  supplyType?: "INTRA_STATE" | "INTER_STATE" | "NOT_APPLICABLE";
+  taxInclusivePricing?: boolean;
+  totalGst?: Money;
+  utgst?: Money;
+};
+
+/**
+ * Itemized GST breakdown for a quoted line item.
+ */
+export type CheckoutQuoteLineTaxView = {
+  cgst?: Money;
+  gstRateBps?: number;
+  igst?: Money;
+  sgst?: Money;
+  totalTax?: Money;
+  utgst?: Money;
+};
+
+/**
+ * Quoted merchandise line item with authoritative pricing and GST.
+ */
+export type CheckoutQuoteLineView = {
+  addonUnitTotal?: Money;
+  addons?: Array<CheckoutQuoteAddonView>;
+  baseUnitPrice?: Money;
+  configuredUnitPrice?: Money;
+  lineDiscount?: Money;
+  lineId?: string;
+  lineSubtotal?: Money;
+  lineTotal?: Money;
+  optionSignature?: string;
+  productId?: string;
+  productTitle?: string;
+  quantity?: number;
+  sku?: string;
+  taxBreakdown?: CheckoutQuoteLineTaxView;
+  taxableAmount?: Money;
+  variantId?: string;
+};
+
+/**
+ * Shopper-safe server-authoritative checkout quote valid for 10 minutes.
+ */
+export type CheckoutQuoteResponse = {
+  appliedCouponCode?: string;
+  cartId?: string;
+  cartVersion?: number;
+  codFee?: Money;
+  codPayable?: Money;
+  coupon?: CheckoutQuoteCouponView;
+  createdAt?: string;
+  currency?: string;
+  deliveryAddress?: CheckoutQuoteAddressView;
+  expiresAt?: string;
+  grandTotalPayable?: Money;
+  gstBreakdown?: CheckoutQuoteGstSummaryView;
+  guestCart?: boolean;
+  items?: Array<CheckoutQuoteLineView>;
+  merchandiseDiscount?: Money;
+  merchandisePayable?: Money;
+  merchandiseSubtotal?: Money;
+  paymentMethod?: "PREPAID" | "COD";
+  quoteId?: string;
+  shippingBeforeDiscount?: Money;
+  shippingDiscount?: Money;
+  shippingPayable?: Money;
+  totalGst?: Money;
+  totalTaxableAmount?: Money;
+};
+
+/**
  * Keyset-paginated merchant collections response.
  */
 export type CollectionPageResponse = {
@@ -457,6 +573,16 @@ export type CreateCategoryRequest = {
   slug: string;
   sortOrder?: number;
   title: string;
+};
+
+/**
+ * Request to calculate and persist an immutable 10-minute checkout quote.
+ */
+export type CreateCheckoutQuoteRequest = {
+  addressId?: string;
+  cartVersion: number;
+  guestAddress?: GuestAddressInput;
+  paymentMethod: "PREPAID" | "COD";
 };
 
 /**
@@ -715,6 +841,20 @@ export type ExportIdentitySummary = {
 export type GenericAcceptedResponse = {
   accepted?: boolean;
   message?: string;
+};
+
+/**
+ * Validated guest delivery address input when creating a guest checkout quote.
+ */
+export type GuestAddressInput = {
+  city: string;
+  country?: string;
+  line1: string;
+  line2?: string;
+  phone: string;
+  postalCode: string;
+  recipientName: string;
+  stateCode: string;
 };
 
 /**
@@ -2811,6 +2951,22 @@ export type RetryMergeResponses = {
 };
 
 export type RetryMergeResponse = RetryMergeResponses[keyof RetryMergeResponses];
+
+export type CreateQuoteData = {
+  body: CreateCheckoutQuoteRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/checkout/quote";
+};
+
+export type CreateQuoteResponses = {
+  /**
+   * OK
+   */
+  200: CheckoutQuoteResponse;
+};
+
+export type CreateQuoteResponse = CreateQuoteResponses[keyof CreateQuoteResponses];
 
 export type ListAddonsData = {
   body?: never;

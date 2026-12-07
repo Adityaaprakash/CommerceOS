@@ -5,10 +5,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 
 /**
- * Registers fail-closed Spring Security authorization rules for checkout module merchant endpoints
- * under {@code /api/v1/merchant/tax-rules/**} and {@code /api/v1/merchant/coupons/**}.
+ * Registers fail-closed Spring Security authorization rules for checkout module shopper and
+ * merchant endpoints.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(CheckoutProperties.class)
@@ -18,6 +19,8 @@ public class CheckoutSecurityConfigurer {
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     SecurityChainContribution checkoutHttpSecurityContribution() {
         return http -> http.authorizeHttpRequests(auth -> auth.requestMatchers("/api/v1/cart", "/api/v1/cart/**")
+                .permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/checkout/quote")
                 .permitAll()
                 .requestMatchers(
                         "/api/v1/merchant/tax-rules",

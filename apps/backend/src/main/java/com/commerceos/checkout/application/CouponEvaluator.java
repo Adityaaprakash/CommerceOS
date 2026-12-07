@@ -3,6 +3,7 @@ package com.commerceos.checkout.application;
 import com.commerceos.checkout.application.PricingModels.PricingCommand;
 import com.commerceos.checkout.domain.CouponDiscountType;
 import com.commerceos.checkout.domain.PricingDomainModels.PricingResult;
+import com.commerceos.checkout.domain.PromotionRuleType;
 import com.commerceos.shared.money.Money;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
@@ -38,6 +39,26 @@ public interface CouponEvaluator {
             Instant effectiveAsOf,
             CouponProbeContext probeContext) {}
 
+    record PromotionRuleSnapshot(PromotionRuleType ruleType, UUID productId, UUID collectionId) {}
+
+    record CouponConditionsSnapshot(
+            Long discountAmountPaise,
+            Integer discountRateBps,
+            Long maxDiscountPaise,
+            Long minSubtotalPaise,
+            Instant validFrom,
+            Instant validUntil,
+            Integer usageCap,
+            Integer perCustomerCap,
+            boolean appliesToAll,
+            boolean verifiedCustomerRequired,
+            List<PromotionRuleSnapshot> rules) {
+
+        public CouponConditionsSnapshot {
+            rules = rules == null ? List.of() : List.copyOf(rules);
+        }
+    }
+
     record CouponEvaluationResult(
             UUID couponId,
             String normalizedCode,
@@ -49,5 +70,34 @@ public interface CouponEvaluator {
             List<String> excludedLineIds,
             Integer globalRemainingCapacity,
             Integer customerRemainingCapacity,
-            PricingResult pricingResult) {}
+            PricingResult pricingResult,
+            CouponConditionsSnapshot conditions) {
+
+        public CouponEvaluationResult(
+                UUID couponId,
+                String normalizedCode,
+                long couponVersion,
+                CouponDiscountType discountType,
+                Money eligibleBasis,
+                Money discountAmount,
+                List<String> eligibleLineIds,
+                List<String> excludedLineIds,
+                Integer globalRemainingCapacity,
+                Integer customerRemainingCapacity,
+                PricingResult pricingResult) {
+            this(
+                    couponId,
+                    normalizedCode,
+                    couponVersion,
+                    discountType,
+                    eligibleBasis,
+                    discountAmount,
+                    eligibleLineIds,
+                    excludedLineIds,
+                    globalRemainingCapacity,
+                    customerRemainingCapacity,
+                    pricingResult,
+                    null);
+        }
+    }
 }

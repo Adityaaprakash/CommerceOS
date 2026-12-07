@@ -21,6 +21,7 @@ public interface CartReadFacade {
             UUID tenantId,
             boolean guestCart,
             UUID customerId,
+            String guestTokenHash,
             long cartVersion,
             String appliedCouponCode,
             int unavailableLineCount,
@@ -31,6 +32,27 @@ public interface CartReadFacade {
                 throw new IllegalArgumentException("unavailableLineCount must be non-negative.");
             }
             lines = lines == null ? List.of() : List.copyOf(lines);
+        }
+
+        public CheckoutCartSnapshot(
+                UUID cartId,
+                UUID tenantId,
+                boolean guestCart,
+                UUID customerId,
+                long cartVersion,
+                String appliedCouponCode,
+                int unavailableLineCount,
+                List<CheckoutCartLineSnapshot> lines) {
+            this(
+                    cartId,
+                    tenantId,
+                    guestCart,
+                    customerId,
+                    null,
+                    cartVersion,
+                    appliedCouponCode,
+                    unavailableLineCount,
+                    lines);
         }
     }
 

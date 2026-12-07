@@ -446,6 +446,7 @@ public class CartService implements CartReadFacade, ShopperCartLoginMergePort {
                     tenantId,
                     cart.isGuest(),
                     cart.customerId(),
+                    cart.guestTokenHash(),
                     cart.version(),
                     cart.appliedCouponCode(),
                     unavailableLineCount,
