@@ -69,8 +69,8 @@ class PaymentApiAndCallbackSecurityIntegrationTest {
     private static final String RUNTIME_PW = "TestApp6B4_9tR5w";
     private static final String TEST_KEY_ID = "rzp_test_ApiKey1234";
     private static final String LIVE_KEY_ID = "rzp_live_ApiKey1234";
-    private static final String TEST_KEY_SECRET = "rzp_test_secret_abcdef987654";
-    private static final String TEST_WEBHOOK_SECRET = "rzp_whsec_secret_123456";
+    private static final String TEST_KEY_SECRET = "synthetic-test-key-" + UUID.randomUUID();
+    private static final String TEST_WEBHOOK_SECRET = "synthetic-whsec-" + UUID.randomUUID();
 
     @Container
     static final PostgreSQLContainer POSTGRES =
@@ -233,6 +233,7 @@ class PaymentApiAndCallbackSecurityIntegrationTest {
         assertThat(testRes.getResponse().getContentAsString()).doesNotContain(TEST_KEY_SECRET);
 
         // Rotation without If-Match -> 412 PRECONDITION_FAILED
+        String rotatedSecret = "synthetic-rotated-" + UUID.randomUUID();
         suite.mockMvc()
                 .perform(put("/api/v1/merchant/integrations/payments")
                         .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
@@ -241,7 +242,7 @@ class PaymentApiAndCallbackSecurityIntegrationTest {
                         .cookie(owner.sessionCookie())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(
-                                connectionPayload("rzp_test_Rotated5678", "rzp_test_secret_new_999999"))))
+                                connectionPayload("rzp_test_Rotated5678", rotatedSecret))))
                 .andExpect(status().isPreconditionFailed())
                 .andExpect(jsonPath("$.code").value("PRECONDITION_FAILED"));
 
@@ -255,7 +256,7 @@ class PaymentApiAndCallbackSecurityIntegrationTest {
                         .cookie(owner.sessionCookie())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(
-                                connectionPayload("rzp_test_Rotated5678", "rzp_test_secret_new_999999"))))
+                                connectionPayload("rzp_test_Rotated5678", rotatedSecret))))
                 .andExpect(status().isOk())
                 .andExpect(header().string("ETag", "\"3\""))
                 .andExpect(jsonPath("$.credentialVersion").value(2))

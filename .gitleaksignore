@@ -6,3 +6,8 @@
 # Verified synthetic test literal from Phase 5C closure unit test (commit f595fcf35cc8d758d9744a594414bb594fd20915).
 # Non-functional dummy hex string replaced in working tree; retained here for history scan compatibility.
 f595fcf35cc8d758d9744a594414bb594fd20915:apps/backend/src/test/java/com/commerceos/identity/AuthServiceCartMergeRecoveryUnitTests.java:generic-api-key:66
+
+# Verified synthetic test literals from Phase 6B.4 HTTP test (commit a568e6524739ca8a7e5b12a7bef5aee3df009526).
+# Non-functional dummy strings replaced in working tree; retained here for history scan compatibility.
+a568e6524739ca8a7e5b12a7bef5aee3df009526:apps/backend/src/test/java/com/commerceos/payments/PaymentApiAndCallbackSecurityIntegrationTest.java:generic-api-key:72
+a568e6524739ca8a7e5b12a7bef5aee3df009526:apps/backend/src/test/java/com/commerceos/payments/PaymentApiAndCallbackSecurityIntegrationTest.java:generic-api-key:73
