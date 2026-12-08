@@ -1246,6 +1246,73 @@ export type MerchantOrderSummaryView = {
   updatedAt?: string;
 };
 
+export type MerchantPaymentTransactionView = {
+  amountPaise?: number;
+  commercialStatus?:
+    | "PENDING_PROCESSING"
+    | "CONFIRMED_ORDER"
+    | "LATE_CAPTURE_RECOVERED"
+    | "REFUND_REQUIRED"
+    | "DUPLICATE_EXCESS_CAPTURE"
+    | "IGNORED_NON_CAPTURE";
+  currency?: string;
+  exceptionCode?: string;
+  exceptionReason?: string;
+  occurredAt?: string;
+  providerOrderId?: string;
+  providerPaymentId?: string;
+  resolvedAt?: string;
+  transactionId?: string;
+  type?: "AUTHORIZATION" | "CAPTURE" | "FAILED";
+};
+
+/**
+ * Sanitized merchant list of automatic exception and unresolved refund records.
+ */
+export type MerchantRefundListResponse = {
+  items?: Array<MerchantRefundSummaryView>;
+};
+
+export type MerchantRefundSummaryView = {
+  amountPaise?: number;
+  attempts?: number;
+  createdAt?: string;
+  currency?: string;
+  exceptionRequired?: boolean;
+  executionStage?:
+    | "PENDING_CLAIM"
+    | "IN_PROGRESS"
+    | "PROVIDER_PENDING"
+    | "RECONCILIATION_REQUIRED"
+    | "MANUAL_REVIEW_REQUIRED"
+    | "COMPLETED"
+    | "DEFINITIVELY_FAILED";
+  initiatedBy?: string;
+  lastError?: string;
+  lastErrorCode?: string;
+  lastReconciledAt?: string;
+  maxAttempts?: number;
+  orderId?: string;
+  outcomeUncertainty?:
+    | "NONE"
+    | "TIMEOUT_AMBIGUOUS"
+    | "AMBIGUOUS_MULTIPLE_MATCHES"
+    | "LOCAL_PERSIST_FAILED"
+    | "RECONCILIATION_FAILED"
+    | "CONFLICTING_TERMINAL_STATE";
+  paymentTransactionId?: string;
+  providerPaymentId?: string;
+  providerRefundId?: string;
+  providerRefundStatus?: string;
+  reason?: string;
+  reasonCode?: string;
+  refundChannel?: "GATEWAY" | "BANK_TRANSFER" | "UPI_PAYOUT";
+  refundId?: string;
+  resolvedAt?: string;
+  status?: "REQUESTED" | "SUBMITTED" | "SUCCEEDED" | "FAILED";
+  updatedAt?: string;
+};
+
 /**
  * Tenant-scoped merchant workspace and India GST registration settings.
  */
@@ -1369,6 +1436,25 @@ export type Money = {
 export type MultiValueMapStringString = {
   empty?: boolean;
   [key: string]: Array<string> | boolean | undefined;
+};
+
+/**
+ * Sanitized order payment capture and exception refund summary.
+ */
+export type OrderPaymentSummaryResponse = {
+  financialExceptionPresent?: boolean;
+  orderExceptionFlag?: boolean;
+  orderId?: string;
+  orderStatus?:
+    | "PENDING_PAYMENT"
+    | "CONFIRMED"
+    | "PROCESSING"
+    | "COMPLETED"
+    | "CANCELLED"
+    | "EXPIRED"
+    | "RTO_RETURNED";
+  refunds?: Array<MerchantRefundSummaryView>;
+  transactions?: Array<MerchantPaymentTransactionView>;
 };
 
 export type OrderPlacementResponse = {
@@ -4352,6 +4438,28 @@ export type GetOrderDetailResponses = {
 
 export type GetOrderDetailResponse = GetOrderDetailResponses[keyof GetOrderDetailResponses];
 
+export type GetOrderPaymentSummaryData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/payments/orders/{orderId}";
+};
+
+export type GetOrderPaymentSummaryResponses = {
+  /**
+   * OK
+   */
+  200: OrderPaymentSummaryResponse;
+};
+
+export type GetOrderPaymentSummaryResponse =
+  GetOrderPaymentSummaryResponses[keyof GetOrderPaymentSummaryResponses];
+
 export type ListPrivacyRequests1Data = {
   body?: never;
   headers: {
@@ -4793,6 +4901,27 @@ export type UpdateVariantResponses = {
 };
 
 export type UpdateVariantResponse = UpdateVariantResponses[keyof UpdateVariantResponses];
+
+export type ListRefundsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    limit?: number;
+  };
+  url: "/api/v1/merchant/refunds";
+};
+
+export type ListRefundsResponses = {
+  /**
+   * OK
+   */
+  200: MerchantRefundListResponse;
+};
+
+export type ListRefundsResponse = ListRefundsResponses[keyof ListRefundsResponses];
 
 export type GetSettingsData = {
   body?: never;

@@ -39,6 +39,8 @@ public enum ApiErrorCode {
     COUPON_INVALID(HttpStatus.CONFLICT, "Coupon is invalid or ineligible", "coupon-invalid"),
     COUPON_CAP_REACHED(HttpStatus.CONFLICT, "Coupon usage limit reached", "coupon-cap-reached"),
     INVALID_TRANSITION(HttpStatus.CONFLICT, "Invalid state transition", "invalid-transition"),
+    REFUND_LIMIT_EXCEEDED(
+            HttpStatus.CONFLICT, "Cumulative refund amount exceeds captured payment balance", "refund-limit-exceeded"),
     LAST_OWNER_CONFLICT(HttpStatus.CONFLICT, "Cannot remove or demote final active owner", "last-owner-conflict"),
     MFA_ALREADY_ENROLLED(HttpStatus.CONFLICT, "MFA is already enrolled", "mfa-already-enrolled"),
     PRECONDITION_FAILED(HttpStatus.PRECONDITION_FAILED, "Resource version conflict", "precondition-failed"),

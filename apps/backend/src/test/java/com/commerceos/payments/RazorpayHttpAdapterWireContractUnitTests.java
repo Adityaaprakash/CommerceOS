@@ -5,12 +5,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.commerceos.payments.application.PaymentProviderPort;
 import com.commerceos.payments.application.PaymentProviderPort.CreateOrderOutcome;
 import com.commerceos.payments.application.PaymentProviderPort.CreateProviderOrderCommand;
+import com.commerceos.payments.application.PaymentProviderPort.CreateProviderRefundCommand;
+import com.commerceos.payments.application.PaymentProviderPort.CreateRefundOutcome;
 import com.commerceos.payments.application.PaymentProviderPort.FetchPaymentOutcome;
+import com.commerceos.payments.application.PaymentProviderPort.FetchPaymentRefundsOutcome;
+import com.commerceos.payments.application.PaymentProviderPort.FetchRefundOutcome;
 import com.commerceos.payments.application.PaymentProviderPort.FindOrdersOutcome;
 import com.commerceos.payments.domain.PaymentCredentialsPayload;
 import com.commerceos.payments.domain.PaymentMode;
 import com.commerceos.payments.domain.PaymentOutcomeUncertainty;
 import com.commerceos.payments.domain.PaymentProvider;
+import com.commerceos.payments.domain.RefundOutcomeUncertainty;
 import com.commerceos.payments.internal.config.PaymentProperties;
 import com.commerceos.payments.internal.gateway.RazorpayPaymentProviderAdapter;
 import com.commerceos.shared.ratelimit.PublicRateLimiter.OutagePolicy;
@@ -187,6 +192,114 @@ class RazorpayHttpAdapterWireContractUnitTests {
         assertThat(PaymentProviderPort.verifyRazorpayPaymentSignature(
                         creds.keySecret(), "order_RzpRec01", "pay_Auth01", "not-hex"))
                 .isFalse();
+    }
+
+    @Test
+    void adapterExecutesRefundCreateFetchAndPaymentRefundsListWithoutBlindPostRetries() {
+        PaymentCredentialsPayload creds =
+                new PaymentCredentialsPayload("rzp_test_Wire1234", "wire_secret_00112233", "whsec_wire_99");
+        String expectedAuth =
+                "Basic " + Base64.getEncoder().encodeToString("rzp_test_Wire1234:wire_secret_00112233".getBytes());
+        String refundReceipt = "rf_0123456789abcdef0123456789abcdef";
+
+        // 1. Successful POST /v1/payments/{id}/refund
+        responseStatus.set(200);
+        responseBody.set("""
+                {"id":"rfnd_Wire01","entity":"refund","amount":129900,"currency":"INR","payment_id":"pay_Cap01","receipt":"%s","status":"pending","speed_requested":"normal","speed_processed":"normal","created_at":1733600000}
+                """.formatted(refundReceipt));
+        var created = adapter.createRefund(new CreateProviderRefundCommand(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                PaymentMode.TEST,
+                creds,
+                "pay_Cap01",
+                129_900L,
+                "INR",
+                refundReceipt,
+                "LATE_CAPTURE_INSUFFICIENT_STOCK"));
+        assertThat(lastPath.get()).isEqualTo("/v1/payments/pay_Cap01/refund");
+        assertThat(lastAuth.get()).isEqualTo(expectedAuth);
+        assertThat(created).isInstanceOf(CreateRefundOutcome.Created.class);
+        var summary = ((CreateRefundOutcome.Created) created).refund();
+        assertThat(summary.providerRefundId()).isEqualTo("rfnd_Wire01");
+        assertThat(summary.status()).isEqualTo("pending");
+        assertThat(summary.amountPaise()).isEqualTo(129_900L);
+
+        // 2. HTTP 200 mismatched payment/amount is classified conservatively as AmbiguousFailure (no blind second POST)
+        responseBody.set("""
+                {"id":"rfnd_Wire02","entity":"refund","amount":100,"currency":"INR","payment_id":"pay_OTHER","receipt":"%s","status":"processed"}
+                """.formatted(refundReceipt));
+        var mismatched = adapter.createRefund(new CreateProviderRefundCommand(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                PaymentMode.TEST,
+                creds,
+                "pay_Cap01",
+                129_900L,
+                "INR",
+                refundReceipt,
+                "EXCESS_DUPLICATE_CAPTURE"));
+        assertThat(mismatched).isInstanceOf(CreateRefundOutcome.AmbiguousFailure.class);
+        assertThat(((CreateRefundOutcome.AmbiguousFailure) mismatched).safeCode())
+                .isEqualTo("PROVIDER_RESPONSE_MISMATCH");
+
+        // 3. HTTP 400 -> DefinitiveRejection vs read timeout -> AmbiguousFailure(TIMEOUT_AMBIGUOUS)
+        responseStatus.set(400);
+        responseBody.set("{\"error\":{\"code\":\"BAD_REQUEST_ERROR\",\"description\":\"Duplicate receipt\"}}");
+        var rejected = adapter.createRefund(new CreateProviderRefundCommand(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                PaymentMode.TEST,
+                creds,
+                "pay_Cap01",
+                129_900L,
+                "INR",
+                refundReceipt,
+                "EXCESS_DUPLICATE_CAPTURE"));
+        assertThat(rejected).isInstanceOf(CreateRefundOutcome.DefinitiveRejection.class);
+        assertThat(((CreateRefundOutcome.DefinitiveRejection) rejected).safeCode())
+                .isEqualTo("BAD_REQUEST_ERROR");
+
+        responseStatus.set(200);
+        artificialDelayMs.set(700L);
+        var timedOut = adapter.createRefund(new CreateProviderRefundCommand(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                PaymentMode.TEST,
+                creds,
+                "pay_Cap01",
+                129_900L,
+                "INR",
+                refundReceipt,
+                "EXCESS_DUPLICATE_CAPTURE"));
+        artificialDelayMs.set(0L);
+        assertThat(timedOut).isInstanceOf(CreateRefundOutcome.AmbiguousFailure.class);
+        assertThat(((CreateRefundOutcome.AmbiguousFailure) timedOut).uncertainty())
+                .isEqualTo(RefundOutcomeUncertainty.TIMEOUT_AMBIGUOUS);
+
+        // 4. GET /v1/refunds/{id} and GET /v1/payments/{id}/refunds
+        responseStatus.set(200);
+        responseBody.set("""
+                {"id":"rfnd_Wire01","entity":"refund","amount":129900,"currency":"INR","payment_id":"pay_Cap01","receipt":"%s","status":"processed","speed_processed":"normal","created_at":1733600001}
+                """.formatted(refundReceipt));
+        var fetched = adapter.fetchRefund(PaymentMode.TEST, creds, "rfnd_Wire01");
+        assertThat(lastPath.get()).isEqualTo("/v1/refunds/rfnd_Wire01");
+        assertThat(fetched).isInstanceOf(FetchRefundOutcome.Found.class);
+        assertThat(((FetchRefundOutcome.Found) fetched).refund().status()).isEqualTo("processed");
+
+        responseBody.set("""
+                {"entity":"collection","count":1,"items":[
+                  {"id":"rfnd_Wire01","entity":"refund","amount":129900,"currency":"INR","payment_id":"pay_Cap01","receipt":"%s","status":"processed"}
+                ]}
+                """.formatted(refundReceipt));
+        var list = adapter.fetchRefundsForPayment(PaymentMode.TEST, creds, "pay_Cap01");
+        assertThat(lastPath.get()).isEqualTo("/v1/payments/pay_Cap01/refunds");
+        assertThat(list).isInstanceOf(FetchPaymentRefundsOutcome.Found.class);
+        assertThat(((FetchPaymentRefundsOutcome.Found) list).refunds()).hasSize(1);
     }
 
     private void handle(HttpExchange exchange) throws IOException {

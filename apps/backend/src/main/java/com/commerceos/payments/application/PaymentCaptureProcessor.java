@@ -3,6 +3,7 @@ package com.commerceos.payments.application;
 import com.commerceos.orders.application.OrderConfirmationPort;
 import com.commerceos.orders.application.OrderConfirmationPort.OrderCaptureConfirmationCommand;
 import com.commerceos.orders.application.OrderConfirmationPort.OrderCaptureConfirmationOutcome;
+import com.commerceos.payments.application.RefundCommitmentService.ReserveRefundCommitmentCommand;
 import com.commerceos.payments.domain.CommercialProcessingStatus;
 import com.commerceos.payments.domain.PaymentAttempt;
 import com.commerceos.payments.domain.PaymentAttemptState;
@@ -13,11 +14,9 @@ import com.commerceos.payments.domain.PaymentTransactionSource;
 import com.commerceos.payments.domain.PaymentTransactionType;
 import com.commerceos.payments.domain.RefundChannel;
 import com.commerceos.payments.domain.RefundRecord;
-import com.commerceos.payments.domain.RefundStatus;
 import com.commerceos.payments.internal.persistence.PaymentAttemptJdbcRepository;
 import com.commerceos.payments.internal.persistence.PaymentConnectionJdbcRepository;
 import com.commerceos.payments.internal.persistence.PaymentTransactionJdbcRepository;
-import com.commerceos.payments.internal.persistence.RefundRecordJdbcRepository;
 import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.AuditResult;
@@ -54,7 +53,7 @@ public class PaymentCaptureProcessor {
     private final PaymentAttemptJdbcRepository attemptRepository;
     private final PaymentConnectionJdbcRepository connectionRepository;
     private final PaymentTransactionJdbcRepository transactionRepository;
-    private final RefundRecordJdbcRepository refundRepository;
+    private final RefundCommitmentService refundCommitmentService;
     private final OrderConfirmationPort orderConfirmationPort;
     private final AuditRecorder auditRecorder;
     private final OutboxPublisher outboxPublisher;
@@ -66,7 +65,7 @@ public class PaymentCaptureProcessor {
             PaymentAttemptJdbcRepository attemptRepository,
             PaymentConnectionJdbcRepository connectionRepository,
             PaymentTransactionJdbcRepository transactionRepository,
-            RefundRecordJdbcRepository refundRepository,
+            RefundCommitmentService refundCommitmentService,
             OrderConfirmationPort orderConfirmationPort,
             AuditRecorder auditRecorder,
             OutboxPublisher outboxPublisher,
@@ -78,7 +77,8 @@ public class PaymentCaptureProcessor {
                 Objects.requireNonNull(connectionRepository, "connectionRepository must not be null");
         this.transactionRepository =
                 Objects.requireNonNull(transactionRepository, "transactionRepository must not be null");
-        this.refundRepository = Objects.requireNonNull(refundRepository, "refundRepository must not be null");
+        this.refundCommitmentService =
+                Objects.requireNonNull(refundCommitmentService, "refundCommitmentService must not be null");
         this.orderConfirmationPort =
                 Objects.requireNonNull(orderConfirmationPort, "orderConfirmationPort must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
@@ -645,33 +645,39 @@ public class PaymentCaptureProcessor {
         PaymentTransaction finalized =
                 transactionRepository.findById(tx.tenantId(), tx.id()).orElseThrow();
 
-        RefundRecord refund = refundRepository
-                .insertIfAbsent(new RefundRecord(
-                        UUID.randomUUID(),
+        long remainingPaise = refundCommitmentService.remainingRefundablePaiseInTx(tx.tenantId(), finalized.id());
+        if (remainingPaise <= 0L) {
+            Map<String, Object> meta = baseTxMetadata(attempt, finalized);
+            meta.put("reasonCode", safeCode);
+            auditRecorder.recordTenant(new TenantAuditEntry(
+                    tx.tenantId(),
+                    actorId,
+                    actorType,
+                    null,
+                    "PAYMENT_REFUND_COVERED_EXTERNALLY",
+                    "payment_transaction:" + finalized.id(),
+                    AuditResult.SUCCESS,
+                    meta,
+                    dbNow,
+                    correlationId));
+            incrementMetric("capture", "externally_refunded");
+            return new CaptureProcessingResult(true, attempt, finalized, false, false, true, false);
+        }
+
+        long requestedAmount = Math.min(finalized.amountPaise(), remainingPaise);
+        RefundRecord refund = refundCommitmentService
+                .commitRefundObligationInTx(new ReserveRefundCommitmentCommand(
                         tx.tenantId(),
                         attempt.orderId(),
                         finalized.id(),
-                        finalized.connectionId(),
-                        finalized.providerPaymentId(),
                         RefundChannel.GATEWAY,
                         "capture-refund:" + finalized.id(),
-                        null,
-                        finalized.amountPaise(),
+                        requestedAmount,
                         finalized.currency(),
-                        RefundStatus.REQUESTED,
                         safeCode,
                         safeReason,
                         SYSTEM_REFUND_INITIATOR,
-                        0,
                         8,
-                        dbNow,
-                        null,
-                        0L,
-                        null,
-                        null,
-                        null,
-                        1L,
-                        dbNow,
                         dbNow))
                 .refund();
 

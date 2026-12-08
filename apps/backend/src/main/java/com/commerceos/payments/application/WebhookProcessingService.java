@@ -4,6 +4,8 @@ import com.commerceos.payments.application.PaymentCaptureProcessor.CaptureProces
 import com.commerceos.payments.application.PaymentCaptureProcessor.ProcessPaymentObservationCommand;
 import com.commerceos.payments.application.PaymentProviderPort.FetchOrderPaymentsOutcome;
 import com.commerceos.payments.application.PaymentProviderPort.ProviderPaymentSummary;
+import com.commerceos.payments.application.PaymentProviderPort.ProviderRefundSummary;
+import com.commerceos.payments.application.RefundOutcomeProcessor.OutcomeApplyResult;
 import com.commerceos.payments.domain.PaymentConnection;
 import com.commerceos.payments.domain.PaymentCredentialsPayload;
 import com.commerceos.payments.domain.PaymentTransactionSource;
@@ -45,6 +47,7 @@ public class WebhookProcessingService {
     private final PaymentEnvelopeCryptoService cryptoService;
     private final PaymentProviderPort providerPort;
     private final PaymentCaptureProcessor captureProcessor;
+    private final RefundOutcomeProcessor refundOutcomeProcessor;
     private final PaymentProperties properties;
     private final ObjectMapper objectMapper;
     private final MeterRegistry meterRegistry;
@@ -56,6 +59,7 @@ public class WebhookProcessingService {
             PaymentEnvelopeCryptoService cryptoService,
             PaymentProviderPort providerPort,
             PaymentCaptureProcessor captureProcessor,
+            RefundOutcomeProcessor refundOutcomeProcessor,
             PaymentProperties properties,
             ObjectMapper objectMapper,
             ObjectProvider<MeterRegistry> meterRegistryProvider) {
@@ -66,6 +70,8 @@ public class WebhookProcessingService {
         this.cryptoService = Objects.requireNonNull(cryptoService, "cryptoService must not be null");
         this.providerPort = Objects.requireNonNull(providerPort, "providerPort must not be null");
         this.captureProcessor = Objects.requireNonNull(captureProcessor, "captureProcessor must not be null");
+        this.refundOutcomeProcessor =
+                Objects.requireNonNull(refundOutcomeProcessor, "refundOutcomeProcessor must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.meterRegistry = meterRegistryProvider == null ? null : meterRegistryProvider.getIfAvailable();
@@ -106,6 +112,9 @@ public class WebhookProcessingService {
     SingleEventOutcome processClaimedEvent(WebhookEvent event, String expectedLeaseOwner) {
         try {
             SanitizedPayload payload = decryptPayload(event);
+            if (event.eventType().startsWith("refund.")) {
+                return processRefundWebhookEvent(event, payload, expectedLeaseOwner);
+            }
             ResolvedObservation obs = resolveObservation(event, payload);
             if (obs == null) {
                 return markTerminalWithFence(
@@ -162,6 +171,66 @@ public class WebhookProcessingService {
             return scheduleRetryOrFailWithFence(
                     event, expectedLeaseOwner, SafeMetadataSanitizer.sanitizeSummary(ex.getMessage(), 255));
         }
+    }
+
+    private SingleEventOutcome processRefundWebhookEvent(
+            WebhookEvent event, SanitizedPayload payload, String expectedLeaseOwner) {
+        String refundStatus = resolveRefundStatusForEvent(event.eventType(), payload.refundStatus());
+        if (payload.providerRefundId() == null || payload.providerPaymentId() == null || refundStatus == null) {
+            return markTerminalWithFence(
+                    event,
+                    expectedLeaseOwner,
+                    WebhookEventStatus.IGNORED,
+                    "Refund webhook payload omitted required refund or payment identity.");
+        }
+        ProviderRefundSummary summary = new ProviderRefundSummary(
+                payload.providerRefundId(),
+                payload.providerPaymentId(),
+                payload.amountPaise() != null ? payload.amountPaise() : 0L,
+                payload.currency() != null ? payload.currency() : "INR",
+                payload.refundReceipt(),
+                refundStatus,
+                payload.refundSpeedRequested(),
+                payload.refundSpeedProcessed(),
+                payload.eventCreatedAtEpochSeconds(),
+                payload.safeErrorCode(),
+                payload.safeErrorDescription());
+        OutcomeApplyResult res = refundOutcomeProcessor.processRefundWebhookObservation(
+                event.tenantId(),
+                event.connectionId(),
+                event.mode(),
+                event.externalAccountId(),
+                summary,
+                ActorType.SYSTEM,
+                "webhook-worker:" + expectedLeaseOwner,
+                event.providerEventId());
+        if (!res.matched()) {
+            if (event.attempts() < 1) {
+                return scheduleRetryOrFailWithFence(
+                        event,
+                        expectedLeaseOwner,
+                        "No matching captured payment transaction yet for refund webhook "
+                                + payload.providerPaymentId());
+            }
+            return markTerminalWithFence(
+                    event,
+                    expectedLeaseOwner,
+                    WebhookEventStatus.IGNORED,
+                    "No matching payment transaction found for refund webhook event.");
+        }
+        return markTerminalWithFence(event, expectedLeaseOwner, WebhookEventStatus.PROCESSED, null);
+    }
+
+    private static String resolveRefundStatusForEvent(String eventType, String payloadStatus) {
+        if (payloadStatus != null && !payloadStatus.isBlank()) {
+            return payloadStatus.trim();
+        }
+        return switch (eventType) {
+            case "refund.processed" -> "processed";
+            case "refund.failed" -> "failed";
+            case "refund.created", "refund.speed_changed" -> "pending";
+            default -> null;
+        };
     }
 
     private ResolvedObservation resolveObservation(WebhookEvent event, SanitizedPayload payload) {

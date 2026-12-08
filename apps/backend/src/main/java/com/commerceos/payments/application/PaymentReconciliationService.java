@@ -6,6 +6,7 @@ import com.commerceos.payments.application.PaymentProviderPort.FetchOrderPayment
 import com.commerceos.payments.application.PaymentProviderPort.FindOrdersOutcome;
 import com.commerceos.payments.application.PaymentProviderPort.ProviderOrderSummary;
 import com.commerceos.payments.application.PaymentProviderPort.ProviderPaymentSummary;
+import com.commerceos.payments.application.RefundExecutionService.RefundCycleOutcome;
 import com.commerceos.payments.domain.PaymentAttempt;
 import com.commerceos.payments.domain.PaymentAttemptState;
 import com.commerceos.payments.domain.PaymentConnection;
@@ -60,6 +61,7 @@ public class PaymentReconciliationService {
     private final PaymentEnvelopeCryptoService cryptoService;
     private final PaymentProviderPort providerPort;
     private final PaymentCaptureProcessor captureProcessor;
+    private final RefundExecutionService refundExecutionService;
     private final AuditRecorder auditRecorder;
     private final PaymentProperties properties;
     private final MeterRegistry meterRegistry;
@@ -78,6 +80,7 @@ public class PaymentReconciliationService {
             PaymentEnvelopeCryptoService cryptoService,
             PaymentProviderPort providerPort,
             PaymentCaptureProcessor captureProcessor,
+            RefundExecutionService refundExecutionService,
             AuditRecorder auditRecorder,
             PaymentProperties properties,
             ObjectProvider<MeterRegistry> meterRegistryProvider) {
@@ -93,6 +96,8 @@ public class PaymentReconciliationService {
         this.cryptoService = Objects.requireNonNull(cryptoService, "cryptoService must not be null");
         this.providerPort = Objects.requireNonNull(providerPort, "providerPort must not be null");
         this.captureProcessor = Objects.requireNonNull(captureProcessor, "captureProcessor must not be null");
+        this.refundExecutionService =
+                Objects.requireNonNull(refundExecutionService, "refundExecutionService must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.meterRegistry = meterRegistryProvider == null ? null : meterRegistryProvider.getIfAvailable();
@@ -108,7 +113,8 @@ public class PaymentReconciliationService {
             int attemptsAuthorizedOrPending,
             int attemptsFailedOrExpired,
             int lookupFailuresRetried,
-            int fencedSkips) {}
+            int fencedSkips,
+            RefundCycleOutcome refundOutcome) {}
 
     public ReconcileCycleOutcome reconcileTenant(UUID tenantId, String workerId, int batchLimit) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
@@ -120,6 +126,8 @@ public class PaymentReconciliationService {
                 webhookProcessingService.processDueEventsForTenant(tenantId, workerId, effectiveLimit);
         int pendingTxResolved = reconcilePendingTransactions(tenantId, workerId, effectiveLimit);
         AttemptSweepTotals attemptTotals = reconcileUnresolvedAttempts(tenantId, workerId, effectiveLimit);
+        RefundCycleOutcome refundOutcome =
+                refundExecutionService.executeAndReconcileForTenant(tenantId, workerId, effectiveLimit);
 
         incrementCounter("cycles", "completed");
         return new ReconcileCycleOutcome(
@@ -131,7 +139,8 @@ public class PaymentReconciliationService {
                 attemptTotals.authorizedOrPending(),
                 attemptTotals.failedOrExpired(),
                 attemptTotals.retried(),
-                attemptTotals.fenced());
+                attemptTotals.fenced(),
+                refundOutcome);
     }
 
     private int reconcilePendingTransactions(UUID tenantId, String workerId, int batchLimit) {

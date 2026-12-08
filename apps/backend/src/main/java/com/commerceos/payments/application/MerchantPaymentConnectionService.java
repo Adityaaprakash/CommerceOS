@@ -13,6 +13,7 @@ import com.commerceos.payments.domain.PaymentProvider;
 import com.commerceos.payments.internal.config.PaymentProperties;
 import com.commerceos.payments.internal.persistence.PaymentAttemptJdbcRepository;
 import com.commerceos.payments.internal.persistence.PaymentConnectionJdbcRepository;
+import com.commerceos.payments.internal.persistence.RefundRecordJdbcRepository;
 import com.commerceos.payments.internal.security.PaymentEnvelopeCryptoService;
 import com.commerceos.payments.internal.security.PaymentEnvelopeCryptoService.EnvelopeCiphertext;
 import com.commerceos.payments.internal.security.PaymentEnvelopeCryptoService.WebhookSecretsBundle;
@@ -56,6 +57,7 @@ public class MerchantPaymentConnectionService {
     private final TenantTransactionExecutor tenantTxExecutor;
     private final PaymentConnectionJdbcRepository connectionRepository;
     private final PaymentAttemptJdbcRepository attemptRepository;
+    private final RefundRecordJdbcRepository refundRepository;
     private final PaymentEnvelopeCryptoService cryptoService;
     private final PaymentProperties properties;
     private final AuditRecorder auditRecorder;
@@ -77,6 +79,7 @@ public class MerchantPaymentConnectionService {
             TenantTransactionExecutor tenantTxExecutor,
             PaymentConnectionJdbcRepository connectionRepository,
             PaymentAttemptJdbcRepository attemptRepository,
+            RefundRecordJdbcRepository refundRepository,
             PaymentEnvelopeCryptoService cryptoService,
             PaymentProperties properties,
             AuditRecorder auditRecorder,
@@ -86,6 +89,7 @@ public class MerchantPaymentConnectionService {
         this.connectionRepository =
                 Objects.requireNonNull(connectionRepository, "connectionRepository must not be null");
         this.attemptRepository = Objects.requireNonNull(attemptRepository, "attemptRepository must not be null");
+        this.refundRepository = Objects.requireNonNull(refundRepository, "refundRepository must not be null");
         this.cryptoService = Objects.requireNonNull(cryptoService, "cryptoService must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
@@ -194,10 +198,11 @@ public class MerchantPaymentConnectionService {
                         "Payment connection ETag/version mismatch; reload and retry.");
             }
             if (!current.externalAccountId().equals(trimmedAccount)
-                    && attemptRepository.hasUnresolvedAttemptsForConnection(tenantId, current.id())) {
+                    && (attemptRepository.hasUnresolvedAttemptsForConnection(tenantId, current.id())
+                            || refundRepository.hasUnresolvedRefundsForConnection(tenantId, current.id()))) {
                 throw CommerceOsException.of(
                         ApiErrorCode.INVALID_TRANSITION,
-                        "Cannot replace externalAccountId while unresolved payment attempts exist.");
+                        "Cannot replace externalAccountId while unresolved payment attempts or refunds exist.");
             }
 
             long nextCredVersion = current.credentialVersion() + 1L;
@@ -380,10 +385,11 @@ public class MerchantPaymentConnectionService {
                         ApiErrorCode.PRECONDITION_FAILED,
                         "Payment connection ETag/version mismatch; reload and retry.");
             }
-            if (attemptRepository.hasUnresolvedAttemptsForConnection(tenantId, current.id())) {
+            if (attemptRepository.hasUnresolvedAttemptsForConnection(tenantId, current.id())
+                    || refundRepository.hasUnresolvedRefundsForConnection(tenantId, current.id())) {
                 throw CommerceOsException.of(
                         ApiErrorCode.INVALID_TRANSITION,
-                        "Cannot disable connection while unresolved payment attempts exist.");
+                        "Cannot disable connection while unresolved payment attempts or refunds exist.");
             }
             Instant dbNow = connectionRepository.dbClockNow(tenantId);
             if (current.status() != PaymentConnectionStatus.DISABLED) {

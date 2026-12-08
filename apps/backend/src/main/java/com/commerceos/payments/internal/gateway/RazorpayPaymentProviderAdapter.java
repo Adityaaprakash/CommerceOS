@@ -6,6 +6,7 @@ import com.commerceos.payments.domain.PaymentCredentialsPayload;
 import com.commerceos.payments.domain.PaymentMode;
 import com.commerceos.payments.domain.PaymentOutcomeUncertainty;
 import com.commerceos.payments.domain.PaymentProvider;
+import com.commerceos.payments.domain.RefundOutcomeUncertainty;
 import com.commerceos.payments.internal.config.PaymentProperties;
 import com.commerceos.shared.audit.SafeMetadataSanitizer;
 import java.io.IOException;
@@ -280,6 +281,216 @@ public class RazorpayPaymentProviderAdapter implements PaymentProviderPort, Paym
             return new FetchOrderPaymentsOutcome.LookupFailed(
                     "PROVIDER_PARSE_ERROR", "Razorpay order payments payload unreadable.");
         }
+    }
+
+    @Override
+    public CreateRefundOutcome createRefund(CreateProviderRefundCommand command) {
+        Objects.requireNonNull(command, "command must not be null");
+        CreateRefundOutcome preflightRejection = validateCreateRefundCommand(command);
+        if (preflightRejection != null) {
+            return preflightRejection;
+        }
+        String encodedPaymentId = URLEncoder.encode(command.providerPaymentId(), StandardCharsets.UTF_8);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("amount", command.amountPaise());
+        body.put("speed", "normal");
+        body.put("receipt", command.receipt());
+        Map<String, String> notes = new LinkedHashMap<>();
+        notes.put("commerceos_order_id", command.orderId().toString());
+        notes.put("commerceos_refund_id", command.refundId().toString());
+        if (command.reasonCode() != null && !command.reasonCode().isBlank()) {
+            notes.put("reason_code", SafeMetadataSanitizer.sanitizeSummary(command.reasonCode(), 64));
+        }
+        body.put("notes", notes);
+        try {
+            String json = objectMapper.writeValueAsString(body);
+            HttpResponse<String> res =
+                    sendPost("/v1/payments/" + encodedPaymentId + "/refund", command.credentials(), json);
+            return mapCreateRefundResponse(command, res);
+        } catch (HttpTimeoutException ex) {
+            log.warn("Razorpay POST refund timed out refundId={}", command.refundId());
+            return new CreateRefundOutcome.AmbiguousFailure(
+                    RefundOutcomeUncertainty.TIMEOUT_AMBIGUOUS,
+                    "PROVIDER_TIMEOUT",
+                    "Gateway refund creation timed out; outcome uncertain.");
+        } catch (IOException ex) {
+            log.warn("Razorpay POST refund I/O error refundId={}", command.refundId());
+            return new CreateRefundOutcome.AmbiguousFailure(
+                    RefundOutcomeUncertainty.TIMEOUT_AMBIGUOUS,
+                    "PROVIDER_IO_ERROR",
+                    "Gateway transport error occurred during refund creation; outcome uncertain.");
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return new CreateRefundOutcome.AmbiguousFailure(
+                    RefundOutcomeUncertainty.TIMEOUT_AMBIGUOUS,
+                    "PROVIDER_INTERRUPTED",
+                    "Gateway refund request interrupted; outcome uncertain.");
+        }
+    }
+
+    @Override
+    public FetchRefundOutcome fetchRefund(
+            PaymentMode mode, PaymentCredentialsPayload credentials, String providerRefundId) {
+        Objects.requireNonNull(providerRefundId, "providerRefundId must not be null");
+        if (!isKeyValidForMode(mode, credentials.keyId())) {
+            return new FetchRefundOutcome.LookupFailed("MODE_KEY_MISMATCH", "Credential key does not match mode.");
+        }
+        String encodedId = URLEncoder.encode(providerRefundId, StandardCharsets.UTF_8);
+        try {
+            HttpResponse<String> res = sendGet("/v1/refunds/" + encodedId, credentials);
+            if (res.statusCode() == 404) {
+                return new FetchRefundOutcome.NotFound();
+            }
+            if (res.statusCode() < 200 || res.statusCode() >= 300) {
+                return new FetchRefundOutcome.LookupFailed(
+                        "PROVIDER_HTTP_" + res.statusCode(), "Refund lookup returned HTTP " + res.statusCode() + ".");
+            }
+            JsonNode root = objectMapper.readTree(res.body());
+            ProviderRefundSummary summary = parseRefundSummary(root);
+            if (summary.providerRefundId() == null || summary.providerPaymentId() == null) {
+                return new FetchRefundOutcome.LookupFailed(
+                        "PROVIDER_MALFORMED_RESPONSE", "Razorpay refund payload omitted identity fields.");
+            }
+            return new FetchRefundOutcome.Found(summary);
+        } catch (HttpTimeoutException ex) {
+            return new FetchRefundOutcome.LookupFailed("PROVIDER_TIMEOUT", "Razorpay refund lookup timed out.");
+        } catch (IOException ex) {
+            return new FetchRefundOutcome.LookupFailed("PROVIDER_IO_ERROR", "Razorpay refund lookup I/O failure.");
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return new FetchRefundOutcome.LookupFailed("PROVIDER_INTERRUPTED", "Razorpay refund lookup interrupted.");
+        } catch (Exception ex) {
+            return new FetchRefundOutcome.LookupFailed("PROVIDER_PARSE_ERROR", "Razorpay refund payload unreadable.");
+        }
+    }
+
+    @Override
+    public FetchPaymentRefundsOutcome fetchRefundsForPayment(
+            PaymentMode mode, PaymentCredentialsPayload credentials, String providerPaymentId) {
+        Objects.requireNonNull(providerPaymentId, "providerPaymentId must not be null");
+        if (!isKeyValidForMode(mode, credentials.keyId())) {
+            return new FetchPaymentRefundsOutcome.LookupFailed(
+                    "MODE_KEY_MISMATCH", "Credential key does not match mode.");
+        }
+        String encodedId = URLEncoder.encode(providerPaymentId, StandardCharsets.UTF_8);
+        try {
+            HttpResponse<String> res = sendGet("/v1/payments/" + encodedId + "/refunds", credentials);
+            if (res.statusCode() == 404) {
+                return new FetchPaymentRefundsOutcome.NotFound();
+            }
+            if (res.statusCode() < 200 || res.statusCode() >= 300) {
+                return new FetchPaymentRefundsOutcome.LookupFailed(
+                        "PROVIDER_HTTP_" + res.statusCode(),
+                        "Payment refunds lookup returned HTTP " + res.statusCode() + ".");
+            }
+            JsonNode root = objectMapper.readTree(res.body());
+            JsonNode itemsNode = root.path("items");
+            if (!itemsNode.isArray()) {
+                return new FetchPaymentRefundsOutcome.LookupFailed(
+                        "PROVIDER_MALFORMED_RESPONSE", "Razorpay payment refunds missing items array.");
+            }
+            List<ProviderRefundSummary> refunds = new ArrayList<>();
+            for (JsonNode item : itemsNode) {
+                refunds.add(parseRefundSummary(item));
+            }
+            return new FetchPaymentRefundsOutcome.Found(List.copyOf(refunds));
+        } catch (HttpTimeoutException ex) {
+            return new FetchPaymentRefundsOutcome.LookupFailed(
+                    "PROVIDER_TIMEOUT", "Razorpay payment refunds lookup timed out.");
+        } catch (IOException ex) {
+            return new FetchPaymentRefundsOutcome.LookupFailed(
+                    "PROVIDER_IO_ERROR", "Razorpay payment refunds lookup I/O failure.");
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return new FetchPaymentRefundsOutcome.LookupFailed(
+                    "PROVIDER_INTERRUPTED", "Razorpay payment refunds lookup interrupted.");
+        } catch (Exception ex) {
+            return new FetchPaymentRefundsOutcome.LookupFailed(
+                    "PROVIDER_PARSE_ERROR", "Razorpay payment refunds payload unreadable.");
+        }
+    }
+
+    private static CreateRefundOutcome validateCreateRefundCommand(CreateProviderRefundCommand command) {
+        if (!isKeyValidForMode(command.mode(), command.credentials().keyId())) {
+            return new CreateRefundOutcome.DefinitiveRejection(
+                    "MODE_KEY_MISMATCH", "Gateway credentials do not match expected mode " + command.mode());
+        }
+        if (command.amountPaise() < MIN_RAZORPAY_PAISE) {
+            return new CreateRefundOutcome.DefinitiveRejection(
+                    "AMOUNT_BELOW_MINIMUM", "Refund amount must be at least 100 paise for Razorpay.");
+        }
+        if (!"INR".equalsIgnoreCase(command.currency())) {
+            return new CreateRefundOutcome.DefinitiveRejection(
+                    "UNSUPPORTED_CURRENCY", "Unsupported currency: " + command.currency());
+        }
+        if (command.receipt().isBlank() || command.receipt().length() > 40) {
+            return new CreateRefundOutcome.DefinitiveRejection(
+                    "RECEIPT_INVALID", "Refund receipt must be 1..40 characters for Razorpay.");
+        }
+        return null;
+    }
+
+    private CreateRefundOutcome mapCreateRefundResponse(CreateProviderRefundCommand command, HttpResponse<String> res) {
+        int status = res.statusCode();
+        if (status >= 200 && status < 300) {
+            return parseAndValidateCreatedRefund(command, res.body());
+        }
+        if (status >= 400 && status < 500 && status != 408 && status != 429) {
+            String providerCode = extractSafeRazorpayErrorCode(res.body());
+            return new CreateRefundOutcome.DefinitiveRejection(
+                    providerCode != null ? providerCode : "RAZORPAY_4XX_" + status,
+                    "Gateway rejected refund creation (HTTP " + status + ").");
+        }
+        log.warn("Razorpay POST refund returned ambiguous status={} refundId={}", status, command.refundId());
+        return new CreateRefundOutcome.AmbiguousFailure(
+                RefundOutcomeUncertainty.TIMEOUT_AMBIGUOUS,
+                "PROVIDER_HTTP_" + status,
+                "Gateway returned transient HTTP " + status + "; refund creation outcome uncertain.");
+    }
+
+    private CreateRefundOutcome parseAndValidateCreatedRefund(CreateProviderRefundCommand command, String body) {
+        try {
+            ProviderRefundSummary summary = parseRefundSummary(objectMapper.readTree(body));
+            boolean validIdentity = summary.providerRefundId() != null
+                    && !summary.providerRefundId().isBlank()
+                    && command.providerPaymentId().equals(summary.providerPaymentId());
+            boolean validMoney = summary.amountPaise() == command.amountPaise()
+                    && summary.currency() != null
+                    && command.currency().equalsIgnoreCase(summary.currency());
+            boolean validReceipt =
+                    summary.receipt() == null || command.receipt().equals(summary.receipt());
+            boolean validStatus = summary.status() != null && !summary.status().isBlank();
+            if (!validIdentity || !validMoney || !validReceipt || !validStatus) {
+                return new CreateRefundOutcome.AmbiguousFailure(
+                        RefundOutcomeUncertainty.TIMEOUT_AMBIGUOUS,
+                        "PROVIDER_RESPONSE_MISMATCH",
+                        "Gateway refund HTTP 200 response mismatched payment, amount, currency, or receipt.");
+            }
+            return new CreateRefundOutcome.Created(summary);
+        } catch (Exception ex) {
+            return new CreateRefundOutcome.AmbiguousFailure(
+                    RefundOutcomeUncertainty.TIMEOUT_AMBIGUOUS,
+                    "PROVIDER_PARSE_ERROR",
+                    "Gateway returned HTTP 200 refund response with unreadable body.");
+        }
+    }
+
+    private static ProviderRefundSummary parseRefundSummary(JsonNode root) {
+        String id = textOrNull(root, "id");
+        String paymentId = textOrNull(root, "payment_id");
+        long amount = root.path("amount").asLong(-1L);
+        String currency = textOrNull(root, "currency");
+        String receipt = textOrNull(root, "receipt");
+        String status = textOrNull(root, "status");
+        String speedReq = textOrNull(root, "speed_requested");
+        String speedProc = textOrNull(root, "speed_processed");
+        Long createdAt = root.has("created_at") && root.path("created_at").isNumber()
+                ? root.path("created_at").asLong()
+                : null;
+        String errCode = SafeMetadataSanitizer.sanitizeSummary(textOrNull(root, "error_code"), 64);
+        String errDesc = SafeMetadataSanitizer.sanitizeSummary(textOrNull(root, "error_description"), 200);
+        return new ProviderRefundSummary(
+                id, paymentId, amount, currency, receipt, status, speedReq, speedProc, createdAt, errCode, errDesc);
     }
 
     private CreateOrderOutcome parseAndValidateCreatedOrder(CreateProviderOrderCommand command, String body) {

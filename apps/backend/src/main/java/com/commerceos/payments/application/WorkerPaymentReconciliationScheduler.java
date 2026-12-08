@@ -81,7 +81,9 @@ public class WorkerPaymentReconciliationScheduler {
                             reconciliationService.reconcileTenant(tenantId, workerId, batchSize);
                     totalRecovered += outcome.webhooksProcessed()
                             + outcome.pendingTransactionsResolved()
-                            + outcome.attemptsRecoveredToCapture();
+                            + outcome.attemptsRecoveredToCapture()
+                            + outcome.refundOutcome().executedSucceeded()
+                            + outcome.refundOutcome().reconciledResolved();
                 } catch (RuntimeException ex) {
                     log.warn("Payment reconciliation poll failed for tenant {}: {}", tenantId, ex.getMessage());
                 }

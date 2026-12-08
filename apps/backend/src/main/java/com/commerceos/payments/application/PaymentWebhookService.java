@@ -50,8 +50,15 @@ import tools.jackson.databind.ObjectMapper;
 public class PaymentWebhookService {
 
     private static final Pattern CONNECTION_REF_PATTERN = Pattern.compile("^pconn_[A-Za-z0-9_-]{8,56}$");
-    private static final Set<String> SUPPORTED_EVENTS =
-            Set.of("payment.authorized", "payment.captured", "payment.failed", "order.paid");
+    private static final Set<String> SUPPORTED_EVENTS = Set.of(
+            "payment.authorized",
+            "payment.captured",
+            "payment.failed",
+            "order.paid",
+            "refund.created",
+            "refund.processed",
+            "refund.failed",
+            "refund.speed_changed");
 
     private final PaymentConnectionJdbcRepository connectionRepository;
     private final WebhookEventJdbcRepository webhookRepository;
@@ -305,19 +312,34 @@ public class PaymentWebhookService {
             String providerEventId, String eventType, String accountId, JsonNode root) {
         JsonNode paymentEntity = root.path("payload").path("payment").path("entity");
         JsonNode orderEntity = root.path("payload").path("order").path("entity");
+        JsonNode refundEntity = root.path("payload").path("refund").path("entity");
 
         String providerOrderId = firstNonBlank(textOrNull(paymentEntity, "order_id"), textOrNull(orderEntity, "id"));
-        String providerPaymentId = textOrNull(paymentEntity, "id");
+        String providerPaymentId =
+                firstNonBlank(textOrNull(paymentEntity, "id"), textOrNull(refundEntity, "payment_id"));
         String paymentStatus = textOrNull(paymentEntity, "status");
         Boolean captured =
                 paymentEntity.has("captured") && !paymentEntity.path("captured").isNull()
                         ? paymentEntity.path("captured").asBoolean()
                         : null;
-        Long amountPaise = extractPositiveOrZeroLong(paymentEntity, orderEntity, "amount");
-        String currency = firstNonBlank(textOrNull(paymentEntity, "currency"), textOrNull(orderEntity, "currency"));
+        Long amountPaise = eventType.startsWith("refund.")
+                ? extractPositiveOrZeroLong(refundEntity, paymentEntity, "amount")
+                : extractPositiveOrZeroLong(paymentEntity, orderEntity, "amount");
+        String currency = firstNonBlank(
+                textOrNull(refundEntity, "currency"),
+                firstNonBlank(textOrNull(paymentEntity, "currency"), textOrNull(orderEntity, "currency")));
         String orderStatus = textOrNull(orderEntity, "status");
-        String safeErrCode = SafeMetadataSanitizer.sanitizeSummary(textOrNull(paymentEntity, "error_code"), 64);
-        String safeErrDesc = SafeMetadataSanitizer.sanitizeSummary(textOrNull(paymentEntity, "error_description"), 255);
+        String providerRefundId = textOrNull(refundEntity, "id");
+        String refundStatus = textOrNull(refundEntity, "status");
+        String refundReceipt = textOrNull(refundEntity, "receipt");
+        String refundSpeedRequested = textOrNull(refundEntity, "speed_requested");
+        String refundSpeedProcessed = textOrNull(refundEntity, "speed_processed");
+        String safeErrCode = SafeMetadataSanitizer.sanitizeSummary(
+                firstNonBlank(textOrNull(refundEntity, "error_code"), textOrNull(paymentEntity, "error_code")), 64);
+        String safeErrDesc = SafeMetadataSanitizer.sanitizeSummary(
+                firstNonBlank(
+                        textOrNull(refundEntity, "error_description"), textOrNull(paymentEntity, "error_description")),
+                255);
         Long createdAtEpoch = root.has("created_at") && !root.path("created_at").isNull()
                 ? root.path("created_at").asLong()
                 : null;
@@ -332,6 +354,11 @@ public class PaymentWebhookService {
                 amountPaise,
                 currency,
                 orderStatus,
+                providerRefundId,
+                refundStatus,
+                refundReceipt,
+                refundSpeedRequested,
+                refundSpeedProcessed,
                 safeErrCode,
                 safeErrDesc,
                 createdAtEpoch);

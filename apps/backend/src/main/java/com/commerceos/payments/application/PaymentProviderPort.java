@@ -3,6 +3,7 @@ package com.commerceos.payments.application;
 import com.commerceos.payments.domain.PaymentCredentialsPayload;
 import com.commerceos.payments.domain.PaymentMode;
 import com.commerceos.payments.domain.PaymentOutcomeUncertainty;
+import com.commerceos.payments.domain.RefundOutcomeUncertainty;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -31,6 +32,13 @@ public interface PaymentProviderPort {
 
     FetchOrderPaymentsOutcome fetchPaymentsForOrder(
             PaymentMode mode, PaymentCredentialsPayload credentials, String providerOrderId);
+
+    CreateRefundOutcome createRefund(CreateProviderRefundCommand command);
+
+    FetchRefundOutcome fetchRefund(PaymentMode mode, PaymentCredentialsPayload credentials, String providerRefundId);
+
+    FetchPaymentRefundsOutcome fetchRefundsForPayment(
+            PaymentMode mode, PaymentCredentialsPayload credentials, String providerPaymentId);
 
     /**
      * Verifies standard Razorpay checkout HMAC-SHA256 signature computed strictly over
@@ -134,5 +142,77 @@ public interface PaymentProviderPort {
         record Found(List<ProviderPaymentSummary> payments) implements FetchOrderPaymentsOutcome {}
 
         record LookupFailed(String safeCode, String safeReason) implements FetchOrderPaymentsOutcome {}
+    }
+
+    record CreateProviderRefundCommand(
+            UUID tenantId,
+            UUID orderId,
+            UUID refundId,
+            PaymentMode mode,
+            PaymentCredentialsPayload credentials,
+            String providerPaymentId,
+            long amountPaise,
+            String currency,
+            String receipt,
+            String reasonCode) {
+
+        public CreateProviderRefundCommand {
+            Objects.requireNonNull(tenantId, "tenantId must not be null");
+            Objects.requireNonNull(orderId, "orderId must not be null");
+            Objects.requireNonNull(refundId, "refundId must not be null");
+            Objects.requireNonNull(mode, "mode must not be null");
+            Objects.requireNonNull(credentials, "credentials must not be null");
+            Objects.requireNonNull(providerPaymentId, "providerPaymentId must not be null");
+            Objects.requireNonNull(currency, "currency must not be null");
+            Objects.requireNonNull(receipt, "receipt must not be null");
+        }
+    }
+
+    record ProviderRefundSummary(
+            String providerRefundId,
+            String providerPaymentId,
+            long amountPaise,
+            String currency,
+            String receipt,
+            String status,
+            String speedRequested,
+            String speedProcessed,
+            Long createdAtEpochSeconds,
+            String safeErrorCode,
+            String safeErrorDescription) {}
+
+    sealed interface CreateRefundOutcome
+            permits CreateRefundOutcome.Created,
+                    CreateRefundOutcome.DefinitiveRejection,
+                    CreateRefundOutcome.AmbiguousFailure {
+
+        record Created(ProviderRefundSummary refund) implements CreateRefundOutcome {}
+
+        record DefinitiveRejection(String safeCode, String safeReason) implements CreateRefundOutcome {}
+
+        record AmbiguousFailure(RefundOutcomeUncertainty uncertainty, String safeCode, String safeReason)
+                implements CreateRefundOutcome {}
+    }
+
+    sealed interface FetchRefundOutcome
+            permits FetchRefundOutcome.Found, FetchRefundOutcome.NotFound, FetchRefundOutcome.LookupFailed {
+
+        record Found(ProviderRefundSummary refund) implements FetchRefundOutcome {}
+
+        record NotFound() implements FetchRefundOutcome {}
+
+        record LookupFailed(String safeCode, String safeReason) implements FetchRefundOutcome {}
+    }
+
+    sealed interface FetchPaymentRefundsOutcome
+            permits FetchPaymentRefundsOutcome.Found,
+                    FetchPaymentRefundsOutcome.NotFound,
+                    FetchPaymentRefundsOutcome.LookupFailed {
+
+        record Found(List<ProviderRefundSummary> refunds) implements FetchPaymentRefundsOutcome {}
+
+        record NotFound() implements FetchPaymentRefundsOutcome {}
+
+        record LookupFailed(String safeCode, String safeReason) implements FetchPaymentRefundsOutcome {}
     }
 }

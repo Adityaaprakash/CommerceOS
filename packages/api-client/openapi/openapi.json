@@ -3186,6 +3186,175 @@
         },
         "type": "object"
       },
+      "MerchantPaymentTransactionView": {
+        "properties": {
+          "amountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "commercialStatus": {
+            "enum": [
+              "PENDING_PROCESSING",
+              "CONFIRMED_ORDER",
+              "LATE_CAPTURE_RECOVERED",
+              "REFUND_REQUIRED",
+              "DUPLICATE_EXCESS_CAPTURE",
+              "IGNORED_NON_CAPTURE"
+            ],
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "exceptionCode": {
+            "type": "string"
+          },
+          "exceptionReason": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "providerOrderId": {
+            "type": "string"
+          },
+          "providerPaymentId": {
+            "type": "string"
+          },
+          "resolvedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "transactionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": {
+            "enum": ["AUTHORIZATION", "CAPTURE", "FAILED"],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantRefundListResponse": {
+        "description": "Sanitized merchant list of automatic exception and unresolved refund records.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantRefundSummaryView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantRefundSummaryView": {
+        "properties": {
+          "amountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "attempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "exceptionRequired": {
+            "type": "boolean"
+          },
+          "executionStage": {
+            "enum": [
+              "PENDING_CLAIM",
+              "IN_PROGRESS",
+              "PROVIDER_PENDING",
+              "RECONCILIATION_REQUIRED",
+              "MANUAL_REVIEW_REQUIRED",
+              "COMPLETED",
+              "DEFINITIVELY_FAILED"
+            ],
+            "type": "string"
+          },
+          "initiatedBy": {
+            "type": "string"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "lastErrorCode": {
+            "type": "string"
+          },
+          "lastReconciledAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "maxAttempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "outcomeUncertainty": {
+            "enum": [
+              "NONE",
+              "TIMEOUT_AMBIGUOUS",
+              "AMBIGUOUS_MULTIPLE_MATCHES",
+              "LOCAL_PERSIST_FAILED",
+              "RECONCILIATION_FAILED",
+              "CONFLICTING_TERMINAL_STATE"
+            ],
+            "type": "string"
+          },
+          "paymentTransactionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "providerPaymentId": {
+            "type": "string"
+          },
+          "providerRefundId": {
+            "type": "string"
+          },
+          "providerRefundStatus": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "refundChannel": {
+            "enum": ["GATEWAY", "BANK_TRANSFER", "UPI_PAYOUT"],
+            "type": "string"
+          },
+          "refundId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "resolvedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": ["REQUESTED", "SUBMITTED", "SUCCEEDED", "FAILED"],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "MerchantSettingsResponse": {
         "description": "Tenant-scoped merchant workspace and India GST registration settings.",
         "properties": {
@@ -3435,6 +3604,46 @@
           },
           "empty": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "OrderPaymentSummaryResponse": {
+        "description": "Sanitized order payment capture and exception refund summary.",
+        "properties": {
+          "financialExceptionPresent": {
+            "type": "boolean"
+          },
+          "orderExceptionFlag": {
+            "type": "boolean"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderStatus": {
+            "enum": [
+              "PENDING_PAYMENT",
+              "CONFIRMED",
+              "PROCESSING",
+              "COMPLETED",
+              "CANCELLED",
+              "EXPIRED",
+              "RTO_RETURNED"
+            ],
+            "type": "string"
+          },
+          "refunds": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantRefundSummaryView"
+            },
+            "type": "array"
+          },
+          "transactions": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantPaymentTransactionView"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -10149,6 +10358,45 @@
         "tags": ["Merchant Orders"]
       }
     },
+    "/api/v1/merchant/payments/orders/{orderId}": {
+      "get": {
+        "operationId": "getOrderPaymentSummary",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPaymentSummaryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve sanitized payment capture and automatic exception refund status for an order",
+        "tags": ["Merchant Financial Exceptions"]
+      }
+    },
     "/api/v1/merchant/privacy-requests": {
       "get": {
         "operationId": "listPrivacyRequests_1",
@@ -11119,6 +11367,45 @@
         },
         "summary": "Update a SKU variant (requires If-Match)",
         "tags": ["Merchant Variants"]
+      }
+    },
+    "/api/v1/merchant/refunds": {
+      "get": {
+        "operationId": "listRefunds",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantRefundListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List tenant exception, pending, and unresolved refund records",
+        "tags": ["Merchant Financial Exceptions"]
       }
     },
     "/api/v1/merchant/settings": {
@@ -12876,6 +13163,10 @@
     {
       "description": "Domain-neutral generic catalog add-on definitions",
       "name": "Merchant Add-Ons"
+    },
+    {
+      "description": "Sanitized order payment and refund exception visibility",
+      "name": "Merchant Financial Exceptions"
     },
     {
       "description": "Manually curated ordered collection lifecycle APIs",

@@ -70,6 +70,11 @@ public record WebhookEvent(
             Long amountPaise,
             String currency,
             String orderStatus,
+            String providerRefundId,
+            String refundStatus,
+            String refundReceipt,
+            String refundSpeedRequested,
+            String refundSpeedProcessed,
             String safeErrorCode,
             String safeErrorDescription,
             Long eventCreatedAtEpochSeconds) {}

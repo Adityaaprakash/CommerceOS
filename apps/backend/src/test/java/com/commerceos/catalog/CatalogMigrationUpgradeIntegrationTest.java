@@ -146,7 +146,7 @@ class CatalogMigrationUpgradeIntegrationTest {
                 .locations("classpath:db/migration")
                 .validateOnMigrate(true)
                 .load();
-        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(9);
+        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(10);
         assertThat(latestFlyway.migrate().migrationsExecuted).isZero();
         latestFlyway.validate();
 
@@ -1202,6 +1202,16 @@ class CatalogMigrationUpgradeIntegrationTest {
                       AND c.relrowsecurity AND c.relforcerowsecurity
                     """);
             assertThat(phase6cForced).isEqualTo(3);
+            int v042Cols = countRows(migConn, """
+                    SELECT count(*) FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'refunds'
+                      AND column_name IN (
+                          'provider_receipt', 'execution_stage', 'outcome_uncertainty',
+                          'provider_refund_status', 'exception_required', 'last_error_code',
+                          'last_reconciled_at', 'mode', 'expected_external_account_id'
+                      )
+                    """);
+            assertThat(v042Cols).isEqualTo(9);
         }
         try (Connection appConn =
                 DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
