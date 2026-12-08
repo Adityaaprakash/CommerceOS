@@ -193,7 +193,7 @@ public class InventoryReservationService implements InventoryReservationPort {
                 tenantId,
                 () -> executeAllocateTransaction(
                         tenantId, target, command.orderId(), actorType, cleanActorId, cleanReason));
-        recordOutcomeCounter("allocate", result.idempotentReplay() ? "replay" : "allocated");
+        recordOutcomeCounter("allocate", "allocated");
         return result;
     }
 
@@ -414,14 +414,6 @@ public class InventoryReservationService implements InventoryReservationPort {
     private ReservationResult executeAllocateTransaction(
             UUID tenantId, TargetSpec target, UUID orderId, ActorType actorType, String actorId, String reason) {
         StockReservationGroup group = lockGroupByTarget(tenantId, target);
-        if (group.status() == ReservationStatus.ALLOCATED) {
-            if (orderId != null && orderId.equals(group.orderId())) {
-                return buildResult(group, true);
-            }
-            throw CommerceOsException.of(
-                    ApiErrorCode.INVALID_TRANSITION,
-                    "Reservation " + group.id() + " is already allocated to a different order.");
-        }
         if (group.status() != ReservationStatus.ACTIVE) {
             throw CommerceOsException.of(
                     ApiErrorCode.INVALID_TRANSITION,

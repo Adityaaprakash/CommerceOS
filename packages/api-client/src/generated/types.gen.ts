@@ -2723,6 +2723,16 @@ export type VerifyPaymentRequest = {
   razorpaySignature: string;
 };
 
+export type WebhookAckResponse = {
+  accepted?: boolean;
+  conflictAnomalyRecorded?: boolean;
+  duplicate?: boolean;
+  eventType?: string;
+  providerEventId?: string;
+  status?: "RECEIVED" | "PROCESSING" | "PROCESSED" | "FAILED" | "IGNORED";
+  webhookEventId?: string;
+};
+
 /**
  * Authorized workspaces available to the authenticated merchant user.
  */
@@ -5558,3 +5568,25 @@ export type CheckResponses = {
 };
 
 export type CheckResponse = CheckResponses[keyof CheckResponses];
+
+export type ReceiveWebhookData = {
+  body?: never;
+  headers?: {
+    "X-Razorpay-Event-Id"?: string;
+    "X-Razorpay-Signature"?: string;
+  };
+  path: {
+    connectionRef: string;
+  };
+  query?: never;
+  url: "/api/v1/webhooks/commerce-payments/{connectionRef}";
+};
+
+export type ReceiveWebhookResponses = {
+  /**
+   * OK
+   */
+  200: WebhookAckResponse;
+};
+
+export type ReceiveWebhookResponse = ReceiveWebhookResponses[keyof ReceiveWebhookResponses];

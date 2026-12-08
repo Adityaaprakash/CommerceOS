@@ -6941,6 +6941,34 @@
         "required": ["attemptId", "razorpayOrderId", "razorpayPaymentId", "razorpaySignature"],
         "type": "object"
       },
+      "WebhookAckResponse": {
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "conflictAnomalyRecorded": {
+            "type": "boolean"
+          },
+          "duplicate": {
+            "type": "boolean"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "providerEventId": {
+            "type": "string"
+          },
+          "status": {
+            "enum": ["RECEIVED", "PROCESSING", "PROCESSED", "FAILED", "IGNORED"],
+            "type": "string"
+          },
+          "webhookEventId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "WorkspaceListResponse": {
         "description": "Authorized workspaces available to the authenticated merchant user.",
         "properties": {
@@ -12699,6 +12727,51 @@
         },
         "tags": ["storefront-serviceability-controller"]
       }
+    },
+    "/api/v1/webhooks/commerce-payments/{connectionRef}": {
+      "post": {
+        "operationId": "receiveWebhook",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connectionRef",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Razorpay-Event-Id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Razorpay-Signature",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookAckResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Ingest, authenticate raw bytes, deduplicate, and durably queue a Razorpay webhook event",
+        "tags": ["Commerce Payment Webhooks"]
+      }
     }
   },
   "servers": [
@@ -12735,6 +12808,10 @@
     {
       "description": "Domain-neutral attribute and option-value management APIs",
       "name": "Merchant Attributes"
+    },
+    {
+      "description": "Raw-body HMAC Razorpay webhook ingestion",
+      "name": "Commerce Payment Webhooks"
     },
     {
       "description": "Acyclic tenant-scoped category tree management APIs",

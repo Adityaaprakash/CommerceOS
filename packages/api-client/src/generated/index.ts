@@ -420,6 +420,9 @@ export type {
   PublishProductData,
   PublishProductResponse,
   PublishProductResponses,
+  ReceiveWebhookData,
+  ReceiveWebhookResponse,
+  ReceiveWebhookResponses,
   RecoverMfaData,
   RecoverMfaResponse,
   RecoverMfaResponses,
@@ -619,5 +622,6 @@ export type {
   VerifyPaymentRequest,
   VerifyPaymentResponse,
   VerifyPaymentResponses,
+  WebhookAckResponse,
   WorkspaceListResponse,
 } from "./types.gen";
