@@ -28,6 +28,8 @@ public interface OrderPaymentAccessPort {
 
     Optional<Order> findOrderWithinTenant(UUID tenantId, UUID orderId);
 
+    Optional<Order> lockOrderByIdForUpdate(UUID tenantId, UUID orderId);
+
     record PayableOrderContext(
             Order order,
             String actorScope,

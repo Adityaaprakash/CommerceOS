@@ -146,7 +146,7 @@ class CatalogMigrationUpgradeIntegrationTest {
                 .locations("classpath:db/migration")
                 .validateOnMigrate(true)
                 .load();
-        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(10);
+        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(11);
         assertThat(latestFlyway.migrate().migrationsExecuted).isZero();
         latestFlyway.validate();
 
@@ -155,6 +155,7 @@ class CatalogMigrationUpgradeIntegrationTest {
         verifyPhase6AUpgradeV038(kitId, loomId, kitProductId);
         verifyPhase6BUpgradeV039(kitId);
         verifyPhase6CUpgradeV041(kitId);
+        verifyPhase6DUpgradeV043(kitId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -1222,6 +1223,33 @@ class CatalogMigrationUpgradeIntegrationTest {
             assertThat(countRows(appConn, "SELECT count(*) FROM public.payment_transactions"))
                     .isZero();
             assertThat(countRows(appConn, "SELECT count(*) FROM public.refunds"))
+                    .isZero();
+            appConn.rollback();
+        }
+    }
+
+    private void verifyPhase6DUpgradeV043(UUID kitId) throws SQLException {
+        try (Connection migConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
+            int codForced = countRows(migConn, """
+                    SELECT count(*) FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public'
+                      AND c.relname = 'cod_collections'
+                      AND c.relrowsecurity AND c.relforcerowsecurity
+                    """);
+            assertThat(codForced).isEqualTo(1);
+            int orderCodCompositeUk = countRows(migConn, """
+                    SELECT count(*) FROM pg_constraint
+                    WHERE conname = 'uk_orders_tenant_id_payment_method'
+                    """);
+            assertThat(orderCodCompositeUk).isEqualTo(1);
+        }
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+            setTenant(appConn, kitId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.cod_collections"))
                     .isZero();
             appConn.rollback();
         }

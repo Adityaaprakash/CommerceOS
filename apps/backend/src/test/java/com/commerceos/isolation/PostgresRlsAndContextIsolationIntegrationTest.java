@@ -161,7 +161,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         PAYMENT_ATTEMPTS("payment_attempts", true, true),
         WEBHOOK_EVENTS("webhook_events", true, true),
         PAYMENT_TRANSACTIONS("payment_transactions", true, true),
-        REFUNDS("refunds", true, true);
+        REFUNDS("refunds", true, true),
+        COD_COLLECTIONS("cod_collections", true, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -193,6 +194,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "carts",
             "categories",
             "checkout_quotes",
+            "cod_collections",
             "collection_products",
             "collections",
             "coupon_counters",
@@ -450,6 +452,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededPaymentConnectionIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededPaymentAttemptIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededPaymentTransactionIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededCodOrderIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededUnusedCodOrderIds = new ConcurrentHashMap<>();
 
     private void seedExtraCrossTenantRows(DualTenantScenario s) {
         seedTenantExtraRows(s.kitroom().tenantId(), "kit");
@@ -999,6 +1003,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             seedPhase5CCartRows(tenantId, customerId);
             seedPhase6AOrderRows(tenantId, prefix, customerId);
             seedPhase6BPaymentRows(tenantId, prefix, seededOrderIds.get(tenantId));
+            seedPhase6DCodRows(tenantId, customerId);
             return null;
         });
     }
@@ -1231,6 +1236,55 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 .update();
     }
 
+    private void seedPhase6DCodRows(UUID tenantId, UUID customerId) {
+        UUID codOrderId = UUID.randomUUID();
+        UUID probeCodOrderId = UUID.randomUUID();
+        UUID codCollectionId = UUID.randomUUID();
+        seededCodOrderIds.put(tenantId, codOrderId);
+        seededUnusedCodOrderIds.put(tenantId, probeCodOrderId);
+        String orderInsertSql = """
+                INSERT INTO public.orders (
+                    id, tenant_id, display_number, customer_id, quote_id, cart_id,
+                    payment_method, contact_snapshot, address_snapshot, policy_snapshot,
+                    currency, subtotal_paise, discount_paise, shipping_paise, shipping_discount_paise,
+                    cod_fee_paise, taxable_paise, cgst_paise, sgst_paise, utgst_paise, igst_paise,
+                    tax_paise, grand_total_paise, status, version, created_at, updated_at
+                ) VALUES (
+                    :id, :tid, :num, :cid, NULL, NULL,
+                    'COD', '{"recipientName":"RLS COD"}'::jsonb, '{"postalCode":"560001"}'::jsonb, '{}'::jsonb,
+                    'INR', 10000, 0, 0, 0, 500, 10500, 525, 525, 0, 0,
+                    1050, 11550, 'CONFIRMED', 1, now(), now()
+                )
+                """;
+        jdbcClient
+                .sql(orderInsertSql)
+                .param("id", codOrderId)
+                .param("tid", tenantId)
+                .param("num", "ORD-2026-00002")
+                .param("cid", customerId)
+                .update();
+        jdbcClient
+                .sql(orderInsertSql)
+                .param("id", probeCodOrderId)
+                .param("tid", tenantId)
+                .param("num", "ORD-2026-00003")
+                .param("cid", customerId)
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.cod_collections (
+                            id, tenant_id, order_id, expected_amount_paise, collected_amount_paise,
+                            currency, status, version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :oid, 11550, NULL, 'INR', 'DUE', 1, now(), now()
+                        )
+                        """)
+                .param("id", codCollectionId)
+                .param("tid", tenantId)
+                .param("oid", codOrderId)
+                .update();
+    }
+
     private void seedPhase5CCartRows(UUID tenantId, UUID customerId) {
         UUID cartId = UUID.randomUUID();
         seededCartIds.put(tenantId, cartId);
@@ -1371,7 +1425,12 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             case CARTS, CART_ITEMS -> buildCartSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case SEQUENCE_COUNTERS, ORDERS, ORDER_ITEMS, ORDER_ITEM_ADDONS, ORDER_STATUS_HISTORY, IDEMPOTENCY_RECORDS ->
                 buildOrderSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
-            case PAYMENT_CONNECTIONS, PAYMENT_ATTEMPTS, WEBHOOK_EVENTS, PAYMENT_TRANSACTIONS, REFUNDS ->
+            case PAYMENT_CONNECTIONS,
+                    PAYMENT_ATTEMPTS,
+                    WEBHOOK_EVENTS,
+                    PAYMENT_TRANSACTIONS,
+                    REFUNDS,
+                    COD_COLLECTIONS ->
                 buildPaymentSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             default -> buildCoreSyntheticSql(table, s, targetTenantId, rowId);
         };
@@ -1427,6 +1486,12 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + seededPaymentConnectionIds.get(loomId) + "', 'pay_prb_1', 'GATEWAY', 'ref_prb_"
                         + rowId.toString().substring(0, 8)
                         + "', 11200, 'INR', 'REQUESTED', 'PROBE', 'Probe refund', 'PROBE_TEST', 0, 8, 1, now(), now())";
+            case COD_COLLECTIONS ->
+                "INSERT INTO public.cod_collections (id, tenant_id, order_id, expected_amount_paise, "
+                        + "collected_amount_paise, currency, status, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '"
+                        + seededUnusedCodOrderIds.get(loomId)
+                        + "', 11550, NULL, 'INR', 'DUE', 1, now(), now())";
             default -> throw new IllegalStateException("Unexpected payment table: " + table);
         };
     }
@@ -1738,7 +1803,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             case CARTS, CART_ITEMS -> buildCartCrossTenantFkSql(table, loomId, kitId, rowId);
             case ORDERS, ORDER_ITEMS, ORDER_ITEM_ADDONS, ORDER_STATUS_HISTORY ->
                 buildOrderCrossTenantFkSql(table, loomId, kitId, rowId);
-            case PAYMENT_ATTEMPTS, WEBHOOK_EVENTS, PAYMENT_TRANSACTIONS, REFUNDS ->
+            case PAYMENT_ATTEMPTS, WEBHOOK_EVENTS, PAYMENT_TRANSACTIONS, REFUNDS, COD_COLLECTIONS ->
                 buildPaymentCrossTenantFkSql(table, loomId, kitId, rowId);
             default -> buildCatalogAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
         };
@@ -1786,6 +1851,11 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + seededPaymentConnectionIds.get(loomId) + "', 'pay_fk_1', 'GATEWAY', 'ref_fk_"
                         + rowId.toString().substring(0, 8)
                         + "', 11200, 'INR', 'REQUESTED', 'FK_PROBE', 'Cross-tenant FK', 'PROBE_TEST', 0, 8, 1, now(), now())";
+            case COD_COLLECTIONS ->
+                "INSERT INTO public.cod_collections (id, tenant_id, order_id, expected_amount_paise, "
+                        + "collected_amount_paise, currency, status, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededCodOrderIds.get(kitId)
+                        + "', 11550, NULL, 'INR', 'DUE', 1, now(), now())";
             default -> throw new IllegalStateException("Unexpected payment FK table: " + table);
         };
     }

@@ -126,6 +126,14 @@ public class OrderPaymentAccessService implements OrderPaymentAccessPort {
         return orderRepository.findById(tenantId, orderId);
     }
 
+    @Override
+    public Optional<Order> lockOrderByIdForUpdate(UUID tenantId, UUID orderId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(orderId, "orderId must not be null");
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return orderRepository.lockByIdForUpdate(tenantId, orderId);
+    }
+
     private String resolveVerifiedOwnerScope(
             AuthenticatedActor actor, UUID tenantId, Order order, List<String> rawGuestTokens, Instant dbNow) {
         if (actor != null) {
