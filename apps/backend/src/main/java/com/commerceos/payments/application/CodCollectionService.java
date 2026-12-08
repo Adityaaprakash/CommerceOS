@@ -161,11 +161,33 @@ public class CodCollectionService implements CodCollectionPort {
                 "COD_COLLECTION_RECONCILED",
                 EVENT_COD_RECONCILED,
                 command.correlationId(),
-                (existing, dbNow) -> existing.recordReconciled(
-                        command.remittanceRef(),
-                        actorId,
-                        command.reconciledAt() != null ? command.reconciledAt() : dbNow,
-                        dbNow));
+                (existing, dbNow) -> {
+                    validateReconcileAmountCompatibility(existing, command);
+                    return existing.recordReconciled(
+                            command.remittanceRef(),
+                            actorId,
+                            command.reconciledAt() != null ? command.reconciledAt() : dbNow,
+                            dbNow);
+                });
+    }
+
+    private static void validateReconcileAmountCompatibility(
+            CodCollection existing, ReconcileCodCollectionCommand command) {
+        if (existing.status() != CodCollectionStatus.COLLECTED && existing.status() != CodCollectionStatus.RECONCILED) {
+            // Defer non-COLLECTED state failures to domain recordReconciled (409 INVALID_TRANSITION).
+            return;
+        }
+        if (command.expectedCollectedAmountPaise() != null
+                && !Objects.equals(existing.collectedAmountPaise(), command.expectedCollectedAmountPaise())) {
+            throw CommerceOsException.conflict("Reconciled COD amount ("
+                    + command.expectedCollectedAmountPaise()
+                    + ") does not match recorded collected amount ("
+                    + existing.collectedAmountPaise()
+                    + ").");
+        }
+        if (command.currency() != null && !existing.currency().equalsIgnoreCase(command.currency())) {
+            throw CommerceOsException.conflict("Reconciled COD currency does not match order currency.");
+        }
     }
 
     @Override

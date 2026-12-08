@@ -57,11 +57,25 @@ public interface CodCollectionPort {
     record ReconcileCodCollectionCommand(
             UUID tenantId,
             UUID orderId,
+            Long expectedCollectedAmountPaise,
+            String currency,
             String remittanceRef,
             Instant reconciledAt,
             ActorType actorType,
             String actorId,
-            String correlationId) {}
+            String correlationId) {
+
+        public ReconcileCodCollectionCommand(
+                UUID tenantId,
+                UUID orderId,
+                String remittanceRef,
+                Instant reconciledAt,
+                ActorType actorType,
+                String actorId,
+                String correlationId) {
+            this(tenantId, orderId, null, null, remittanceRef, reconciledAt, actorType, actorId, correlationId);
+        }
+    }
 
     record FailCodCollectionCommand(
             UUID tenantId,

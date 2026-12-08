@@ -993,6 +993,39 @@ export type MeasurementRowDto = {
 };
 
 /**
+ * Keyset cursor paginated merchant COD collection ledger list.
+ */
+export type MerchantCodCollectionPageResponse = {
+  hasMore?: boolean;
+  items?: Array<MerchantCodCollectionView>;
+  nextCursor?: string;
+};
+
+/**
+ * Sanitized merchant view of a tenant-scoped COD financial collection obligation.
+ */
+export type MerchantCodCollectionView = {
+  codCollectionId?: string;
+  collectedAmountPaise?: number;
+  collectedAt?: string;
+  collectedBySummary?: string;
+  collectionEvidence?: string;
+  collectionSource?: "COURIER" | "MERCHANT" | "MANUAL_DELIVERY" | "SHIPROCKET_WEBHOOK";
+  createdAt?: string;
+  currency?: string;
+  expectedAmountPaise?: number;
+  failureReason?: string;
+  idempotentReplay?: boolean;
+  orderId?: string;
+  reconciledAt?: string;
+  reconciledBySummary?: string;
+  remittanceRef?: string;
+  returnReason?: string;
+  status?: "DUE" | "COLLECTED" | "RECONCILED" | "FAILED" | "RETURNED";
+  updatedAt?: string;
+};
+
+/**
  * Operational merchant customer detail without raw delivery address book dump.
  */
 export type MerchantCustomerDetailResponse = {
@@ -1439,9 +1472,10 @@ export type MultiValueMapStringString = {
 };
 
 /**
- * Sanitized order payment capture and exception refund summary.
+ * Sanitized order payment capture, exception refund, and COD collection summary.
  */
 export type OrderPaymentSummaryResponse = {
+  codCollection?: MerchantCodCollectionView;
   financialExceptionPresent?: boolean;
   orderExceptionFlag?: boolean;
   orderId?: string;
@@ -2018,6 +2052,33 @@ export type PublicVariantDetail = {
   pricePaise?: number;
   sku?: string;
   weightG?: number;
+};
+
+/**
+ * Request to reconcile a previously COLLECTED COD ledger entry with bank remittance proof.
+ */
+export type ReconcileCodCollectionRequest = {
+  currency: string;
+  reconciledAmountPaise: number;
+  /**
+   * Optional UTC settlement timestamp; defaults to database clock.
+   */
+  reconciledAt?: string;
+  remittanceRef: string;
+};
+
+/**
+ * Request to record customer cash collection for an eligible COD order.
+ */
+export type RecordCodCollectionRequest = {
+  collectedAmountPaise: number;
+  /**
+   * Optional historical UTC cash collection timestamp; defaults to database clock.
+   */
+  collectedAt?: string;
+  collectionEvidence: string;
+  collectionSource: "COURIER" | "MERCHANT" | "MANUAL_DELIVERY" | "SHIPROCKET_WEBHOOK";
+  currency: string;
 };
 
 /**
@@ -3821,6 +3882,30 @@ export type UpdateCategoryResponses = {
 
 export type UpdateCategoryResponse = UpdateCategoryResponses[keyof UpdateCategoryResponses];
 
+export type ListCodCollectionsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    status?: "DUE" | "COLLECTED" | "RECONCILED" | "FAILED" | "RETURNED";
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/merchant/cod-collections";
+};
+
+export type ListCodCollectionsResponses = {
+  /**
+   * OK
+   */
+  200: MerchantCodCollectionPageResponse;
+};
+
+export type ListCodCollectionsResponse =
+  ListCodCollectionsResponses[keyof ListCodCollectionsResponses];
+
 export type ListCollectionsData = {
   body?: never;
   headers: {
@@ -4440,6 +4525,73 @@ export type GetOrderDetailResponses = {
 };
 
 export type GetOrderDetailResponse = GetOrderDetailResponses[keyof GetOrderDetailResponses];
+
+export type RecordCollectionData = {
+  body: RecordCodCollectionRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "Idempotency-Key": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/orders/{orderId}/cod-collect";
+};
+
+export type RecordCollectionResponses = {
+  /**
+   * OK
+   */
+  200: MerchantCodCollectionView;
+};
+
+export type RecordCollectionResponse = RecordCollectionResponses[keyof RecordCollectionResponses];
+
+export type GetOrderCodCollectionData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/orders/{orderId}/cod-collection";
+};
+
+export type GetOrderCodCollectionResponses = {
+  /**
+   * OK
+   */
+  200: MerchantCodCollectionView;
+};
+
+export type GetOrderCodCollectionResponse =
+  GetOrderCodCollectionResponses[keyof GetOrderCodCollectionResponses];
+
+export type ReconcileSettlementData = {
+  body: ReconcileCodCollectionRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "Idempotency-Key": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/orders/{orderId}/cod-reconcile";
+};
+
+export type ReconcileSettlementResponses = {
+  /**
+   * OK
+   */
+  200: MerchantCodCollectionView;
+};
+
+export type ReconcileSettlementResponse =
+  ReconcileSettlementResponses[keyof ReconcileSettlementResponses];
 
 export type GetOrderPaymentSummaryData = {
   body?: never;

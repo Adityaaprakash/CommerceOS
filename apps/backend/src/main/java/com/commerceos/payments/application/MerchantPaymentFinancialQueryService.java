@@ -2,7 +2,9 @@ package com.commerceos.payments.application;
 
 import com.commerceos.orders.application.OrderPaymentAccessPort;
 import com.commerceos.orders.domain.Order;
+import com.commerceos.orders.domain.OrderPaymentMethod;
 import com.commerceos.orders.domain.OrderStatus;
+import com.commerceos.payments.application.MerchantCodDtos.MerchantCodCollectionView;
 import com.commerceos.payments.domain.CommercialProcessingStatus;
 import com.commerceos.payments.domain.PaymentTransaction;
 import com.commerceos.payments.domain.PaymentTransactionType;
@@ -38,19 +40,22 @@ public class MerchantPaymentFinancialQueryService {
     private final OrderPaymentAccessPort orderAccessPort;
     private final PaymentTransactionJdbcRepository transactionRepository;
     private final RefundRecordJdbcRepository refundRepository;
+    private final CodCollectionPort codCollectionPort;
 
     public MerchantPaymentFinancialQueryService(
             MerchantAuthorizationGuard authorizationGuard,
             TenantTransactionExecutor tenantTxExecutor,
             OrderPaymentAccessPort orderAccessPort,
             PaymentTransactionJdbcRepository transactionRepository,
-            RefundRecordJdbcRepository refundRepository) {
+            RefundRecordJdbcRepository refundRepository,
+            CodCollectionPort codCollectionPort) {
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.orderAccessPort = Objects.requireNonNull(orderAccessPort, "orderAccessPort must not be null");
         this.transactionRepository =
                 Objects.requireNonNull(transactionRepository, "transactionRepository must not be null");
         this.refundRepository = Objects.requireNonNull(refundRepository, "refundRepository must not be null");
+        this.codCollectionPort = Objects.requireNonNull(codCollectionPort, "codCollectionPort must not be null");
     }
 
     public OrderPaymentSummaryResponse getOrderPaymentSummary(AuthenticatedActor actor, UUID tenantId, UUID orderId) {
@@ -71,8 +76,14 @@ public class MerchantPaymentFinancialQueryService {
             boolean exceptionActive = order.exceptionFlag()
                     || txs.stream().anyMatch(t -> t.commercialStatus().requiresRefund())
                     || refunds.stream().anyMatch(MerchantRefundSummaryView::exceptionRequired);
+            MerchantCodCollectionView codCollection = order.paymentMethod() == OrderPaymentMethod.COD
+                    ? codCollectionPort
+                            .findDetailByOrderId(tenantId, orderId)
+                            .map(detail -> MerchantCodCollectionView.from(detail, false))
+                            .orElse(null)
+                    : null;
             return new OrderPaymentSummaryResponse(
-                    order.id(), order.status(), order.exceptionFlag(), exceptionActive, txs, refunds);
+                    order.id(), order.status(), order.exceptionFlag(), exceptionActive, txs, refunds, codCollection);
         });
     }
 
@@ -90,14 +101,15 @@ public class MerchantPaymentFinancialQueryService {
         });
     }
 
-    @Schema(description = "Sanitized order payment capture and exception refund summary.")
+    @Schema(description = "Sanitized order payment capture, exception refund, and COD collection summary.")
     public record OrderPaymentSummaryResponse(
             UUID orderId,
             OrderStatus orderStatus,
             boolean orderExceptionFlag,
             boolean financialExceptionPresent,
             List<MerchantPaymentTransactionView> transactions,
-            List<MerchantRefundSummaryView> refunds) {}
+            List<MerchantRefundSummaryView> refunds,
+            MerchantCodCollectionView codCollection) {}
 
     @Schema(description = "Sanitized merchant list of automatic exception and unresolved refund records.")
     public record MerchantRefundListResponse(List<MerchantRefundSummaryView> items) {}

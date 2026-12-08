@@ -47,7 +47,16 @@ public class PaymentsSecurityConfigurer {
                                 "/api/v1/webhooks/commerce-payments/*")
                         .permitAll()
                         .requestMatchers(
-                                HttpMethod.GET, "/api/v1/merchant/payments/orders/*", "/api/v1/merchant/refunds")
+                                HttpMethod.GET,
+                                "/api/v1/merchant/payments/orders/*",
+                                "/api/v1/merchant/refunds",
+                                "/api/v1/merchant/orders/*/cod-collection",
+                                "/api/v1/merchant/cod-collections")
+                        .hasRole("MERCHANT")
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/merchant/orders/*/cod-collect",
+                                "/api/v1/merchant/orders/*/cod-reconcile")
                         .hasRole("MERCHANT")
                         .requestMatchers(
                                 "/api/v1/merchant/integrations/payments", "/api/v1/merchant/integrations/payments/**")

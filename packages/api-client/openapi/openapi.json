@@ -2449,6 +2449,94 @@
         "required": ["label", "values"],
         "type": "object"
       },
+      "MerchantCodCollectionPageResponse": {
+        "description": "Keyset cursor paginated merchant COD collection ledger list.",
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantCodCollectionView"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantCodCollectionView": {
+        "description": "Sanitized merchant view of a tenant-scoped COD financial collection obligation.",
+        "properties": {
+          "codCollectionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "collectedAmountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "collectedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "collectedBySummary": {
+            "type": "string"
+          },
+          "collectionEvidence": {
+            "type": "string"
+          },
+          "collectionSource": {
+            "enum": ["COURIER", "MERCHANT", "MANUAL_DELIVERY", "SHIPROCKET_WEBHOOK"],
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "expectedAmountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failureReason": {
+            "type": "string"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reconciledAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reconciledBySummary": {
+            "type": "string"
+          },
+          "remittanceRef": {
+            "type": "string"
+          },
+          "returnReason": {
+            "type": "string"
+          },
+          "status": {
+            "enum": ["DUE", "COLLECTED", "RECONCILED", "FAILED", "RETURNED"],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "MerchantCustomerDetailResponse": {
         "description": "Operational merchant customer detail without raw delivery address book dump.",
         "properties": {
@@ -3609,8 +3697,11 @@
         "type": "object"
       },
       "OrderPaymentSummaryResponse": {
-        "description": "Sanitized order payment capture and exception refund summary.",
+        "description": "Sanitized order payment capture, exception refund, and COD collection summary.",
         "properties": {
+          "codCollection": {
+            "$ref": "#/components/schemas/MerchantCodCollectionView"
+          },
           "financialExceptionPresent": {
             "type": "boolean"
           },
@@ -5252,6 +5343,66 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "ReconcileCodCollectionRequest": {
+        "description": "Request to reconcile a previously COLLECTED COD ledger entry with bank remittance proof.",
+        "properties": {
+          "currency": {
+            "minLength": 1,
+            "pattern": "INR",
+            "type": "string"
+          },
+          "reconciledAmountPaise": {
+            "format": "int64",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "reconciledAt": {
+            "description": "Optional UTC settlement timestamp; defaults to database clock.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "remittanceRef": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["currency", "reconciledAmountPaise", "remittanceRef"],
+        "type": "object"
+      },
+      "RecordCodCollectionRequest": {
+        "description": "Request to record customer cash collection for an eligible COD order.",
+        "properties": {
+          "collectedAmountPaise": {
+            "format": "int64",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "collectedAt": {
+            "description": "Optional historical UTC cash collection timestamp; defaults to database clock.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "collectionEvidence": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "collectionSource": {
+            "enum": ["COURIER", "MERCHANT", "MANUAL_DELIVERY", "SHIPROCKET_WEBHOOK"],
+            "type": "string"
+          },
+          "currency": {
+            "minLength": 1,
+            "pattern": "INR",
+            "type": "string"
+          }
+        },
+        "required": ["collectedAmountPaise", "collectionEvidence", "collectionSource", "currency"],
         "type": "object"
       },
       "RecoveryCodesResponse": {
@@ -9001,6 +9152,62 @@
         "tags": ["Merchant Categories"]
       }
     },
+    "/api/v1/merchant/cod-collections": {
+      "get": {
+        "operationId": "listCodCollections",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": ["DUE", "COLLECTED", "RECONCILED", "FAILED", "RETURNED"],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantCodCollectionPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List tenant COD collection obligations with signed cursor pagination (ORDER_VIEW)",
+        "tags": ["Merchant COD Collections"]
+      }
+    },
     "/api/v1/merchant/collections": {
       "get": {
         "operationId": "listCollections",
@@ -10368,6 +10575,159 @@
         },
         "summary": "Retrieve immutable commercial order detail, line items, add-ons, and status history",
         "tags": ["Merchant Orders"]
+      }
+    },
+    "/api/v1/merchant/orders/{orderId}/cod-collect": {
+      "post": {
+        "operationId": "recordCollection",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordCodCollectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantCodCollectionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Record exact customer cash collection for an eligible COD order (ORDER_VIEW + step-up MFA)",
+        "tags": ["Merchant COD Collections"]
+      }
+    },
+    "/api/v1/merchant/orders/{orderId}/cod-collection": {
+      "get": {
+        "operationId": "getOrderCodCollection",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantCodCollectionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve sanitized COD financial obligation details for a workspace order (ORDER_VIEW)",
+        "tags": ["Merchant COD Collections"]
+      }
+    },
+    "/api/v1/merchant/orders/{orderId}/cod-reconcile": {
+      "post": {
+        "operationId": "reconcileSettlement",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconcileCodCollectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantCodCollectionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Reconcile a COLLECTED COD obligation against bank settlement remittance (FINANCE_EXPORT + step-up MFA)",
+        "tags": ["Merchant COD Collections"]
       }
     },
     "/api/v1/merchant/payments/orders/{orderId}": {
@@ -13135,6 +13495,10 @@
     {
       "description": "Server-authoritative 10-minute checkout quote calculation and persistence",
       "name": "Checkout Quote"
+    },
+    {
+      "description": "Tenant-scoped COD cash collection recording and remittance reconciliation",
+      "name": "Merchant COD Collections"
     },
     {
       "description": "Tenant-scoped coupons, promotion rules, caps, and usage summaries",

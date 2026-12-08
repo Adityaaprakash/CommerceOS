@@ -469,7 +469,7 @@ class CodCollectionLifecycleAndConcurrencyIntegrationTest {
     }
 
     @Test
-    void enforcesCrossTenantRlsDeleteDenialMissingContextAndBlocksPremature6D3Endpoints() throws Exception {
+    void enforcesCrossTenantRlsDeleteDenialMissingContextAndExposes6D3RoutesWithAuth() throws Exception {
         DualTenantScenario scenario = suite.provisionDualTenantScenario("cod.rls@commerceos.test");
         UUID kitId = scenario.kitroom().tenantId();
         UUID loomId = scenario.loomcraft().tenantId();
@@ -518,12 +518,18 @@ class CodCollectionLifecycleAndConcurrencyIntegrationTest {
                     .isZero();
         }
 
-        // Verify Batch 6D.3 HTTP endpoints are NOT yet exposed in 6D.2.
+        // Verify Batch 6D.3 merchant COD financial routes are mounted (fail-closed auth covered in
+        // MerchantCodCollectionApiAndSecurityIntegrationTest).
         List<String> codRoutes = handlerMapping.getHandlerMethods().keySet().stream()
                 .flatMap(info -> info.getPatternValues().stream())
                 .filter(pattern -> pattern.contains("cod-collect") || pattern.contains("cod-reconcile"))
                 .toList();
-        assertThat(codRoutes).isEmpty();
+        assertThat(codRoutes)
+                .containsExactlyInAnyOrder(
+                        "/api/v1/merchant/orders/{orderId}/cod-collect",
+                        "/api/v1/merchant/orders/{orderId}/cod-reconcile",
+                        "/api/v1/merchant/orders/{orderId}/cod-collection",
+                        "/api/v1/merchant/cod-collections");
     }
 
     private UUID seedOrder(
