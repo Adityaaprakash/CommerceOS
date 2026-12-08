@@ -331,6 +331,98 @@ public class OrderJdbcRepository {
         return queryOrderById(tenantId, orderId, " FOR SHARE");
     }
 
+    public List<OrderItem> lockItemsByOrderIdForUpdate(UUID tenantId, UUID orderId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + ITEM_COLUMNS
+                        + " FROM public.order_items WHERE tenant_id = :tenantId AND order_id = :orderId"
+                        + " ORDER BY id ASC FOR UPDATE")
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .query(this::mapOrderItem)
+                .list();
+    }
+
+    public int markAllItemsAllocated(UUID tenantId, UUID orderId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.order_items
+                        SET allocated_qty = ordered_qty
+                        WHERE tenant_id = :tenantId
+                          AND order_id = :orderId
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .update();
+    }
+
+    public int updateStockReservationGroupForRecovery(
+            UUID tenantId, UUID orderId, UUID recoveredGroupId, Instant updatedAt) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.orders
+                        SET stock_reservation_group_id = :recoveredGroupId,
+                            version = version + 1,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :orderId
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .param("recoveredGroupId", recoveredGroupId)
+                .param("updatedAt", utc(updatedAt))
+                .update();
+    }
+
+    public int markExceptionFlag(UUID tenantId, UUID orderId, boolean exceptionFlag, Instant updatedAt) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.orders
+                        SET exception_flag = :exceptionFlag,
+                            version = version + 1,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :orderId
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .param("exceptionFlag", exceptionFlag)
+                .param("updatedAt", utc(updatedAt))
+                .update();
+    }
+
+    public int transitionToConfirmed(
+            UUID tenantId,
+            UUID orderId,
+            OrderStatus expectedFromStatus,
+            long expectedVersion,
+            Instant confirmedAt,
+            Instant updatedAt) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.orders
+                        SET status = 'CONFIRMED',
+                            confirmed_at = COALESCE(confirmed_at, :confirmedAt),
+                            version = version + 1,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :orderId
+                          AND status = :expectedFromStatus
+                          AND version = :expectedVersion
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .param("expectedFromStatus", expectedFromStatus.name())
+                .param("expectedVersion", expectedVersion)
+                .param("confirmedAt", utc(confirmedAt))
+                .param("updatedAt", utc(updatedAt))
+                .update();
+    }
+
     public boolean isCouponRedemptionActive(UUID tenantId, UUID couponRedemptionId, Instant dbNow) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         Boolean active = jdbcClient

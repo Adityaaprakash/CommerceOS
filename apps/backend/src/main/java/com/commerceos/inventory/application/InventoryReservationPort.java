@@ -23,6 +23,8 @@ public interface InventoryReservationPort {
 
     ReservationResult allocate(AllocateReservationCommand command);
 
+    LateCaptureAllocationOutcome recoverAndAllocateForLateCapture(LateCaptureAllocateCommand command);
+
     Optional<ReservationResult> findById(UUID tenantId, UUID reservationId);
 
     Optional<ReservationResult> findByOperationKey(UUID tenantId, String operationKey);
@@ -67,6 +69,22 @@ public interface InventoryReservationPort {
             ActorType actorType,
             String actorId,
             String reason) {}
+
+    record LateCaptureAllocateCommand(
+            UUID tenantId,
+            UUID originalReservationId,
+            UUID orderId,
+            ActorType actorType,
+            String actorId,
+            String reason) {}
+
+    sealed interface LateCaptureAllocationOutcome {
+        record Allocated(UUID effectiveReservationGroupId, boolean recoveredAfterExpiry, boolean idempotentReplay)
+                implements LateCaptureAllocationOutcome {}
+
+        record InsufficientStock(UUID missingInventoryId, UUID missingVariantId, String safeReason)
+                implements LateCaptureAllocationOutcome {}
+    }
 
     record ReservationResult(
             UUID reservationId,

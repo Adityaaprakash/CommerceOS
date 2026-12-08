@@ -1,18 +1,25 @@
 package com.commerceos.payments.application;
 
 import com.commerceos.orders.application.OrderPaymentAccessPort;
+import com.commerceos.payments.application.PaymentCaptureProcessor.CaptureProcessingResult;
+import com.commerceos.payments.application.PaymentCaptureProcessor.ProcessPaymentObservationCommand;
 import com.commerceos.payments.application.PaymentDtos.PaymentVerificationResponse;
 import com.commerceos.payments.application.PaymentDtos.VerifyPaymentRequest;
 import com.commerceos.payments.application.PaymentProviderPort.FetchOrderPaymentsOutcome;
 import com.commerceos.payments.application.PaymentProviderPort.FetchPaymentOutcome;
 import com.commerceos.payments.application.PaymentProviderPort.ProviderPaymentSummary;
+import com.commerceos.payments.domain.CommercialProcessingStatus;
 import com.commerceos.payments.domain.PaymentAttempt;
 import com.commerceos.payments.domain.PaymentAttemptState;
 import com.commerceos.payments.domain.PaymentConnection;
 import com.commerceos.payments.domain.PaymentCredentialsPayload;
+import com.commerceos.payments.domain.PaymentTransaction;
+import com.commerceos.payments.domain.PaymentTransactionSource;
+import com.commerceos.payments.domain.PaymentTransactionType;
 import com.commerceos.payments.internal.config.PaymentProperties;
 import com.commerceos.payments.internal.persistence.PaymentAttemptJdbcRepository;
 import com.commerceos.payments.internal.persistence.PaymentConnectionJdbcRepository;
+import com.commerceos.payments.internal.persistence.PaymentTransactionJdbcRepository;
 import com.commerceos.payments.internal.security.PaymentEnvelopeCryptoService;
 import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
@@ -58,6 +65,8 @@ public class PaymentVerificationService {
     private final PaymentAttemptJdbcRepository attemptRepository;
     private final PaymentEnvelopeCryptoService cryptoService;
     private final PaymentProviderPort providerPort;
+    private final PaymentTransactionJdbcRepository transactionRepository;
+    private final PaymentCaptureProcessor captureProcessor;
     private final PaymentProperties properties;
     private final PublicRateLimiter rateLimiter;
     private final AuditRecorder auditRecorder;
@@ -70,6 +79,8 @@ public class PaymentVerificationService {
             PaymentAttemptJdbcRepository attemptRepository,
             PaymentEnvelopeCryptoService cryptoService,
             PaymentProviderPort providerPort,
+            PaymentTransactionJdbcRepository transactionRepository,
+            PaymentCaptureProcessor captureProcessor,
             PaymentProperties properties,
             PublicRateLimiter rateLimiter,
             AuditRecorder auditRecorder) {
@@ -82,6 +93,9 @@ public class PaymentVerificationService {
         this.attemptRepository = Objects.requireNonNull(attemptRepository, "attemptRepository must not be null");
         this.cryptoService = Objects.requireNonNull(cryptoService, "cryptoService must not be null");
         this.providerPort = Objects.requireNonNull(providerPort, "providerPort must not be null");
+        this.transactionRepository =
+                Objects.requireNonNull(transactionRepository, "transactionRepository must not be null");
+        this.captureProcessor = Objects.requireNonNull(captureProcessor, "captureProcessor must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.rateLimiter = Objects.requireNonNull(rateLimiter, "rateLimiter must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
@@ -182,9 +196,41 @@ public class PaymentVerificationService {
         }
 
         ProviderPaymentSummary gatewayPayment = fetchAndValidateGatewayPayment(loaded, suppliedPaymentId);
+        PaymentAttemptState targetState = resolveObservedState(gatewayPayment);
+        if (targetState == null) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.PAYMENT_VERIFICATION_FAILED,
+                    "Gateway payment status is not verifiable: " + gatewayPayment.status());
+        }
 
-        return tenantTxExecutor.executeInTenantTransaction(
-                tenantId, () -> persistVerificationInTx(tenantId, attempt.id(), gatewayPayment));
+        CaptureProcessingResult processed = captureProcessor.processObservation(new ProcessPaymentObservationCommand(
+                tenantId,
+                loaded.connection().id(),
+                attempt.id(),
+                attempt.providerOrderId(),
+                gatewayPayment.providerPaymentId(),
+                gatewayPayment.status(),
+                gatewayPayment.captured(),
+                gatewayPayment.amountPaise(),
+                gatewayPayment.currency(),
+                loaded.connection().externalAccountId(),
+                attempt.mode(),
+                true,
+                PaymentTransactionSource.VERIFY_API,
+                null,
+                gatewayPayment.safeErrorCode(),
+                gatewayPayment.safeErrorDescription(),
+                null,
+                actor != null ? ActorType.SHOPPER : ActorType.SYSTEM,
+                actor != null && actor.userId() != null ? actor.userId().toString() : "shopper-payment-verify",
+                MDC.get("correlationId")));
+
+        tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+            Instant dbNow = connectionRepository.dbClockNow(tenantId);
+            recordVerificationAudit(tenantId, processed.attempt(), AuditResult.SUCCESS, dbNow);
+            return null;
+        });
+        return toResponse(processed.attempt(), processed.orderConfirmed());
     }
 
     private LoadedAttemptPlan loadForVerificationInTx(
@@ -215,7 +261,7 @@ public class PaymentVerificationService {
                     "Razorpay order ID does not match the initiated payment attempt.");
         }
 
-        PaymentVerificationResponse replay = checkIdempotentVerificationReplay(attempt, suppliedPaymentId);
+        PaymentVerificationResponse replay = checkIdempotentVerificationReplay(tenantId, attempt, suppliedPaymentId);
         if (replay != null) {
             return new LoadedAttemptPlan(attempt, null, null, replay);
         }
@@ -249,56 +295,6 @@ public class PaymentVerificationService {
                     "Gateway payment details do not match order attempt amount, currency, or order ID.");
         }
         return payment;
-    }
-
-    private PaymentVerificationResponse persistVerificationInTx(
-            UUID tenantId, UUID attemptId, ProviderPaymentSummary gatewayPayment) {
-        requireTenantNotSuspended(tenantId, true);
-        PaymentAttempt locked = attemptRepository
-                .lockByIdForUpdate(tenantId, attemptId)
-                .orElseThrow(() -> CommerceOsException.notFound("Payment attempt was not found."));
-
-        PaymentVerificationResponse replay =
-                checkIdempotentVerificationReplay(locked, gatewayPayment.providerPaymentId());
-        if (replay != null) {
-            return replay;
-        }
-        loadVerifiedAccountConnection(tenantId, locked);
-
-        PaymentAttemptState targetState = resolveObservedState(gatewayPayment);
-        if (targetState == null) {
-            throw CommerceOsException.of(
-                    ApiErrorCode.PAYMENT_VERIFICATION_FAILED,
-                    "Gateway payment status is not verifiable: " + gatewayPayment.status());
-        }
-
-        Instant dbNow = connectionRepository.dbClockNow(tenantId);
-        String failureCode = targetState == PaymentAttemptState.FAILED
-                ? SafeMetadataSanitizer.sanitizeSummary(gatewayPayment.safeErrorCode(), 64)
-                : null;
-        String failureReason = targetState == PaymentAttemptState.FAILED
-                ? SafeMetadataSanitizer.sanitizeSummary(gatewayPayment.safeErrorDescription(), 255)
-                : null;
-
-        int updated = attemptRepository.recordVerificationObservation(
-                tenantId,
-                locked.id(),
-                locked.version(),
-                targetState,
-                gatewayPayment.providerPaymentId(),
-                gatewayPayment.status(),
-                true,
-                dbNow,
-                failureCode,
-                failureReason,
-                dbNow);
-        if (updated != 1) {
-            throw CommerceOsException.conflict("Concurrent payment attempt verification update detected.");
-        }
-
-        PaymentAttempt saved = attemptRepository.findById(tenantId, locked.id()).orElseThrow();
-        recordVerificationAudit(tenantId, saved, AuditResult.SUCCESS, dbNow);
-        return toResponse(saved);
     }
 
     private PaymentAttempt handleFailureCallback(
@@ -385,13 +381,22 @@ public class PaymentVerificationService {
         return null;
     }
 
-    private static PaymentVerificationResponse checkIdempotentVerificationReplay(
-            PaymentAttempt attempt, String suppliedPaymentId) {
+    private PaymentVerificationResponse checkIdempotentVerificationReplay(
+            UUID tenantId, PaymentAttempt attempt, String suppliedPaymentId) {
         if ((attempt.state() == PaymentAttemptState.AUTHORIZED || attempt.state() == PaymentAttemptState.CAPTURED)
                 && attempt.signatureVerified()) {
             if (attempt.providerPaymentId() != null
                     && attempt.providerPaymentId().equals(suppliedPaymentId)) {
-                return toResponse(attempt);
+                if (attempt.state() == PaymentAttemptState.AUTHORIZED) {
+                    return toResponse(attempt, false);
+                }
+                Optional<PaymentTransaction> txOpt = transactionRepository.findByDedupKey(
+                        tenantId, attempt.connectionId(), suppliedPaymentId, PaymentTransactionType.CAPTURE);
+                if (txOpt.isPresent()
+                        && txOpt.get().commercialStatus() != CommercialProcessingStatus.PENDING_PROCESSING) {
+                    return toResponse(attempt, txOpt.get().commercialStatus().isOrderConfirmed());
+                }
+                return null;
             }
             throw CommerceOsException.conflict(
                     "Payment attempt is already verified with a different provider payment ID.");
@@ -399,7 +404,8 @@ public class PaymentVerificationService {
         return null;
     }
 
-    private static PaymentVerificationResponse toResponse(PaymentAttempt attempt) {
+    private static PaymentVerificationResponse toResponse(
+            PaymentAttempt attempt, boolean orderConfirmedByVerification) {
         return new PaymentVerificationResponse(
                 attempt.id(),
                 attempt.orderId(),
@@ -409,7 +415,7 @@ public class PaymentVerificationService {
                 attempt.providerPaymentId(),
                 attempt.providerPaymentStatus(),
                 attempt.state() == PaymentAttemptState.CAPTURED,
-                false,
+                orderConfirmedByVerification,
                 attempt.expectedAmountPaise(),
                 attempt.currency(),
                 attempt.verifiedAt());

@@ -193,8 +193,35 @@ public class InventoryReservationService implements InventoryReservationPort {
                 tenantId,
                 () -> executeAllocateTransaction(
                         tenantId, target, command.orderId(), actorType, cleanActorId, cleanReason));
-        recordOutcomeCounter("allocate", "allocated");
+        recordOutcomeCounter("allocate", result.idempotentReplay() ? "replay" : "allocated");
         return result;
+    }
+
+    @Override
+    public LateCaptureAllocationOutcome recoverAndAllocateForLateCapture(LateCaptureAllocateCommand command) {
+        Objects.requireNonNull(command, "command must not be null");
+        UUID tenantId = Objects.requireNonNull(command.tenantId(), "tenantId must not be null");
+        UUID originalReservationId =
+                Objects.requireNonNull(command.originalReservationId(), "originalReservationId must not be null");
+        UUID orderId = Objects.requireNonNull(command.orderId(), "orderId must not be null");
+        ActorType actorType = command.actorType() == null ? ActorType.SYSTEM : command.actorType();
+        String cleanActorId = validateActorId(command.actorId());
+        String cleanReason = validateOptionalReason(command.reason());
+
+        LateCaptureAllocationOutcome outcome = tenantTxExecutor.executeInTenantTransaction(
+                tenantId,
+                () -> executeLateCaptureRecoveryTransaction(
+                        tenantId, originalReservationId, orderId, actorType, cleanActorId, cleanReason));
+        if (outcome instanceof LateCaptureAllocationOutcome.Allocated allocated) {
+            recordOutcomeCounter(
+                    "late_capture_allocate",
+                    allocated.idempotentReplay()
+                            ? "replay"
+                            : (allocated.recoveredAfterExpiry() ? "recovered" : "allocated"));
+        } else {
+            recordOutcomeCounter("late_capture_allocate", "insufficient_stock");
+        }
+        return outcome;
     }
 
     @Override
@@ -387,6 +414,14 @@ public class InventoryReservationService implements InventoryReservationPort {
     private ReservationResult executeAllocateTransaction(
             UUID tenantId, TargetSpec target, UUID orderId, ActorType actorType, String actorId, String reason) {
         StockReservationGroup group = lockGroupByTarget(tenantId, target);
+        if (group.status() == ReservationStatus.ALLOCATED) {
+            if (orderId != null && orderId.equals(group.orderId())) {
+                return buildResult(group, true);
+            }
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION,
+                    "Reservation " + group.id() + " is already allocated to a different order.");
+        }
         if (group.status() != ReservationStatus.ACTIVE) {
             throw CommerceOsException.of(
                     ApiErrorCode.INVALID_TRANSITION,
@@ -417,6 +452,18 @@ public class InventoryReservationService implements InventoryReservationPort {
                     "Reservation " + group.id() + " has expired and cannot be allocated.");
         }
 
+        return allocateActiveLockedGroup(tenantId, group, lines, orderId, actorType, actorId, reason, dbNow);
+    }
+
+    private ReservationResult allocateActiveLockedGroup(
+            UUID tenantId,
+            StockReservationGroup group,
+            List<StockReservation> lines,
+            UUID orderId,
+            ActorType actorType,
+            String actorId,
+            String reason,
+            Instant dbNow) {
         List<StockMutationEntry> entries = new ArrayList<>(lines.size());
         for (StockReservation line : lines) {
             entries.add(new StockMutationEntry(
@@ -446,6 +493,198 @@ public class InventoryReservationService implements InventoryReservationPort {
                 .orElseThrow(() -> CommerceOsException.notFound("Reservation was not found."));
         return buildResult(finalized, false);
     }
+
+    private LateCaptureAllocationOutcome executeLateCaptureRecoveryTransaction(
+            UUID tenantId,
+            UUID originalReservationId,
+            UUID orderId,
+            ActorType actorType,
+            String actorId,
+            String reason) {
+        StockReservationGroup originalGroup = reservationRepository
+                .lockGroupById(tenantId, originalReservationId)
+                .orElseThrow(() -> CommerceOsException.notFound("Stock reservation was not found."));
+        if (originalGroup.orderId() != null && !originalGroup.orderId().equals(orderId)) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION,
+                    "Reservation " + originalGroup.id() + " belongs to a different order.");
+        }
+        if (originalGroup.status() == ReservationStatus.ALLOCATED) {
+            return new LateCaptureAllocationOutcome.Allocated(originalGroup.id(), false, true);
+        }
+
+        String recoveryOpKey = "late-capture-recovery:" + orderId;
+        Optional<StockReservationGroup> existingRecovered =
+                reservationRepository.lockGroupByOperationKey(tenantId, recoveryOpKey);
+        if (existingRecovered.isPresent()) {
+            StockReservationGroup recovered = existingRecovered.get();
+            if (recovered.status() == ReservationStatus.ALLOCATED && orderId.equals(recovered.orderId())) {
+                return new LateCaptureAllocationOutcome.Allocated(recovered.id(), true, true);
+            }
+            throw CommerceOsException.of(
+                    ApiErrorCode.CONFLICT, "Conflicting recovery reservation state for order " + orderId + ".");
+        }
+
+        List<ReservationLineView> views =
+                reservationRepository.findLineViewsByReservationId(tenantId, originalGroup.id());
+        if (views.isEmpty()) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION, "Reservation " + originalGroup.id() + " has no lines.");
+        }
+
+        // Preserve exact historical inventory_id mapping even if catalog variants or locations changed later.
+        LateCaptureDemandSummary demands = lockAndVerifyLateCaptureDemands(tenantId, views);
+        if (demands.missingInventoryError() != null) {
+            return demands.missingInventoryError();
+        }
+
+        Instant dbNow = reservationRepository.fetchDatabaseClockTimestamp();
+        if (originalGroup.status() == ReservationStatus.ACTIVE) {
+            List<StockReservation> lines =
+                    reservationRepository.lockLinesByReservationIdAscending(tenantId, originalGroup.id());
+            boolean recoveredAfterExpiry = !dbNow.isBefore(originalGroup.expiresAt());
+            allocateActiveLockedGroup(tenantId, originalGroup, lines, orderId, actorType, actorId, reason, dbNow);
+            return new LateCaptureAllocationOutcome.Allocated(originalGroup.id(), recoveredAfterExpiry, false);
+        }
+        if (originalGroup.status() != ReservationStatus.EXPIRED) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION,
+                    "Stock reservation in status " + originalGroup.status() + " cannot be recovered.");
+        }
+
+        return recoverExpiredLinesAtomically(
+                tenantId, originalGroup, views, demands, recoveryOpKey, orderId, actorType, actorId, reason, dbNow);
+    }
+
+    private LateCaptureDemandSummary lockAndVerifyLateCaptureDemands(UUID tenantId, List<ReservationLineView> views) {
+        Map<UUID, Integer> requiredByInventoryId = new LinkedHashMap<>();
+        Map<UUID, UUID> variantByInventoryId = new LinkedHashMap<>();
+        for (ReservationLineView view : views) {
+            UUID invId = view.reservation().inventoryId();
+            requiredByInventoryId.merge(invId, view.reservation().quantity(), Integer::sum);
+            variantByInventoryId.putIfAbsent(invId, view.variantId());
+        }
+        List<UUID> sortedInventoryIds = List.copyOf(new TreeSet<>(requiredByInventoryId.keySet()));
+        Map<UUID, InventoryItem> itemById = new LinkedHashMap<>();
+        for (InventoryItem item : itemRepository.lockByIdsAscending(tenantId, sortedInventoryIds)) {
+            itemById.put(item.id(), item);
+        }
+        for (UUID invId : sortedInventoryIds) {
+            if (!itemById.containsKey(invId)) {
+                return new LateCaptureDemandSummary(
+                        sortedInventoryIds,
+                        requiredByInventoryId,
+                        variantByInventoryId,
+                        itemById,
+                        new LateCaptureAllocationOutcome.InsufficientStock(
+                                invId,
+                                variantByInventoryId.get(invId),
+                                "Inventory record for original order line no longer exists."));
+            }
+        }
+        return new LateCaptureDemandSummary(
+                sortedInventoryIds, requiredByInventoryId, variantByInventoryId, itemById, null);
+    }
+
+    private LateCaptureAllocationOutcome recoverExpiredLinesAtomically(
+            UUID tenantId,
+            StockReservationGroup originalGroup,
+            List<ReservationLineView> views,
+            LateCaptureDemandSummary demands,
+            String recoveryOpKey,
+            UUID orderId,
+            ActorType actorType,
+            String actorId,
+            String reason,
+            Instant dbNow) {
+        for (UUID invId : demands.sortedInventoryIds()) {
+            InventoryItem item = demands.itemById().get(invId);
+            int required = demands.requiredByInventoryId().get(invId);
+            if (item.available() < required) {
+                return new LateCaptureAllocationOutcome.InsufficientStock(
+                        invId,
+                        demands.variantByInventoryId().get(invId),
+                        "Insufficient available inventory for late-capture recovery.");
+            }
+        }
+
+        UUID recoveredGroupId = UUID.randomUUID();
+        StockReservationGroup recoveredGroup = reservationRepository
+                .insertGroupIfAbsent(new StockReservationGroup(
+                        recoveredGroupId,
+                        tenantId,
+                        recoveryOpKey,
+                        originalGroup.requestHash(),
+                        orderId,
+                        ReservationStatus.ALLOCATED,
+                        originalGroup.expiresAt(),
+                        dbNow,
+                        dbNow,
+                        dbNow))
+                .orElseThrow(() -> new IllegalStateException("Concurrent creation of recovery group " + orderId));
+
+        String effectiveReason =
+                reason != null ? reason : "ADR-011 late-capture inventory recovery for order " + orderId;
+        List<StockMutationEntry> reserveMutations =
+                new ArrayList<>(demands.sortedInventoryIds().size());
+        List<StockMutationEntry> allocateMutations =
+                new ArrayList<>(demands.sortedInventoryIds().size());
+        for (UUID invId : demands.sortedInventoryIds()) {
+            int qty = demands.requiredByInventoryId().get(invId);
+            reserveMutations.add(new StockMutationEntry(
+                    invId,
+                    StockMovementType.RESERVE,
+                    0,
+                    qty,
+                    0,
+                    0,
+                    REFERENCE_TYPE_GROUP,
+                    recoveredGroup.id(),
+                    ReservationDemand.deriveMovementOperationKey(recoveredGroup.id(), invId, "recover-reserve"),
+                    effectiveReason));
+            allocateMutations.add(new StockMutationEntry(
+                    invId,
+                    StockMovementType.ALLOCATE,
+                    0,
+                    -qty,
+                    qty,
+                    0,
+                    REFERENCE_TYPE_GROUP,
+                    recoveredGroup.id(),
+                    ReservationDemand.deriveMovementOperationKey(recoveredGroup.id(), invId, "recover-allocate"),
+                    effectiveReason));
+        }
+        mutationService.applyMutationsAtomically(tenantId, actorType, actorId, reserveMutations);
+        mutationService.applyMutationsAtomically(tenantId, actorType, actorId, allocateMutations);
+
+        List<StockReservation> recoveredLines = new ArrayList<>(views.size());
+        for (ReservationLineView view : views) {
+            StockReservation orig = view.reservation();
+            recoveredLines.add(new StockReservation(
+                    UUID.randomUUID(),
+                    tenantId,
+                    recoveredGroup.id(),
+                    orderId,
+                    orig.orderItemId(),
+                    orig.orderItemAddonId(),
+                    orig.inventoryId(),
+                    orig.quantity(),
+                    ReservationStatus.ALLOCATED,
+                    orig.expiresAt(),
+                    recoveredGroup.id() + ":" + orig.id(),
+                    dbNow,
+                    dbNow));
+        }
+        reservationRepository.insertLines(tenantId, recoveredLines);
+        return new LateCaptureAllocationOutcome.Allocated(recoveredGroup.id(), true, false);
+    }
+
+    private record LateCaptureDemandSummary(
+            List<UUID> sortedInventoryIds,
+            Map<UUID, Integer> requiredByInventoryId,
+            Map<UUID, UUID> variantByInventoryId,
+            Map<UUID, InventoryItem> itemById,
+            LateCaptureAllocationOutcome.InsufficientStock missingInventoryError) {}
 
     private String preValidateAndHashCommand(ReserveStockCommand command) {
         List<ReservationLineInput> rawLines = command.lines() == null ? List.of() : command.lines();

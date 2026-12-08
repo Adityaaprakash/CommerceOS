@@ -147,6 +147,59 @@ public class CouponRedemptionJdbcRepository {
                 .update();
     }
 
+    public int transitionReservedToRedeemedIgnoringExpiry(
+            UUID tenantId, UUID id, UUID orderId, Instant redeemedAt, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.coupon_redemptions
+                        SET state = 'REDEEMED',
+                            order_id = COALESCE(order_id, :orderId),
+                            redeemed_at = :redeemedAt,
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND id = :id
+                          AND state = 'RESERVED'
+                        """)
+                .param("tenantId", tenantId)
+                .param("id", id)
+                .param("orderId", orderId)
+                .param("redeemedAt", toUtcOffset(redeemedAt))
+                .param("now", toUtcOffset(now))
+                .update();
+    }
+
+    public int transitionExpiredToRedeemed(
+            UUID tenantId, UUID id, UUID orderId, boolean overageFlag, Instant redeemedAt, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.coupon_redemptions
+                        SET state = 'REDEEMED',
+                            order_id = COALESCE(order_id, :orderId),
+                            overage_flag = :overageFlag,
+                            expired_at = NULL,
+                            redeemed_at = :redeemedAt,
+                            release_reason = CASE
+                                WHEN :overageFlag THEN 'ADR-011 late-capture audited coupon overage'
+                                ELSE release_reason
+                            END,
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND id = :id
+                          AND state = 'EXPIRED'
+                        """)
+                .param("tenantId", tenantId)
+                .param("id", id)
+                .param("orderId", orderId)
+                .param("overageFlag", overageFlag)
+                .param("redeemedAt", toUtcOffset(redeemedAt))
+                .param("now", toUtcOffset(now))
+                .update();
+    }
+
     public int transitionReservedToReleased(UUID tenantId, UUID id, String reason, Instant releasedAt, Instant now) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient

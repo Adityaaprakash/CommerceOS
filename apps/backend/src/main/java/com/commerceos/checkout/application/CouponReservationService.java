@@ -18,6 +18,10 @@ import com.commerceos.checkout.internal.persistence.CouponJdbcRepository;
 import com.commerceos.checkout.internal.persistence.CouponRedemptionJdbcRepository;
 import com.commerceos.customers.application.CustomerReadFacade;
 import com.commerceos.customers.application.CustomerReadFacade.CustomerCheckoutSummary;
+import com.commerceos.shared.audit.ActorType;
+import com.commerceos.shared.audit.AuditRecorder;
+import com.commerceos.shared.audit.AuditResult;
+import com.commerceos.shared.audit.TenantAuditEntry;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
@@ -60,6 +64,7 @@ public class CouponReservationService implements CouponReservationPort {
     private final CheckoutCursorCodec cursorCodec;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final MeterRegistry meterRegistry;
+    private final AuditRecorder auditRecorder;
 
     public CouponReservationService(
             CouponJdbcRepository couponRepository,
@@ -70,7 +75,8 @@ public class CouponReservationService implements CouponReservationPort {
             TenantDirectory tenantDirectory,
             CheckoutCursorCodec cursorCodec,
             TenantTransactionExecutor tenantTxExecutor,
-            ObjectProvider<MeterRegistry> meterRegistryProvider) {
+            ObjectProvider<MeterRegistry> meterRegistryProvider,
+            ObjectProvider<AuditRecorder> auditRecorderProvider) {
         this.couponRepository = Objects.requireNonNull(couponRepository, "couponRepository must not be null");
         this.counterRepository = Objects.requireNonNull(counterRepository, "counterRepository must not be null");
         this.redemptionRepository =
@@ -81,6 +87,7 @@ public class CouponReservationService implements CouponReservationPort {
         this.cursorCodec = Objects.requireNonNull(cursorCodec, "cursorCodec must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.meterRegistry = meterRegistryProvider == null ? null : meterRegistryProvider.getIfAvailable();
+        this.auditRecorder = auditRecorderProvider == null ? null : auditRecorderProvider.getIfAvailable();
     }
 
     @Override
@@ -123,6 +130,21 @@ public class CouponReservationService implements CouponReservationPort {
         CouponReservationResult result = tenantTxExecutor.executeInTenantTransaction(
                 tenantId, () -> redeemInTx(tenantId, reservationId, command.orderId()));
         recordMetric("redeem", result.idempotentReplay() ? "replay" : "redeemed");
+        return result;
+    }
+
+    @Override
+    public CouponReservationResult redeemForLateCapture(RedeemLateCaptureCommand command) {
+        Objects.requireNonNull(command, "command must not be null");
+        UUID tenantId = Objects.requireNonNull(command.tenantId(), "tenantId must not be null");
+        UUID reservationId = Objects.requireNonNull(command.reservationId(), "reservationId must not be null");
+        UUID orderId = Objects.requireNonNull(command.orderId(), "orderId must not be null");
+
+        CouponReservationResult result = tenantTxExecutor.executeInTenantTransaction(
+                tenantId,
+                () -> redeemForLateCaptureInTx(
+                        tenantId, reservationId, orderId, command.actorType(), command.actorId()));
+        recordMetric("redeem_late_capture", result.idempotentReplay() ? "replay" : "redeemed");
         return result;
     }
 
@@ -326,6 +348,151 @@ public class CouponReservationService implements CouponReservationPort {
         CouponRedemption updated =
                 redemptionRepository.findById(tenantId, reservationId).orElseThrow();
         return toResult(updated, false, null);
+    }
+
+    private CouponReservationResult redeemForLateCaptureInTx(
+            UUID tenantId, UUID reservationId, UUID orderId, ActorType actorType, String actorId) {
+        CouponRedemption snapshot = redemptionRepository
+                .findById(tenantId, reservationId)
+                .orElseThrow(() -> CommerceOsException.notFound("Coupon reservation was not found."));
+
+        // Global lock order: coupons -> counters (GLOBAL, CUSTOMER) -> redemptions.
+        Coupon coupon = couponRepository
+                .lockById(tenantId, snapshot.couponId())
+                .orElseThrow(() -> new IllegalStateException("Coupon definition missing"));
+        CouponCounter globalCounter = counterRepository
+                .lockGlobalCounter(tenantId, snapshot.couponId())
+                .orElseThrow(() -> new IllegalStateException("Global coupon counter missing"));
+        Optional<CouponCounter> custCounterOpt = snapshot.verifiedCustomerKey() == null
+                ? Optional.empty()
+                : counterRepository.lockCustomerCounter(tenantId, snapshot.couponId(), snapshot.verifiedCustomerKey());
+
+        CouponRedemption locked = redemptionRepository
+                .lockById(tenantId, reservationId)
+                .orElseThrow(() -> CommerceOsException.notFound("Coupon reservation was not found."));
+        if (locked.orderId() != null && !orderId.equals(locked.orderId())) {
+            throw CommerceOsException.of(ApiErrorCode.CONFLICT, "Coupon reservation belongs to a different order.");
+        }
+        if (locked.state() == CouponRedemptionState.REDEEMED) {
+            return toResult(locked, true, null);
+        }
+        CouponCounter custCounter = resolveLockedCustomerCounter(tenantId, locked, custCounterOpt);
+        Instant dbNow = counterRepository.fetchDatabaseClockTimestamp();
+
+        if (locked.state() == CouponRedemptionState.RESERVED) {
+            return redeemReservedIgnoringExpiryInTx(
+                    tenantId, reservationId, orderId, globalCounter, custCounter, dbNow);
+        }
+        if (locked.state() != CouponRedemptionState.EXPIRED) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION,
+                    "Coupon reservation cannot be redeemed for late capture from state "
+                            + locked.state().name() + ".");
+        }
+        return redeemExpiredLateCaptureInTx(
+                tenantId, coupon, reservationId, orderId, globalCounter, custCounter, actorType, actorId, dbNow);
+    }
+
+    private CouponReservationResult redeemReservedIgnoringExpiryInTx(
+            UUID tenantId,
+            UUID reservationId,
+            UUID orderId,
+            CouponCounter globalCounter,
+            CouponCounter custCounter,
+            Instant dbNow) {
+        if (redemptionRepository.transitionReservedToRedeemedIgnoringExpiry(
+                        tenantId, reservationId, orderId, dbNow, dbNow)
+                != 1) {
+            throw CommerceOsException.of(ApiErrorCode.INVALID_TRANSITION, "Coupon reservation could not be redeemed.");
+        }
+        if (counterRepository.transitionReservedToRedeemed(tenantId, globalCounter.id(), dbNow) != 1) {
+            throw new IllegalStateException("Failed to transition global coupon counter to redeemed");
+        }
+        if (custCounter != null
+                && counterRepository.transitionReservedToRedeemed(tenantId, custCounter.id(), dbNow) != 1) {
+            throw new IllegalStateException("Failed to transition customer coupon counter to redeemed");
+        }
+        return toResult(redemptionRepository.findById(tenantId, reservationId).orElseThrow(), false, null);
+    }
+
+    private CouponReservationResult redeemExpiredLateCaptureInTx(
+            UUID tenantId,
+            Coupon coupon,
+            UUID reservationId,
+            UUID orderId,
+            CouponCounter globalCounter,
+            CouponCounter custCounter,
+            ActorType actorType,
+            String actorId,
+            Instant dbNow) {
+        boolean globalOverage = applyLateCaptureCounterIncrement(tenantId, globalCounter, coupon.usageCap(), dbNow);
+        boolean customerOverage = custCounter != null
+                && applyLateCaptureCounterIncrement(tenantId, custCounter, coupon.perCustomerCap(), dbNow);
+        boolean anyOverage = globalOverage || customerOverage;
+
+        if (redemptionRepository.transitionExpiredToRedeemed(tenantId, reservationId, orderId, anyOverage, dbNow, dbNow)
+                != 1) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION, "Expired coupon reservation could not be redeemed.");
+        }
+        recordLateCaptureOverageAuditIfNeeded(
+                tenantId,
+                coupon,
+                reservationId,
+                orderId,
+                anyOverage,
+                globalOverage,
+                customerOverage,
+                actorType,
+                actorId,
+                dbNow);
+        return toResult(redemptionRepository.findById(tenantId, reservationId).orElseThrow(), false, null);
+    }
+
+    private void recordLateCaptureOverageAuditIfNeeded(
+            UUID tenantId,
+            Coupon coupon,
+            UUID reservationId,
+            UUID orderId,
+            boolean anyOverage,
+            boolean globalOverage,
+            boolean customerOverage,
+            ActorType actorType,
+            String actorId,
+            Instant dbNow) {
+        if (!anyOverage || auditRecorder == null) {
+            return;
+        }
+        ActorType effectiveActor = actorType == null || actorType == ActorType.ANONYMOUS ? ActorType.SYSTEM : actorType;
+        String cleanActor = actorId == null || actorId.isBlank() ? "system:payment-capture" : actorId.trim();
+        auditRecorder.recordTenant(new TenantAuditEntry(
+                tenantId,
+                cleanActor,
+                effectiveActor,
+                null,
+                "COUPON_LATE_CAPTURE_OVERAGE",
+                "coupon_redemption:" + reservationId,
+                AuditResult.SUCCESS,
+                java.util.Map.of(
+                        "couponId", coupon.id().toString(),
+                        "couponCode", coupon.normalizedCode(),
+                        "redemptionId", reservationId.toString(),
+                        "orderId", orderId.toString(),
+                        "globalOverage", globalOverage,
+                        "customerOverage", customerOverage),
+                dbNow,
+                orderId.toString()));
+    }
+
+    private boolean applyLateCaptureCounterIncrement(UUID tenantId, CouponCounter counter, Integer cap, Instant dbNow) {
+        if (counter.hasOrdinaryCapacityForNext(cap)
+                && counterRepository.incrementRedeemedDirect(tenantId, counter.id(), cap, dbNow) == 1) {
+            return false;
+        }
+        if (counterRepository.incrementOverageRedeemedCount(tenantId, counter.id(), dbNow) != 1) {
+            throw new IllegalStateException("Failed to increment coupon overage counter " + counter.id());
+        }
+        return true;
     }
 
     private CouponReservationResult releaseInTx(UUID tenantId, UUID reservationId, String reason) {

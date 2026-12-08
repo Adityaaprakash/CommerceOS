@@ -27,6 +27,8 @@ public interface CouponReservationPort {
 
     CouponReservationResult redeem(RedeemCouponCommand command);
 
+    CouponReservationResult redeemForLateCapture(RedeemLateCaptureCommand command);
+
     CouponReservationResult release(ReleaseCouponCommand command);
 
     Optional<CouponReservationResult> findById(UUID tenantId, UUID reservationId);
@@ -46,6 +48,9 @@ public interface CouponReservationPort {
             String reason) {}
 
     record RedeemCouponCommand(
+            UUID tenantId, UUID reservationId, UUID orderId, ActorType actorType, String actorId, String reason) {}
+
+    record RedeemLateCaptureCommand(
             UUID tenantId, UUID reservationId, UUID orderId, ActorType actorType, String actorId, String reason) {}
 
     record ReleaseCouponCommand(

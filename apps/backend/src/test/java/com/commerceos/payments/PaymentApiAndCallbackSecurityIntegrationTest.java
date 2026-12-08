@@ -426,7 +426,7 @@ class PaymentApiAndCallbackSecurityIntegrationTest {
         UUID variantId = seedStoreFixture(store.tenantId());
         configureMerchantConnection(store, s.kitroomOwner(), "LIVE", LIVE_KEY_ID, TEST_KEY_SECRET);
 
-        // Guest order B -> initiate & verify CAPTURED -> order status stays PENDING_PAYMENT (6C confirms!)
+        // Guest order B -> initiate & verify CAPTURED -> 6C.2 confirms commercial order atomically!
         CsrfTokenBundle csrfGuest = issueGuestCsrf(store);
         GuestCartAdded guestCart = addGuestCartItem(store, csrfGuest, variantId, 1);
         UUID guestQuote = createGuestQuote(store, csrfGuest, guestCart.cookie(), guestCart.version());
@@ -490,9 +490,9 @@ class PaymentApiAndCallbackSecurityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("CAPTURED"))
                 .andExpect(jsonPath("$.paymentCaptured").value(true))
-                .andExpect(jsonPath("$.orderConfirmedByVerification").value(false));
+                .andExpect(jsonPath("$.orderConfirmedByVerification").value(true));
 
-        assertThat(fetchOrderStatus(store.tenantId(), guestOrderId)).isEqualTo("PENDING_PAYMENT");
+        assertThat(fetchOrderStatus(store.tenantId(), guestOrderId)).isEqualTo("CONFIRMED");
 
         // Different payment id on already-verified attempt -> 409 CONFLICT
         suite.mockMvc()

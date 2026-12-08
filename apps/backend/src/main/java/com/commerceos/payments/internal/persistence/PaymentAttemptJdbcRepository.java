@@ -155,6 +155,45 @@ public class PaymentAttemptJdbcRepository {
                 .optional();
     }
 
+    public Optional<PaymentAttempt> findByProviderOrderId(UUID tenantId, UUID connectionId, String providerOrderId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT
+                        """ + COLUMNS + """
+                        FROM public.payment_attempts
+                        WHERE tenant_id = :tenantId
+                          AND connection_id = :connectionId
+                          AND provider_order_id = :providerOrderId
+                        """)
+                .param("tenantId", tenantId)
+                .param("connectionId", connectionId)
+                .param("providerOrderId", providerOrderId)
+                .query((rs, rowNum) -> mapRow(rs))
+                .optional();
+    }
+
+    public boolean hasOtherActiveAttemptForOrder(UUID tenantId, UUID orderId, UUID excludeAttemptId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Boolean exists = jdbcClient
+                .sql("""
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM public.payment_attempts
+                            WHERE tenant_id = :tenantId
+                              AND order_id = :orderId
+                              AND id <> :excludeId
+                              AND state IN ('CREATED', 'INITIATING', 'PENDING', 'AUTHORIZED', 'CAPTURED')
+                        )
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .param("excludeId", excludeAttemptId)
+                .query(Boolean.class)
+                .single();
+        return Boolean.TRUE.equals(exists);
+    }
+
     public boolean hasUnresolvedAttemptsForConnection(UUID tenantId, UUID connectionId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         Boolean exists = jdbcClient

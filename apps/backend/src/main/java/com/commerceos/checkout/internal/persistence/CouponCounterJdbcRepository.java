@@ -252,6 +252,44 @@ public class CouponCounterJdbcRepository {
                 .update();
     }
 
+    public int incrementRedeemedDirect(UUID tenantId, UUID counterId, Integer usageCap, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        String capPredicate = usageCap == null ? "" : " AND (reserved_count + redeemed_count) < :usageCap";
+        JdbcClient.StatementSpec spec = jdbcClient
+                .sql("""
+                        UPDATE public.coupon_counters
+                        SET redeemed_count = redeemed_count + 1,
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND id = :counterId
+                        """ + capPredicate)
+                .param("tenantId", tenantId)
+                .param("counterId", counterId)
+                .param("now", OffsetDateTime.ofInstant(now, ZoneOffset.UTC));
+        if (usageCap != null) {
+            spec = spec.param("usageCap", usageCap);
+        }
+        return spec.update();
+    }
+
+    public int incrementOverageRedeemedCount(UUID tenantId, UUID counterId, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.coupon_counters
+                        SET overage_redeemed_count = overage_redeemed_count + 1,
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND id = :counterId
+                        """)
+                .param("tenantId", tenantId)
+                .param("counterId", counterId)
+                .param("now", OffsetDateTime.ofInstant(now, ZoneOffset.UTC))
+                .update();
+    }
+
     public int decrementReserved(UUID tenantId, UUID counterId, Instant now) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient
