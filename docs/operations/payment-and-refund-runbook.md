@@ -85,3 +85,36 @@ Inspectable safely by `OWNER`, `FINANCE`, or `MANAGER` (`ORDER_VIEW`) via `GET /
 - `commerceos.payments.refunds.backlog.requested|submitted_pending|ambiguous|exceptions`
 - `commerceos.payments.refunds.oldest_unresolved_age_seconds`
 - `commerceos.payments.refunds.operations` (`stage`, `outcome`) & `commerceos.payments.refund.outcomes` (`outcome`)
+
+---
+
+## 6. Cash on Delivery (`COD`) Operations, Collection & Reconciliation (`6D`)
+
+### Safety Rules & Non-Mutation Invariants
+
+- **Never fabricate or backdate cash collection or remittance entries**, and **never directly edit/delete** `public.cod_collections` or `public.orders` in PostgreSQL (`app_runtime` holds `SELECT, INSERT, UPDATE` only — zero `DELETE`/`TRUNCATE`/`BYPASSRLS`).
+- **Confirmed-Order Financial Truth:** Confirmed `COD` orders always have an initial `cod_collections(status = 'DUE')` row matching `orders.grand_total_paise` (`expected_amount_paise == orders.grand_total_paise`, `currency == 'INR'`) and zero `payment_attempts` rows.
+- **No Unaudited `DUE -> RECONCILED` Shortcuts:** Remittance reconciliation requires valid physical/carrier cash collection first (`DUE -> COLLECTED -> RECONCILED`). Attempting to reconcile a `DUE`, `FAILED`, or `RETURNED` order is rejected cleanly with `409 Conflict`.
+
+### COD Eligibility Troubleshooting (`CheckoutQuote` / `POST /api/v1/checkout/orders`)
+
+When a shopper reports COD unavailability at quote or order placement, inspect store/zone/catalog configuration rather than bypassing policy checks:
+
+1. `COD_STORE_DISABLED`: Tenant `tenant_settings.cod_enabled` is `false`.
+2. `COD_ZONE_DISABLED`: Destination postal code's matched `shipping_zones.cod_rules.enabled` is not `true` (or zone is inactive/unserviceable).
+3. `COD_BELOW_MINIMUM` / `COD_ABOVE_MAXIMUM`: Cart merchandise total plus net shipping fee (excluding COD surcharge and taxes) falls outside `cod_rules.minimumPaise` / `cod_rules.maximumPaise`.
+4. `COD_CUSTOM_ITEMS_NOT_ALLOWED`: Cart contains personal/custom add-ons (`TEXT`/`NUMBER` add-ons) while `cod_rules.allowCustomItems = false`.
+5. `COD_PRODUCT_NOT_ELIGIBLE`: One or more catalog `products.cod_allowed` flags in the cart are `false`.
+6. **Payment-Method Substitution Guard:** Quotes lock `paymentMethod` (`PREPAID` vs `COD`); submitting an order with a different payment method triggers `409 QUOTE_CHANGED` and requires generating a fresh quote.
+
+### Merchant COD RBAC, Step-Up MFA & Restricted Tenant Behavior
+
+- `POST /api/v1/merchant/orders/{orderId}/cod-collect`: Requires `WorkspacePermission.ORDER_VIEW` (`OWNER`, `FINANCE`, or `MANAGER`) + fresh step-up MFA (`<= 10m`). Updates `DUE -> COLLECTED` idempotently (`Idempotency-Key`, 7-day DB TTL). Rejects non-INR currency, missing `collectedAmountPaise != expectedAmountPaise`, control characters in courier/collector metadata, or timestamps `> dbNow + 300s`.
+- `POST /api/v1/merchant/orders/{orderId}/cod-reconcile`: Requires stricter `WorkspacePermission.FINANCE_EXPORT` (`OWNER`, `FINANCE`, or a `MANAGER` explicitly granted `FINANCE_EXPORT`) + fresh step-up MFA. Transitions `COLLECTED -> RECONCILED`, requires `reconciledAmountPaise == collectedAmountPaise` (`<=` also equals expected COD total) and courier/gateway `remittanceRef` (`1..128` chars), and rejects plain `MANAGER` (`403 FORBIDDEN`) or platform support grants (`403 AUDIENCE_MISMATCH`).
+- `GET /api/v1/merchant/orders/{orderId}/cod-collection`, `GET /api/v1/merchant/cod-collections`, and `GET /api/v1/merchant/payments/orders/{orderId}` (`codCollection` summary): Require `ORDER_VIEW` (`OWNER`, `FINANCE`, `MANAGER`); denied for `FULFILMENT` and `CATALOG` (`FULFILMENT` retains commercial order view without COD financial settlement metadata).
+- **Restricted Tenant Continuity:** Workspaces in `RESTRICTED` status block new checkout/sales while still allowing authorized merchant staff to record collections and reconcile existing confirmed `COD` orders (`SUSPENDED`/`ARCHIVED` remain blocked).
+
+### Failure, Duplicate & Terminal State Recovery
+
+1. **Duplicate / Conflicting Calls:** Replaying an identical request with the same `Idempotency-Key` returns the original result without double-recording ledger state or audit/outbox emissions; reusing the same `Idempotency-Key` with different amount/courier/remittance fields returns `409 IDEMPOTENCY_CONFLICT`. Concurrent identical calls serialize safely behind `pg_advisory_xact_lock`.
+2. **Failed / Returned Delivery (`FAILED`, `RETURNED`):** Failed customer cash collection or RTO return transitions (`DUE -> FAILED`, `COLLECTED -> RETURNED`, `DUE -> RETURNED`, `FAILED -> RETURNED`) are reserved for delivery/return lifecycle transitions (`CodCollectionPort`) and permanently block subsequent remittance reconciliation until resolved via Phase 7 return/fulfilment workflows.
