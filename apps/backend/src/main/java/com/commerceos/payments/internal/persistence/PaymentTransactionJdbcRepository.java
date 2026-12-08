@@ -207,6 +207,90 @@ public class PaymentTransactionJdbcRepository {
                 .list();
     }
 
+    public List<PaymentTransaction> claimPendingTransactionsForReconciliation(
+            UUID tenantId, String leaseOwner, Instant leaseUntil, Instant dbNow, int maxAttempts, int limit) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        WITH candidates AS (
+                            SELECT id
+                            FROM public.payment_transactions
+                            WHERE tenant_id = :tenantId
+                              AND commercial_status = 'PENDING_PROCESSING'
+                              AND reconcile_attempts < :maxAttempts
+                              AND (next_reconcile_at IS NULL OR next_reconcile_at <= :now)
+                              AND (lease_owner IS NULL OR lease_until IS NULL OR lease_until <= :now)
+                            ORDER BY COALESCE(next_reconcile_at, created_at) ASC, id ASC
+                            LIMIT :limit
+                            FOR UPDATE SKIP LOCKED
+                        )
+                        UPDATE public.payment_transactions pt
+                        SET lease_owner = :leaseOwner,
+                            lease_generation = pt.lease_generation + 1,
+                            lease_until = :leaseUntil,
+                            updated_at = :now
+                        FROM candidates c
+                        WHERE pt.tenant_id = :tenantId
+                          AND pt.id = c.id
+                        RETURNING pt.id, pt.tenant_id, pt.order_id, pt.attempt_id, pt.connection_id,
+                                  pt.expected_external_account_id, pt.mode, pt.provider, pt.provider_order_id,
+                                  pt.provider_payment_id, pt.type, pt.amount_paise, pt.currency,
+                                  pt.provider_state, pt.signature_verified, pt.authoritative_source,
+                                  pt.provider_event_id, pt.commercial_status, pt.exception_code,
+                                  pt.exception_reason, pt.occurred_at, pt.resolved_at, pt.lease_owner,
+                                  pt.lease_generation, pt.lease_until, pt.reconcile_attempts,
+                                  pt.next_reconcile_at, pt.version, pt.created_at, pt.updated_at
+                        """)
+                .param("tenantId", tenantId)
+                .param("maxAttempts", maxAttempts)
+                .param("now", toUtcOffset(dbNow))
+                .param("limit", limit)
+                .param("leaseOwner", leaseOwner)
+                .param("leaseUntil", toUtcOffset(leaseUntil))
+                .query((rs, rowNum) -> mapRow(rs))
+                .list();
+    }
+
+    public int scheduleReconcileRetryWithLeaseFence(
+            UUID tenantId,
+            UUID txId,
+            String expectedLeaseOwner,
+            long expectedLeaseGeneration,
+            int nextReconcileAttempts,
+            Instant nextReconcileAt,
+            String errorCode,
+            String errorReason,
+            Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.payment_transactions
+                        SET reconcile_attempts = :nextAttempts,
+                            next_reconcile_at = :nextReconcileAt,
+                            exception_code = COALESCE(:errorCode, exception_code),
+                            exception_reason = COALESCE(:errorReason, exception_reason),
+                            lease_owner = NULL,
+                            lease_until = NULL,
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND id = :id
+                          AND commercial_status = 'PENDING_PROCESSING'
+                          AND lease_owner = :expectedLeaseOwner
+                          AND lease_generation = :expectedLeaseGen
+                        """)
+                .param("nextAttempts", nextReconcileAttempts)
+                .param("nextReconcileAt", toUtcOffset(nextReconcileAt))
+                .param("errorCode", errorCode)
+                .param("errorReason", errorReason)
+                .param("now", toUtcOffset(now))
+                .param("tenantId", tenantId)
+                .param("id", txId)
+                .param("expectedLeaseOwner", expectedLeaseOwner)
+                .param("expectedLeaseGen", expectedLeaseGeneration)
+                .update();
+    }
+
     public int markSignatureVerified(UUID tenantId, UUID id, boolean signatureVerified, Instant now) {
         if (!signatureVerified) {
             return 0;

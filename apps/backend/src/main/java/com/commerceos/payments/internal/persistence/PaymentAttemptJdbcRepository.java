@@ -364,6 +364,165 @@ public class PaymentAttemptJdbcRepository {
                 .update();
     }
 
+    public List<PaymentAttempt> claimAttemptsForReconciliation(
+            UUID tenantId, String leaseOwner, Instant leaseUntil, Instant dbNow, int maxRecoveryAttempts, int limit) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Instant createdCutoff = dbNow.minusSeconds(30);
+        return jdbcClient
+                .sql("""
+                        WITH candidates AS (
+                            SELECT a.id
+                            FROM public.payment_attempts a
+                            WHERE a.tenant_id = :tenantId
+                              AND a.reconcile_attempts < :maxAttempts
+                              AND (a.lease_owner IS NULL OR a.lease_until IS NULL OR a.lease_until <= :now)
+                              AND (
+                                  a.state IN ('INITIATING', 'PENDING', 'AUTHORIZED')
+                                  OR (a.state = 'CREATED' AND a.updated_at <= :createdCutoff)
+                                  OR (
+                                      a.state = 'CAPTURED'
+                                      AND (
+                                          EXISTS (
+                                              SELECT 1 FROM public.orders o
+                                              WHERE o.tenant_id = a.tenant_id
+                                                AND o.id = a.order_id
+                                                AND o.status IN ('PENDING_PAYMENT', 'EXPIRED')
+                                          )
+                                          OR NOT EXISTS (
+                                              SELECT 1 FROM public.payment_transactions pt
+                                              WHERE pt.tenant_id = a.tenant_id
+                                                AND pt.connection_id = a.connection_id
+                                                AND pt.provider_payment_id = COALESCE(a.provider_payment_id, '')
+                                                AND pt.type = 'CAPTURE'
+                                          )
+                                      )
+                                  )
+                              )
+                            ORDER BY a.updated_at ASC, a.id ASC
+                            LIMIT :limit
+                            FOR UPDATE SKIP LOCKED
+                        )
+                        UPDATE public.payment_attempts pa
+                        SET lease_owner = :leaseOwner,
+                            lease_generation = pa.lease_generation + 1,
+                            lease_until = :leaseUntil,
+                            updated_at = :now
+                        FROM candidates c
+                        WHERE pa.tenant_id = :tenantId
+                          AND pa.id = c.id
+                        RETURNING pa.id, pa.tenant_id, pa.order_id, pa.connection_id, pa.connection_ref,
+                                  pa.credential_version, pa.provider, pa.mode, pa.expected_external_account_id,
+                                  pa.attempt_number, pa.local_operation_key, pa.request_hash,
+                                  pa.provider_order_id, pa.provider_payment_id, pa.provider_payment_status,
+                                  pa.signature_verified, pa.verified_at, pa.state, pa.outcome_uncertainty,
+                                  pa.expected_amount_paise, pa.currency, pa.lease_owner, pa.lease_generation,
+                                  pa.lease_until, pa.reconcile_attempts, pa.provider_order_created,
+                                  pa.failure_code, pa.failure_reason, pa.expires_at, pa.version,
+                                  pa.created_at, pa.updated_at
+                        """)
+                .param("tenantId", tenantId)
+                .param("maxAttempts", maxRecoveryAttempts)
+                .param("now", toUtcOffset(dbNow))
+                .param("createdCutoff", toUtcOffset(createdCutoff))
+                .param("limit", limit)
+                .param("leaseOwner", leaseOwner)
+                .param("leaseUntil", toUtcOffset(leaseUntil))
+                .query((rs, rowNum) -> mapRow(rs))
+                .list();
+    }
+
+    public int applyReconciliationOutcomeWithLeaseFence(
+            UUID tenantId,
+            UUID attemptId,
+            String expectedLeaseOwner,
+            long expectedLeaseGeneration,
+            PaymentAttemptState newState,
+            PaymentOutcomeUncertainty uncertainty,
+            String providerOrderId,
+            boolean providerOrderCreated,
+            int nextReconcileAttempts,
+            Instant nextLeaseUntilIfInitiating,
+            String failureCode,
+            String failureReason,
+            Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        String nextLeaseOwner = nextLeaseUntilIfInitiating != null ? expectedLeaseOwner : null;
+        Instant nextLeaseUntil = nextLeaseUntilIfInitiating;
+        return jdbcClient
+                .sql("""
+                        UPDATE public.payment_attempts
+                        SET state = :newState,
+                            outcome_uncertainty = :uncertainty,
+                            provider_order_id = COALESCE(:providerOrderId, provider_order_id),
+                            provider_order_created = provider_order_created OR :providerOrderCreated,
+                            reconcile_attempts = :nextReconcileAttempts,
+                            failure_code = :failureCode,
+                            failure_reason = :failureReason,
+                            lease_owner = :nextLeaseOwner,
+                            lease_until = :nextLeaseUntil,
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND id = :id
+                          AND lease_owner = :expectedLeaseOwner
+                          AND lease_generation = :expectedLeaseGeneration
+                        """)
+                .param("newState", newState.name())
+                .param("uncertainty", uncertainty.name())
+                .param("providerOrderId", providerOrderId)
+                .param("providerOrderCreated", providerOrderCreated)
+                .param("nextReconcileAttempts", nextReconcileAttempts)
+                .param("failureCode", failureCode)
+                .param("failureReason", failureReason)
+                .param("nextLeaseOwner", nextLeaseOwner)
+                .param("nextLeaseUntil", toUtcOffset(nextLeaseUntil))
+                .param("now", toUtcOffset(now))
+                .param("tenantId", tenantId)
+                .param("id", attemptId)
+                .param("expectedLeaseOwner", expectedLeaseOwner)
+                .param("expectedLeaseGeneration", expectedLeaseGeneration)
+                .update();
+    }
+
+    public int releaseReconciliationLeaseWithFence(
+            UUID tenantId, UUID attemptId, String expectedLeaseOwner, long expectedLeaseGeneration, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.payment_attempts
+                        SET lease_owner = NULL,
+                            lease_until = NULL,
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND id = :id
+                          AND state <> 'INITIATING'
+                          AND lease_owner = :expectedLeaseOwner
+                          AND lease_generation = :expectedLeaseGeneration
+                        """)
+                .param("now", toUtcOffset(now))
+                .param("tenantId", tenantId)
+                .param("id", attemptId)
+                .param("expectedLeaseOwner", expectedLeaseOwner)
+                .param("expectedLeaseGeneration", expectedLeaseGeneration)
+                .update();
+    }
+
+    public long countUnresolvedAttempts(UUID tenantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Long count = jdbcClient
+                .sql("""
+                        SELECT count(*)
+                        FROM public.payment_attempts
+                        WHERE tenant_id = :tenantId
+                          AND state IN ('CREATED', 'INITIATING', 'PENDING', 'AUTHORIZED')
+                        """)
+                .param("tenantId", tenantId)
+                .query(Long.class)
+                .single();
+        return count == null ? 0L : count;
+    }
+
     private static PaymentAttempt mapRow(ResultSet rs) throws SQLException {
         return new PaymentAttempt(
                 rs.getObject("id", UUID.class),

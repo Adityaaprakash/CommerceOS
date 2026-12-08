@@ -37,6 +37,7 @@ public class FakePaymentProviderAdapter implements PaymentProviderPort, PaymentC
     private volatile Function<CreateProviderOrderCommand, CreateOrderOutcome> nextCreateBehavior;
     private volatile Function<String, FindOrdersOutcome> nextFindBehavior;
     private volatile Function<String, FetchPaymentOutcome> nextFetchPaymentBehavior;
+    private volatile Function<String, FetchOrderPaymentsOutcome> nextFetchOrderPaymentsBehavior;
     private volatile boolean healthValid = true;
     private volatile Runnable beforeCreateReturnHook;
 
@@ -48,6 +49,7 @@ public class FakePaymentProviderAdapter implements PaymentProviderPort, PaymentC
         nextCreateBehavior = null;
         nextFindBehavior = null;
         nextFetchPaymentBehavior = null;
+        nextFetchOrderPaymentsBehavior = null;
         healthValid = true;
         beforeCreateReturnHook = null;
     }
@@ -74,6 +76,10 @@ public class FakePaymentProviderAdapter implements PaymentProviderPort, PaymentC
 
     public void scriptNextFetchPayment(Function<String, FetchPaymentOutcome> behavior) {
         this.nextFetchPaymentBehavior = behavior;
+    }
+
+    public void scriptNextFetchOrderPayments(Function<String, FetchOrderPaymentsOutcome> behavior) {
+        this.nextFetchOrderPaymentsBehavior = behavior;
     }
 
     public void setBeforeCreateReturnHook(Runnable hook) {
@@ -154,6 +160,14 @@ public class FakePaymentProviderAdapter implements PaymentProviderPort, PaymentC
     public FetchOrderPaymentsOutcome fetchPaymentsForOrder(
             PaymentMode mode, PaymentCredentialsPayload credentials, String providerOrderId) {
         lookupCalls.incrementAndGet();
+        Function<String, FetchOrderPaymentsOutcome> custom = this.nextFetchOrderPaymentsBehavior;
+        if (custom != null) {
+            this.nextFetchOrderPaymentsBehavior = null;
+            FetchOrderPaymentsOutcome res = custom.apply(providerOrderId);
+            if (res != null) {
+                return res;
+            }
+        }
         List<ProviderPaymentSummary> matching = paymentsById.values().stream()
                 .filter(p -> providerOrderId.equals(p.providerOrderId()))
                 .toList();

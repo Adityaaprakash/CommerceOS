@@ -134,6 +134,18 @@ public class PaymentCaptureProcessor {
      */
     public CaptureProcessingResult finalizePendingCaptureTransaction(
             UUID tenantId, UUID transactionId, ActorType actorType, String actorId, String correlationId) {
+        return finalizePendingCaptureTransactionWithLeaseFence(
+                tenantId, transactionId, null, 0L, actorType, actorId, correlationId);
+    }
+
+    public CaptureProcessingResult finalizePendingCaptureTransactionWithLeaseFence(
+            UUID tenantId,
+            UUID transactionId,
+            String expectedLeaseOwner,
+            long expectedLeaseGeneration,
+            ActorType actorType,
+            String actorId,
+            String correlationId) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(transactionId, "transactionId must not be null");
         return tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
@@ -142,6 +154,11 @@ public class PaymentCaptureProcessor {
                     .orElse(null);
             if (tx == null) {
                 return new CaptureProcessingResult(false, null, null, false, false, false, false);
+            }
+            if (expectedLeaseOwner != null
+                    && (!expectedLeaseOwner.equals(tx.leaseOwner())
+                            || expectedLeaseGeneration != tx.leaseGeneration())) {
+                return new CaptureProcessingResult(false, null, tx, false, false, false, false);
             }
             PaymentAttempt attempt = tx.attemptId() == null
                     ? null
