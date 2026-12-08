@@ -609,6 +609,8 @@ public class InventoryReservationService implements InventoryReservationPort {
         }
 
         UUID recoveredGroupId = UUID.randomUUID();
+        Instant recoveredExpiresAt =
+                originalGroup.expiresAt().isAfter(dbNow) ? originalGroup.expiresAt() : dbNow.plusSeconds(60);
         StockReservationGroup recoveredGroup = reservationRepository
                 .insertGroupIfAbsent(new StockReservationGroup(
                         recoveredGroupId,
@@ -617,7 +619,7 @@ public class InventoryReservationService implements InventoryReservationPort {
                         originalGroup.requestHash(),
                         orderId,
                         ReservationStatus.ALLOCATED,
-                        originalGroup.expiresAt(),
+                        recoveredExpiresAt,
                         dbNow,
                         dbNow,
                         dbNow))
@@ -670,7 +672,7 @@ public class InventoryReservationService implements InventoryReservationPort {
                     orig.inventoryId(),
                     orig.quantity(),
                     ReservationStatus.ALLOCATED,
-                    orig.expiresAt(),
+                    recoveredExpiresAt,
                     recoveredGroup.id() + ":" + orig.id(),
                     dbNow,
                     dbNow));
