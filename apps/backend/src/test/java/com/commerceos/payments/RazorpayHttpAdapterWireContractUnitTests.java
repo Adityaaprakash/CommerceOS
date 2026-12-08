@@ -60,7 +60,9 @@ class RazorpayHttpAdapterWireContractUnitTests {
                 Duration.ofSeconds(60),
                 5,
                 new PaymentProperties.RateLimitConfig(Duration.ofMinutes(1), 30, OutagePolicy.FAIL_CLOSED),
-                new PaymentProperties.RazorpayConfig(baseUrl, true, Duration.ofSeconds(2), Duration.ofMillis(350)));
+                new PaymentProperties.RazorpayConfig(baseUrl, true, Duration.ofSeconds(2), Duration.ofMillis(350)),
+                null,
+                null);
         adapter = new RazorpayPaymentProviderAdapter(props, objectMapper);
     }
 

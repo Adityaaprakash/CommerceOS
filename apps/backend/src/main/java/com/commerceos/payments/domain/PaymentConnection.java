@@ -24,6 +24,10 @@ public record PaymentConnection(
         String keyIdMasked,
         String encryptedCredentials,
         String encryptedWebhookSecret,
+        long webhookSecretVersion,
+        String previousEncryptedWebhookSecret,
+        Long previousWebhookSecretVersion,
+        Instant previousWebhookSecretExpiresAt,
         String encryptionKeyId,
         long credentialVersion,
         PaymentConnectionStatus status,
@@ -39,6 +43,50 @@ public record PaymentConnection(
     private static final Pattern SAFE_RZP_TEST_KEY = Pattern.compile("^rzp_test_[A-Za-z0-9]{6,55}$");
     private static final Pattern SAFE_RZP_LIVE_KEY = Pattern.compile("^rzp_live_[A-Za-z0-9]{6,55}$");
 
+    public PaymentConnection(
+            UUID id,
+            UUID tenantId,
+            String connectionRef,
+            PaymentProvider provider,
+            PaymentMode mode,
+            String externalAccountId,
+            String keyIdMasked,
+            String encryptedCredentials,
+            String encryptedWebhookSecret,
+            String encryptionKeyId,
+            long credentialVersion,
+            PaymentConnectionStatus status,
+            PaymentConnectionValidationStatus validationStatus,
+            Instant lastValidatedAt,
+            String lastValidationError,
+            long version,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(
+                id,
+                tenantId,
+                connectionRef,
+                provider,
+                mode,
+                externalAccountId,
+                keyIdMasked,
+                encryptedCredentials,
+                encryptedWebhookSecret,
+                credentialVersion,
+                null,
+                null,
+                null,
+                encryptionKeyId,
+                credentialVersion,
+                status,
+                validationStatus,
+                lastValidatedAt,
+                lastValidationError,
+                version,
+                createdAt,
+                updatedAt);
+    }
+
     public PaymentConnection {
         Objects.requireNonNull(id, "id must not be null");
         Objects.requireNonNull(tenantId, "tenantId must not be null");
@@ -51,8 +99,8 @@ public record PaymentConnection(
         if (connectionRef == null || !SAFE_CONNECTION_REF.matcher(connectionRef).matches()) {
             throw new IllegalArgumentException("Invalid connectionRef format");
         }
-        if (credentialVersion < 1 || version < 1) {
-            throw new IllegalArgumentException("credentialVersion and version must be >= 1");
+        if (credentialVersion < 1 || webhookSecretVersion < 1 || version < 1) {
+            throw new IllegalArgumentException("credentialVersion, webhookSecretVersion and version must be >= 1");
         }
     }
 

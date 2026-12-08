@@ -44,7 +44,9 @@ class PaymentDomainAndCryptoUnitTests {
                 5,
                 new PaymentProperties.RateLimitConfig(Duration.ofMinutes(1), 30, OutagePolicy.FAIL_CLOSED),
                 new PaymentProperties.RazorpayConfig(
-                        "https://api.razorpay.com", false, Duration.ofSeconds(5), Duration.ofSeconds(10)));
+                        "https://api.razorpay.com", false, Duration.ofSeconds(5), Duration.ofSeconds(10)),
+                null,
+                null);
         PaymentEnvelopeCryptoService v1Crypto =
                 new PaymentEnvelopeCryptoService(new EnvMasterKeyProvider(v1Props), objectMapper);
 
@@ -115,7 +117,9 @@ class PaymentDomainAndCryptoUnitTests {
                 5,
                 new PaymentProperties.RateLimitConfig(Duration.ofMinutes(1), 30, OutagePolicy.FAIL_CLOSED),
                 new PaymentProperties.RazorpayConfig(
-                        "https://api.razorpay.com", false, Duration.ofSeconds(5), Duration.ofSeconds(10)));
+                        "https://api.razorpay.com", false, Duration.ofSeconds(5), Duration.ofSeconds(10)),
+                null,
+                null);
         PaymentEnvelopeCryptoService v2Crypto =
                 new PaymentEnvelopeCryptoService(new EnvMasterKeyProvider(v2Props), objectMapper);
         PaymentCredentialsPayload legacyDecrypted = v2Crypto.decryptCredentials(
@@ -124,7 +128,7 @@ class PaymentDomainAndCryptoUnitTests {
 
         // Missing master KEK fails closed.
         PaymentProperties emptyProps =
-                new PaymentProperties("kek-v1", "", Map.of(), false, null, null, null, 5, null, null);
+                new PaymentProperties("kek-v1", "", Map.of(), false, null, null, null, 5, null, null, null, null);
         PaymentEnvelopeCryptoService emptyCrypto =
                 new PaymentEnvelopeCryptoService(new EnvMasterKeyProvider(emptyProps), objectMapper);
         assertThatThrownBy(() -> emptyCrypto.encryptCredentials(tenantA, connId, 1L, PaymentMode.TEST, payload))
@@ -147,7 +151,9 @@ class PaymentDomainAndCryptoUnitTests {
                 5,
                 new PaymentProperties.RateLimitConfig(Duration.ofMinutes(1), 30, OutagePolicy.FAIL_CLOSED),
                 new PaymentProperties.RazorpayConfig(
-                        "https://api.razorpay.com", false, Duration.ofSeconds(5), Duration.ofSeconds(10)));
+                        "https://api.razorpay.com", false, Duration.ofSeconds(5), Duration.ofSeconds(10)),
+                null,
+                null);
         assertThatThrownBy(() -> new PaymentStartupValidator(fakeEnabledProps, prodEnv).afterPropertiesSet())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("fake");
@@ -163,12 +169,14 @@ class PaymentDomainAndCryptoUnitTests {
                 5,
                 new PaymentProperties.RateLimitConfig(Duration.ofMinutes(1), 30, OutagePolicy.FAIL_CLOSED),
                 new PaymentProperties.RazorpayConfig(
-                        "http://localhost:9999", true, Duration.ofSeconds(5), Duration.ofSeconds(10)));
+                        "http://localhost:9999", true, Duration.ofSeconds(5), Duration.ofSeconds(10)),
+                null,
+                null);
         assertThatThrownBy(() -> new PaymentStartupValidator(customUrlProps, prodEnv).afterPropertiesSet())
                 .isInstanceOf(IllegalStateException.class);
 
         PaymentProperties missingKekProps =
-                new PaymentProperties("kek-v1", "", Map.of(), false, null, null, null, 5, null, null);
+                new PaymentProperties("kek-v1", "", Map.of(), false, null, null, null, 5, null, null, null, null);
         assertThatThrownBy(() -> new PaymentStartupValidator(missingKekProps, prodEnv).afterPropertiesSet())
                 .isInstanceOf(IllegalStateException.class);
 

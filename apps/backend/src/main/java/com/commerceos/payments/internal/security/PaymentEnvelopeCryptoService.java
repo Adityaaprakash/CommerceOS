@@ -44,9 +44,14 @@ public class PaymentEnvelopeCryptoService {
 
     public record EnvelopeCiphertext(String ciphertext, String encryptionKeyId) {}
 
+    public record WebhookSecretCandidate(String secret, long secretVersion) {}
+
+    public record WebhookSecretsBundle(WebhookSecretCandidate active, WebhookSecretCandidate previous) {}
+
     public enum SecretKind {
         CREDENTIALS,
-        WEBHOOK_SECRET
+        WEBHOOK_SECRET,
+        WEBHOOK_PAYLOAD
     }
 
     public EnvelopeCiphertext encryptCredentials(
@@ -91,25 +96,30 @@ public class PaymentEnvelopeCryptoService {
             PaymentMode mode,
             String encodedEnvelope,
             String encodedWebhookEnvelope) {
+        return decryptCredentials(
+                tenantId,
+                connectionId,
+                credentialVersion,
+                credentialVersion,
+                mode,
+                encodedEnvelope,
+                encodedWebhookEnvelope);
+    }
+
+    public PaymentCredentialsPayload decryptCredentials(
+            UUID tenantId,
+            UUID connectionId,
+            long credentialVersion,
+            long webhookSecretVersion,
+            PaymentMode mode,
+            String encodedEnvelope,
+            String encodedWebhookEnvelope) {
         byte[] plainBytes =
                 decryptBytes(tenantId, connectionId, credentialVersion, mode, SecretKind.CREDENTIALS, encodedEnvelope);
         try {
             StoredCredentialJson credJson = objectMapper.readValue(plainBytes, StoredCredentialJson.class);
-            String webhookSecret = null;
-            if (encodedWebhookEnvelope != null && !encodedWebhookEnvelope.isBlank()) {
-                byte[] wsBytes = decryptBytes(
-                        tenantId,
-                        connectionId,
-                        credentialVersion,
-                        mode,
-                        SecretKind.WEBHOOK_SECRET,
-                        encodedWebhookEnvelope);
-                try {
-                    webhookSecret = new String(wsBytes, StandardCharsets.UTF_8);
-                } finally {
-                    Arrays.fill(wsBytes, (byte) 0);
-                }
-            }
+            String webhookSecret = decryptWebhookSecretOrNull(
+                    tenantId, connectionId, webhookSecretVersion, mode, encodedWebhookEnvelope);
             return new PaymentCredentialsPayload(credJson.keyId(), credJson.keySecret(), webhookSecret);
         } catch (CommerceOsException ex) {
             throw ex;
@@ -118,6 +128,67 @@ public class PaymentEnvelopeCryptoService {
                     ApiErrorCode.AUTH_INFRASTRUCTURE_UNAVAILABLE, "Stored payment credentials could not be parsed.");
         } finally {
             Arrays.fill(plainBytes, (byte) 0);
+        }
+    }
+
+    public WebhookSecretsBundle decryptWebhookSecrets(
+            UUID tenantId,
+            UUID connectionId,
+            PaymentMode mode,
+            String encodedActive,
+            long activeVersion,
+            String encodedPrevious,
+            Long previousVersion) {
+        WebhookSecretCandidate active = null;
+        if (encodedActive != null && !encodedActive.isBlank()) {
+            String plain = decryptWebhookSecretOrNull(tenantId, connectionId, activeVersion, mode, encodedActive);
+            if (plain != null && !plain.isBlank()) {
+                active = new WebhookSecretCandidate(plain, activeVersion);
+            }
+        }
+        WebhookSecretCandidate previous = null;
+        if (encodedPrevious != null && !encodedPrevious.isBlank() && previousVersion != null) {
+            String plainPrev =
+                    decryptWebhookSecretOrNull(tenantId, connectionId, previousVersion, mode, encodedPrevious);
+            if (plainPrev != null && !plainPrev.isBlank()) {
+                previous = new WebhookSecretCandidate(plainPrev, previousVersion);
+            }
+        }
+        return new WebhookSecretsBundle(active, previous);
+    }
+
+    public EnvelopeCiphertext encryptWebhookPayload(
+            UUID tenantId, UUID webhookEventId, PaymentMode mode, String sanitizedJson) {
+        Objects.requireNonNull(sanitizedJson, "sanitizedJson must not be null");
+        byte[] bytes = sanitizedJson.getBytes(StandardCharsets.UTF_8);
+        try {
+            return encryptBytes(tenantId, webhookEventId, 1L, mode, SecretKind.WEBHOOK_PAYLOAD, bytes);
+        } finally {
+            Arrays.fill(bytes, (byte) 0);
+        }
+    }
+
+    public String decryptWebhookPayload(UUID tenantId, UUID webhookEventId, PaymentMode mode, String encodedEnvelope) {
+        byte[] plainBytes =
+                decryptBytes(tenantId, webhookEventId, 1L, mode, SecretKind.WEBHOOK_PAYLOAD, encodedEnvelope);
+        try {
+            return new String(plainBytes, StandardCharsets.UTF_8);
+        } finally {
+            Arrays.fill(plainBytes, (byte) 0);
+        }
+    }
+
+    private String decryptWebhookSecretOrNull(
+            UUID tenantId, UUID connectionId, long secretVersion, PaymentMode mode, String encodedWebhookEnvelope) {
+        if (encodedWebhookEnvelope == null || encodedWebhookEnvelope.isBlank()) {
+            return null;
+        }
+        byte[] wsBytes = decryptBytes(
+                tenantId, connectionId, secretVersion, mode, SecretKind.WEBHOOK_SECRET, encodedWebhookEnvelope);
+        try {
+            return new String(wsBytes, StandardCharsets.UTF_8);
+        } finally {
+            Arrays.fill(wsBytes, (byte) 0);
         }
     }
 

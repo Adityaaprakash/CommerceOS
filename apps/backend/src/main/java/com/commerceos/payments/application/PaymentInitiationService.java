@@ -642,6 +642,7 @@ public class PaymentInitiationService {
                 conn.tenantId(),
                 conn.id(),
                 conn.credentialVersion(),
+                conn.webhookSecretVersion(),
                 conn.mode(),
                 conn.encryptedCredentials(),
                 conn.encryptedWebhookSecret());

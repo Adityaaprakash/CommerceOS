@@ -26,10 +26,20 @@ public class PaymentConnectionJdbcRepository {
 
     private static final String COLUMNS = """
             id, tenant_id, connection_ref, provider, mode, external_account_id, key_id_masked,
-            encrypted_credentials, encrypted_webhook_secret, encryption_key_id,
-            credential_version, status, validation_status, last_validated_at,
-            last_validation_error, version, created_at, updated_at
+            encrypted_credentials, encrypted_webhook_secret, webhook_secret_version,
+            previous_encrypted_webhook_secret, previous_webhook_secret_version,
+            previous_webhook_secret_expires_at, encryption_key_id, credential_version, status,
+            validation_status, last_validated_at, last_validation_error, version, created_at, updated_at
             """;
+
+    public record ConnectionRoutingLookup(
+            UUID tenantId,
+            String tenantStatus,
+            UUID connectionId,
+            String connectionRef,
+            PaymentProvider provider,
+            PaymentMode mode,
+            PaymentConnectionStatus connectionStatus) {}
 
     private final JdbcClient jdbcClient;
     private final TenantTransactionExecutor tenantTxExecutor;
@@ -55,11 +65,15 @@ public class PaymentConnectionJdbcRepository {
                         INSERT INTO public.payment_connections (
                             id, tenant_id, connection_ref, provider, mode, external_account_id,
                             key_id_masked, encrypted_credentials, encrypted_webhook_secret,
+                            webhook_secret_version, previous_encrypted_webhook_secret,
+                            previous_webhook_secret_version, previous_webhook_secret_expires_at,
                             encryption_key_id, credential_version, status, validation_status,
                             last_validated_at, last_validation_error, version, created_at, updated_at
                         ) VALUES (
                             :id, :tenantId, :connectionRef, :provider, :mode, :externalAccountId,
                             :keyIdMasked, :encryptedCredentials, :encryptedWebhookSecret,
+                            :webhookSecretVersion, :previousEncryptedWebhookSecret,
+                            :previousWebhookSecretVersion, :previousWebhookSecretExpiresAt,
                             :encryptionKeyId, :credentialVersion, :status, :validationStatus,
                             :lastValidatedAt, :lastValidationError, :version, :createdAt, :updatedAt
                         )
@@ -73,6 +87,10 @@ public class PaymentConnectionJdbcRepository {
                 .param("keyIdMasked", c.keyIdMasked())
                 .param("encryptedCredentials", c.encryptedCredentials())
                 .param("encryptedWebhookSecret", c.encryptedWebhookSecret())
+                .param("webhookSecretVersion", c.webhookSecretVersion())
+                .param("previousEncryptedWebhookSecret", c.previousEncryptedWebhookSecret())
+                .param("previousWebhookSecretVersion", c.previousWebhookSecretVersion())
+                .param("previousWebhookSecretExpiresAt", toUtcOffset(c.previousWebhookSecretExpiresAt()))
                 .param("encryptionKeyId", c.encryptionKeyId())
                 .param("credentialVersion", c.credentialVersion())
                 .param("status", c.status().name())
@@ -95,6 +113,10 @@ public class PaymentConnectionJdbcRepository {
                             key_id_masked = :keyIdMasked,
                             encrypted_credentials = :encryptedCredentials,
                             encrypted_webhook_secret = :encryptedWebhookSecret,
+                            webhook_secret_version = :webhookSecretVersion,
+                            previous_encrypted_webhook_secret = :previousEncryptedWebhookSecret,
+                            previous_webhook_secret_version = :previousWebhookSecretVersion,
+                            previous_webhook_secret_expires_at = :previousWebhookSecretExpiresAt,
                             encryption_key_id = :encryptionKeyId,
                             credential_version = :credentialVersion,
                             status = :status,
@@ -111,6 +133,10 @@ public class PaymentConnectionJdbcRepository {
                 .param("keyIdMasked", updated.keyIdMasked())
                 .param("encryptedCredentials", updated.encryptedCredentials())
                 .param("encryptedWebhookSecret", updated.encryptedWebhookSecret())
+                .param("webhookSecretVersion", updated.webhookSecretVersion())
+                .param("previousEncryptedWebhookSecret", updated.previousEncryptedWebhookSecret())
+                .param("previousWebhookSecretVersion", updated.previousWebhookSecretVersion())
+                .param("previousWebhookSecretExpiresAt", toUtcOffset(updated.previousWebhookSecretExpiresAt()))
                 .param("encryptionKeyId", updated.encryptionKeyId())
                 .param("credentialVersion", updated.credentialVersion())
                 .param("status", updated.status().name())
@@ -240,6 +266,32 @@ public class PaymentConnectionJdbcRepository {
                 .list();
     }
 
+    /**
+     * Resolves unauthenticated webhook connectionRef strictly via the least-privilege
+     * {@code rls_lookup_owner SECURITY DEFINER} PostgreSQL function returning routing metadata only.
+     */
+    public Optional<ConnectionRoutingLookup> resolveRoutingByConnectionRef(String connectionRef) {
+        if (connectionRef == null || connectionRef.isBlank()) {
+            return Optional.empty();
+        }
+        return jdbcClient
+                .sql("""
+                        SELECT tenant_id, tenant_status, connection_id, connection_ref,
+                               provider, mode, connection_status
+                        FROM public.resolve_payment_connection_by_ref(:connectionRef)
+                        """)
+                .param("connectionRef", connectionRef.trim())
+                .query((rs, rowNum) -> new ConnectionRoutingLookup(
+                        rs.getObject("tenant_id", UUID.class),
+                        rs.getString("tenant_status"),
+                        rs.getObject("connection_id", UUID.class),
+                        rs.getString("connection_ref"),
+                        PaymentProvider.valueOf(rs.getString("provider")),
+                        PaymentMode.valueOf(rs.getString("mode")),
+                        PaymentConnectionStatus.valueOf(rs.getString("connection_status"))))
+                .optional();
+    }
+
     private static PaymentConnection mapRow(ResultSet rs) throws SQLException {
         return new PaymentConnection(
                 rs.getObject("id", UUID.class),
@@ -251,6 +303,10 @@ public class PaymentConnectionJdbcRepository {
                 rs.getString("key_id_masked"),
                 rs.getString("encrypted_credentials"),
                 rs.getString("encrypted_webhook_secret"),
+                rs.getLong("webhook_secret_version"),
+                rs.getString("previous_encrypted_webhook_secret"),
+                rs.getObject("previous_webhook_secret_version", Long.class),
+                toInstant(rs.getObject("previous_webhook_secret_expires_at", OffsetDateTime.class)),
                 rs.getString("encryption_key_id"),
                 rs.getLong("credential_version"),
                 PaymentConnectionStatus.valueOf(rs.getString("status")),

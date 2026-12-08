@@ -43,7 +43,8 @@ public class PaymentsSecurityConfigurer {
                                 HttpMethod.POST,
                                 "/api/v1/checkout/orders/*/payment-attempts",
                                 "/api/v1/payments/verify",
-                                "/api/v1/payments/callback/*")
+                                "/api/v1/payments/callback/*",
+                                "/api/v1/webhooks/commerce-payments/*")
                         .permitAll()
                         .requestMatchers(
                                 "/api/v1/merchant/integrations/payments", "/api/v1/merchant/integrations/payments/**")

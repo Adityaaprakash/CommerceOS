@@ -445,6 +445,7 @@ public class PaymentVerificationService {
                 tenantId,
                 connection.id(),
                 connection.credentialVersion(),
+                connection.webhookSecretVersion(),
                 connection.mode(),
                 connection.encryptedCredentials(),
                 connection.encryptedWebhookSecret());

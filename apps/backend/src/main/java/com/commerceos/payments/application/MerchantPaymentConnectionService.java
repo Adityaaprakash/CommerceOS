@@ -10,10 +10,12 @@ import com.commerceos.payments.domain.PaymentConnectionValidationStatus;
 import com.commerceos.payments.domain.PaymentCredentialsPayload;
 import com.commerceos.payments.domain.PaymentMode;
 import com.commerceos.payments.domain.PaymentProvider;
+import com.commerceos.payments.internal.config.PaymentProperties;
 import com.commerceos.payments.internal.persistence.PaymentAttemptJdbcRepository;
 import com.commerceos.payments.internal.persistence.PaymentConnectionJdbcRepository;
 import com.commerceos.payments.internal.security.PaymentEnvelopeCryptoService;
 import com.commerceos.payments.internal.security.PaymentEnvelopeCryptoService.EnvelopeCiphertext;
+import com.commerceos.payments.internal.security.PaymentEnvelopeCryptoService.WebhookSecretsBundle;
 import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.AuditResult;
@@ -26,6 +28,8 @@ import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import com.commerceos.tenancy.application.MembershipModels.AuthorizedMerchantWorkspace;
 import com.commerceos.tenancy.application.MerchantAuthorizationGuard;
 import com.commerceos.tenancy.application.WorkspacePermission;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
@@ -53,6 +57,7 @@ public class MerchantPaymentConnectionService {
     private final PaymentConnectionJdbcRepository connectionRepository;
     private final PaymentAttemptJdbcRepository attemptRepository;
     private final PaymentEnvelopeCryptoService cryptoService;
+    private final PaymentProperties properties;
     private final AuditRecorder auditRecorder;
     private final ObjectProvider<PaymentConnectionHealthValidator> healthValidatorProvider;
 
@@ -73,6 +78,7 @@ public class MerchantPaymentConnectionService {
             PaymentConnectionJdbcRepository connectionRepository,
             PaymentAttemptJdbcRepository attemptRepository,
             PaymentEnvelopeCryptoService cryptoService,
+            PaymentProperties properties,
             AuditRecorder auditRecorder,
             ObjectProvider<PaymentConnectionHealthValidator> healthValidatorProvider) {
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
@@ -81,6 +87,7 @@ public class MerchantPaymentConnectionService {
                 Objects.requireNonNull(connectionRepository, "connectionRepository must not be null");
         this.attemptRepository = Objects.requireNonNull(attemptRepository, "attemptRepository must not be null");
         this.cryptoService = Objects.requireNonNull(cryptoService, "cryptoService must not be null");
+        this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
         this.healthValidatorProvider =
                 Objects.requireNonNull(healthValidatorProvider, "healthValidatorProvider must not be null");
@@ -197,8 +204,7 @@ public class MerchantPaymentConnectionService {
             long nextVersion = current.version() + 1L;
             EnvelopeCiphertext credEnv = cryptoService.encryptCredentials(
                     tenantId, current.id(), nextCredVersion, current.mode(), credPayload);
-            EnvelopeCiphertext webhookEnv = cryptoService.encryptWebhookSecret(
-                    tenantId, current.id(), nextCredVersion, current.mode(), trimmedWebhookSecret);
+            WebhookRotationState whState = resolveWebhookRotationState(current, trimmedWebhookSecret, dbNow);
 
             PaymentConnection rotated = new PaymentConnection(
                     current.id(),
@@ -209,7 +215,11 @@ public class MerchantPaymentConnectionService {
                     trimmedAccount,
                     PaymentConnection.maskKeyId(trimmedKeyId),
                     credEnv.ciphertext(),
-                    webhookEnv != null ? webhookEnv.ciphertext() : current.encryptedWebhookSecret(),
+                    whState.activeEncrypted(),
+                    whState.activeVersion(),
+                    whState.prevEncrypted(),
+                    whState.prevVersion(),
+                    whState.prevExpiresAt(),
                     credEnv.encryptionKeyId(),
                     nextCredVersion,
                     current.status(),
@@ -227,6 +237,61 @@ public class MerchantPaymentConnectionService {
             return PaymentConnectionView.fromDomain(rotated);
         });
     }
+
+    private WebhookRotationState resolveWebhookRotationState(
+            PaymentConnection current, String incomingSecret, Instant dbNow) {
+        if (incomingSecret == null) {
+            return retainExistingPreviousIfActive(current, dbNow);
+        }
+        if (current.encryptedWebhookSecret() != null) {
+            WebhookSecretsBundle existing = cryptoService.decryptWebhookSecrets(
+                    current.tenantId(),
+                    current.id(),
+                    current.mode(),
+                    current.encryptedWebhookSecret(),
+                    current.webhookSecretVersion(),
+                    null,
+                    null);
+            if (existing.active() != null
+                    && MessageDigest.isEqual(
+                            existing.active().secret().getBytes(StandardCharsets.UTF_8),
+                            incomingSecret.getBytes(StandardCharsets.UTF_8))) {
+                return retainExistingPreviousIfActive(current, dbNow);
+            }
+            long nextWebhookVer = current.webhookSecretVersion() + 1L;
+            EnvelopeCiphertext newWhEnv = cryptoService.encryptWebhookSecret(
+                    current.tenantId(), current.id(), nextWebhookVer, current.mode(), incomingSecret);
+            return new WebhookRotationState(
+                    newWhEnv.ciphertext(),
+                    nextWebhookVer,
+                    current.encryptedWebhookSecret(),
+                    current.webhookSecretVersion(),
+                    dbNow.plus(properties.webhook().previousSecretGraceWindow()));
+        }
+        long nextWebhookVer = current.webhookSecretVersion() + 1L;
+        EnvelopeCiphertext newWhEnv = cryptoService.encryptWebhookSecret(
+                current.tenantId(), current.id(), nextWebhookVer, current.mode(), incomingSecret);
+        return new WebhookRotationState(newWhEnv.ciphertext(), nextWebhookVer, null, null, null);
+    }
+
+    private static WebhookRotationState retainExistingPreviousIfActive(PaymentConnection current, Instant dbNow) {
+        boolean prevValid = current.previousEncryptedWebhookSecret() != null
+                && current.previousWebhookSecretExpiresAt() != null
+                && current.previousWebhookSecretExpiresAt().isAfter(dbNow);
+        return new WebhookRotationState(
+                current.encryptedWebhookSecret(),
+                current.webhookSecretVersion(),
+                prevValid ? current.previousEncryptedWebhookSecret() : null,
+                prevValid ? current.previousWebhookSecretVersion() : null,
+                prevValid ? current.previousWebhookSecretExpiresAt() : null);
+    }
+
+    private record WebhookRotationState(
+            String activeEncrypted,
+            long activeVersion,
+            String prevEncrypted,
+            Long prevVersion,
+            Instant prevExpiresAt) {}
 
     public PaymentConnectionTestResponse testActiveConnection(
             AuthenticatedActor actor, UUID tenantId, PaymentMode mode) {
@@ -254,6 +319,7 @@ public class MerchantPaymentConnectionService {
                     tenantId,
                     conn.id(),
                     conn.credentialVersion(),
+                    conn.webhookSecretVersion(),
                     conn.mode(),
                     conn.encryptedCredentials(),
                     conn.encryptedWebhookSecret());
