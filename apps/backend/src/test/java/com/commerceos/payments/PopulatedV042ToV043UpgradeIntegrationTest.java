@@ -201,7 +201,7 @@ class PopulatedV042ToV043UpgradeIntegrationTest {
                         .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
                         .header("X-Tenant-Id", ALPHA_ID.toString())
                         .header("X-CSRF-Token", alphaOwner.csrfToken())
-                        .header("Idempotency-Key", "upg-collect-1")
+                        .header("Idempotency-Key", "col-11111111")
                         .cookie(alphaOwner.sessionCookie())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(Map.of(
@@ -222,7 +222,7 @@ class PopulatedV042ToV043UpgradeIntegrationTest {
                         .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
                         .header("X-Tenant-Id", ALPHA_ID.toString())
                         .header("X-CSRF-Token", alphaOwner.csrfToken())
-                        .header("Idempotency-Key", "upg-reconcile-1")
+                        .header("Idempotency-Key", "rec-11111111")
                         .cookie(alphaOwner.sessionCookie())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(Map.of(
@@ -241,7 +241,7 @@ class PopulatedV042ToV043UpgradeIntegrationTest {
                         .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
                         .header("X-Tenant-Id", ALPHA_ID.toString())
                         .header("X-CSRF-Token", alphaOwner.csrfToken())
-                        .header("Idempotency-Key", "upg-reconcile-1")
+                        .header("Idempotency-Key", "rec-11111111")
                         .cookie(alphaOwner.sessionCookie())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(Map.of(

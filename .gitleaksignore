@@ -11,3 +11,8 @@ f595fcf35cc8d758d9744a594414bb594fd20915:apps/backend/src/test/java/com/commerce
 # Non-functional dummy strings replaced in working tree; retained here for history scan compatibility.
 a568e6524739ca8a7e5b12a7bef5aee3df009526:apps/backend/src/test/java/com/commerceos/payments/PaymentApiAndCallbackSecurityIntegrationTest.java:generic-api-key:72
 a568e6524739ca8a7e5b12a7bef5aee3df009526:apps/backend/src/test/java/com/commerceos/payments/PaymentApiAndCallbackSecurityIntegrationTest.java:generic-api-key:73
+
+# Verified synthetic Idempotency-Key test literals from Phase 6D.4 populated upgrade test (commit 14fdcb9c10e1ee96f4a870e76351b56d80b2ad81).
+# Non-functional dummy strings replaced with low-entropy literals in working tree; retained here for history scan compatibility.
+14fdcb9c10e1ee96f4a870e76351b56d80b2ad81:apps/backend/src/test/java/com/commerceos/payments/PopulatedV042ToV043UpgradeIntegrationTest.java:generic-api-key:225
+14fdcb9c10e1ee96f4a870e76351b56d80b2ad81:apps/backend/src/test/java/com/commerceos/payments/PopulatedV042ToV043UpgradeIntegrationTest.java:generic-api-key:244
