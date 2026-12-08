@@ -20,6 +20,8 @@ public interface OrderPlacementPort {
 
     CreatedOrderDraft createPendingPrepaidOrder(CreateOrderCommand command);
 
+    CreatedOrderDraft createPendingCodOrderDraft(CreateOrderCommand command);
+
     Order finalizeOrderPlacement(FinalizeOrderCommand command);
 
     String deriveGuestOrderToken(UUID tenantId, UUID orderId, String idempotencyKeyHash);
@@ -97,6 +99,7 @@ public interface OrderPlacementPort {
             long discountPaise,
             long shippingPaise,
             long shippingDiscountPaise,
+            long codFeePaise,
             long taxablePaise,
             long cgstPaise,
             long sgstPaise,
@@ -107,7 +110,67 @@ public interface OrderPlacementPort {
             List<OrderLineSnapshotInput> lines,
             String actorId,
             ActorType actorType,
-            String correlationId) {}
+            String correlationId) {
+
+        public CreateOrderCommand(
+                UUID orderId,
+                UUID tenantId,
+                UUID customerId,
+                UUID quoteId,
+                UUID cartId,
+                UUID couponId,
+                boolean testOrder,
+                String guestAccessHash,
+                Instant guestAccessExpiresAt,
+                String contactSnapshotJson,
+                String addressSnapshotJson,
+                String policySnapshotJson,
+                long subtotalPaise,
+                long discountPaise,
+                long shippingPaise,
+                long shippingDiscountPaise,
+                long taxablePaise,
+                long cgstPaise,
+                long sgstPaise,
+                long utgstPaise,
+                long igstPaise,
+                long taxPaise,
+                long grandTotalPaise,
+                List<OrderLineSnapshotInput> lines,
+                String actorId,
+                ActorType actorType,
+                String correlationId) {
+            this(
+                    orderId,
+                    tenantId,
+                    customerId,
+                    quoteId,
+                    cartId,
+                    couponId,
+                    testOrder,
+                    guestAccessHash,
+                    guestAccessExpiresAt,
+                    contactSnapshotJson,
+                    addressSnapshotJson,
+                    policySnapshotJson,
+                    subtotalPaise,
+                    discountPaise,
+                    shippingPaise,
+                    shippingDiscountPaise,
+                    0L,
+                    taxablePaise,
+                    cgstPaise,
+                    sgstPaise,
+                    utgstPaise,
+                    igstPaise,
+                    taxPaise,
+                    grandTotalPaise,
+                    lines,
+                    actorId,
+                    actorType,
+                    correlationId);
+        }
+    }
 
     record CreatedOrderDraft(Order order, List<OrderItem> items, List<OrderItemAddon> addons, Instant dbNow) {}
 

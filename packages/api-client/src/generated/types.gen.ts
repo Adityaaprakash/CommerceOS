@@ -1459,6 +1459,8 @@ export type OrderPaymentSummaryResponse = {
 
 export type OrderPlacementResponse = {
   cgstPaise?: number;
+  codCollectionStatus?: "DUE" | "COLLECTED" | "RECONCILED" | "FAILED" | "RETURNED";
+  codFeePaise?: number;
   couponId?: string;
   currency?: string;
   discountPaise?: number;
@@ -1639,6 +1641,7 @@ export type PersonalDataExportResponse = {
 export type PlaceOrderRequest = {
   contactEmail?: string;
   contactPhone?: string;
+  paymentMethod?: "PREPAID" | "COD";
   quoteId: string;
 };
 

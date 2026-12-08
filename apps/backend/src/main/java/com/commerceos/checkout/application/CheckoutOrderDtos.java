@@ -1,10 +1,12 @@
 package com.commerceos.checkout.application;
 
+import com.commerceos.checkout.application.CheckoutShippingCalculationService.PaymentMethod;
 import com.commerceos.orders.application.OrderReadService.OrderDetailProjection;
 import com.commerceos.orders.domain.OrderAddonType;
 import com.commerceos.orders.domain.OrderOwnershipType;
 import com.commerceos.orders.domain.OrderPaymentMethod;
 import com.commerceos.orders.domain.OrderStatus;
+import com.commerceos.payments.domain.CodCollectionStatus;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -26,7 +28,14 @@ public final class CheckoutOrderDtos {
             String contactEmail,
 
             @Size(max = 24, message = "contactPhone cannot exceed 24 characters.")
-            String contactPhone) {}
+            String contactPhone,
+
+            PaymentMethod paymentMethod) {
+
+        public PlaceOrderRequest(UUID quoteId, String contactEmail, String contactPhone) {
+            this(quoteId, contactEmail, contactPhone, null);
+        }
+    }
 
     public record OrderSummaryAddonView(
             UUID addonId,
@@ -65,6 +74,7 @@ public final class CheckoutOrderDtos {
             long discountPaise,
             long shippingPaise,
             long shippingDiscountPaise,
+            long codFeePaise,
             long taxablePaise,
             long cgstPaise,
             long sgstPaise,
@@ -72,6 +82,7 @@ public final class CheckoutOrderDtos {
             long igstPaise,
             long taxPaise,
             long grandTotalPaise,
+            CodCollectionStatus codCollectionStatus,
             UUID couponId,
             Instant reservationExpiresAt,
             boolean idempotentReplay,
@@ -81,6 +92,14 @@ public final class CheckoutOrderDtos {
 
         public static OrderPlacementResponse fromProjection(
                 OrderDetailProjection detail, boolean idempotentReplay, boolean guestAccessGranted) {
+            return fromProjection(detail, idempotentReplay, guestAccessGranted, null);
+        }
+
+        public static OrderPlacementResponse fromProjection(
+                OrderDetailProjection detail,
+                boolean idempotentReplay,
+                boolean guestAccessGranted,
+                CodCollectionStatus codCollectionStatus) {
             var order = detail.order();
             List<OrderSummaryLineView> lineViews = detail.items().stream()
                     .map(item -> {
@@ -123,6 +142,7 @@ public final class CheckoutOrderDtos {
                     order.discountPaise(),
                     order.shippingPaise(),
                     order.shippingDiscountPaise(),
+                    order.codFeePaise(),
                     order.taxablePaise(),
                     order.cgstPaise(),
                     order.sgstPaise(),
@@ -130,6 +150,7 @@ public final class CheckoutOrderDtos {
                     order.igstPaise(),
                     order.taxPaise(),
                     order.grandTotalPaise(),
+                    codCollectionStatus,
                     order.couponId(),
                     order.reservationExpiresAt(),
                     idempotentReplay,

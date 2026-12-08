@@ -9,6 +9,9 @@ import com.commerceos.checkout.application.CouponEvaluator.CouponEvaluationResul
 import com.commerceos.checkout.application.PricingModels.PricingCommand;
 import com.commerceos.checkout.application.PricingModels.PricingDiscountInput;
 import com.commerceos.checkout.application.PricingModels.PricingLineCommand;
+import com.commerceos.checkout.domain.CodEligibilityPolicy;
+import com.commerceos.checkout.domain.CodEligibilityPolicy.CodEligibilityDecision;
+import com.commerceos.checkout.domain.CodEligibilityPolicy.CodLineInput;
 import com.commerceos.checkout.domain.CouponDiscountType;
 import com.commerceos.checkout.domain.PricingDomainModels.PricingCalculationMode;
 import com.commerceos.checkout.domain.PricingDomainModels.PricingResult;
@@ -198,9 +201,11 @@ public class CheckoutShippingCalculationService {
                     merchandise.finalPayableAmount().amountMinor(), netShipping, "/codOrderValue");
             Map<String, LineCatalogDetail> lineCatalogDetails = resolveLineCatalogDetails(tenantId, context);
             boolean storeCodEnabled = tenants.isCodEnabled(tenantId);
-            boolean codEligible = isCodEligible(storeCodEnabled, context, codBasis, lineCatalogDetails);
+            CodEligibilityDecision codDecision =
+                    evaluateCodEligibility(storeCodEnabled, context, codBasis, lineCatalogDetails);
+            boolean codEligible = codDecision.eligible();
             if (paymentMethod == PaymentMethod.COD && !codEligible) {
-                throw CommerceOsException.conflict("COD is not available for this checkout.");
+                throw CommerceOsException.conflict(codDecision.safeReason());
             }
             long codFee = paymentMethod == PaymentMethod.COD ? rules.codFeePaise() : 0;
             var shippingTax = ancillaryTaxes.calculate(merchandise, netShipping, rules.shippingTaxRuleId());
@@ -303,23 +308,28 @@ public class CheckoutShippingCalculationService {
         return details;
     }
 
-    private static boolean isCodEligible(
+    private static CodEligibilityDecision evaluateCodEligibility(
             boolean storeCodEnabled,
             CheckoutContext context,
             long codBasis,
             Map<String, LineCatalogDetail> lineCatalogDetails) {
         var rules = context.shippingRules();
-        return storeCodEnabled
-                && rules.codEnabled()
-                && (rules.codMinimumPaise() == null || codBasis >= rules.codMinimumPaise())
-                && (rules.codMaximumPaise() == null || codBasis <= rules.codMaximumPaise())
-                && (rules.allowCustomItems()
-                        || context.cart().lines().stream()
-                                .allMatch(line -> line.storedConfiguration().isEmpty()))
-                && context.cart().lines().stream().allMatch(line -> {
+        var codLines = context.cart().lines().stream()
+                .map(line -> {
                     LineCatalogDetail detail =
                             lineCatalogDetails.get(line.itemId().toString());
-                    return detail != null && detail.codAllowed();
-                });
+                    boolean productAllowed = detail != null && detail.codAllowed();
+                    boolean hasCustom = !line.storedConfiguration().isEmpty();
+                    return new CodLineInput(productAllowed, hasCustom);
+                })
+                .toList();
+        return CodEligibilityPolicy.evaluate(
+                storeCodEnabled,
+                rules.codEnabled(),
+                rules.codMinimumPaise(),
+                rules.codMaximumPaise(),
+                rules.allowCustomItems(),
+                codBasis,
+                codLines);
     }
 }

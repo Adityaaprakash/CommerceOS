@@ -9,7 +9,8 @@
             "tenancy :: application",
             "orders :: application",
             "orders :: domain",
-            "payments",
+            "payments :: application",
+            "payments :: domain",
             "fulfilment",
             "shared :: *"
         })

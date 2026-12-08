@@ -232,6 +232,82 @@ public record Order(
                 createdAt);
     }
 
+    public static Order createPendingCod(
+            UUID id,
+            UUID tenantId,
+            OrderNumber displayNumber,
+            UUID customerId,
+            UUID quoteId,
+            UUID cartId,
+            UUID couponId,
+            boolean testOrder,
+            String guestAccessHash,
+            Instant guestAccessExpiresAt,
+            String contactSnapshotJson,
+            String addressSnapshotJson,
+            String policySnapshotJson,
+            long subtotalPaise,
+            long discountPaise,
+            long shippingPaise,
+            long shippingDiscountPaise,
+            long codFeePaise,
+            long taxablePaise,
+            long cgstPaise,
+            long sgstPaise,
+            long utgstPaise,
+            long igstPaise,
+            long taxPaise,
+            long grandTotalPaise,
+            Instant createdAt) {
+        if (customerId == null && guestAccessHash == null) {
+            throw new IllegalArgumentException("COD order requires either customerId or guestAccessHash");
+        }
+        return new Order(
+                id,
+                tenantId,
+                displayNumber,
+                customerId,
+                quoteId,
+                cartId,
+                couponId,
+                null,
+                null,
+                null,
+                null,
+                OrderPaymentMethod.COD,
+                testOrder,
+                guestAccessHash,
+                guestAccessExpiresAt,
+                false,
+                contactSnapshotJson,
+                addressSnapshotJson,
+                policySnapshotJson,
+                "INR",
+                subtotalPaise,
+                discountPaise,
+                shippingPaise,
+                shippingDiscountPaise,
+                codFeePaise,
+                taxablePaise,
+                cgstPaise,
+                sgstPaise,
+                utgstPaise,
+                igstPaise,
+                taxPaise,
+                grandTotalPaise,
+                OrderStatus.PENDING_PAYMENT,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                1L,
+                createdAt,
+                createdAt);
+    }
+
     public Order attachReservations(
             UUID stockResGroupId, Instant reservationExpiresAt, UUID couponRedemptionId, Instant now) {
         Objects.requireNonNull(stockResGroupId, "stockResGroupId must not be null");

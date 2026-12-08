@@ -130,6 +130,15 @@ public class OrderPlacementService implements OrderPlacementPort {
 
     @Override
     public CreatedOrderDraft createPendingPrepaidOrder(CreateOrderCommand command) {
+        return createOrderDraft(command, false);
+    }
+
+    @Override
+    public CreatedOrderDraft createPendingCodOrderDraft(CreateOrderCommand command) {
+        return createOrderDraft(command, true);
+    }
+
+    private CreatedOrderDraft createOrderDraft(CreateOrderCommand command, boolean codOrder) {
         Objects.requireNonNull(command, "command must not be null");
         UUID tenantId = Objects.requireNonNull(command.tenantId(), "tenantId must not be null");
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
@@ -142,32 +151,60 @@ public class OrderPlacementService implements OrderPlacementPort {
         OrderNumber displayNumber = sequenceRepository.nextOrderDisplayNumber(tenantId, fiscalYear, dbNow);
 
         UUID orderId = command.orderId() != null ? command.orderId() : UUID.randomUUID();
-        Order order = Order.createPendingPrepaid(
-                orderId,
-                tenantId,
-                displayNumber,
-                command.customerId(),
-                command.quoteId(),
-                command.cartId(),
-                command.couponId(),
-                command.testOrder(),
-                command.guestAccessHash(),
-                command.guestAccessExpiresAt(),
-                command.contactSnapshotJson(),
-                command.addressSnapshotJson(),
-                command.policySnapshotJson(),
-                command.subtotalPaise(),
-                command.discountPaise(),
-                command.shippingPaise(),
-                command.shippingDiscountPaise(),
-                command.taxablePaise(),
-                command.cgstPaise(),
-                command.sgstPaise(),
-                command.utgstPaise(),
-                command.igstPaise(),
-                command.taxPaise(),
-                command.grandTotalPaise(),
-                dbNow);
+        Order order = codOrder
+                ? Order.createPendingCod(
+                        orderId,
+                        tenantId,
+                        displayNumber,
+                        command.customerId(),
+                        command.quoteId(),
+                        command.cartId(),
+                        command.couponId(),
+                        command.testOrder(),
+                        command.guestAccessHash(),
+                        command.guestAccessExpiresAt(),
+                        command.contactSnapshotJson(),
+                        command.addressSnapshotJson(),
+                        command.policySnapshotJson(),
+                        command.subtotalPaise(),
+                        command.discountPaise(),
+                        command.shippingPaise(),
+                        command.shippingDiscountPaise(),
+                        command.codFeePaise(),
+                        command.taxablePaise(),
+                        command.cgstPaise(),
+                        command.sgstPaise(),
+                        command.utgstPaise(),
+                        command.igstPaise(),
+                        command.taxPaise(),
+                        command.grandTotalPaise(),
+                        dbNow)
+                : Order.createPendingPrepaid(
+                        orderId,
+                        tenantId,
+                        displayNumber,
+                        command.customerId(),
+                        command.quoteId(),
+                        command.cartId(),
+                        command.couponId(),
+                        command.testOrder(),
+                        command.guestAccessHash(),
+                        command.guestAccessExpiresAt(),
+                        command.contactSnapshotJson(),
+                        command.addressSnapshotJson(),
+                        command.policySnapshotJson(),
+                        command.subtotalPaise(),
+                        command.discountPaise(),
+                        command.shippingPaise(),
+                        command.shippingDiscountPaise(),
+                        command.taxablePaise(),
+                        command.cgstPaise(),
+                        command.sgstPaise(),
+                        command.utgstPaise(),
+                        command.igstPaise(),
+                        command.taxPaise(),
+                        command.grandTotalPaise(),
+                        dbNow);
 
         List<OrderItem> items = new ArrayList<>(command.lines().size());
         List<OrderItemAddon> addons = new ArrayList<>();
@@ -178,17 +215,19 @@ public class OrderPlacementService implements OrderPlacementPort {
         if (!addons.isEmpty()) {
             orderRepository.insertOrderItemAddons(tenantId, addons);
         }
-        orderRepository.insertStatusHistory(new OrderStatusHistoryEntry(
-                UUID.randomUUID(),
-                tenantId,
-                order.id(),
-                null,
-                OrderStatus.PENDING_PAYMENT,
-                command.actorId(),
-                command.actorType(),
-                "Prepaid order placed from validated checkout quote",
-                dbNow,
-                command.correlationId()));
+        if (!codOrder) {
+            orderRepository.insertStatusHistory(new OrderStatusHistoryEntry(
+                    UUID.randomUUID(),
+                    tenantId,
+                    order.id(),
+                    null,
+                    OrderStatus.PENDING_PAYMENT,
+                    command.actorId(),
+                    command.actorType(),
+                    "Prepaid order placed from validated checkout quote",
+                    dbNow,
+                    command.correlationId()));
+        }
 
         return new CreatedOrderDraft(order, List.copyOf(items), List.copyOf(addons), dbNow);
     }

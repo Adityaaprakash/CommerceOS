@@ -3654,6 +3654,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "codCollectionStatus": {
+            "enum": ["DUE", "COLLECTED", "RECONCILED", "FAILED", "RETURNED"],
+            "type": "string"
+          },
+          "codFeePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
           "couponId": {
             "format": "uuid",
             "type": "string"
@@ -4205,6 +4213,10 @@
           "contactPhone": {
             "maxLength": 24,
             "minLength": 0,
+            "type": "string"
+          },
+          "paymentMethod": {
+            "enum": ["PREPAID", "COD"],
             "type": "string"
           },
           "quoteId": {

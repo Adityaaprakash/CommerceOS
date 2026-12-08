@@ -2,18 +2,31 @@ package com.commerceos.orders.application;
 
 import com.commerceos.orders.domain.Order;
 import com.commerceos.shared.audit.ActorType;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
  * Authoritative commercial order confirmation and ADR-011 late-capture recovery port exported by
- * {@code orders} for {@code payments}.
+ * {@code orders} for {@code payments} and {@code checkout}.
  */
 public interface OrderConfirmationPort {
 
     OrderCaptureConfirmationOutcome confirmActiveOrRecoverLateCapture(OrderCaptureConfirmationCommand command);
 
+    Order confirmCodOrder(CodOrderConfirmationCommand command);
+
     void markOrderPaymentException(
             UUID tenantId, UUID orderId, String reason, ActorType actorType, String actorId, String correlationId);
+
+    record CodOrderConfirmationCommand(
+            UUID tenantId,
+            UUID orderId,
+            UUID stockReservationGroupId,
+            Instant reservationExpiresAt,
+            UUID couponRedemptionId,
+            ActorType actorType,
+            String actorId,
+            String correlationId) {}
 
     record OrderCaptureConfirmationCommand(
             UUID tenantId,

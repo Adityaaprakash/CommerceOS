@@ -466,11 +466,11 @@ class CheckoutAtomicOrderOrchestrationIntegrationTest {
                 req("198.51.100.6"),
                 new MockHttpServletResponse());
 
-        // COD quote must fail cleanly prior to any side effects in Phase 6A
-        var codQuote = quoteService.createQuote(
+        // Attempting payment-method substitution on a PREPAID quote must fail cleanly prior to any side effects
+        var prepaidQuote = quoteService.createQuote(
                 shopper,
                 store.tenantId(),
-                new CreateCheckoutQuoteRequest(cart.version(), addr.id(), null, PaymentMethod.COD),
+                new CreateCheckoutQuoteRequest(cart.version(), addr.id(), null, PaymentMethod.PREPAID),
                 req("198.51.100.6"),
                 new MockHttpServletResponse());
         assertThatThrownBy(() -> checkoutOrderService.placeOrder(
@@ -478,16 +478,10 @@ class CheckoutAtomicOrderOrchestrationIntegrationTest {
                         store.tenantId(),
                         null,
                         "cod-rejected-key-1",
-                        new PlaceOrderRequest(codQuote.quoteId(), null, null)))
+                        new PlaceOrderRequest(prepaidQuote.quoteId(), null, null, PaymentMethod.COD)))
                 .isInstanceOf(CommerceOsException.class);
 
         // Place PREPAID order, then expire stock + coupon holds and confirm immutable order snapshots remain intact
-        var prepaidQuote = quoteService.createQuote(
-                shopper,
-                store.tenantId(),
-                new CreateCheckoutQuoteRequest(cart.version(), addr.id(), null, PaymentMethod.PREPAID),
-                req("198.51.100.6"),
-                new MockHttpServletResponse());
         OrderPlacementExecution placed = checkoutOrderService.placeOrder(
                 shopper,
                 store.tenantId(),

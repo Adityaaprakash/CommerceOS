@@ -2,6 +2,7 @@ package com.commerceos.checkout.application;
 
 import com.commerceos.checkout.domain.CheckoutQuoteSnapshot;
 import com.commerceos.checkout.domain.CheckoutQuoteSnapshot.QuoteLineSnapshot;
+import com.commerceos.checkout.domain.CheckoutQuoteSnapshot.QuotePaymentMethod;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
@@ -27,6 +28,7 @@ final class CheckoutQuoteDeltaPolicy {
 
         List<FieldViolation> violations = new ArrayList<>();
         compareTotals(quoted, fresh, violations);
+        comparePayment(quoted, fresh, violations);
         compareOriginAndShipping(quoted, fresh, violations);
         compareCoupon(quoted, fresh, violations);
         compareLines(quoted.lines(), fresh.lines(), violations);
@@ -80,6 +82,25 @@ final class CheckoutQuoteDeltaPolicy {
                 "COD payable",
                 qt.codPayablePaise(),
                 ft.codPayablePaise());
+    }
+
+    private static void comparePayment(
+            CheckoutQuoteSnapshot quoted, CheckoutQuoteSnapshot fresh, List<FieldViolation> violations) {
+        var qp = quoted.payment();
+        var fp = fresh.payment();
+        if (qp.paymentMethod() != fp.paymentMethod()) {
+            violations.add(new FieldViolation(
+                    "/paymentMethod", "Payment method changed since quote creation.", "PAYMENT_METHOD_CHANGED"));
+        }
+        addAmountDelta(violations, "/codFeePaise", "PAYMENT_CHANGED", "COD fee", qp.codFeePaise(), fp.codFeePaise());
+        if (qp.paymentMethod() == QuotePaymentMethod.COD && !fp.codEligible()) {
+            violations.add(new FieldViolation(
+                    "/paymentMethod", "Cash on Delivery is no longer eligible for this checkout.", "COD_NOT_ELIGIBLE"));
+        }
+        if (!Objects.equals(qp.configuredCodTaxRuleId(), fp.configuredCodTaxRuleId())) {
+            violations.add(
+                    new FieldViolation("/codTaxRule", "COD tax rule changed since quote creation.", "TAX_CHANGED"));
+        }
     }
 
     private static void compareOriginAndShipping(

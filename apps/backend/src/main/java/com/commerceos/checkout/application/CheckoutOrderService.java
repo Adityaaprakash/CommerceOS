@@ -11,6 +11,7 @@ import com.commerceos.checkout.application.CheckoutQuoteValidator.ValidatedCheck
 import com.commerceos.checkout.application.CheckoutShippingCalculationService.PaymentMethod;
 import com.commerceos.checkout.application.CheckoutShippingCalculationService.ShippingCalculation;
 import com.commerceos.checkout.application.CouponReservationPort.CouponReservationResult;
+import com.commerceos.checkout.application.CouponReservationPort.RedeemCouponCommand;
 import com.commerceos.checkout.application.CouponReservationPort.ReserveCouponCommand;
 import com.commerceos.checkout.application.PricingModels.PricingCommand;
 import com.commerceos.checkout.application.PricingModels.PricingDiscountInput;
@@ -29,9 +30,12 @@ import com.commerceos.customers.application.CustomerReadFacade.AddressSnapshotDa
 import com.commerceos.customers.application.CustomerReadFacade.ContactSnapshotData;
 import com.commerceos.customers.application.CustomerReadFacade.CustomerCheckoutSummary;
 import com.commerceos.inventory.application.InventoryReservationPort;
+import com.commerceos.inventory.application.InventoryReservationPort.AllocateReservationCommand;
 import com.commerceos.inventory.application.InventoryReservationPort.ReservationConfiguredLineInput;
 import com.commerceos.inventory.application.InventoryReservationPort.ReservationResult;
 import com.commerceos.inventory.application.InventoryReservationPort.ReserveStockCommand;
+import com.commerceos.orders.application.OrderConfirmationPort;
+import com.commerceos.orders.application.OrderConfirmationPort.CodOrderConfirmationCommand;
 import com.commerceos.orders.application.OrderIdempotencyPort;
 import com.commerceos.orders.application.OrderIdempotencyPort.IdempotencyBeginOutcome;
 import com.commerceos.orders.application.OrderPlacementPort;
@@ -46,6 +50,11 @@ import com.commerceos.orders.application.OrderReadService.OrderDetailProjection;
 import com.commerceos.orders.domain.Order;
 import com.commerceos.orders.domain.OrderAddonType;
 import com.commerceos.orders.domain.OrderOwnershipType;
+import com.commerceos.orders.domain.OrderPaymentMethod;
+import com.commerceos.payments.application.CodCollectionPort;
+import com.commerceos.payments.application.CodCollectionPort.CodCollectionView;
+import com.commerceos.payments.application.CodCollectionPort.CreateDueCodCollectionCommand;
+import com.commerceos.payments.domain.CodCollectionStatus;
 import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
@@ -99,6 +108,8 @@ public class CheckoutOrderService {
     private final CouponReservationPort couponReservationPort;
     private final InventoryReservationPort inventoryReservationPort;
     private final OrderPlacementPort orderPlacementPort;
+    private final OrderConfirmationPort orderConfirmationPort;
+    private final CodCollectionPort codCollectionPort;
     private final OrderIdempotencyPort orderIdempotencyPort;
     private final OrderReadService orderReadService;
     private final CheckoutCursorCodec cursorCodec;
@@ -117,6 +128,8 @@ public class CheckoutOrderService {
             CouponReservationPort couponReservationPort,
             InventoryReservationPort inventoryReservationPort,
             OrderPlacementPort orderPlacementPort,
+            OrderConfirmationPort orderConfirmationPort,
+            CodCollectionPort codCollectionPort,
             OrderIdempotencyPort orderIdempotencyPort,
             OrderReadService orderReadService,
             CheckoutCursorCodec cursorCodec,
@@ -137,6 +150,9 @@ public class CheckoutOrderService {
         this.inventoryReservationPort =
                 Objects.requireNonNull(inventoryReservationPort, "inventoryReservationPort must not be null");
         this.orderPlacementPort = Objects.requireNonNull(orderPlacementPort, "orderPlacementPort must not be null");
+        this.orderConfirmationPort =
+                Objects.requireNonNull(orderConfirmationPort, "orderConfirmationPort must not be null");
+        this.codCollectionPort = Objects.requireNonNull(codCollectionPort, "codCollectionPort must not be null");
         this.orderIdempotencyPort =
                 Objects.requireNonNull(orderIdempotencyPort, "orderIdempotencyPort must not be null");
         this.orderReadService = Objects.requireNonNull(orderReadService, "orderReadService must not be null");
@@ -226,7 +242,8 @@ public class CheckoutOrderService {
                 }
             }
             OrderDetailProjection detail = orderReadService.getOrderDetail(tenantId, orderId);
-            return OrderPlacementResponse.fromProjection(detail, false, shopperId == null);
+            CodCollectionStatus codStatus = resolveCodCollectionStatus(tenantId, detail.order());
+            return OrderPlacementResponse.fromProjection(detail, false, shopperId == null, codStatus);
         });
     }
 
@@ -266,6 +283,7 @@ public class CheckoutOrderService {
                                 guestCartTokenHash,
                                 keyHash,
                                 request.quoteId(),
+                                request.paymentMethod(),
                                 emailHint,
                                 phoneHint));
             } catch (ConcurrencyFailureException ex) {
@@ -285,6 +303,7 @@ public class CheckoutOrderService {
             String guestCartTokenHash,
             String keyHash,
             UUID quoteId,
+            PaymentMethod requestedPaymentMethod,
             String emailHint,
             String phoneHint) {
         TenantRecord tenant = tenantDirectory
@@ -295,7 +314,8 @@ public class CheckoutOrderService {
         CustomerCheckoutSummary customer = resolveCustomerLocked(tenantId, shopperId);
         String actorScope = customer != null ? "customer:" + customer.customerId() : "guest:" + guestCartTokenHash;
         String requestHash = sha256Hex("v1|" + OPERATION_CREATE_ORDER + "|" + tenantId + "|" + actorScope + "|"
-                + quoteId + "|" + (emailHint == null ? "" : emailHint) + "|" + (phoneHint == null ? "" : phoneHint));
+                + quoteId + "|" + (requestedPaymentMethod == null ? "" : requestedPaymentMethod.name()) + "|"
+                + (emailHint == null ? "" : emailHint) + "|" + (phoneHint == null ? "" : phoneHint));
 
         orderIdempotencyPort.acquireOperationLock(tenantId, actorScope, OPERATION_CREATE_ORDER, keyHash);
         Instant dbNow = orderReadService.dbClockNow(tenantId);
@@ -318,6 +338,7 @@ public class CheckoutOrderService {
                 guestCartTokenHash,
                 keyHash,
                 quoteId,
+                requestedPaymentMethod,
                 emailHint,
                 phoneHint,
                 customer,
@@ -333,6 +354,7 @@ public class CheckoutOrderService {
             String guestCartTokenHash,
             String keyHash,
             UUID quoteId,
+            PaymentMethod requestedPaymentMethod,
             String emailHint,
             String phoneHint,
             CustomerCheckoutSummary customer,
@@ -345,13 +367,21 @@ public class CheckoutOrderService {
             throw CommerceOsException.conflict("Checkout quote has already been consumed by an existing order.");
         }
         CheckoutQuoteSnapshot quotedSnapshot = validated.snapshot();
-        if (quotedSnapshot.payment().paymentMethod() == QuotePaymentMethod.COD) {
-            throw CommerceOsException.conflict(
-                    "Cash on Delivery order placement is deferred until Phase 6D COD collection ledger activation.");
+        QuotePaymentMethod quotedMethod = quotedSnapshot.payment().paymentMethod();
+        if (requestedPaymentMethod != null && !requestedPaymentMethod.name().equals(quotedMethod.name())) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.QUOTE_CHANGED,
+                    "Requested payment method does not match the checkout quote.",
+                    List.of(new FieldViolation(
+                            "/paymentMethod",
+                            "Payment method does not match the checkout quote.",
+                            "PAYMENT_METHOD_MISMATCH")));
         }
 
+        PaymentMethod authoritativeMethod =
+                quotedMethod == QuotePaymentMethod.COD ? PaymentMethod.COD : PaymentMethod.PREPAID;
         ShippingCalculation freshCalc =
-                recalculateAuthoritatively(tenantId, shopperId, rawGuestCartToken, quotedSnapshot);
+                recalculateAuthoritatively(tenantId, shopperId, rawGuestCartToken, quotedSnapshot, authoritativeMethod);
         CheckoutQuoteSnapshot freshSnapshot = CheckoutQuoteSnapshotFactory.fromCalculation(
                 quoteId,
                 quotedSnapshot.keyId(),
@@ -375,7 +405,7 @@ public class CheckoutOrderService {
         String actorId = customer != null ? customer.customerId().toString() : actorScope;
         String correlationId = MDC.get("correlationId");
 
-        CreatedOrderDraft draft = orderPlacementPort.createPendingPrepaidOrder(buildCreateOrderCommand(
+        CreateOrderCommand createCmd = buildCreateOrderCommand(
                 orderId,
                 tenantId,
                 customer,
@@ -387,13 +417,68 @@ public class CheckoutOrderService {
                 guestAccessExpiresAt,
                 actorId,
                 actorType,
-                correlationId));
+                correlationId);
 
+        CodCollectionStatus codStatus = null;
+        Instant cartConvertedAt;
+        if (quotedMethod == QuotePaymentMethod.PREPAID) {
+            cartConvertedAt = placePrepaidOrder(
+                    tenantId,
+                    orderId,
+                    customer,
+                    freshCalc,
+                    freshSnapshot,
+                    createCmd,
+                    actorType,
+                    actorId,
+                    correlationId);
+        } else {
+            Order confirmed = placeCodOrder(
+                    tenantId,
+                    orderId,
+                    customer,
+                    freshCalc,
+                    freshSnapshot,
+                    createCmd,
+                    actorType,
+                    actorId,
+                    correlationId);
+            CodCollectionView codCollection = codCollectionPort.createDueCollection(new CreateDueCodCollectionCommand(
+                    tenantId,
+                    orderId,
+                    confirmed.grandTotalPaise(),
+                    confirmed.currency(),
+                    actorType,
+                    actorId,
+                    correlationId));
+            codStatus = codCollection.status();
+            cartConvertedAt = confirmed.updatedAt();
+        }
+
+        cartRepository.markConverted(tenantId, validated.cartId(), cartConvertedAt);
+        orderIdempotencyPort.markCompleted(tenantId, idempotencyRecordId, orderId, cartConvertedAt);
+
+        OrderDetailProjection detail = orderReadService.getOrderDetail(tenantId, orderId);
+        OrderPlacementResponse response =
+                OrderPlacementResponse.fromProjection(detail, false, rawGuestOrderToken != null, codStatus);
+        return new OrderPlacementExecution(response, rawGuestOrderToken, customer == null);
+    }
+
+    private Instant placePrepaidOrder(
+            UUID tenantId,
+            UUID orderId,
+            CustomerCheckoutSummary customer,
+            ShippingCalculation freshCalc,
+            CheckoutQuoteSnapshot freshSnapshot,
+            CreateOrderCommand createCmd,
+            ActorType actorType,
+            String actorId,
+            String correlationId) {
+        CreatedOrderDraft draft = orderPlacementPort.createPendingPrepaidOrder(createCmd);
         CouponReservationResult couponReservation =
                 reserveCouponIfPresent(tenantId, orderId, customer, freshSnapshot, freshCalc, actorType, actorId);
         ReservationResult stockReservation =
                 reserveStock(tenantId, orderId, freshCalc, draft, ActorType.SYSTEM, "checkout:" + orderId);
-
         orderPlacementPort.finalizeOrderPlacement(new FinalizeOrderCommand(
                 tenantId,
                 orderId,
@@ -403,14 +488,50 @@ public class CheckoutOrderService {
                 actorId,
                 actorType,
                 correlationId));
+        return draft.dbNow();
+    }
 
-        cartRepository.markConverted(tenantId, validated.cartId(), draft.dbNow());
-        orderIdempotencyPort.markCompleted(tenantId, idempotencyRecordId, orderId, draft.dbNow());
-
-        OrderDetailProjection detail = orderReadService.getOrderDetail(tenantId, orderId);
-        OrderPlacementResponse response =
-                OrderPlacementResponse.fromProjection(detail, false, rawGuestOrderToken != null);
-        return new OrderPlacementExecution(response, rawGuestOrderToken, customer == null);
+    private Order placeCodOrder(
+            UUID tenantId,
+            UUID orderId,
+            CustomerCheckoutSummary customer,
+            ShippingCalculation freshCalc,
+            CheckoutQuoteSnapshot freshSnapshot,
+            CreateOrderCommand createCmd,
+            ActorType actorType,
+            String actorId,
+            String correlationId) {
+        CreatedOrderDraft draft = orderPlacementPort.createPendingCodOrderDraft(createCmd);
+        CouponReservationResult couponReservation =
+                reserveCouponIfPresent(tenantId, orderId, customer, freshSnapshot, freshCalc, actorType, actorId);
+        ReservationResult stockReservation =
+                reserveStock(tenantId, orderId, freshCalc, draft, ActorType.SYSTEM, "checkout:" + orderId);
+        inventoryReservationPort.allocate(new AllocateReservationCommand(
+                tenantId,
+                stockReservation.reservationId(),
+                "order:" + orderId + ":stock:allocate",
+                orderId,
+                ActorType.SYSTEM,
+                "checkout:" + orderId,
+                "COD atomic order confirmation allocation"));
+        if (couponReservation != null) {
+            couponReservationPort.redeem(new RedeemCouponCommand(
+                    tenantId,
+                    couponReservation.reservationId(),
+                    orderId,
+                    ActorType.SYSTEM,
+                    "checkout:" + orderId,
+                    "COD atomic order confirmation coupon redemption"));
+        }
+        return orderConfirmationPort.confirmCodOrder(new CodOrderConfirmationCommand(
+                tenantId,
+                orderId,
+                stockReservation.reservationId(),
+                stockReservation.expiresAt(),
+                couponReservation != null ? couponReservation.reservationId() : null,
+                actorType,
+                actorId,
+                correlationId));
     }
 
     private OrderPlacementExecution buildReplayResult(
@@ -428,12 +549,28 @@ public class CheckoutOrderService {
         }
         String rawGuestToken =
                 customer == null ? orderPlacementPort.deriveGuestOrderToken(tenantId, orderId, keyHash) : null;
-        OrderPlacementResponse response = OrderPlacementResponse.fromProjection(detail, true, rawGuestToken != null);
+        CodCollectionStatus codStatus = resolveCodCollectionStatus(tenantId, order);
+        OrderPlacementResponse response =
+                OrderPlacementResponse.fromProjection(detail, true, rawGuestToken != null, codStatus);
         return new OrderPlacementExecution(response, rawGuestToken, customer == null);
     }
 
+    private CodCollectionStatus resolveCodCollectionStatus(UUID tenantId, Order order) {
+        if (order.paymentMethod() != OrderPaymentMethod.COD) {
+            return null;
+        }
+        return codCollectionPort
+                .findByOrderId(tenantId, order.id())
+                .map(CodCollectionView::status)
+                .orElse(null);
+    }
+
     private ShippingCalculation recalculateAuthoritatively(
-            UUID tenantId, UUID shopperId, String rawGuestCartToken, CheckoutQuoteSnapshot quotedSnapshot) {
+            UUID tenantId,
+            UUID shopperId,
+            String rawGuestCartToken,
+            CheckoutQuoteSnapshot quotedSnapshot,
+            PaymentMethod authoritativeMethod) {
         try {
             var addr = quotedSnapshot.deliveryAddress();
             AddressSnapshotData addressData = shopperId == null
@@ -457,16 +594,19 @@ public class CheckoutOrderService {
                     quotedSnapshot.identity().cartVersion(),
                     addr.addressId(),
                     addressData,
-                    PaymentMethod.PREPAID);
+                    authoritativeMethod);
         } catch (CommerceOsException ex) {
             if (ex.errorCode() == ApiErrorCode.QUOTE_CHANGED || ex.errorCode() == ApiErrorCode.QUOTE_EXPIRED) {
                 throw ex;
             }
             if (ex.errorCode() == ApiErrorCode.CONFLICT || ex.errorCode() == ApiErrorCode.NOT_FOUND) {
+                String pointer = authoritativeMethod == PaymentMethod.COD ? "/paymentMethod" : "/quote";
+                String vCode =
+                        authoritativeMethod == PaymentMethod.COD ? "COD_NOT_ELIGIBLE" : "QUOTE_REVALIDATION_FAILED";
                 throw CommerceOsException.of(
                         ApiErrorCode.QUOTE_CHANGED,
                         ex.safeDetail(),
-                        List.of(new FieldViolation("/quote", ex.safeDetail(), "QUOTE_REVALIDATION_FAILED")));
+                        List.of(new FieldViolation(pointer, ex.safeDetail(), vCode)));
             }
             throw ex;
         }
@@ -591,6 +731,7 @@ public class CheckoutOrderService {
                 snapshot.totals().totalMerchandiseDiscountPaise(),
                 snapshot.shipping().shippingBeforeDiscountPaise(),
                 snapshot.shipping().shippingDiscountPaise(),
+                snapshot.payment().codFeePaise(),
                 snapshot.totals().aggregateTaxablePaise(),
                 snapshot.totals().cgstPaise(),
                 snapshot.totals().sgstPaise(),
@@ -786,6 +927,12 @@ public class CheckoutOrderService {
                 "shippingTaxRuleVersion",
                 snapshot.shipping().appliedShippingTaxRule() != null
                         ? snapshot.shipping().appliedShippingTaxRule().version()
+                        : null);
+        map.put("codTaxRuleId", snapshot.payment().configuredCodTaxRuleId());
+        map.put(
+                "codTaxRuleVersion",
+                snapshot.payment().appliedCodTaxRule() != null
+                        ? snapshot.payment().appliedCodTaxRule().version()
                         : null);
         map.put("taxPolicyVersion", snapshot.taxContext().taxPolicyVersion());
         map.put("supplyType", snapshot.taxContext().supplyType().name());

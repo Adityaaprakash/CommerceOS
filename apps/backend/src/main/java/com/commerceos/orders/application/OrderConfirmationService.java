@@ -13,6 +13,7 @@ import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.AuditResult;
 import com.commerceos.shared.audit.TenantAuditEntry;
+import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.outbox.OutboxPublisher;
 import com.commerceos.shared.outbox.TenantOutboxEvent;
@@ -32,6 +33,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class OrderConfirmationService implements OrderConfirmationPort {
 
+    private static final String EVENT_ORDER_CREATED = "orders.created.v1";
     private static final String EVENT_ORDER_CONFIRMED = "orders.confirmed.v1";
 
     private final OrderJdbcRepository orderRepository;
@@ -71,6 +73,149 @@ public class OrderConfirmationService implements OrderConfirmationPort {
 
         return tenantTxExecutor.executeInTenantTransaction(
                 tenantId, () -> confirmInTx(command, tenantId, orderId, actorType, cleanActorId));
+    }
+
+    @Override
+    public Order confirmCodOrder(CodOrderConfirmationCommand command) {
+        Objects.requireNonNull(command, "command must not be null");
+        UUID tenantId = Objects.requireNonNull(command.tenantId(), "tenantId must not be null");
+        UUID orderId = Objects.requireNonNull(command.orderId(), "orderId must not be null");
+        UUID stockGroupId =
+                Objects.requireNonNull(command.stockReservationGroupId(), "stockReservationGroupId must not be null");
+        Instant reservationExpiresAt =
+                Objects.requireNonNull(command.reservationExpiresAt(), "reservationExpiresAt must not be null");
+        ActorType actorType = normalizeAuditActor(command.actorType());
+        String cleanActorId = normalizeActorId(command.actorId());
+
+        return tenantTxExecutor.executeInTenantTransaction(
+                tenantId,
+                () -> confirmCodInTx(
+                        command, tenantId, orderId, stockGroupId, reservationExpiresAt, actorType, cleanActorId));
+    }
+
+    private Order confirmCodInTx(
+            CodOrderConfirmationCommand command,
+            UUID tenantId,
+            UUID orderId,
+            UUID stockGroupId,
+            Instant reservationExpiresAt,
+            ActorType actorType,
+            String actorId) {
+        Order order = orderRepository
+                .lockByIdForUpdate(tenantId, orderId)
+                .orElseThrow(() -> CommerceOsException.notFound("Order was not found."));
+        if (order.paymentMethod() != OrderPaymentMethod.COD) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION, "Only COD orders are eligible for confirmCodOrder.");
+        }
+        if (order.status() == OrderStatus.CONFIRMED
+                || order.status() == OrderStatus.PROCESSING
+                || order.status() == OrderStatus.COMPLETED) {
+            if (stockGroupId.equals(order.stockReservationGroupId())) {
+                return order;
+            }
+            throw CommerceOsException.conflict("COD order is already confirmed with a different reservation group.");
+        }
+        if (order.status() != OrderStatus.PENDING_PAYMENT) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION,
+                    "COD order cannot be confirmed from status "
+                            + order.status().name() + ".");
+        }
+
+        orderRepository.lockItemsByOrderIdForUpdate(tenantId, orderId);
+        Instant now = clock.instant();
+        int attached = orderRepository.attachReservations(
+                tenantId, orderId, stockGroupId, reservationExpiresAt, command.couponRedemptionId(), now);
+        if (attached != 1) {
+            throw new IllegalStateException(
+                    "Expected single order row update on COD reservation attach for " + orderId);
+        }
+        long expectedVersion = order.version();
+
+        orderRepository.markAllItemsAllocated(tenantId, orderId);
+        int updated = orderRepository.transitionToConfirmed(
+                tenantId, orderId, OrderStatus.PENDING_PAYMENT, expectedVersion, now, now);
+        if (updated != 1) {
+            throw new IllegalStateException("Concurrent update prevented confirming COD order " + orderId);
+        }
+
+        Order confirmed = orderRepository
+                .findById(tenantId, orderId)
+                .orElseThrow(() -> new IllegalStateException("COD order vanished after confirmation: " + orderId));
+
+        orderRepository.insertStatusHistory(new OrderStatusHistoryEntry(
+                UUID.randomUUID(),
+                tenantId,
+                orderId,
+                null,
+                OrderStatus.CONFIRMED,
+                actorId,
+                actorType,
+                "COD order placed and confirmed from validated checkout quote",
+                now,
+                command.correlationId()));
+
+        Map<String, Object> safeMeta = new LinkedHashMap<>();
+        safeMeta.put("orderId", confirmed.id().toString());
+        safeMeta.put("displayNumber", confirmed.displayNumber().value());
+        safeMeta.put("ownershipType", confirmed.ownershipType().name());
+        safeMeta.put("paymentMethod", OrderPaymentMethod.COD.name());
+        safeMeta.put("status", OrderStatus.CONFIRMED.name());
+        safeMeta.put("grandTotalPaise", confirmed.grandTotalPaise());
+        safeMeta.put("codFeePaise", confirmed.codFeePaise());
+        safeMeta.put("currency", confirmed.currency());
+        safeMeta.put("stockReservationGroupId", stockGroupId.toString());
+
+        auditRecorder.recordTenant(new TenantAuditEntry(
+                tenantId,
+                actorId,
+                actorType,
+                null,
+                "ORDER_CREATED",
+                "order:" + confirmed.id(),
+                AuditResult.SUCCESS,
+                safeMeta,
+                now,
+                command.correlationId()));
+
+        auditRecorder.recordTenant(new TenantAuditEntry(
+                tenantId,
+                actorId,
+                actorType,
+                null,
+                "ORDER_CONFIRMED",
+                "order:" + confirmed.id(),
+                AuditResult.SUCCESS,
+                safeMeta,
+                now,
+                command.correlationId()));
+
+        outboxPublisher.enqueueTenant(new TenantOutboxEvent(
+                tenantId,
+                UUID.randomUUID(),
+                "Order",
+                confirmed.id().toString(),
+                confirmed.version(),
+                EVENT_ORDER_CREATED,
+                1,
+                safeMeta,
+                now,
+                null));
+
+        outboxPublisher.enqueueTenant(new TenantOutboxEvent(
+                tenantId,
+                UUID.randomUUID(),
+                "Order",
+                confirmed.id().toString(),
+                confirmed.version(),
+                EVENT_ORDER_CONFIRMED,
+                1,
+                safeMeta,
+                now,
+                null));
+
+        return confirmed;
     }
 
     @Override
