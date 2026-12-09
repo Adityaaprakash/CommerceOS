@@ -435,8 +435,154 @@ class ShiprocketOrchestrationIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void partialShiprocketShipmentsAndConcurrentMultiTenantCallsIsolateProvidersAndInvoices() throws Exception {
+        DualTenantScenario s = suite.provisionDualTenantScenario("sr.multi@kitroom.in");
+        StoreFixture kit = s.kitroom();
+        StoreFixture loom = s.loomcraft();
+        UUID kitId = kit.tenantId();
+        UUID loomId = loom.tenantId();
+        MerchantSessionFixture kitOwner = suite.stepUpMerchant(s.kitroomOwner());
+        MerchantSessionFixture loomOwner = suite.stepUpMerchant(s.loomcraftOwner());
+        ShopperSessionFixture kitShopper = s.kitroomShopper();
+        ShopperSessionFixture loomShopper = s.loomcraftShopper();
+
+        SeedFixture kitFx = seedFulfilmentFixture(kitId);
+        SeedFixture loomFx = seedFulfilmentFixture(loomId);
+        configureLiveShiprocketConnection(kitOwner, kitId, "Kitroom Hub", "sr-kit@kitroom.in");
+        configureLiveShiprocketConnection(loomOwner, loomId, "Loomcraft Hub", "sr-loom@loomcraft.in");
+
+        // 1. Golden Scenario C: 1 Prepaid order (qty=2) split into 2 partial Shiprocket shipments -> independent
+        // IDs/AWBs & exact paise sum.
+        UUID kitAddr = createAddress(kit, kitShopper, "KA", "560001");
+        long kitCartVer = addItemToCart(kit, kitShopper, kitFx.jerseyVarId(), 2);
+        PlacedOrder kitOrder = placeOrder(kit, kitShopper, kitAddr, kitCartVer, "PREPAID", "sr-partial-kit");
+        confirmPrepaidOrder(kitId, kitOrder.orderId(), kitOrder.grandTotalPaise());
+
+        UUID partial1 =
+                createDraftShipment(kitOwner, kitId, kitOrder.orderId(), "sr-part-1", kitOrder.firstItemId(), 1);
+        UUID partial2 =
+                createDraftShipment(kitOwner, kitId, kitOrder.orderId(), "sr-part-2", kitOrder.firstItemId(), 1);
+
+        JsonNode p1Create = jsonMapper.readTree(suite.mockMvc()
+                .perform(merchantPost(kitOwner, kitId, "/api/v1/merchant/shipments/" + partial1 + "/shiprocket/create")
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        JsonNode p2Create = jsonMapper.readTree(suite.mockMvc()
+                .perform(merchantPost(kitOwner, kitId, "/api/v1/merchant/shipments/" + partial2 + "/shiprocket/create")
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        assertThat(p1Create.path("providerShipmentId").asString())
+                .isNotEqualTo(p2Create.path("providerShipmentId").asString());
+
+        JsonNode p1Awb = jsonMapper.readTree(suite.mockMvc()
+                .perform(merchantPost(
+                                kitOwner, kitId, "/api/v1/merchant/shipments/" + partial1 + "/shiprocket/assign-awb")
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        JsonNode p2Awb = jsonMapper.readTree(suite.mockMvc()
+                .perform(merchantPost(
+                                kitOwner, kitId, "/api/v1/merchant/shipments/" + partial2 + "/shiprocket/assign-awb")
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        assertThat(p1Awb.path("trackingNumber").asString())
+                .isNotEqualTo(p2Awb.path("trackingNumber").asString());
+
+        for (int i = 0; i < 2; i++) {
+            UUID sid = i == 0 ? partial1 : partial2;
+            suite.mockMvc()
+                    .perform(merchantPost(kitOwner, kitId, "/api/v1/merchant/shipments/" + sid + "/pack")
+                            .header("Idempotency-Key", "sr-part-pack-" + i))
+                    .andExpect(status().isOk());
+            suite.mockMvc()
+                    .perform(merchantPost(kitOwner, kitId, "/api/v1/merchant/shipments/" + sid + "/dispatch")
+                            .header("Idempotency-Key", "sr-part-disp-" + i)
+                            .content("{}"))
+                    .andExpect(status().isOk());
+        }
+        assertThat(countInvoicesForOrder(kitId, kitOrder.orderId())).isEqualTo(2);
+        assertThat(sumInvoicesForOrder(kitId, kitOrder.orderId())).isEqualTo(kitOrder.grandTotalPaise());
+        assertStock(kitId, kitFx.jerseyVarId(), 18, 0, 0);
+
+        // 2. Golden Scenario I: Concurrent multi-tenant Shiprocket creates maintain separate tokens & shipments without
+        // leakage.
+        UUID loomAddr = createAddress(loom, loomShopper, "KA", "560001");
+        long loomCartVer = addItemToCart(loom, loomShopper, loomFx.jerseyVarId(), 1);
+        PlacedOrder loomOrder = placeOrder(loom, loomShopper, loomAddr, loomCartVer, "PREPAID", "sr-multi-loom");
+        confirmPrepaidOrder(loomId, loomOrder.orderId(), loomOrder.grandTotalPaise());
+        UUID loomShip =
+                createDraftShipment(loomOwner, loomId, loomOrder.orderId(), "sr-loom-ship", loomOrder.firstItemId(), 1);
+
+        long kitCartVer2 = addItemToCart(kit, kitShopper, kitFx.jerseyVarId(), 1);
+        PlacedOrder kitOrder2 = placeOrder(kit, kitShopper, kitAddr, kitCartVer2, "PREPAID", "sr-multi-kit2");
+        confirmPrepaidOrder(kitId, kitOrder2.orderId(), kitOrder2.grandTotalPaise());
+        UUID kitShip2 =
+                createDraftShipment(kitOwner, kitId, kitOrder2.orderId(), "sr-kit2-ship", kitOrder2.firstItemId(), 1);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch latch = new CountDownLatch(1);
+        try {
+            Future<MvcResult> fKit = pool.submit(() -> {
+                latch.await(5, TimeUnit.SECONDS);
+                return suite.mockMvc()
+                        .perform(merchantPost(
+                                        kitOwner,
+                                        kitId,
+                                        "/api/v1/merchant/shipments/" + kitShip2 + "/shiprocket/create")
+                                .content("{}"))
+                        .andReturn();
+            });
+            Future<MvcResult> fLoom = pool.submit(() -> {
+                latch.await(5, TimeUnit.SECONDS);
+                return suite.mockMvc()
+                        .perform(merchantPost(
+                                        loomOwner,
+                                        loomId,
+                                        "/api/v1/merchant/shipments/" + loomShip + "/shiprocket/create")
+                                .content("{}"))
+                        .andReturn();
+            });
+            latch.countDown();
+            MvcResult rKit = fKit.get(10, TimeUnit.SECONDS);
+            MvcResult rLoom = fLoom.get(10, TimeUnit.SECONDS);
+            assertThat(rKit.getResponse().getStatus()).isEqualTo(200);
+            assertThat(rLoom.getResponse().getStatus()).isEqualTo(200);
+            String kitProvShip = jsonMapper
+                    .readTree(rKit.getResponse().getContentAsString())
+                    .path("providerShipmentId")
+                    .asString();
+            String loomProvShip = jsonMapper
+                    .readTree(rLoom.getResponse().getContentAsString())
+                    .path("providerShipmentId")
+                    .asString();
+            assertThat(kitProvShip).isNotBlank().isNotEqualTo(loomProvShip);
+        } finally {
+            pool.shutdownNow();
+        }
+        suite.mockMvc()
+                .perform(merchantGet(kitOwner, kitId, "/api/v1/merchant/shipments/" + loomShip))
+                .andExpect(status().isNotFound());
+    }
+
     private ConfiguredConnection configureLiveShiprocketConnection(
             MerchantSessionFixture owner, UUID tenantId, String pickupLocation) throws Exception {
+        return configureLiveShiprocketConnection(owner, tenantId, pickupLocation, "shiprocket@kitroom.in");
+    }
+
+    private ConfiguredConnection configureLiveShiprocketConnection(
+            MerchantSessionFixture owner, UUID tenantId, String pickupLocation, String apiEmail) throws Exception {
         MvcResult res = suite.mockMvc()
                 .perform(merchantPut(owner, tenantId, "/api/v1/merchant/integrations/shipping")
                         .content(jsonMapper.writeValueAsString(Map.of(
@@ -449,7 +595,7 @@ class ShiprocketOrchestrationIntegrationTest {
                                 "pickupLocationName",
                                 pickupLocation,
                                 "apiEmail",
-                                "shiprocket@kitroom.in",
+                                apiEmail,
                                 "apiPassword",
                                 "synthetic-sr-pass-" + UUID.randomUUID(),
                                 "webhookSecret",
@@ -744,6 +890,18 @@ class ShiprocketOrchestrationIntegrationTest {
                         .single());
     }
 
+    private long sumInvoicesForOrder(UUID tenantId, UUID orderId) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT COALESCE(SUM(grand_total_paise), 0) FROM public.invoices "
+                                + "WHERE tenant_id = :tid AND order_id = :oid")
+                        .param("tid", tenantId)
+                        .param("oid", orderId)
+                        .query(Long.class)
+                        .single());
+    }
+
     private String operationState(UUID tenantId, UUID shipmentId, String opType) {
         return suite.executeInTrustedTenantTx(
                 tenantId,
@@ -828,6 +986,7 @@ class ShiprocketOrchestrationIntegrationTest {
         private final AtomicInteger tokenSeq = new AtomicInteger();
         private final AtomicInteger orderIdSeq = new AtomicInteger(91000);
         private final AtomicInteger shipmentIdSeq = new AtomicInteger(81000);
+        private final AtomicInteger awbSeq = new AtomicInteger(77000);
         private final AtomicLong createDelayMs = new AtomicLong();
         private final AtomicReference<JsonNode> lastCreateReq = new AtomicReference<>();
         private final Map<String, long[]> storedOrders = new java.util.concurrent.ConcurrentHashMap<>();
@@ -866,6 +1025,7 @@ class ShiprocketOrchestrationIntegrationTest {
             nextGet401.set(0);
             orderIdSeq.set(91000);
             shipmentIdSeq.set(81000);
+            awbSeq.set(77000);
             createDelayMs.set(0L);
             lastCreateReq.set(null);
             storedOrders.clear();
@@ -961,6 +1121,7 @@ class ShiprocketOrchestrationIntegrationTest {
                 return;
             }
             if ("/v1/external/courier/assign/awb".equals(path)) {
+                String awb = "SR-AWB-" + awbSeq.incrementAndGet();
                 sendJson(
                         ex,
                         200,
@@ -972,7 +1133,7 @@ class ShiprocketOrchestrationIntegrationTest {
                                         "data",
                                         Map.of(
                                                 "awb_code",
-                                                "SR-AWB-77001",
+                                                awb,
                                                 "courier_company_id",
                                                 29,
                                                 "courier_name",
