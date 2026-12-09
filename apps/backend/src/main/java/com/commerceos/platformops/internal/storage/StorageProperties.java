@@ -13,6 +13,7 @@ public record StorageProperties(
         String secretKey,
         String quarantineBucket,
         String mediaBucket,
+        String documentsBucket,
         Boolean pathStyleAccess) {
 
     public boolean resolvedPathStyleAccess() {

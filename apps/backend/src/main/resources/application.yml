@@ -192,6 +192,7 @@ commerceos:
     secret-key: ${COMMERCEOS_S3_SECRET_KEY:}
     quarantine-bucket: ${COMMERCEOS_S3_BUCKET_QUARANTINE:commerceos-quarantine}
     media-bucket: ${COMMERCEOS_S3_BUCKET_MEDIA:commerceos-media}
+    documents-bucket: ${COMMERCEOS_S3_BUCKET_DOCUMENTS:${COMMERCEOS_S3_BUCKET_QUARANTINE:commerceos-quarantine}}
     path-style-access: ${COMMERCEOS_S3_PATH_STYLE:}
   clamav:
     host: ${COMMERCEOS_CLAMAV_HOST:127.0.0.1}

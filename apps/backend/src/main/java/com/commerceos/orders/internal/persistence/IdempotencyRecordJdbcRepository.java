@@ -90,7 +90,7 @@ public class IdempotencyRecordJdbcRepository {
                         UPDATE public.idempotency_records
                         SET resource_id = :resourceId,
                             response_state = :state,
-                            updated_at = :updatedAt
+                            updated_at = GREATEST(created_at, :updatedAt)
                         WHERE tenant_id = :tenantId
                           AND id = :id
                         """)

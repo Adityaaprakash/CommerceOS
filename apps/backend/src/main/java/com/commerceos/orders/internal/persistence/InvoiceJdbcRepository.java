@@ -1,0 +1,341 @@
+package com.commerceos.orders.internal.persistence;
+
+import com.commerceos.orders.domain.Invoice;
+import com.commerceos.orders.domain.InvoiceDocumentKind;
+import com.commerceos.orders.domain.InvoiceItem;
+import com.commerceos.orders.domain.InvoicePdfStatus;
+import com.commerceos.orders.domain.InvoiceType;
+import com.commerceos.shared.tenancy.TenantTransactionExecutor;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/**
+ * JDBC repository for tenant-scoped immutable financial invoices and line breakdowns under
+ * PostgreSQL {@code FORCE ROW LEVEL SECURITY}.
+ */
+@Repository
+public class InvoiceJdbcRepository {
+
+    private static final String INVOICE_COLUMNS = """
+            id, tenant_id, order_id, shipment_id, type, document_kind, original_invoice_id,
+            fiscal_series, invoice_number, currency, subtotal_paise, discount_paise,
+            shipping_paise, shipping_discount_paise, cod_fee_paise, taxable_paise,
+            cgst_paise, sgst_paise, utgst_paise, igst_paise, tax_paise, grand_total_paise,
+            snapshot::text AS snapshot_json, issued_by, issued_at, pdf_status, object_key,
+            pdf_sha256, pdf_size_bytes, pdf_generated_at, pdf_last_error, version,
+            created_at, updated_at
+            """;
+
+    private static final String INVOICE_ITEM_COLUMNS = """
+            id, tenant_id, invoice_id, order_id, order_item_id, quantity,
+            sku_snapshot, title_snapshot, hsn_code, tax_class, gst_rate_bps,
+            subtotal_paise, discount_paise, taxable_paise, cgst_paise, sgst_paise,
+            utgst_paise, igst_paise, tax_paise, line_total_paise, created_at
+            """;
+
+    private final JdbcClient jdbcClient;
+    private final TenantTransactionExecutor tenantTxExecutor;
+
+    public InvoiceJdbcRepository(JdbcClient jdbcClient, TenantTransactionExecutor tenantTxExecutor) {
+        this.jdbcClient = Objects.requireNonNull(jdbcClient, "jdbcClient must not be null");
+        this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
+    }
+
+    public void insertInvoice(Invoice invoice) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(invoice.tenantId());
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.invoices (
+                            id, tenant_id, order_id, shipment_id, type, document_kind, original_invoice_id,
+                            fiscal_series, invoice_number, currency, subtotal_paise, discount_paise,
+                            shipping_paise, shipping_discount_paise, cod_fee_paise, taxable_paise,
+                            cgst_paise, sgst_paise, utgst_paise, igst_paise, tax_paise, grand_total_paise,
+                            snapshot, issued_by, issued_at, pdf_status, object_key, pdf_sha256,
+                            pdf_size_bytes, pdf_generated_at, pdf_last_error, version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tenantId, :orderId, :shipmentId, :type, :documentKind, :originalInvoiceId,
+                            :fiscalSeries, :invoiceNumber, :currency, :subtotal, :discount,
+                            :shipping, :shippingDiscount, :codFee, :taxable,
+                            :cgst, :sgst, :utgst, :igst, :taxTotal, :grandTotal,
+                            cast(:snapshotJson as jsonb), :issuedBy, :issuedAt, :pdfStatus, :objectKey,
+                            :pdfSha256, :pdfSizeBytes, :pdfGeneratedAt, :pdfLastError, :version,
+                            :createdAt, :updatedAt
+                        )
+                        """)
+                .param("id", invoice.id())
+                .param("tenantId", invoice.tenantId())
+                .param("orderId", invoice.orderId())
+                .param("shipmentId", invoice.shipmentId())
+                .param("type", invoice.type().name())
+                .param("documentKind", invoice.documentKind().name())
+                .param("originalInvoiceId", invoice.originalInvoiceId())
+                .param("fiscalSeries", invoice.fiscalSeries())
+                .param("invoiceNumber", invoice.invoiceNumber())
+                .param("currency", invoice.currency())
+                .param("subtotal", invoice.subtotalPaise())
+                .param("discount", invoice.discountPaise())
+                .param("shipping", invoice.shippingPaise())
+                .param("shippingDiscount", invoice.shippingDiscountPaise())
+                .param("codFee", invoice.codFeePaise())
+                .param("taxable", invoice.taxablePaise())
+                .param("cgst", invoice.cgstPaise())
+                .param("sgst", invoice.sgstPaise())
+                .param("utgst", invoice.utgstPaise())
+                .param("igst", invoice.igstPaise())
+                .param("taxTotal", invoice.taxPaise())
+                .param("grandTotal", invoice.grandTotalPaise())
+                .param("snapshotJson", invoice.snapshotJson())
+                .param("issuedBy", invoice.issuedBy())
+                .param("issuedAt", utc(invoice.issuedAt()))
+                .param("pdfStatus", invoice.pdfStatus().name())
+                .param("objectKey", invoice.objectKey())
+                .param("pdfSha256", invoice.pdfSha256())
+                .param("pdfSizeBytes", invoice.pdfSizeBytes())
+                .param("pdfGeneratedAt", utc(invoice.pdfGeneratedAt()))
+                .param("pdfLastError", invoice.pdfLastError())
+                .param("version", invoice.version())
+                .param("createdAt", utc(invoice.createdAt()))
+                .param("updatedAt", utc(invoice.updatedAt()))
+                .update();
+    }
+
+    public void insertInvoiceItems(List<InvoiceItem> items) {
+        if (items == null || items.isEmpty()) {
+            return;
+        }
+        tenantTxExecutor.bindCurrentTransactionToTenant(items.getFirst().tenantId());
+        for (InvoiceItem item : items) {
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.invoice_items (
+                                id, tenant_id, invoice_id, order_id, order_item_id, quantity,
+                                sku_snapshot, title_snapshot, hsn_code, tax_class, gst_rate_bps,
+                                subtotal_paise, discount_paise, taxable_paise, cgst_paise, sgst_paise,
+                                utgst_paise, igst_paise, tax_paise, line_total_paise, created_at
+                            ) VALUES (
+                                :id, :tenantId, :invoiceId, :orderId, :orderItemId, :quantity,
+                                :sku, :title, :hsnCode, :taxClass, :gstRateBps,
+                                :subtotal, :discount, :taxable, :cgst, :sgst,
+                                :utgst, :igst, :taxTotal, :lineTotal, :createdAt
+                            )
+                            """)
+                    .param("id", item.id())
+                    .param("tenantId", item.tenantId())
+                    .param("invoiceId", item.invoiceId())
+                    .param("orderId", item.orderId())
+                    .param("orderItemId", item.orderItemId())
+                    .param("quantity", item.quantity())
+                    .param("sku", item.skuSnapshot())
+                    .param("title", item.titleSnapshot())
+                    .param("hsnCode", item.hsnCode())
+                    .param("taxClass", item.taxClass())
+                    .param("gstRateBps", item.gstRateBps())
+                    .param("subtotal", item.subtotalPaise())
+                    .param("discount", item.discountPaise())
+                    .param("taxable", item.taxablePaise())
+                    .param("cgst", item.cgstPaise())
+                    .param("sgst", item.sgstPaise())
+                    .param("utgst", item.utgstPaise())
+                    .param("igst", item.igstPaise())
+                    .param("taxTotal", item.taxPaise())
+                    .param("lineTotal", item.lineTotalPaise())
+                    .param("createdAt", utc(item.createdAt()))
+                    .update();
+        }
+    }
+
+    public Optional<Invoice> findById(UUID tenantId, UUID invoiceId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + INVOICE_COLUMNS + " FROM public.invoices WHERE tenant_id = :tenantId AND id = :id")
+                .param("tenantId", tenantId)
+                .param("id", invoiceId)
+                .query(this::mapInvoice)
+                .optional();
+    }
+
+    public Optional<Invoice> findByShipmentId(UUID tenantId, UUID shipmentId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + INVOICE_COLUMNS
+                        + " FROM public.invoices WHERE tenant_id = :tenantId AND shipment_id = :shipmentId"
+                        + " AND type = 'INVOICE'")
+                .param("tenantId", tenantId)
+                .param("shipmentId", shipmentId)
+                .query(this::mapInvoice)
+                .optional();
+    }
+
+    public List<Invoice> findByOrderId(UUID tenantId, UUID orderId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + INVOICE_COLUMNS
+                        + " FROM public.invoices WHERE tenant_id = :tenantId AND order_id = :orderId"
+                        + " ORDER BY issued_at ASC, invoice_number ASC, id ASC")
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .query(this::mapInvoice)
+                .list();
+    }
+
+    public List<InvoiceItem> findItemsByInvoiceId(UUID tenantId, UUID invoiceId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + INVOICE_ITEM_COLUMNS
+                        + " FROM public.invoice_items WHERE tenant_id = :tenantId AND invoice_id = :invoiceId"
+                        + " ORDER BY order_item_id ASC, id ASC")
+                .param("tenantId", tenantId)
+                .param("invoiceId", invoiceId)
+                .query(this::mapInvoiceItem)
+                .list();
+    }
+
+    public List<InvoiceItem> findItemsByOrderId(UUID tenantId, UUID orderId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + INVOICE_ITEM_COLUMNS
+                        + " FROM public.invoice_items WHERE tenant_id = :tenantId AND order_id = :orderId"
+                        + " ORDER BY created_at ASC, id ASC")
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .query(this::mapInvoiceItem)
+                .list();
+    }
+
+    public int markPdfReady(
+            UUID tenantId,
+            UUID invoiceId,
+            long expectedVersion,
+            String objectKey,
+            String pdfSha256,
+            long sizeBytes,
+            Instant generatedAt,
+            Instant updatedAt) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.invoices
+                        SET pdf_status = 'READY',
+                            object_key = :objectKey,
+                            pdf_sha256 = :pdfSha256,
+                            pdf_size_bytes = :sizeBytes,
+                            pdf_generated_at = COALESCE(pdf_generated_at, :generatedAt),
+                            pdf_last_error = NULL,
+                            version = version + 1,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :invoiceId
+                          AND version = :expectedVersion
+                        """)
+                .param("tenantId", tenantId)
+                .param("invoiceId", invoiceId)
+                .param("expectedVersion", expectedVersion)
+                .param("objectKey", objectKey)
+                .param("pdfSha256", pdfSha256)
+                .param("sizeBytes", sizeBytes)
+                .param("generatedAt", utc(generatedAt))
+                .param("updatedAt", utc(updatedAt))
+                .update();
+    }
+
+    public int markPdfFailed(UUID tenantId, UUID invoiceId, long expectedVersion, String safeError, Instant updatedAt) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.invoices
+                        SET pdf_status = 'FAILED',
+                            pdf_last_error = :safeError,
+                            version = version + 1,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :invoiceId
+                          AND version = :expectedVersion
+                        """)
+                .param("tenantId", tenantId)
+                .param("invoiceId", invoiceId)
+                .param("expectedVersion", expectedVersion)
+                .param("safeError", safeError)
+                .param("updatedAt", utc(updatedAt))
+                .update();
+    }
+
+    private Invoice mapInvoice(ResultSet rs, int rowNum) throws SQLException {
+        return new Invoice(
+                rs.getObject("id", UUID.class),
+                rs.getObject("tenant_id", UUID.class),
+                rs.getObject("order_id", UUID.class),
+                rs.getObject("shipment_id", UUID.class),
+                InvoiceType.valueOf(rs.getString("type")),
+                InvoiceDocumentKind.valueOf(rs.getString("document_kind")),
+                rs.getObject("original_invoice_id", UUID.class),
+                rs.getString("fiscal_series"),
+                rs.getString("invoice_number"),
+                rs.getString("currency"),
+                rs.getLong("subtotal_paise"),
+                rs.getLong("discount_paise"),
+                rs.getLong("shipping_paise"),
+                rs.getLong("shipping_discount_paise"),
+                rs.getLong("cod_fee_paise"),
+                rs.getLong("taxable_paise"),
+                rs.getLong("cgst_paise"),
+                rs.getLong("sgst_paise"),
+                rs.getLong("utgst_paise"),
+                rs.getLong("igst_paise"),
+                rs.getLong("tax_paise"),
+                rs.getLong("grand_total_paise"),
+                rs.getString("snapshot_json"),
+                rs.getString("issued_by"),
+                toInstant(rs.getObject("issued_at", OffsetDateTime.class)),
+                InvoicePdfStatus.valueOf(rs.getString("pdf_status")),
+                rs.getString("object_key"),
+                rs.getString("pdf_sha256"),
+                rs.getObject("pdf_size_bytes", Long.class),
+                toInstant(rs.getObject("pdf_generated_at", OffsetDateTime.class)),
+                rs.getString("pdf_last_error"),
+                rs.getLong("version"),
+                toInstant(rs.getObject("created_at", OffsetDateTime.class)),
+                toInstant(rs.getObject("updated_at", OffsetDateTime.class)));
+    }
+
+    private InvoiceItem mapInvoiceItem(ResultSet rs, int rowNum) throws SQLException {
+        return new InvoiceItem(
+                rs.getObject("id", UUID.class),
+                rs.getObject("tenant_id", UUID.class),
+                rs.getObject("invoice_id", UUID.class),
+                rs.getObject("order_id", UUID.class),
+                rs.getObject("order_item_id", UUID.class),
+                rs.getInt("quantity"),
+                rs.getString("sku_snapshot"),
+                rs.getString("title_snapshot"),
+                rs.getString("hsn_code"),
+                rs.getString("tax_class"),
+                rs.getInt("gst_rate_bps"),
+                rs.getLong("subtotal_paise"),
+                rs.getLong("discount_paise"),
+                rs.getLong("taxable_paise"),
+                rs.getLong("cgst_paise"),
+                rs.getLong("sgst_paise"),
+                rs.getLong("utgst_paise"),
+                rs.getLong("igst_paise"),
+                rs.getLong("tax_paise"),
+                rs.getLong("line_total_paise"),
+                toInstant(rs.getObject("created_at", OffsetDateTime.class)));
+    }
+
+    private static OffsetDateTime utc(Instant instant) {
+        return instant == null ? null : OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+
+    private static Instant toInstant(OffsetDateTime odt) {
+        return odt == null ? null : odt.toInstant();
+    }
+}

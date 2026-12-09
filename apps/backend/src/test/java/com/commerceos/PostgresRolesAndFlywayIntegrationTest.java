@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(41);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("043");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(42);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("044");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(43);
+        assertThat(fullMigrate.info().applied()).hasSize(44);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -210,6 +210,8 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[40].getScript())
                 .isEqualTo("V041__payment_transactions_and_refund_obligations.sql");
         assertThat(fullMigrate.info().applied()[42].getScript()).isEqualTo("V043__cod_collections.sql");
+        assertThat(fullMigrate.info().applied()[43].getScript())
+                .isEqualTo("V044__fulfilment_shipments_and_invoices.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
@@ -683,6 +685,41 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .isFalse();
         assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', 'public.cart_items', 'DELETE')"))
                 .isTrue();
+    }
+
+    @Test
+    @Order(20)
+    void v044FulfilmentAndInvoiceTablesEnforceLeastPrivilegeGrantsAndProtectedSnapshotImmutability() throws Exception {
+        try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
+            assertV044GrantSet(migConn, "public.shipments", true);
+            assertV044GrantSet(migConn, "public.shipment_items", false);
+            assertV044GrantSet(migConn, "public.invoices", true);
+            assertV044GrantSet(migConn, "public.invoice_items", false);
+
+            assertThat(queryBoolean(
+                            migConn,
+                            "SELECT EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+                                    + "WHERE c.relname = 'invoices' AND t.tgname = 'trg_invoices_protect_financial_immutability' "
+                                    + "AND NOT t.tgisinternal)"))
+                    .isTrue();
+        }
+    }
+
+    private void assertV044GrantSet(Connection migConn, String table, boolean updateAllowed) throws SQLException {
+        for (String priv : new String[] {"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"}) {
+            assertThat(queryBoolean(migConn, "SELECT has_table_privilege('public', ?, ?)", table, priv))
+                    .isFalse();
+        }
+        assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'SELECT')", table))
+                .isTrue();
+        assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'INSERT')", table))
+                .isTrue();
+        assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'UPDATE')", table))
+                .isEqualTo(updateAllowed);
+        assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'DELETE')", table))
+                .isFalse();
+        assertThat(queryBoolean(migConn, "SELECT has_table_privilege('app_runtime', ?, 'TRUNCATE')", table))
+                .isFalse();
     }
 
     private static void runAsLookupOwnerInTx(Connection migConn, Statement migStmt, String sql) throws SQLException {

@@ -1665,6 +1665,52 @@
         "required": ["slug", "title"],
         "type": "object"
       },
+      "CreateShipmentItemRequest": {
+        "properties": {
+          "orderItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "maximum": 1000000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": ["orderItemId", "quantity"],
+        "type": "object"
+      },
+      "CreateShipmentRequest": {
+        "description": "Create a full or partial shipment for an eligible confirmed order",
+        "properties": {
+          "carrier": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CreateShipmentItemRequest"
+            },
+            "maxItems": 100,
+            "minItems": 0,
+            "type": "array"
+          },
+          "trackingNumber": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "trackingUrl": {
+            "maxLength": 512,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["items"],
+        "type": "object"
+      },
       "CreateShippingZoneRequest": {
         "properties": {
           "active": {
@@ -2018,6 +2064,27 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "DispatchShipmentRequest": {
+        "description": "Optional carrier and manual AWB metadata updated on shipment dispatch",
+        "properties": {
+          "carrier": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "trackingNumber": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "trackingUrl": {
+            "maxLength": 512,
+            "minLength": 0,
+            "type": "string"
           }
         },
         "type": "object"
@@ -2391,6 +2458,79 @@
             "type": "array"
           },
           "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "InvoicePartySnapshot": {
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "recipientName": {
+            "type": "string"
+          },
+          "stateCode": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "InvoiceSellerSnapshot": {
+        "properties": {
+          "gstRegistrationType": {
+            "type": "string"
+          },
+          "gstin": {
+            "type": "string"
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "originAddressLine1": {
+            "type": "string"
+          },
+          "originAddressLine2": {
+            "type": "string"
+          },
+          "originCity": {
+            "type": "string"
+          },
+          "originCountryCode": {
+            "type": "string"
+          },
+          "originLocationCode": {
+            "type": "string"
+          },
+          "originPostalCode": {
+            "type": "string"
+          },
+          "originStateCode": {
+            "type": "string"
+          },
+          "registeredStateCode": {
+            "type": "string"
+          },
+          "supportEmail": {
+            "type": "string"
+          },
+          "supportPhone": {
             "type": "string"
           }
         },
@@ -3696,6 +3836,228 @@
         },
         "type": "object"
       },
+      "OrderInvoiceItemResponse": {
+        "description": "Line-item GST and commercial breakdown inside an invoice",
+        "properties": {
+          "cgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "discountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gstRateBps": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "hsnCode": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "igstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lineTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "orderItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "subtotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxClass": {
+            "type": "string"
+          },
+          "taxPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxablePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "utgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "OrderInvoiceListResponse": {
+        "description": "List wrapper for all invoices issued across partial or full order shipments",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderInvoiceResponse"
+            },
+            "type": "array"
+          },
+          "orderDisplayNumber": {
+            "type": "string"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "OrderInvoiceResponse": {
+        "description": "Immutable dispatched order invoice with itemized tax breakdown and signed PDF download",
+        "properties": {
+          "billingAddress": {
+            "$ref": "#/components/schemas/InvoicePartySnapshot"
+          },
+          "cgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codFeePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "discountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "documentKind": {
+            "enum": ["TAX_INVOICE", "BILL_OF_SUPPLY", "COMPOSITION_BILL_OF_SUPPLY", "CREDIT_NOTE"],
+            "type": "string"
+          },
+          "downloadUrl": {
+            "type": "string"
+          },
+          "downloadUrlExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fiscalSeries": {
+            "type": "string"
+          },
+          "grandTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "igstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderInvoiceItemResponse"
+            },
+            "type": "array"
+          },
+          "orderDisplayNumber": {
+            "type": "string"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "originalInvoiceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "pdfSha256": {
+            "type": "string"
+          },
+          "pdfSizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pdfStatus": {
+            "enum": ["PENDING", "READY", "FAILED"],
+            "type": "string"
+          },
+          "placeOfSupplyStateCode": {
+            "type": "string"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/InvoiceSellerSnapshot"
+          },
+          "sgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shipmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "shippingAddress": {
+            "$ref": "#/components/schemas/InvoicePartySnapshot"
+          },
+          "shippingDiscountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shippingPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "subtotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "supplyType": {
+            "type": "string"
+          },
+          "taxPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxablePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "enum": ["INVOICE", "CREDIT_NOTE"],
+            "type": "string"
+          },
+          "utgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "OrderPaymentSummaryResponse": {
         "description": "Sanitized order payment capture, exception refund, and COD collection summary.",
         "properties": {
@@ -3846,6 +4208,21 @@
           "utgstPaise": {
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "OrderShipmentsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ShipmentResponse"
+            },
+            "type": "array"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
           }
         },
         "type": "object"
@@ -5595,6 +5972,94 @@
           "userId": {
             "format": "uuid",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ShipmentItemResponse": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ShipmentResponse": {
+        "description": "Merchant shipment state, item allocations, and dispatch invoice reference",
+        "properties": {
+          "carrier": {
+            "type": "string"
+          },
+          "deliveredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "invoiceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ShipmentItemResponse"
+            },
+            "type": "array"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "originLocationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "packedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "shippedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "DRAFT",
+              "PACKED",
+              "SHIPPED",
+              "DELIVERED",
+              "DELIVERY_EXCEPTION",
+              "RTO",
+              "RETURNED_TO_ORIGIN"
+            ],
+            "type": "string"
+          },
+          "trackingNumber": {
+            "type": "string"
+          },
+          "trackingUrl": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -7503,6 +7968,75 @@
         },
         "summary": "Update an owned saved delivery address (requires If-Match ETag version)",
         "tags": ["Shopper Account"]
+      }
+    },
+    "/api/v1/account/orders/{orderId}/invoice": {
+      "get": {
+        "operationId": "getShopperOrderInvoice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shipmentId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderInvoiceResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve dispatched invoice and short-lived signed PDF download URL for an owned order",
+        "tags": ["Shopper Order Invoices"]
+      }
+    },
+    "/api/v1/account/orders/{orderId}/invoices": {
+      "get": {
+        "operationId": "listShopperOrderInvoices",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderInvoiceListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List all sequential dispatch invoices issued for a customer-owned order",
+        "tags": ["Shopper Order Invoices"]
       }
     },
     "/api/v1/account/privacy-requests": {
@@ -10313,6 +10847,45 @@
         "tags": ["Merchant Inventory"]
       }
     },
+    "/api/v1/merchant/invoices/{invoiceId}": {
+      "get": {
+        "operationId": "getInvoiceById",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invoiceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderInvoiceResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve an immutable tenant invoice by ID with fresh private signed PDF URL",
+        "tags": ["Merchant Invoices"]
+      }
+    },
     "/api/v1/merchant/media/uploads": {
       "post": {
         "operationId": "initiateUpload",
@@ -10728,6 +11301,187 @@
         },
         "summary": "Reconcile a COLLECTED COD obligation against bank settlement remittance (FINANCE_EXPORT + step-up MFA)",
         "tags": ["Merchant COD Collections"]
+      }
+    },
+    "/api/v1/merchant/orders/{orderId}/invoice": {
+      "get": {
+        "operationId": "getOrderInvoice",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shipmentId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderInvoiceResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve dispatched invoice and short-lived private PDF URL for an order",
+        "tags": ["Merchant Invoices"]
+      }
+    },
+    "/api/v1/merchant/orders/{orderId}/invoices": {
+      "get": {
+        "operationId": "listOrderInvoices",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderInvoiceListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List all sequential dispatch invoices issued for an order",
+        "tags": ["Merchant Invoices"]
+      }
+    },
+    "/api/v1/merchant/orders/{orderId}/shipments": {
+      "get": {
+        "operationId": "listOrderShipments",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderShipmentsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List all shipments created for a tenant order",
+        "tags": ["Merchant Fulfilment"]
+      },
+      "post": {
+        "operationId": "createShipment",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateShipmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create a full or partial shipment for a confirmed order (requires Idempotency-Key)",
+        "tags": ["Merchant Fulfilment"]
       }
     },
     "/api/v1/merchant/payments/orders/{orderId}": {
@@ -11854,6 +12608,195 @@
         },
         "summary": "Update tenant workspace and India GST registration settings (requires If-Match)",
         "tags": ["Merchant Settings"]
+      }
+    },
+    "/api/v1/merchant/shipments/{shipmentId}": {
+      "get": {
+        "operationId": "getShipment",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shipmentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve a single tenant-scoped shipment and its line allocations",
+        "tags": ["Merchant Fulfilment"]
+      }
+    },
+    "/api/v1/merchant/shipments/{shipmentId}/deliver": {
+      "post": {
+        "operationId": "deliverShipment",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shipmentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Confirm physical delivery of a dispatched shipment without altering COD collection state",
+        "tags": ["Merchant Fulfilment"]
+      }
+    },
+    "/api/v1/merchant/shipments/{shipmentId}/dispatch": {
+      "post": {
+        "operationId": "dispatchShipment",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shipmentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchShipmentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Dispatch a PACKED shipment, deducting allocated inventory and issuing a sequential invoice",
+        "tags": ["Merchant Fulfilment"]
+      }
+    },
+    "/api/v1/merchant/shipments/{shipmentId}/pack": {
+      "post": {
+        "operationId": "packShipment",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shipmentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Mark a DRAFT shipment as PACKED without deducting physical stock",
+        "tags": ["Merchant Fulfilment"]
       }
     },
     "/api/v1/merchant/shipping-zones": {
@@ -13441,6 +14384,10 @@
   ],
   "tags": [
     {
+      "description": "Tenant-scoped manual shipment lifecycle operations",
+      "name": "Merchant Fulfilment"
+    },
+    {
       "description": "Tenant-scoped order listing and immutable order snapshot views",
       "name": "Merchant Orders"
     },
@@ -13517,6 +14464,10 @@
       "name": "Shopping Cart"
     },
     {
+      "description": "Customer-owned dispatched order invoice access",
+      "name": "Shopper Order Invoices"
+    },
+    {
       "description": "Domain-neutral SKU variant, option combination, and pricing APIs",
       "name": "Merchant Variants"
     },
@@ -13527,6 +14478,10 @@
     {
       "description": "Tenant-scoped India GST tax rate rules and lifecycle management",
       "name": "Merchant Tax Rules"
+    },
+    {
+      "description": "Immutable financial invoice retrieval and signed PDF downloads",
+      "name": "Merchant Invoices"
     },
     {
       "description": "Dual-control time-bounded platform support grant workflows",

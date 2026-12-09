@@ -1,5 +1,6 @@
 package com.commerceos.orders.internal.persistence;
 
+import com.commerceos.orders.domain.InvoiceNumber;
 import com.commerceos.orders.domain.OrderNumber;
 import com.commerceos.orders.domain.OrderSequenceType;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
@@ -55,6 +56,37 @@ public class SequenceCounterJdbcRepository {
                 .query(Long.class)
                 .single();
         return OrderNumber.format(fiscalYear, allocated);
+    }
+
+    public InvoiceNumber nextInvoiceNumber(UUID tenantId, String fiscalSeries, Instant now) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(fiscalSeries, "fiscalSeries must not be null");
+        Objects.requireNonNull(now, "now must not be null");
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        String series = fiscalSeries.trim().toUpperCase(java.util.Locale.ROOT);
+        OffsetDateTime utcNow = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
+        long allocated = jdbcClient
+                .sql("""
+                        INSERT INTO public.sequence_counters (
+                            id, tenant_id, series_type, fiscal_series, next_number, created_at, updated_at
+                        ) VALUES (
+                            :id, :tenantId, :seriesType, :fiscalSeries, 2, :createdAt, :updatedAt
+                        )
+                        ON CONFLICT (tenant_id, series_type, fiscal_series)
+                        DO UPDATE SET
+                            next_number = public.sequence_counters.next_number + 1,
+                            updated_at = GREATEST(public.sequence_counters.updated_at, EXCLUDED.updated_at)
+                        RETURNING next_number - 1
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tenantId", tenantId)
+                .param("seriesType", OrderSequenceType.INVOICE.name())
+                .param("fiscalSeries", series)
+                .param("createdAt", utcNow)
+                .param("updatedAt", utcNow)
+                .query(Long.class)
+                .single();
+        return InvoiceNumber.formatInvoice(series, allocated);
     }
 
     public Optional<Long> findNextNumber(UUID tenantId, OrderSequenceType seriesType, String fiscalSeries) {

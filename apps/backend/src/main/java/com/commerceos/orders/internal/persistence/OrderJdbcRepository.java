@@ -423,6 +423,73 @@ public class OrderJdbcRepository {
                 .update();
     }
 
+    public int incrementItemShippedQty(UUID tenantId, UUID orderId, UUID orderItemId, int deltaQty) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.order_items
+                        SET shipped_qty = shipped_qty + :deltaQty
+                        WHERE tenant_id = :tenantId
+                          AND order_id = :orderId
+                          AND id = :orderItemId
+                          AND shipped_qty + :deltaQty <= allocated_qty
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .param("orderItemId", orderItemId)
+                .param("deltaQty", deltaQty)
+                .update();
+    }
+
+    public int incrementItemDeliveredQty(UUID tenantId, UUID orderId, UUID orderItemId, int deltaQty) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.order_items
+                        SET delivered_qty = delivered_qty + :deltaQty
+                        WHERE tenant_id = :tenantId
+                          AND order_id = :orderId
+                          AND id = :orderItemId
+                          AND delivered_qty + :deltaQty <= shipped_qty
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .param("orderItemId", orderItemId)
+                .param("deltaQty", deltaQty)
+                .update();
+    }
+
+    public int transitionFulfilmentStatus(
+            UUID tenantId,
+            UUID orderId,
+            OrderStatus expectedFromStatus,
+            OrderStatus nextStatus,
+            long expectedVersion,
+            Instant completedAt,
+            Instant updatedAt) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.orders
+                        SET status = :nextStatus,
+                            completed_at = COALESCE(completed_at, :completedAt),
+                            version = version + 1,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :orderId
+                          AND status = :expectedFromStatus
+                          AND version = :expectedVersion
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .param("expectedFromStatus", expectedFromStatus.name())
+                .param("nextStatus", nextStatus.name())
+                .param("expectedVersion", expectedVersion)
+                .param("completedAt", utc(completedAt))
+                .param("updatedAt", utc(updatedAt))
+                .update();
+    }
+
     public boolean isCouponRedemptionActive(UUID tenantId, UUID couponRedemptionId, Instant dbNow) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         Boolean active = jdbcClient

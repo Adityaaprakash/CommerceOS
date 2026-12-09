@@ -25,6 +25,8 @@ public interface InventoryReservationPort {
 
     LateCaptureAllocationOutcome recoverAndAllocateForLateCapture(LateCaptureAllocateCommand command);
 
+    DispatchAllocatedResult dispatchAllocated(DispatchAllocatedCommand command);
+
     Optional<ReservationResult> findById(UUID tenantId, UUID reservationId);
 
     Optional<ReservationResult> findByOperationKey(UUID tenantId, String operationKey);
@@ -101,6 +103,23 @@ public interface InventoryReservationPort {
             return status == ReservationStatus.ACTIVE;
         }
     }
+
+    record DispatchLineDemand(UUID variantId, int quantity) {}
+
+    record DispatchAllocatedCommand(
+            UUID tenantId,
+            UUID orderId,
+            UUID shipmentId,
+            UUID originLocationId,
+            UUID stockReservationGroupId,
+            ActorType actorType,
+            String actorId,
+            String reason,
+            List<DispatchLineDemand> lines) {}
+
+    record DispatchAllocatedLineResult(UUID inventoryId, UUID variantId, int quantityDeducted) {}
+
+    record DispatchAllocatedResult(UUID shipmentId, List<DispatchAllocatedLineResult> lines) {}
 
     record ReservationLineResult(
             UUID id,

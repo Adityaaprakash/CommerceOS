@@ -162,7 +162,11 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         WEBHOOK_EVENTS("webhook_events", true, true),
         PAYMENT_TRANSACTIONS("payment_transactions", true, true),
         REFUNDS("refunds", true, true),
-        COD_COLLECTIONS("cod_collections", true, true);
+        COD_COLLECTIONS("cod_collections", true, true),
+        SHIPMENTS("shipments", true, true),
+        SHIPMENT_ITEMS("shipment_items", false, true),
+        INVOICES("invoices", true, true),
+        INVOICE_ITEMS("invoice_items", false, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -205,6 +209,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "idempotency_records",
             "inventory_adjustments",
             "inventory_items",
+            "invoice_items",
+            "invoices",
             "memberships",
             "onboarding_states",
             "order_item_addons",
@@ -227,6 +233,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "promotion_rules",
             "refunds",
             "sequence_counters",
+            "shipment_items",
+            "shipments",
             "shopper_identities",
             "shopper_sessions",
             "shopper_verification_tokens",
@@ -454,6 +462,10 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededPaymentTransactionIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededCodOrderIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededUnusedCodOrderIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededShipmentIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededUnusedShipmentIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededInvoiceIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededUnusedInvoiceIds = new ConcurrentHashMap<>();
 
     private void seedExtraCrossTenantRows(DualTenantScenario s) {
         seedTenantExtraRows(s.kitroom().tenantId(), "kit");
@@ -1004,6 +1016,12 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             seedPhase6AOrderRows(tenantId, prefix, customerId);
             seedPhase6BPaymentRows(tenantId, prefix, seededOrderIds.get(tenantId));
             seedPhase6DCodRows(tenantId, customerId);
+            seedPhase7AFulfilmentAndInvoiceRows(
+                    tenantId,
+                    prefix,
+                    seededOrderIds.get(tenantId),
+                    seededOrderItemIds.get(tenantId),
+                    seededLocationIds.get(tenantId));
             return null;
         });
     }
@@ -1285,6 +1303,104 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 .update();
     }
 
+    private void seedPhase7AFulfilmentAndInvoiceRows(
+            UUID tenantId, String prefix, UUID orderId, UUID orderItemId, UUID locationId) {
+        UUID shipmentId = UUID.randomUUID();
+        UUID unusedShipmentId = UUID.randomUUID();
+        UUID invoiceId = UUID.randomUUID();
+        UUID unusedInvoiceId = UUID.randomUUID();
+        seededShipmentIds.put(tenantId, shipmentId);
+        seededUnusedShipmentIds.put(tenantId, unusedShipmentId);
+        seededInvoiceIds.put(tenantId, invoiceId);
+        seededUnusedInvoiceIds.put(tenantId, unusedInvoiceId);
+
+        insertSeededShipment(tenantId, orderId, locationId, shipmentId, "rls-ship-" + prefix);
+        insertSeededShipment(tenantId, orderId, locationId, unusedShipmentId, "rls-ship-probe-" + prefix);
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.shipment_items (
+                            id, tenant_id, shipment_id, order_id, order_item_id, quantity, created_at
+                        ) VALUES (:id, :tid, :sid, :oid, :oiId, 1, now())
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("sid", shipmentId)
+                .param("oid", orderId)
+                .param("oiId", orderItemId)
+                .update();
+
+        insertSeededInvoice(tenantId, orderId, shipmentId, invoiceId, "INV-2026-00001");
+        insertSeededInvoice(tenantId, orderId, null, unusedInvoiceId, "INV-2026-00002");
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.invoice_items (
+                            id, tenant_id, invoice_id, order_id, order_item_id, quantity,
+                            sku_snapshot, title_snapshot, hsn_code, tax_class, gst_rate_bps,
+                            subtotal_paise, discount_paise, taxable_paise, cgst_paise, sgst_paise,
+                            utgst_paise, igst_paise, tax_paise, line_total_paise, created_at
+                        ) VALUES (
+                            :id, :tid, :invId, :oid, :oiId, 1,
+                            'RLS-SKU', 'RLS Item', '6109', 'STANDARD', 1200,
+                            10000, 0, 10000, 600, 600, 0, 0, 1200, 11200, now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("invId", invoiceId)
+                .param("oid", orderId)
+                .param("oiId", orderItemId)
+                .update();
+    }
+
+    private void insertSeededShipment(UUID tenantId, UUID orderId, UUID locationId, UUID shipmentId, String opKey) {
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.shipments (
+                            id, tenant_id, order_id, origin_location_id, carrier, tracking_number,
+                            tracking_url, state, operation_key, address_snapshot, charge_paise,
+                            created_by, version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :oid, :locId, 'MANUAL', NULL,
+                            NULL, 'DRAFT', :opKey, '{"postalCode":"560001"}'::jsonb, 0,
+                            'rls-seed', 1, now(), now()
+                        )
+                        """)
+                .param("id", shipmentId)
+                .param("tid", tenantId)
+                .param("oid", orderId)
+                .param("locId", locationId)
+                .param("opKey", opKey)
+                .update();
+    }
+
+    private void insertSeededInvoice(
+            UUID tenantId, UUID orderId, UUID shipmentId, UUID invoiceId, String invoiceNumber) {
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.invoices (
+                            id, tenant_id, order_id, shipment_id, type, document_kind,
+                            original_invoice_id, fiscal_series, invoice_number, currency,
+                            subtotal_paise, discount_paise, shipping_paise, shipping_discount_paise,
+                            cod_fee_paise, taxable_paise, cgst_paise, sgst_paise, utgst_paise,
+                            igst_paise, tax_paise, grand_total_paise, snapshot, issued_by,
+                            issued_at, pdf_status, version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :oid, :sid, 'INVOICE', 'TAX_INVOICE',
+                            NULL, '2026', :invNum, 'INR',
+                            10000, 0, 0, 0,
+                            0, 10000, 600, 600, 0,
+                            0, 1200, 11200, '{"rls":true}'::jsonb, 'rls-seed',
+                            now(), 'PENDING', 1, now(), now()
+                        )
+                        """)
+                .param("id", invoiceId)
+                .param("tid", tenantId)
+                .param("oid", orderId)
+                .param("sid", shipmentId)
+                .param("invNum", invoiceNumber)
+                .update();
+    }
+
     private void seedPhase5CCartRows(UUID tenantId, UUID customerId) {
         UUID cartId = UUID.randomUUID();
         seededCartIds.put(tenantId, cartId);
@@ -1423,8 +1539,16 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             case COUPONS, PROMOTION_RULES, COUPON_COUNTERS, COUPON_REDEMPTIONS ->
                 buildCouponSyntheticSql(table, s, targetTenantId, rowId);
             case CARTS, CART_ITEMS -> buildCartSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
-            case SEQUENCE_COUNTERS, ORDERS, ORDER_ITEMS, ORDER_ITEM_ADDONS, ORDER_STATUS_HISTORY, IDEMPOTENCY_RECORDS ->
-                buildOrderSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
+            case SEQUENCE_COUNTERS,
+                    ORDERS,
+                    ORDER_ITEMS,
+                    ORDER_ITEM_ADDONS,
+                    ORDER_STATUS_HISTORY,
+                    IDEMPOTENCY_RECORDS,
+                    SHIPMENTS,
+                    SHIPMENT_ITEMS,
+                    INVOICES,
+                    INVOICE_ITEMS -> buildOrderSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case PAYMENT_CONNECTIONS,
                     PAYMENT_ATTEMPTS,
                     WEBHOOK_EVENTS,
@@ -1538,6 +1662,34 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'guest:probe', 'checkout.create_order', '"
                         + rowId.toString().replace("-", "").repeat(2)
                         + "', repeat('5', 64), 'IN_PROGRESS', now() + interval '7 days', now(), now())";
+            case SHIPMENTS ->
+                "INSERT INTO public.shipments (id, tenant_id, order_id, origin_location_id, carrier, state, operation_key, "
+                        + "address_snapshot, charge_paise, created_by, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededOrderIds.get(loomId)
+                        + "', '" + seededLocationIds.get(loomId) + "', 'MANUAL', 'DRAFT', 'ship-prb-" + rowId
+                        + "', '{\"postalCode\":\"560001\"}'::jsonb, 0, 'probe', 1, now(), now())";
+            case SHIPMENT_ITEMS ->
+                "INSERT INTO public.shipment_items (id, tenant_id, shipment_id, order_id, order_item_id, quantity, created_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededUnusedShipmentIds.get(loomId)
+                        + "', '" + seededOrderIds.get(loomId) + "', '" + seededOrderItemIds.get(loomId)
+                        + "', 1, now())";
+            case INVOICES ->
+                "INSERT INTO public.invoices (id, tenant_id, order_id, shipment_id, type, document_kind, fiscal_series, "
+                        + "invoice_number, currency, subtotal_paise, discount_paise, shipping_paise, shipping_discount_paise, "
+                        + "cod_fee_paise, taxable_paise, cgst_paise, sgst_paise, utgst_paise, igst_paise, tax_paise, "
+                        + "grand_total_paise, snapshot, issued_by, issued_at, pdf_status, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededOrderIds.get(loomId)
+                        + "', NULL, 'INVOICE', 'TAX_INVOICE', '2026', 'INV-PRB-"
+                        + rowId.toString().substring(0, 8)
+                        + "', 'INR', 10000, 0, 0, 0, 0, 10000, 600, 600, 0, 0, 1200, 11200, "
+                        + "'{\"probe\":true}'::jsonb, 'probe', now(), 'PENDING', 1, now(), now())";
+            case INVOICE_ITEMS ->
+                "INSERT INTO public.invoice_items (id, tenant_id, invoice_id, order_id, order_item_id, quantity, "
+                        + "sku_snapshot, title_snapshot, hsn_code, tax_class, gst_rate_bps, subtotal_paise, discount_paise, "
+                        + "taxable_paise, cgst_paise, sgst_paise, utgst_paise, igst_paise, tax_paise, line_total_paise, created_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededUnusedInvoiceIds.get(loomId)
+                        + "', '" + seededOrderIds.get(loomId) + "', '" + seededOrderItemIds.get(loomId)
+                        + "', 1, 'PRB', 'Probe Item', '6109', 'STANDARD', 1200, 10000, 0, 10000, 600, 600, 0, 0, 1200, 11200, now())";
             default -> throw new IllegalStateException("Unexpected order table: " + table);
         };
     }
@@ -1801,8 +1953,14 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             case PROMOTION_RULES, COUPON_COUNTERS, COUPON_REDEMPTIONS ->
                 buildCouponCrossTenantFkSql(table, loomId, kitId, rowId);
             case CARTS, CART_ITEMS -> buildCartCrossTenantFkSql(table, loomId, kitId, rowId);
-            case ORDERS, ORDER_ITEMS, ORDER_ITEM_ADDONS, ORDER_STATUS_HISTORY ->
-                buildOrderCrossTenantFkSql(table, loomId, kitId, rowId);
+            case ORDERS,
+                    ORDER_ITEMS,
+                    ORDER_ITEM_ADDONS,
+                    ORDER_STATUS_HISTORY,
+                    SHIPMENTS,
+                    SHIPMENT_ITEMS,
+                    INVOICES,
+                    INVOICE_ITEMS -> buildOrderCrossTenantFkSql(table, loomId, kitId, rowId);
             case PAYMENT_ATTEMPTS, WEBHOOK_EVENTS, PAYMENT_TRANSACTIONS, REFUNDS, COD_COLLECTIONS ->
                 buildPaymentCrossTenantFkSql(table, loomId, kitId, rowId);
             default -> buildCatalogAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
@@ -1894,6 +2052,34 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 "INSERT INTO public.order_status_history (id, tenant_id, order_id, prior_status, new_status, actor, actor_type, reason, occurred_at) "
                         + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededOrderIds.get(kitId)
                         + "', NULL, 'PENDING_PAYMENT', 'shopper:fk', 'SHOPPER', 'FK', now())";
+            case SHIPMENTS ->
+                "INSERT INTO public.shipments (id, tenant_id, order_id, origin_location_id, carrier, state, operation_key, "
+                        + "address_snapshot, charge_paise, created_by, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededOrderIds.get(kitId)
+                        + "', '" + seededLocationIds.get(loomId) + "', 'MANUAL', 'DRAFT', 'ship-fk-" + rowId
+                        + "', '{\"postalCode\":\"560001\"}'::jsonb, 0, 'fk', 1, now(), now())";
+            case SHIPMENT_ITEMS ->
+                "INSERT INTO public.shipment_items (id, tenant_id, shipment_id, order_id, order_item_id, quantity, created_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededShipmentIds.get(kitId)
+                        + "', '" + seededOrderIds.get(kitId) + "', '" + seededOrderItemIds.get(kitId)
+                        + "', 1, now())";
+            case INVOICES ->
+                "INSERT INTO public.invoices (id, tenant_id, order_id, shipment_id, type, document_kind, fiscal_series, "
+                        + "invoice_number, currency, subtotal_paise, discount_paise, shipping_paise, shipping_discount_paise, "
+                        + "cod_fee_paise, taxable_paise, cgst_paise, sgst_paise, utgst_paise, igst_paise, tax_paise, "
+                        + "grand_total_paise, snapshot, issued_by, issued_at, pdf_status, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededOrderIds.get(kitId)
+                        + "', NULL, 'INVOICE', 'TAX_INVOICE', '2026', 'INV-FK-"
+                        + rowId.toString().substring(0, 8)
+                        + "', 'INR', 10000, 0, 0, 0, 0, 10000, 600, 600, 0, 0, 1200, 11200, "
+                        + "'{\"fk\":true}'::jsonb, 'fk', now(), 'PENDING', 1, now(), now())";
+            case INVOICE_ITEMS ->
+                "INSERT INTO public.invoice_items (id, tenant_id, invoice_id, order_id, order_item_id, quantity, "
+                        + "sku_snapshot, title_snapshot, hsn_code, tax_class, gst_rate_bps, subtotal_paise, discount_paise, "
+                        + "taxable_paise, cgst_paise, sgst_paise, utgst_paise, igst_paise, tax_paise, line_total_paise, created_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededInvoiceIds.get(kitId)
+                        + "', '" + seededOrderIds.get(kitId) + "', '" + seededOrderItemIds.get(kitId)
+                        + "', 1, 'FK', 'FK Item', '6109', 'STANDARD', 1200, 10000, 0, 10000, 600, 600, 0, 0, 1200, 11200, now())";
             default -> throw new IllegalStateException("Unexpected order FK table: " + table);
         };
     }

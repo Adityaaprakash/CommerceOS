@@ -225,6 +225,56 @@ public class InventoryReservationService implements InventoryReservationPort {
     }
 
     @Override
+    public DispatchAllocatedResult dispatchAllocated(DispatchAllocatedCommand command) {
+        Objects.requireNonNull(command, "command must not be null");
+        UUID tenantId = Objects.requireNonNull(command.tenantId(), "tenantId must not be null");
+        UUID orderId = Objects.requireNonNull(command.orderId(), "orderId must not be null");
+        UUID shipmentId = Objects.requireNonNull(command.shipmentId(), "shipmentId must not be null");
+        UUID originLocationId = Objects.requireNonNull(command.originLocationId(), "originLocationId must not be null");
+        if (command.lines() == null || command.lines().isEmpty()) {
+            throw CommerceOsException.validationFailed(
+                    "At least one variant dispatch demand is required.",
+                    List.of(new FieldViolation("/lines", "Dispatch lines cannot be empty.", "REQUIRED")));
+        }
+        ActorType actorType = command.actorType() == null ? ActorType.MERCHANT_USER : command.actorType();
+        String cleanActorId = validateActorId(command.actorId());
+        String cleanReason = validateOptionalReason(command.reason());
+
+        Map<UUID, Integer> qtyByVariant = new LinkedHashMap<>();
+        for (int i = 0; i < command.lines().size(); i++) {
+            DispatchLineDemand demand = command.lines().get(i);
+            if (demand == null || demand.variantId() == null) {
+                throw CommerceOsException.validationFailed(
+                        "Invalid dispatch variant line.",
+                        List.of(new FieldViolation(
+                                "/lines/" + i + "/variantId", "variantId is required.", "REQUIRED")));
+            }
+            if (demand.quantity() <= 0 || demand.quantity() > ReservationDemand.MAX_LINE_QUANTITY) {
+                throw CommerceOsException.validationFailed(
+                        "Invalid dispatch quantity.",
+                        List.of(new FieldViolation(
+                                "/lines/" + i + "/quantity",
+                                "Quantity must be between 1 and " + ReservationDemand.MAX_LINE_QUANTITY + ".",
+                                "OUT_OF_RANGE")));
+            }
+            qtyByVariant.merge(demand.variantId(), demand.quantity(), Math::addExact);
+        }
+
+        return tenantTxExecutor.executeInTenantTransaction(
+                tenantId,
+                () -> executeDispatchTransaction(
+                        tenantId,
+                        orderId,
+                        shipmentId,
+                        originLocationId,
+                        command.stockReservationGroupId(),
+                        actorType,
+                        cleanActorId,
+                        cleanReason,
+                        qtyByVariant));
+    }
+
+    @Override
     public Optional<ReservationResult> findById(UUID tenantId, UUID reservationId) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(reservationId, "reservationId must not be null");
@@ -484,6 +534,109 @@ public class InventoryReservationService implements InventoryReservationPort {
                 .findGroupById(tenantId, group.id())
                 .orElseThrow(() -> CommerceOsException.notFound("Reservation was not found."));
         return buildResult(finalized, false);
+    }
+
+    private DispatchAllocatedResult executeDispatchTransaction(
+            UUID tenantId,
+            UUID orderId,
+            UUID shipmentId,
+            UUID originLocationId,
+            UUID stockReservationGroupId,
+            ActorType actorType,
+            String actorId,
+            String reason,
+            Map<UUID, Integer> qtyByVariant) {
+        verifyReservationGroupAllocated(tenantId, orderId, stockReservationGroupId);
+        Map<UUID, Integer> requiredByInventoryId =
+                resolveDispatchInventoryQuantities(tenantId, originLocationId, qtyByVariant);
+        List<UUID> sortedInventoryIds = List.copyOf(new TreeSet<>(requiredByInventoryId.keySet()));
+        List<InventoryItem> lockedItems = itemRepository.lockByIdsAscending(tenantId, sortedInventoryIds);
+        if (lockedItems.size() != sortedInventoryIds.size()) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.STOCK_UNAVAILABLE, "Required inventory records could not be locked for dispatch.");
+        }
+
+        String effectiveReason =
+                reason != null ? reason : "Allocated stock deducted for shipment dispatch " + shipmentId;
+        List<StockMutationEntry> dispatchMutations =
+                buildDispatchMutations(shipmentId, effectiveReason, requiredByInventoryId, lockedItems);
+        List<DispatchAllocatedLineResult> lineResults = lockedItems.stream()
+                .map(locked -> new DispatchAllocatedLineResult(
+                        locked.id(), locked.variantId(), requiredByInventoryId.get(locked.id())))
+                .toList();
+
+        mutationService.applyMutationsAtomically(tenantId, actorType, actorId, dispatchMutations);
+        recordOutcomeCounter("dispatch_allocated", "dispatched");
+        return new DispatchAllocatedResult(shipmentId, List.copyOf(lineResults));
+    }
+
+    private void verifyReservationGroupAllocated(UUID tenantId, UUID orderId, UUID stockReservationGroupId) {
+        if (stockReservationGroupId == null) {
+            return;
+        }
+        StockReservationGroup group = reservationRepository
+                .lockGroupById(tenantId, stockReservationGroupId)
+                .orElseThrow(() -> CommerceOsException.of(
+                        ApiErrorCode.STOCK_UNAVAILABLE, "Order stock reservation group was not found."));
+        if (group.orderId() != null && !orderId.equals(group.orderId())) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION, "Stock reservation belongs to a different order.");
+        }
+        if (group.status() != ReservationStatus.ALLOCATED) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION,
+                    "Order stock reservation must be ALLOCATED before dispatch (was " + group.status() + ").");
+        }
+    }
+
+    private Map<UUID, Integer> resolveDispatchInventoryQuantities(
+            UUID tenantId, UUID originLocationId, Map<UUID, Integer> qtyByVariant) {
+        List<UUID> variantIds = List.copyOf(qtyByVariant.keySet());
+        List<InventoryItem> matchedItems =
+                itemRepository.findByVariantIdsAndLocation(tenantId, variantIds, originLocationId);
+        Map<UUID, InventoryItem> itemByVariantId = new LinkedHashMap<>();
+        for (InventoryItem item : matchedItems) {
+            itemByVariantId.put(item.variantId(), item);
+        }
+        Map<UUID, Integer> requiredByInventoryId = new LinkedHashMap<>();
+        for (Map.Entry<UUID, Integer> entry : qtyByVariant.entrySet()) {
+            InventoryItem item = itemByVariantId.get(entry.getKey());
+            if (item == null) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.STOCK_UNAVAILABLE,
+                        "No inventory record found at origin location for variant " + entry.getKey() + ".");
+            }
+            requiredByInventoryId.merge(item.id(), entry.getValue(), Math::addExact);
+        }
+        return requiredByInventoryId;
+    }
+
+    private static List<StockMutationEntry> buildDispatchMutations(
+            UUID shipmentId,
+            String effectiveReason,
+            Map<UUID, Integer> requiredByInventoryId,
+            List<InventoryItem> lockedItems) {
+        List<StockMutationEntry> dispatchMutations = new ArrayList<>(lockedItems.size());
+        for (InventoryItem locked : lockedItems) {
+            int requiredQty = requiredByInventoryId.get(locked.id());
+            if (locked.balance().allocated() < requiredQty || locked.balance().onHand() < requiredQty) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.STOCK_UNAVAILABLE,
+                        "Insufficient allocated stock on hand for inventory item " + locked.id() + ".");
+            }
+            dispatchMutations.add(new StockMutationEntry(
+                    locked.id(),
+                    StockMovementType.DISPATCH,
+                    -requiredQty,
+                    0,
+                    -requiredQty,
+                    0,
+                    "SHIPMENT",
+                    shipmentId,
+                    "dispatch:" + shipmentId + ":" + locked.id(),
+                    effectiveReason));
+        }
+        return dispatchMutations;
     }
 
     private LateCaptureAllocationOutcome executeLateCaptureRecoveryTransaction(

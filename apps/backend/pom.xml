@@ -31,6 +31,7 @@
         <java-otp.version>1.0.0</java-otp.version>
         <aws-sdk.version>2.46.7</aws-sdk.version>
         <twelvemonkeys.version>3.12.0</twelvemonkeys.version>
+        <pdfbox.version>3.0.8</pdfbox.version>
     </properties>
 
     <dependencyManagement>
@@ -136,6 +137,11 @@
             <groupId>com.twelvemonkeys.imageio</groupId>
             <artifactId>imageio-metadata</artifactId>
             <version>${twelvemonkeys.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>${pdfbox.version}</version>
         </dependency>
 
         <dependency>

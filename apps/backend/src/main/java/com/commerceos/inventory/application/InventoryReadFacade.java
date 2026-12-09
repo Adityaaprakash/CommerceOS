@@ -46,6 +46,18 @@ public class InventoryReadFacade {
             String countryCode,
             boolean active) {}
 
+    public record StockLocationAddress(
+            UUID id,
+            String code,
+            String name,
+            String addressLine1,
+            String addressLine2,
+            String city,
+            String stateCode,
+            String postalCode,
+            String countryCode,
+            boolean active) {}
+
     public record InventorySnapshot(
             UUID inventoryId,
             UUID variantId,
@@ -62,6 +74,20 @@ public class InventoryReadFacade {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         return tenantTxExecutor.executeInTenantReadOnlyTransaction(
                 tenantId, () -> locationRepository.findActive(tenantId).map(InventoryReadFacade::toLocationSummary));
+    }
+
+    public Optional<StockLocationAddress> findStockLocationAddress(UUID tenantId, UUID locationId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(locationId, "locationId must not be null");
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(
+                tenantId,
+                () -> locationRepository.findById(tenantId, locationId).map(InventoryReadFacade::toLocationAddress));
+    }
+
+    public Optional<StockLocationAddress> findActiveStockLocationAddress(UUID tenantId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(
+                tenantId, () -> locationRepository.findActive(tenantId).map(InventoryReadFacade::toLocationAddress));
     }
 
     public Optional<InventorySnapshot> findActiveInventoryForVariant(UUID tenantId, UUID variantId) {
@@ -110,6 +136,20 @@ public class InventoryReadFacade {
     private static StockLocationSummary toLocationSummary(StockLocation loc) {
         return new StockLocationSummary(
                 loc.id(), loc.code(), loc.name(), loc.stateCode(), loc.postalCode(), loc.countryCode(), loc.active());
+    }
+
+    private static StockLocationAddress toLocationAddress(StockLocation loc) {
+        return new StockLocationAddress(
+                loc.id(),
+                loc.code(),
+                loc.name(),
+                loc.addressLine1(),
+                loc.addressLine2(),
+                loc.city(),
+                loc.stateCode(),
+                loc.postalCode(),
+                loc.countryCode(),
+                loc.active());
     }
 
     private static InventorySnapshot toInventorySnapshot(InventoryItem item) {

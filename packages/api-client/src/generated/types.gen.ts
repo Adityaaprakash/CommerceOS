@@ -688,6 +688,21 @@ export type CreateProductRequest = {
   title: string;
 };
 
+export type CreateShipmentItemRequest = {
+  orderItemId: string;
+  quantity: number;
+};
+
+/**
+ * Create a full or partial shipment for an eligible confirmed order
+ */
+export type CreateShipmentRequest = {
+  carrier?: string;
+  items: Array<CreateShipmentItemRequest>;
+  trackingNumber?: string;
+  trackingUrl?: string;
+};
+
 export type CreateShippingZoneRequest = {
   active?: boolean;
   codRules?: JsonNode;
@@ -828,6 +843,15 @@ export type CustomerProfileResponse = {
 };
 
 /**
+ * Optional carrier and manual AWB metadata updated on shipment dispatch
+ */
+export type DispatchShipmentRequest = {
+  carrier?: string;
+  trackingNumber?: string;
+  trackingUrl?: string;
+};
+
+/**
  * Password recovery initiation / verification resend email payload.
  */
 export type EmailActionRequest = {
@@ -962,6 +986,33 @@ export type InventoryPageResponse = {
   hasMore?: boolean;
   items?: Array<InventoryItemResponse>;
   nextCursor?: string;
+};
+
+export type InvoicePartySnapshot = {
+  city?: string;
+  country?: string;
+  line1?: string;
+  line2?: string;
+  phone?: string;
+  postalCode?: string;
+  recipientName?: string;
+  stateCode?: string;
+};
+
+export type InvoiceSellerSnapshot = {
+  gstRegistrationType?: string;
+  gstin?: string;
+  legalName?: string;
+  originAddressLine1?: string;
+  originAddressLine2?: string;
+  originCity?: string;
+  originCountryCode?: string;
+  originLocationCode?: string;
+  originPostalCode?: string;
+  originStateCode?: string;
+  registeredStateCode?: string;
+  supportEmail?: string;
+  supportPhone?: string;
 };
 
 export type JsonNode = unknown;
@@ -1472,6 +1523,78 @@ export type MultiValueMapStringString = {
 };
 
 /**
+ * Line-item GST and commercial breakdown inside an invoice
+ */
+export type OrderInvoiceItemResponse = {
+  cgstPaise?: number;
+  discountPaise?: number;
+  gstRateBps?: number;
+  hsnCode?: string;
+  id?: string;
+  igstPaise?: number;
+  lineTotalPaise?: number;
+  orderItemId?: string;
+  quantity?: number;
+  sgstPaise?: number;
+  sku?: string;
+  subtotalPaise?: number;
+  taxClass?: string;
+  taxPaise?: number;
+  taxablePaise?: number;
+  title?: string;
+  utgstPaise?: number;
+};
+
+/**
+ * List wrapper for all invoices issued across partial or full order shipments
+ */
+export type OrderInvoiceListResponse = {
+  items?: Array<OrderInvoiceResponse>;
+  orderDisplayNumber?: string;
+  orderId?: string;
+};
+
+/**
+ * Immutable dispatched order invoice with itemized tax breakdown and signed PDF download
+ */
+export type OrderInvoiceResponse = {
+  billingAddress?: InvoicePartySnapshot;
+  cgstPaise?: number;
+  codFeePaise?: number;
+  currency?: string;
+  discountPaise?: number;
+  documentKind?: "TAX_INVOICE" | "BILL_OF_SUPPLY" | "COMPOSITION_BILL_OF_SUPPLY" | "CREDIT_NOTE";
+  downloadUrl?: string;
+  downloadUrlExpiresAt?: string;
+  fiscalSeries?: string;
+  grandTotalPaise?: number;
+  id?: string;
+  igstPaise?: number;
+  invoiceNumber?: string;
+  issuedAt?: string;
+  items?: Array<OrderInvoiceItemResponse>;
+  orderDisplayNumber?: string;
+  orderId?: string;
+  originalInvoiceId?: string;
+  pdfSha256?: string;
+  pdfSizeBytes?: number;
+  pdfStatus?: "PENDING" | "READY" | "FAILED";
+  placeOfSupplyStateCode?: string;
+  seller?: InvoiceSellerSnapshot;
+  sgstPaise?: number;
+  shipmentId?: string;
+  shippingAddress?: InvoicePartySnapshot;
+  shippingDiscountPaise?: number;
+  shippingPaise?: number;
+  subtotalPaise?: number;
+  supplyType?: string;
+  taxPaise?: number;
+  taxablePaise?: number;
+  type?: "INVOICE" | "CREDIT_NOTE";
+  utgstPaise?: number;
+};
+
+/**
  * Sanitized order payment capture, exception refund, and COD collection summary.
  */
 export type OrderPaymentSummaryResponse = {
@@ -1524,6 +1647,11 @@ export type OrderPlacementResponse = {
   taxPaise?: number;
   taxablePaise?: number;
   utgstPaise?: number;
+};
+
+export type OrderShipmentsResponse = {
+  items?: Array<ShipmentResponse>;
+  orderId?: string;
 };
 
 export type OrderSummaryAddonView = {
@@ -2166,6 +2294,40 @@ export type SessionResponse = {
   mfaVerifiedAt?: string;
   stepUpExpiresAt?: string;
   userId?: string;
+};
+
+export type ShipmentItemResponse = {
+  id?: string;
+  orderItemId?: string;
+  quantity?: number;
+};
+
+/**
+ * Merchant shipment state, item allocations, and dispatch invoice reference
+ */
+export type ShipmentResponse = {
+  carrier?: string;
+  deliveredAt?: string;
+  id?: string;
+  idempotentReplay?: boolean;
+  invoiceId?: string;
+  invoiceNumber?: string;
+  items?: Array<ShipmentItemResponse>;
+  orderId?: string;
+  originLocationId?: string;
+  packedAt?: string;
+  shippedAt?: string;
+  state?:
+    | "DRAFT"
+    | "PACKED"
+    | "SHIPPED"
+    | "DELIVERED"
+    | "DELIVERY_EXCEPTION"
+    | "RTO"
+    | "RETURNED_TO_ORIGIN";
+  trackingNumber?: string;
+  trackingUrl?: string;
+  version?: number;
 };
 
 export type ShippingZonePageResponse = {
@@ -2990,6 +3152,46 @@ export type UpdateAddressResponses = {
 };
 
 export type UpdateAddressResponse = UpdateAddressResponses[keyof UpdateAddressResponses];
+
+export type GetShopperOrderInvoiceData = {
+  body?: never;
+  path: {
+    orderId: string;
+  };
+  query?: {
+    shipmentId?: string;
+  };
+  url: "/api/v1/account/orders/{orderId}/invoice";
+};
+
+export type GetShopperOrderInvoiceResponses = {
+  /**
+   * OK
+   */
+  200: OrderInvoiceResponse;
+};
+
+export type GetShopperOrderInvoiceResponse =
+  GetShopperOrderInvoiceResponses[keyof GetShopperOrderInvoiceResponses];
+
+export type ListShopperOrderInvoicesData = {
+  body?: never;
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/orders/{orderId}/invoices";
+};
+
+export type ListShopperOrderInvoicesResponses = {
+  /**
+   * OK
+   */
+  200: OrderInvoiceListResponse;
+};
+
+export type ListShopperOrderInvoicesResponse =
+  ListShopperOrderInvoicesResponses[keyof ListShopperOrderInvoicesResponses];
 
 export type ListPrivacyRequestsData = {
   body?: never;
@@ -4408,6 +4610,27 @@ export type UpdateThresholdResponses = {
 
 export type UpdateThresholdResponse = UpdateThresholdResponses[keyof UpdateThresholdResponses];
 
+export type GetInvoiceByIdData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    invoiceId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/invoices/{invoiceId}";
+};
+
+export type GetInvoiceByIdResponses = {
+  /**
+   * OK
+   */
+  200: OrderInvoiceResponse;
+};
+
+export type GetInvoiceByIdResponse = GetInvoiceByIdResponses[keyof GetInvoiceByIdResponses];
+
 export type InitiateUploadData = {
   body: InitiateMediaUploadRequest;
   headers: {
@@ -4592,6 +4815,95 @@ export type ReconcileSettlementResponses = {
 
 export type ReconcileSettlementResponse =
   ReconcileSettlementResponses[keyof ReconcileSettlementResponses];
+
+export type GetOrderInvoiceData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: {
+    shipmentId?: string;
+  };
+  url: "/api/v1/merchant/orders/{orderId}/invoice";
+};
+
+export type GetOrderInvoiceResponses = {
+  /**
+   * OK
+   */
+  200: OrderInvoiceResponse;
+};
+
+export type GetOrderInvoiceResponse = GetOrderInvoiceResponses[keyof GetOrderInvoiceResponses];
+
+export type ListOrderInvoicesData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/orders/{orderId}/invoices";
+};
+
+export type ListOrderInvoicesResponses = {
+  /**
+   * OK
+   */
+  200: OrderInvoiceListResponse;
+};
+
+export type ListOrderInvoicesResponse =
+  ListOrderInvoicesResponses[keyof ListOrderInvoicesResponses];
+
+export type ListOrderShipmentsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/orders/{orderId}/shipments";
+};
+
+export type ListOrderShipmentsResponses = {
+  /**
+   * OK
+   */
+  200: OrderShipmentsResponse;
+};
+
+export type ListOrderShipmentsResponse =
+  ListOrderShipmentsResponses[keyof ListOrderShipmentsResponses];
+
+export type CreateShipmentData = {
+  body: CreateShipmentRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "Idempotency-Key": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/orders/{orderId}/shipments";
+};
+
+export type CreateShipmentResponses = {
+  /**
+   * OK
+   */
+  200: ShipmentResponse;
+};
+
+export type CreateShipmentResponse = CreateShipmentResponses[keyof CreateShipmentResponses];
 
 export type GetOrderPaymentSummaryData = {
   body?: never;
@@ -5116,6 +5428,93 @@ export type UpdateSettingsResponses = {
 };
 
 export type UpdateSettingsResponse = UpdateSettingsResponses[keyof UpdateSettingsResponses];
+
+export type GetShipmentData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    shipmentId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/shipments/{shipmentId}";
+};
+
+export type GetShipmentResponses = {
+  /**
+   * OK
+   */
+  200: ShipmentResponse;
+};
+
+export type GetShipmentResponse = GetShipmentResponses[keyof GetShipmentResponses];
+
+export type DeliverShipmentData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+    "Idempotency-Key"?: string;
+  };
+  path: {
+    shipmentId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/shipments/{shipmentId}/deliver";
+};
+
+export type DeliverShipmentResponses = {
+  /**
+   * OK
+   */
+  200: ShipmentResponse;
+};
+
+export type DeliverShipmentResponse = DeliverShipmentResponses[keyof DeliverShipmentResponses];
+
+export type DispatchShipmentData = {
+  body?: DispatchShipmentRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "Idempotency-Key"?: string;
+  };
+  path: {
+    shipmentId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/shipments/{shipmentId}/dispatch";
+};
+
+export type DispatchShipmentResponses = {
+  /**
+   * OK
+   */
+  200: ShipmentResponse;
+};
+
+export type DispatchShipmentResponse = DispatchShipmentResponses[keyof DispatchShipmentResponses];
+
+export type PackShipmentData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+    "Idempotency-Key"?: string;
+  };
+  path: {
+    shipmentId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/shipments/{shipmentId}/pack";
+};
+
+export type PackShipmentResponses = {
+  /**
+   * OK
+   */
+  200: ShipmentResponse;
+};
+
+export type PackShipmentResponse = PackShipmentResponses[keyof PackShipmentResponses];
 
 export type ListData = {
   body?: never;

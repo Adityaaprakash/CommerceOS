@@ -379,8 +379,15 @@ public class S3StorageAdapter implements StoragePort, DisposableBean {
     }
 
     private String resolveBucket(StorageBucketPurpose purpose) {
-        String raw =
-                purpose == StorageBucketPurpose.QUARANTINE ? properties.quarantineBucket() : properties.mediaBucket();
+        String raw = switch (purpose) {
+            case QUARANTINE -> properties.quarantineBucket();
+            case MEDIA -> properties.mediaBucket();
+            case INVOICES ->
+                properties.documentsBucket() != null
+                                && !properties.documentsBucket().isBlank()
+                        ? properties.documentsBucket()
+                        : properties.quarantineBucket();
+        };
         if (raw == null || raw.isBlank()) {
             throw new IllegalStateException("Storage bucket not configured for " + purpose);
         }

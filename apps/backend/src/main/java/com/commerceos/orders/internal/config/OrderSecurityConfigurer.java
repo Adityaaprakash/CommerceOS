@@ -17,8 +17,11 @@ public class OrderSecurityConfigurer {
     @Bean
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     SecurityChainContribution ordersHttpSecurityContribution() {
-        return http -> http.authorizeHttpRequests(
-                auth -> auth.requestMatchers("/api/v1/merchant/orders", "/api/v1/merchant/orders/**")
-                        .hasRole("MERCHANT"));
+        return http -> http.authorizeHttpRequests(auth -> auth.requestMatchers(
+                        "/api/v1/merchant/orders",
+                        "/api/v1/merchant/orders/**",
+                        "/api/v1/merchant/invoices",
+                        "/api/v1/merchant/invoices/**")
+                .hasRole("MERCHANT"));
     }
 }
