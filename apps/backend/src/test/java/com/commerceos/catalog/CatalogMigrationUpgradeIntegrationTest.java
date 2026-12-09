@@ -146,7 +146,7 @@ class CatalogMigrationUpgradeIntegrationTest {
                 .locations("classpath:db/migration")
                 .validateOnMigrate(true)
                 .load();
-        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(13);
+        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(14);
         assertThat(latestFlyway.migrate().migrationsExecuted).isZero();
         latestFlyway.validate();
 
@@ -158,6 +158,7 @@ class CatalogMigrationUpgradeIntegrationTest {
         verifyPhase6DUpgradeV043(kitId);
         verifyPhase7AUpgradeV044(kitId);
         verifyPhase7BUpgradeV045(kitId);
+        verifyPhase7BUpgradeV046(kitId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -1303,6 +1304,28 @@ class CatalogMigrationUpgradeIntegrationTest {
             appConn.setAutoCommit(false);
             setTenant(appConn, kitId);
             assertThat(countRows(appConn, "SELECT count(*) FROM public.shipping_connections"))
+                    .isZero();
+            appConn.rollback();
+        }
+    }
+
+    private void verifyPhase7BUpgradeV046(UUID kitId) throws SQLException {
+        try (Connection migConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
+            int forced = countRows(migConn, """
+                    SELECT count(*) FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public'
+                      AND c.relname = 'shipping_provider_operations'
+                      AND c.relrowsecurity AND c.relforcerowsecurity
+                    """);
+            assertThat(forced).isEqualTo(1);
+        }
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+            setTenant(appConn, kitId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.shipping_provider_operations"))
                     .isZero();
             appConn.rollback();
         }

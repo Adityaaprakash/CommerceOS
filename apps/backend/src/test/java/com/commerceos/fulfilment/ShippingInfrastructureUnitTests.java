@@ -141,7 +141,9 @@ class ShippingInfrastructureUnitTests {
                         Duration.ofSeconds(5),
                         Duration.ofSeconds(10),
                         Duration.ofHours(230),
-                        Duration.ofHours(1)),
+                        Duration.ofHours(1),
+                        Duration.ofSeconds(60),
+                        5),
                 new ShippingProperties.WebhookConfig(262_144, Duration.ofHours(24), 8, Duration.ofMinutes(2)),
                 new ShippingProperties.ReconciliationConfig(true, 300_000L, 50, 25, Duration.ofMinutes(2), 8));
     }

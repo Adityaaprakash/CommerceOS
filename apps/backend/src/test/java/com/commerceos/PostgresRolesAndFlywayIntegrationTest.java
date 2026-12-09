@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(43);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("045");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(44);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("046");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(45);
+        assertThat(fullMigrate.info().applied()).hasSize(46);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -213,6 +213,8 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[43].getScript())
                 .isEqualTo("V044__fulfilment_shipments_and_invoices.sql");
         assertThat(fullMigrate.info().applied()[44].getScript()).isEqualTo("V045__shipping_connections.sql");
+        assertThat(fullMigrate.info().applied()[45].getScript())
+                .isEqualTo("V046__shiprocket_operations_and_shipment_metadata.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
@@ -711,6 +713,7 @@ class PostgresRolesAndFlywayIntegrationTest {
     void v045ShippingConnectionsEnforcesLeastPrivilegeGrantsAndSafeLookupSecurityDefiner() throws Exception {
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             assertV044GrantSet(migConn, "public.shipping_connections", true);
+            assertV044GrantSet(migConn, "public.shipping_provider_operations", true);
             assertThat(
                             queryString(
                                     migConn,

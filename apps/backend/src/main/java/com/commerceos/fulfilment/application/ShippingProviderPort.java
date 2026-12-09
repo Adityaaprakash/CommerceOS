@@ -28,6 +28,8 @@ public interface ShippingProviderPort {
     ExternalShipmentResult createExternalShipment(
             ShippingConnectionContext conn, CreateExternalShipmentRequest request);
 
+    ExternalOrderLookupOutcome findExternalOrderByChannelOrderId(ShippingConnectionContext conn, String channelOrderId);
+
     List<CourierOption> checkServiceability(ShippingConnectionContext conn, ServiceabilityQuery query);
 
     AwbAssignmentResult assignAwb(ShippingConnectionContext conn, AssignAwbRequest request);
@@ -98,6 +100,17 @@ public interface ShippingProviderPort {
             String rawStatus,
             String safeErrorCode,
             String safeSummary) {}
+
+    record ExternalOrderLookupResult(
+            String providerOrderId, String providerShipmentId, String awbCode, String courierName, String rawStatus) {}
+
+    sealed interface ExternalOrderLookupOutcome {
+        record Found(ExternalOrderLookupResult order) implements ExternalOrderLookupOutcome {}
+
+        record NotFound() implements ExternalOrderLookupOutcome {}
+
+        record Unavailable(String safeErrorCode, String safeSummary) implements ExternalOrderLookupOutcome {}
+    }
 
     record ServiceabilityQuery(String pickupPostcode, String deliveryPostcode, BigDecimal weightKg, boolean cod) {}
 

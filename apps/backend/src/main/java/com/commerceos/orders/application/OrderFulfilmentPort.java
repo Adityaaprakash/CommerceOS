@@ -19,6 +19,8 @@ public interface OrderFulfilmentPort {
 
     OrderFulfilmentContext lockOrderAndItemsForFulfilment(UUID tenantId, UUID orderId);
 
+    OrderFulfilmentContext readOrderAndItemsForFulfilment(UUID tenantId, UUID orderId);
+
     DispatchSettlementOutcome settleDispatchAndIssueInvoice(SettleDispatchCommand command);
 
     DeliveryOrderUpdateOutcome recordDeliveryOnOrder(RecordDeliveryCommand command);

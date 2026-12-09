@@ -37,6 +37,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
@@ -107,6 +109,7 @@ class MerchantShippingConnectionIntegrationTest {
     static class StubShippingConfig {
 
         @Bean
+        @Order(Ordered.HIGHEST_PRECEDENCE)
         ShippingProviderPort stubShiprocketPort() {
             return new ShippingProviderPort() {
                 @Override
@@ -133,6 +136,12 @@ class MerchantShippingConnectionIntegrationTest {
                 @Override
                 public ExternalShipmentResult createExternalShipment(
                         ShippingConnectionContext conn, CreateExternalShipmentRequest request) {
+                    throw new UnsupportedOperationException("7B.2 only");
+                }
+
+                @Override
+                public ExternalOrderLookupOutcome findExternalOrderByChannelOrderId(
+                        ShippingConnectionContext conn, String channelOrderId) {
                     throw new UnsupportedOperationException("7B.2 only");
                 }
 

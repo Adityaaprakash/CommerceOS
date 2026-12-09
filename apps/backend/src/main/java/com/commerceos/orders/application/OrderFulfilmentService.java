@@ -116,6 +116,23 @@ public class OrderFulfilmentService implements OrderFulfilmentPort {
     }
 
     @Override
+    public OrderFulfilmentContext readOrderAndItemsForFulfilment(UUID tenantId, UUID orderId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(orderId, "orderId must not be null");
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            Order order = orderRepository
+                    .findById(tenantId, orderId)
+                    .orElseThrow(() -> CommerceOsException.notFound("Order was not found."));
+            List<OrderItem> items = orderRepository.findItemsByOrderId(tenantId, orderId);
+            List<OrderItemAddon> addons = orderRepository.findAddonsByOrderId(tenantId, orderId);
+            Map<UUID, List<OrderItemAddon>> addonsByItemId =
+                    addons.stream().collect(Collectors.groupingBy(OrderItemAddon::orderItemId));
+            Instant dbNow = orderRepository.dbClockNow(tenantId);
+            return new OrderFulfilmentContext(order, items, addonsByItemId, dbNow);
+        });
+    }
+
+    @Override
     public DispatchSettlementOutcome settleDispatchAndIssueInvoice(SettleDispatchCommand command) {
         Objects.requireNonNull(command, "command must not be null");
         UUID tenantId = Objects.requireNonNull(command.tenantId(), "tenantId must not be null");

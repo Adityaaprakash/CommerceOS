@@ -147,6 +147,13 @@ export type ApplyCartCouponRequest = {
 };
 
 /**
+ * Optional courier selection when assigning an AWB via Shiprocket
+ */
+export type AssignShiprocketAwbRequest = {
+  courierCompanyId?: number;
+};
+
+/**
  * Keyset-paginated list of tenant attributes.
  */
 export type AttributePageResponse = {
@@ -548,6 +555,14 @@ export type CouponUsageSummaryResponse = {
   reservedCount?: number;
 };
 
+export type CourierOption = {
+  codChargesInr?: number;
+  courierCompanyId?: number;
+  courierName?: string;
+  estimatedDeliveryDays?: string;
+  freightChargeInr?: number;
+};
+
 /**
  * Request to create a tenant-scoped generic add-on definition.
  */
@@ -720,6 +735,17 @@ export type CreateShippingZoneRequest = {
   name: string;
   postalRules: JsonNode;
   rateRules: JsonNode;
+};
+
+/**
+ * Optional parcel box overrides when registering an existing shipment with Shiprocket
+ */
+export type CreateShiprocketShipmentRequest = {
+  breadthCm?: number;
+  comment?: string;
+  heightCm?: number;
+  lengthCm?: number;
+  mode?: "TEST" | "LIVE";
 };
 
 /**
@@ -2313,19 +2339,27 @@ export type ShipmentItemResponse = {
 };
 
 /**
- * Merchant shipment state, item allocations, and dispatch invoice reference
+ * Merchant shipment state, item allocations, provider tracking, and dispatch invoice reference
  */
 export type ShipmentResponse = {
   carrier?: string;
+  courierCompanyId?: string;
   deliveredAt?: string;
   id?: string;
   idempotentReplay?: boolean;
   invoiceId?: string;
   invoiceNumber?: string;
   items?: Array<ShipmentItemResponse>;
+  manualFallback?: boolean;
   orderId?: string;
   originLocationId?: string;
   packedAt?: string;
+  pickupScheduledAt?: string;
+  pickupTokenNumber?: string;
+  provider?: "SHIPROCKET";
+  providerOrderId?: string;
+  providerRawStatus?: string;
+  providerShipmentId?: string;
   shippedAt?: string;
   state?:
     | "DRAFT"
@@ -2391,6 +2425,15 @@ export type ShippingZoneResponse = {
   rateRules?: JsonNode;
   updatedAt?: string;
   version?: number;
+};
+
+export type ShiprocketServiceabilityResponse = {
+  cod?: boolean;
+  couriers?: Array<CourierOption>;
+  deliveryPostcode?: string;
+  pickupPostcode?: string;
+  shipmentId?: string;
+  weightKg?: number;
 };
 
 /**
@@ -5665,6 +5708,95 @@ export type PackShipmentResponses = {
 };
 
 export type PackShipmentResponse = PackShipmentResponses[keyof PackShipmentResponses];
+
+export type AssignAwbData = {
+  body?: AssignShiprocketAwbRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    shipmentId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/shipments/{shipmentId}/shiprocket/assign-awb";
+};
+
+export type AssignAwbResponses = {
+  /**
+   * OK
+   */
+  200: ShipmentResponse;
+};
+
+export type AssignAwbResponse = AssignAwbResponses[keyof AssignAwbResponses];
+
+export type CreateExternalShipmentData = {
+  body?: CreateShiprocketShipmentRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "Idempotency-Key"?: string;
+  };
+  path: {
+    shipmentId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/shipments/{shipmentId}/shiprocket/create";
+};
+
+export type CreateExternalShipmentResponses = {
+  /**
+   * OK
+   */
+  200: ShipmentResponse;
+};
+
+export type CreateExternalShipmentResponse =
+  CreateExternalShipmentResponses[keyof CreateExternalShipmentResponses];
+
+export type SchedulePickupData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    shipmentId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/shipments/{shipmentId}/shiprocket/schedule-pickup";
+};
+
+export type SchedulePickupResponses = {
+  /**
+   * OK
+   */
+  200: ShipmentResponse;
+};
+
+export type SchedulePickupResponse = SchedulePickupResponses[keyof SchedulePickupResponses];
+
+export type CheckServiceabilityData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    shipmentId: string;
+  };
+  query?: {
+    mode?: "TEST" | "LIVE";
+  };
+  url: "/api/v1/merchant/shipments/{shipmentId}/shiprocket/serviceability";
+};
+
+export type CheckServiceabilityResponses = {
+  /**
+   * OK
+   */
+  200: ShiprocketServiceabilityResponse;
+};
+
+export type CheckServiceabilityResponse =
+  CheckServiceabilityResponses[keyof CheckServiceabilityResponses];
 
 export type ListData = {
   body?: never;

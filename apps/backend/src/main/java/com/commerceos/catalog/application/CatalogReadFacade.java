@@ -11,6 +11,7 @@ import com.commerceos.catalog.application.PublicCatalogModels.PublicProductDetai
 import com.commerceos.catalog.application.PublicCatalogModels.PublicProductPage;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicProductQuery;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicSearchSuggestion;
+import com.commerceos.catalog.domain.DimensionUnit;
 import com.commerceos.catalog.domain.Product;
 import com.commerceos.catalog.domain.ProductStatus;
 import com.commerceos.catalog.domain.ProductTaxClass;
@@ -19,6 +20,8 @@ import com.commerceos.catalog.internal.persistence.CollectionJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductVariantJdbcRepository;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -82,6 +85,9 @@ public class CatalogReadFacade {
             boolean active,
             int weightG) {}
 
+    public record VariantLogistics(
+            UUID variantId, int weightG, BigDecimal lengthCm, BigDecimal breadthCm, BigDecimal heightCm) {}
+
     public record VariantSummary(
             UUID variantId,
             UUID productId,
@@ -125,6 +131,52 @@ public class CatalogReadFacade {
                             row.productStatus())));
             return Map.copyOf(summaries);
         });
+    }
+
+    public Map<UUID, VariantLogistics> findVariantLogisticsByIds(UUID tenantId, List<UUID> variantIds) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (variantIds == null || variantIds.isEmpty()) {
+            return Map.of();
+        }
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            Map<UUID, VariantLogistics> result = new LinkedHashMap<>();
+            for (UUID variantId : Set.copyOf(variantIds)) {
+                variantRepository
+                        .findById(tenantId, variantId)
+                        .ifPresent(v -> result.put(
+                                variantId,
+                                new VariantLogistics(
+                                        v.id(),
+                                        v.weightG(),
+                                        v.dimensions() == null
+                                                ? null
+                                                : toCm(
+                                                        v.dimensions().unit(),
+                                                        v.dimensions().length()),
+                                        v.dimensions() == null
+                                                ? null
+                                                : toCm(
+                                                        v.dimensions().unit(),
+                                                        v.dimensions().width()),
+                                        v.dimensions() == null
+                                                ? null
+                                                : toCm(
+                                                        v.dimensions().unit(),
+                                                        v.dimensions().height()))));
+            }
+            return Map.copyOf(result);
+        });
+    }
+
+    private static BigDecimal toCm(DimensionUnit unit, BigDecimal value) {
+        if (value == null || unit == null) {
+            return null;
+        }
+        return switch (unit) {
+            case CM -> value.setScale(2, RoundingMode.HALF_UP);
+            case MM -> value.divide(BigDecimal.TEN, 2, RoundingMode.HALF_UP);
+            case IN -> value.multiply(new BigDecimal("2.54")).setScale(2, RoundingMode.HALF_UP);
+        };
     }
 
     public boolean isProductPublished(UUID tenantId, UUID productId) {

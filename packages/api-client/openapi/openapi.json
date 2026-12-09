@@ -250,6 +250,17 @@
         "required": ["couponCode"],
         "type": "object"
       },
+      "AssignShiprocketAwbRequest": {
+        "description": "Optional courier selection when assigning an AWB via Shiprocket",
+        "properties": {
+          "courierCompanyId": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "AttributePageResponse": {
         "description": "Keyset-paginated list of tenant attributes.",
         "properties": {
@@ -1314,6 +1325,27 @@
         },
         "type": "object"
       },
+      "CourierOption": {
+        "properties": {
+          "codChargesInr": {
+            "type": "number"
+          },
+          "courierCompanyId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "courierName": {
+            "type": "string"
+          },
+          "estimatedDeliveryDays": {
+            "type": "string"
+          },
+          "freightChargeInr": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
       "CreateAddonRequest": {
         "description": "Request to create a tenant-scoped generic add-on definition.",
         "properties": {
@@ -1782,6 +1814,36 @@
           }
         },
         "required": ["method", "name", "postalRules", "rateRules"],
+        "type": "object"
+      },
+      "CreateShiprocketShipmentRequest": {
+        "description": "Optional parcel box overrides when registering an existing shipment with Shiprocket",
+        "properties": {
+          "breadthCm": {
+            "maximum": 500.0,
+            "minimum": 0.5,
+            "type": "number"
+          },
+          "comment": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "heightCm": {
+            "maximum": 500.0,
+            "minimum": 0.5,
+            "type": "number"
+          },
+          "lengthCm": {
+            "maximum": 500.0,
+            "minimum": 0.5,
+            "type": "number"
+          },
+          "mode": {
+            "enum": ["TEST", "LIVE"],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "CreateSizeGuideRequest": {
@@ -6040,9 +6102,12 @@
         "type": "object"
       },
       "ShipmentResponse": {
-        "description": "Merchant shipment state, item allocations, and dispatch invoice reference",
+        "description": "Merchant shipment state, item allocations, provider tracking, and dispatch invoice reference",
         "properties": {
           "carrier": {
+            "type": "string"
+          },
+          "courierCompanyId": {
             "type": "string"
           },
           "deliveredAt": {
@@ -6069,6 +6134,9 @@
             },
             "type": "array"
           },
+          "manualFallback": {
+            "type": "boolean"
+          },
           "orderId": {
             "format": "uuid",
             "type": "string"
@@ -6079,6 +6147,26 @@
           },
           "packedAt": {
             "format": "date-time",
+            "type": "string"
+          },
+          "pickupScheduledAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "pickupTokenNumber": {
+            "type": "string"
+          },
+          "provider": {
+            "enum": ["SHIPROCKET"],
+            "type": "string"
+          },
+          "providerOrderId": {
+            "type": "string"
+          },
+          "providerRawStatus": {
+            "type": "string"
+          },
+          "providerShipmentId": {
             "type": "string"
           },
           "shippedAt": {
@@ -6271,6 +6359,33 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ShiprocketServiceabilityResponse": {
+        "properties": {
+          "cod": {
+            "type": "boolean"
+          },
+          "couriers": {
+            "items": {
+              "$ref": "#/components/schemas/CourierOption"
+            },
+            "type": "array"
+          },
+          "deliveryPostcode": {
+            "type": "string"
+          },
+          "pickupPostcode": {
+            "type": "string"
+          },
+          "shipmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "weightKg": {
+            "type": "number"
           }
         },
         "type": "object"
@@ -13155,6 +13270,197 @@
         "tags": ["Merchant Fulfilment"]
       }
     },
+    "/api/v1/merchant/shipments/{shipmentId}/shiprocket/assign-awb": {
+      "post": {
+        "operationId": "assignAwb",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shipmentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignShiprocketAwbRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Assign courier and AWB tracking code via Shiprocket without prematurely dispatching stock",
+        "tags": ["Merchant Shiprocket Fulfilment"]
+      }
+    },
+    "/api/v1/merchant/shipments/{shipmentId}/shiprocket/create": {
+      "post": {
+        "operationId": "createExternalShipment",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shipmentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateShiprocketShipmentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Register a DRAFT or PACKED CommerceOS shipment in Shiprocket without deducting inventory",
+        "tags": ["Merchant Shiprocket Fulfilment"]
+      }
+    },
+    "/api/v1/merchant/shipments/{shipmentId}/shiprocket/schedule-pickup": {
+      "post": {
+        "operationId": "schedulePickup",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shipmentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Schedule courier pickup via Shiprocket for an AWB-assigned shipment",
+        "tags": ["Merchant Shiprocket Fulfilment"]
+      }
+    },
+    "/api/v1/merchant/shipments/{shipmentId}/shiprocket/serviceability": {
+      "get": {
+        "operationId": "checkServiceability",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shipmentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "enum": ["TEST", "LIVE"],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiprocketServiceabilityResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Check available Shiprocket couriers from stock origin PIN to shipment delivery PIN",
+        "tags": ["Merchant Shiprocket Fulfilment"]
+      }
+    },
     "/api/v1/merchant/shipping-zones": {
       "get": {
         "operationId": "list",
@@ -14854,6 +15160,10 @@
     {
       "description": "Domain-neutral generic catalog add-on definitions",
       "name": "Merchant Add-Ons"
+    },
+    {
+      "description": "Leased Shiprocket order creation, courier serviceability, AWB assignment, and pickup",
+      "name": "Merchant Shiprocket Fulfilment"
     },
     {
       "description": "Sanitized order payment and refund exception visibility",

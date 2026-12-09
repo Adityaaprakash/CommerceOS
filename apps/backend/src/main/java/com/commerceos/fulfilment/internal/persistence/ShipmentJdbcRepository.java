@@ -3,6 +3,7 @@ package com.commerceos.fulfilment.internal.persistence;
 import com.commerceos.fulfilment.domain.Shipment;
 import com.commerceos.fulfilment.domain.ShipmentItem;
 import com.commerceos.fulfilment.domain.ShipmentState;
+import com.commerceos.fulfilment.domain.ShippingProvider;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -27,7 +28,10 @@ public class ShipmentJdbcRepository {
             id, tenant_id, order_id, origin_location_id, carrier, tracking_number, tracking_url,
             state, operation_key, address_snapshot::text AS address_snapshot_json, charge_paise,
             created_by, packed_by, packed_at, dispatched_by, shipped_at, delivered_by,
-            delivered_at, version, created_at, updated_at
+            delivered_at, version, created_at, updated_at,
+            shipping_connection_id, provider, provider_order_id, provider_shipment_id,
+            courier_company_id, pickup_token_number, pickup_scheduled_at, provider_status_code,
+            provider_raw_status, manual_fallback, manual_fallback_reason, last_provider_sync_at
             """;
 
     private static final String SHIPMENT_ITEM_COLUMNS = """
@@ -272,7 +276,117 @@ public class ShipmentJdbcRepository {
                 .update();
     }
 
+    public int recordProviderShipmentCreated(
+            UUID tenantId,
+            UUID shipmentId,
+            long expectedVersion,
+            UUID shippingConnectionId,
+            ShippingProvider provider,
+            String providerOrderId,
+            String providerShipmentId,
+            String providerRawStatus,
+            Instant syncAt) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.shipments
+                        SET shipping_connection_id = :connectionId,
+                            provider = :provider,
+                            provider_order_id = :providerOrderId,
+                            provider_shipment_id = :providerShipmentId,
+                            provider_raw_status = :providerRawStatus,
+                            last_provider_sync_at = :syncAt,
+                            version = version + 1,
+                            updated_at = :syncAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :shipmentId
+                          AND version = :expectedVersion
+                          AND provider_shipment_id IS NULL
+                        """)
+                .param("tenantId", tenantId)
+                .param("shipmentId", shipmentId)
+                .param("expectedVersion", expectedVersion)
+                .param("connectionId", shippingConnectionId)
+                .param("provider", provider.name())
+                .param("providerOrderId", providerOrderId)
+                .param("providerShipmentId", providerShipmentId)
+                .param("providerRawStatus", providerRawStatus)
+                .param("syncAt", utc(syncAt))
+                .update();
+    }
+
+    public int recordProviderAwbAssigned(
+            UUID tenantId,
+            UUID shipmentId,
+            long expectedVersion,
+            String carrier,
+            String trackingNumber,
+            String trackingUrl,
+            String courierCompanyId,
+            String providerRawStatus,
+            Instant syncAt) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.shipments
+                        SET carrier = COALESCE(:carrier, carrier),
+                            tracking_number = :trackingNumber,
+                            tracking_url = COALESCE(:trackingUrl, tracking_url),
+                            courier_company_id = COALESCE(:courierCompanyId, courier_company_id),
+                            provider_raw_status = COALESCE(:providerRawStatus, provider_raw_status),
+                            last_provider_sync_at = :syncAt,
+                            version = version + 1,
+                            updated_at = :syncAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :shipmentId
+                          AND version = :expectedVersion
+                        """)
+                .param("tenantId", tenantId)
+                .param("shipmentId", shipmentId)
+                .param("expectedVersion", expectedVersion)
+                .param("carrier", carrier)
+                .param("trackingNumber", trackingNumber)
+                .param("trackingUrl", trackingUrl)
+                .param("courierCompanyId", courierCompanyId)
+                .param("providerRawStatus", providerRawStatus)
+                .param("syncAt", utc(syncAt))
+                .update();
+    }
+
+    public int recordProviderPickupScheduled(
+            UUID tenantId,
+            UUID shipmentId,
+            long expectedVersion,
+            String pickupTokenNumber,
+            Instant pickupScheduledAt,
+            String providerRawStatus,
+            Instant syncAt) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.shipments
+                        SET pickup_token_number = :pickupTokenNumber,
+                            pickup_scheduled_at = :pickupScheduledAt,
+                            provider_raw_status = COALESCE(:providerRawStatus, provider_raw_status),
+                            last_provider_sync_at = :syncAt,
+                            version = version + 1,
+                            updated_at = :syncAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :shipmentId
+                          AND version = :expectedVersion
+                        """)
+                .param("tenantId", tenantId)
+                .param("shipmentId", shipmentId)
+                .param("expectedVersion", expectedVersion)
+                .param("pickupTokenNumber", pickupTokenNumber)
+                .param("pickupScheduledAt", utc(pickupScheduledAt))
+                .param("providerRawStatus", providerRawStatus)
+                .param("syncAt", utc(syncAt))
+                .update();
+    }
+
     private Shipment mapShipment(ResultSet rs, int rowNum) throws SQLException {
+        String providerRaw = rs.getString("provider");
         return new Shipment(
                 rs.getObject("id", UUID.class),
                 rs.getObject("tenant_id", UUID.class),
@@ -294,7 +408,19 @@ public class ShipmentJdbcRepository {
                 toInstant(rs.getObject("delivered_at", OffsetDateTime.class)),
                 rs.getLong("version"),
                 toInstant(rs.getObject("created_at", OffsetDateTime.class)),
-                toInstant(rs.getObject("updated_at", OffsetDateTime.class)));
+                toInstant(rs.getObject("updated_at", OffsetDateTime.class)),
+                rs.getObject("shipping_connection_id", UUID.class),
+                providerRaw == null ? null : ShippingProvider.valueOf(providerRaw),
+                rs.getString("provider_order_id"),
+                rs.getString("provider_shipment_id"),
+                rs.getString("courier_company_id"),
+                rs.getString("pickup_token_number"),
+                toInstant(rs.getObject("pickup_scheduled_at", OffsetDateTime.class)),
+                rs.getObject("provider_status_code", Integer.class),
+                rs.getString("provider_raw_status"),
+                rs.getBoolean("manual_fallback"),
+                rs.getString("manual_fallback_reason"),
+                toInstant(rs.getObject("last_provider_sync_at", OffsetDateTime.class)));
     }
 
     private ShipmentItem mapShipmentItem(ResultSet rs, int rowNum) throws SQLException {

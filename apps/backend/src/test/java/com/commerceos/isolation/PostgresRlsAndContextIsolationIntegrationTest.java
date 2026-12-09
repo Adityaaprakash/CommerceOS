@@ -167,7 +167,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         SHIPMENT_ITEMS("shipment_items", false, true),
         INVOICES("invoices", true, true),
         INVOICE_ITEMS("invoice_items", false, true),
-        SHIPPING_CONNECTIONS("shipping_connections", true, false);
+        SHIPPING_CONNECTIONS("shipping_connections", true, false),
+        SHIPPING_PROVIDER_OPERATIONS("shipping_provider_operations", true, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -237,6 +238,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "shipment_items",
             "shipments",
             "shipping_connections",
+            "shipping_provider_operations",
             "shopper_identities",
             "shopper_sessions",
             "shopper_verification_tokens",
@@ -468,6 +470,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededUnusedShipmentIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededInvoiceIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededUnusedInvoiceIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededShippingConnectionIds = new ConcurrentHashMap<>();
 
     private void seedExtraCrossTenantRows(DualTenantScenario s) {
         seedTenantExtraRows(s.kitroom().tenantId(), "kit");
@@ -1352,11 +1355,12 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 .param("oid", orderId)
                 .param("oiId", orderItemId)
                 .update();
-        insertSeededShippingConnection(tenantId);
+        insertSeededShippingConnection(tenantId, shipmentId);
     }
 
-    private void insertSeededShippingConnection(UUID tenantId) {
+    private void insertSeededShippingConnection(UUID tenantId, UUID shipmentId) {
         UUID shipConnId = UUID.randomUUID();
+        seededShippingConnectionIds.put(tenantId, shipConnId);
         jdbcClient
                 .sql("""
                         INSERT INTO public.shipping_connections (
@@ -1374,6 +1378,25 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 .param("id", shipConnId)
                 .param("tid", tenantId)
                 .param("ref", "sconn_rls_" + shipConnId.toString().substring(0, 8))
+                .update();
+        UUID opId = UUID.randomUUID();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.shipping_provider_operations (
+                            id, tenant_id, shipment_id, connection_id, credential_version,
+                            provider, mode, operation_type, local_operation_key, request_hash,
+                            state, reconcile_attempts, version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :sid, :cid, 1,
+                            'SHIPROCKET', 'TEST', 'CANCEL_SHIPMENT', :opKey, repeat('e', 64),
+                            'FAILED', 0, 1, now(), now()
+                        )
+                        """)
+                .param("id", opId)
+                .param("tid", tenantId)
+                .param("sid", shipmentId)
+                .param("cid", shipConnId)
+                .param("opKey", "sr:rls:" + opId.toString().substring(0, 12))
                 .update();
     }
 
@@ -1573,9 +1596,9 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     SHIPMENTS,
                     SHIPMENT_ITEMS,
                     INVOICES,
-                    INVOICE_ITEMS,
-                    SHIPPING_CONNECTIONS ->
-                buildOrderSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
+                    INVOICE_ITEMS -> buildOrderSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
+            case SHIPPING_CONNECTIONS, SHIPPING_PROVIDER_OPERATIONS ->
+                buildShippingSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case PAYMENT_CONNECTIONS,
                     PAYMENT_ATTEMPTS,
                     WEBHOOK_EVENTS,
@@ -1717,6 +1740,12 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededUnusedInvoiceIds.get(loomId)
                         + "', '" + seededOrderIds.get(loomId) + "', '" + seededOrderItemIds.get(loomId)
                         + "', 1, 'PRB', 'Probe Item', '6109', 'STANDARD', 1200, 10000, 0, 10000, 600, 600, 0, 0, 1200, 11200, now())";
+            default -> throw new IllegalStateException("Unexpected order table: " + table);
+        };
+    }
+
+    private String buildShippingSyntheticSql(TenantRlsTable table, UUID loomId, UUID targetTenantId, UUID rowId) {
+        return switch (table) {
             case SHIPPING_CONNECTIONS ->
                 "INSERT INTO public.shipping_connections (id, tenant_id, connection_ref, provider, mode, "
                         + "external_account_id, pickup_location_name, email_masked, encrypted_credentials, "
@@ -1724,7 +1753,15 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'sconn_prb_"
                         + rowId.toString().substring(0, 8) + "', 'SHIPROCKET', 'LIVE', 'acct_prb_1', 'Primary', "
                         + "'al****@probe.in', 'env:v1:kek-v1:prb', 'kek-v1', 1, 'ACTIVE', 'UNVERIFIED', 1, now(), now())";
-            default -> throw new IllegalStateException("Unexpected order table: " + table);
+            case SHIPPING_PROVIDER_OPERATIONS ->
+                "INSERT INTO public.shipping_provider_operations (id, tenant_id, shipment_id, connection_id, "
+                        + "credential_version, provider, mode, operation_type, local_operation_key, request_hash, "
+                        + "state, reconcile_attempts, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededUnusedShipmentIds.get(loomId)
+                        + "', '" + seededShippingConnectionIds.get(loomId)
+                        + "', 1, 'SHIPROCKET', 'TEST', 'CANCEL_SHIPMENT', 'sr:prb:"
+                        + rowId.toString().substring(0, 12) + "', repeat('f', 64), 'FAILED', 0, 1, now(), now())";
+            default -> throw new IllegalStateException("Unexpected shipping table: " + table);
         };
     }
 
@@ -1994,7 +2031,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     SHIPMENTS,
                     SHIPMENT_ITEMS,
                     INVOICES,
-                    INVOICE_ITEMS -> buildOrderCrossTenantFkSql(table, loomId, kitId, rowId);
+                    INVOICE_ITEMS,
+                    SHIPPING_PROVIDER_OPERATIONS -> buildOrderCrossTenantFkSql(table, loomId, kitId, rowId);
             case PAYMENT_ATTEMPTS, WEBHOOK_EVENTS, PAYMENT_TRANSACTIONS, REFUNDS, COD_COLLECTIONS ->
                 buildPaymentCrossTenantFkSql(table, loomId, kitId, rowId);
             default -> buildCatalogAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
@@ -2114,6 +2152,14 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededInvoiceIds.get(kitId)
                         + "', '" + seededOrderIds.get(kitId) + "', '" + seededOrderItemIds.get(kitId)
                         + "', 1, 'FK', 'FK Item', '6109', 'STANDARD', 1200, 10000, 0, 10000, 600, 600, 0, 0, 1200, 11200, now())";
+            case SHIPPING_PROVIDER_OPERATIONS ->
+                "INSERT INTO public.shipping_provider_operations (id, tenant_id, shipment_id, connection_id, "
+                        + "credential_version, provider, mode, operation_type, local_operation_key, request_hash, "
+                        + "state, reconcile_attempts, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededShipmentIds.get(kitId)
+                        + "', '" + seededShippingConnectionIds.get(kitId)
+                        + "', 1, 'SHIPROCKET', 'TEST', 'CANCEL_SHIPMENT', 'sr:fk:"
+                        + rowId.toString().substring(0, 12) + "', repeat('a', 64), 'FAILED', 0, 1, now(), now())";
             default -> throw new IllegalStateException("Unexpected order FK table: " + table);
         };
     }

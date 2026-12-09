@@ -32,7 +32,9 @@ public record ShippingProperties(
                         Duration.ofSeconds(5),
                         Duration.ofSeconds(10),
                         Duration.ofHours(230),
-                        Duration.ofHours(1))
+                        Duration.ofHours(1),
+                        Duration.ofSeconds(60),
+                        5)
                 : shiprocket;
         webhook =
                 webhook == null ? new WebhookConfig(262_144, Duration.ofHours(24), 8, Duration.ofMinutes(2)) : webhook;
@@ -55,13 +57,17 @@ public record ShippingProperties(
             Duration connectTimeout,
             Duration readTimeout,
             Duration tokenTtl,
-            Duration tokenRefreshMargin) {
+            Duration tokenRefreshMargin,
+            Duration operationLeaseDuration,
+            int maxReconcileAttempts) {
         public ShiprocketConfig {
             baseUrl = (baseUrl == null || baseUrl.isBlank()) ? "https://apiv2.shiprocket.in" : baseUrl.trim();
             connectTimeout = connectTimeout == null ? Duration.ofSeconds(5) : connectTimeout;
             readTimeout = readTimeout == null ? Duration.ofSeconds(10) : readTimeout;
             tokenTtl = tokenTtl == null ? Duration.ofHours(230) : tokenTtl;
             tokenRefreshMargin = tokenRefreshMargin == null ? Duration.ofHours(1) : tokenRefreshMargin;
+            operationLeaseDuration = operationLeaseDuration == null ? Duration.ofSeconds(60) : operationLeaseDuration;
+            maxReconcileAttempts = maxReconcileAttempts <= 0 ? 5 : maxReconcileAttempts;
         }
     }
 

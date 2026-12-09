@@ -807,7 +807,15 @@ public class FulfilmentService {
                 inv != null ? inv.invoiceId() : null,
                 inv != null ? inv.invoiceNumber() : null,
                 replay,
-                itemDtos);
+                itemDtos,
+                s.provider(),
+                s.providerOrderId(),
+                s.providerShipmentId(),
+                s.courierCompanyId(),
+                s.pickupTokenNumber(),
+                s.pickupScheduledAt(),
+                s.providerRawStatus(),
+                s.manualFallback());
     }
 
     private IdempotencyBeginOutcome beginOptionalIdempotency(
