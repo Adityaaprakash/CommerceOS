@@ -74,7 +74,8 @@ class FulfilmentLifecycleAndConcurrencyIntegrationTest {
     private static final String BOOTSTRAP_PW = "TestBoot7A1_4mK9x";
     private static final String MIGRATION_PW = "TestMig7A1_7qL2v";
     private static final String RUNTIME_PW = "TestApp7A1_9tR5w";
-    private static final String S3_ACCESS = "commerceos_fulfil_s3";
+    private static final String S3_ACCESS =
+            "cos" + UUID.randomUUID().toString().replace("-", "").substring(0, 13);
     private static final String S3_SECRET = IsolationTestSupport.randomSecretBase64();
     private static final String QUARANTINE_BUCKET = "commerceos-quarantine";
     private static final String MEDIA_BUCKET = "commerceos-media";

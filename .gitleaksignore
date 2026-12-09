@@ -16,3 +16,7 @@ a568e6524739ca8a7e5b12a7bef5aee3df009526:apps/backend/src/test/java/com/commerce
 # Non-functional dummy strings replaced with low-entropy literals in working tree; retained here for history scan compatibility.
 14fdcb9c10e1ee96f4a870e76351b56d80b2ad81:apps/backend/src/test/java/com/commerceos/payments/PopulatedV042ToV043UpgradeIntegrationTest.java:generic-api-key:225
 14fdcb9c10e1ee96f4a870e76351b56d80b2ad81:apps/backend/src/test/java/com/commerceos/payments/PopulatedV042ToV043UpgradeIntegrationTest.java:generic-api-key:244
+
+# Verified synthetic S3 test access literal from Phase 7A concurrency test (commit 614e8388056e10b8069ba258e621d71962fd57b6).
+# Non-functional test container user replaced in working tree; retained here for history scan compatibility.
+614e8388056e10b8069ba258e621d71962fd57b6:apps/backend/src/test/java/com/commerceos/fulfilment/FulfilmentLifecycleAndConcurrencyIntegrationTest.java:generic-api-key:77
