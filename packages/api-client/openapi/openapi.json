@@ -2662,6 +2662,33 @@
         "required": ["email", "password"],
         "type": "object"
       },
+      "ManualFallbackRequest": {
+        "description": "Switch a pre-dispatch shipment from courier integration to manual fulfilment fallback",
+        "properties": {
+          "carrier": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 240,
+            "minLength": 0,
+            "type": "string"
+          },
+          "trackingNumber": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "trackingUrl": {
+            "maxLength": 512,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "type": "object"
+      },
       "MeasurementColumnDto": {
         "description": "Measurement column definition in a size-guide table.",
         "properties": {
@@ -5890,6 +5917,50 @@
         "required": ["collectedAmountPaise", "collectionEvidence", "collectionSource", "currency"],
         "type": "object"
       },
+      "RecordShipmentExceptionRequest": {
+        "description": "Mark a dispatched shipment with a carrier or delivery exception",
+        "properties": {
+          "notes": {
+            "maxLength": 240,
+            "minLength": 0,
+            "type": "string"
+          },
+          "reasonCode": {
+            "maxLength": 64,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RecordShipmentRtoRequest": {
+        "description": "Initiate RTO or confirm physical Return-To-Origin receipt at merchant warehouse",
+        "properties": {
+          "handoffNote": {
+            "maxLength": 240,
+            "minLength": 0,
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 240,
+            "minLength": 0,
+            "type": "string"
+          },
+          "targetState": {
+            "enum": [
+              "DRAFT",
+              "PACKED",
+              "SHIPPED",
+              "DELIVERED",
+              "DELIVERY_EXCEPTION",
+              "RTO",
+              "RETURNED_TO_ORIGIN"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RecoveryCodesResponse": {
         "description": "Regenerated single-use MFA recovery codes (prior codes invalidated).",
         "properties": {
@@ -6194,6 +6265,60 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ShipmentTrackingEventDto": {
+        "properties": {
+          "activitySummary": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mappedState": {
+            "enum": [
+              "DRAFT",
+              "PACKED",
+              "SHIPPED",
+              "DELIVERED",
+              "DELIVERY_EXCEPTION",
+              "RTO",
+              "RETURNED_TO_ORIGIN"
+            ],
+            "type": "string"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "providerRawStatus": {
+            "type": "string"
+          },
+          "providerStatusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source": {
+            "enum": ["WEBHOOK", "RECONCILIATION", "MERCHANT_MANUAL"],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ShipmentTrackingHistoryResponse": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ShipmentTrackingEventDto"
+            },
+            "type": "array"
+          },
+          "shipmentId": {
+            "format": "uuid",
+            "type": "string"
           }
         },
         "type": "object"
@@ -13251,6 +13376,103 @@
         "tags": ["Merchant Fulfilment"]
       }
     },
+    "/api/v1/merchant/shipments/{shipmentId}/exception": {
+      "post": {
+        "operationId": "recordException",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shipmentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordShipmentExceptionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Record a delivery exception on a SHIPPED shipment",
+        "tags": ["Merchant Shipment Exceptions & Fallback"]
+      }
+    },
+    "/api/v1/merchant/shipments/{shipmentId}/manual-fallback": {
+      "post": {
+        "operationId": "switchToManualFallback",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shipmentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualFallbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Switch a pre-dispatch shipment to manual courier fallback when no Shiprocket op is unresolved",
+        "tags": ["Merchant Shipment Exceptions & Fallback"]
+      }
+    },
     "/api/v1/merchant/shipments/{shipmentId}/pack": {
       "post": {
         "operationId": "packShipment",
@@ -13296,6 +13518,54 @@
         },
         "summary": "Mark a DRAFT shipment as PACKED without deducting physical stock",
         "tags": ["Merchant Fulfilment"]
+      }
+    },
+    "/api/v1/merchant/shipments/{shipmentId}/rto": {
+      "post": {
+        "operationId": "recordRto",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shipmentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordShipmentRtoRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Initiate RTO or record physical RETURNED_TO_ORIGIN receipt without blind restocking",
+        "tags": ["Merchant Shipment Exceptions & Fallback"]
       }
     },
     "/api/v1/merchant/shipments/{shipmentId}/shiprocket/assign-awb": {
@@ -13487,6 +13757,45 @@
         },
         "summary": "Check available Shiprocket couriers from stock origin PIN to shipment delivery PIN",
         "tags": ["Merchant Shiprocket Fulfilment"]
+      }
+    },
+    "/api/v1/merchant/shipments/{shipmentId}/tracking": {
+      "get": {
+        "operationId": "listTracking",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shipmentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentTrackingHistoryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve immutable shipping tracking events for a tenant shipment",
+        "tags": ["Merchant Shipment Exceptions & Fallback"]
       }
     },
     "/api/v1/merchant/shipping-zones": {
@@ -15129,6 +15438,10 @@
     {
       "description": "Razorpay signature verification and redirect callback handling",
       "name": "Payment Verification"
+    },
+    {
+      "description": "Delivery exceptions, RTO handling, manual fallback, and tracking history",
+      "name": "Merchant Shipment Exceptions & Fallback"
     },
     {
       "description": "Atomic storefront order placement and shopper order status",

@@ -3,6 +3,7 @@ package com.commerceos.fulfilment.application;
 import com.commerceos.fulfilment.domain.ShipmentState;
 import com.commerceos.fulfilment.domain.ShippingMode;
 import com.commerceos.fulfilment.domain.ShippingProvider;
+import com.commerceos.fulfilment.domain.ShippingTrackingEvent.TrackingEventSource;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -10,6 +11,7 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -135,4 +137,36 @@ public final class FulfilmentDtos {
     public record ShipmentItemResponse(UUID id, UUID orderItemId, int quantity) {}
 
     public record OrderShipmentsResponse(UUID orderId, List<ShipmentResponse> items) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = false)
+    @Schema(description = "Mark a dispatched shipment with a carrier or delivery exception")
+    public record RecordShipmentExceptionRequest(
+            @Size(max = 64) String reasonCode,
+            @Size(max = 240) String notes) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = false)
+    @Schema(description = "Initiate RTO or confirm physical Return-To-Origin receipt at merchant warehouse")
+    public record RecordShipmentRtoRequest(
+            ShipmentState targetState,
+            @Size(max = 240) String reason,
+            @Size(max = 240) String handoffNote) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = false)
+    @Schema(description = "Switch a pre-dispatch shipment from courier integration to manual fulfilment fallback")
+    public record ManualFallbackRequest(
+            @NotBlank @Size(max = 240) String reason,
+            @Size(max = 120) String carrier,
+            @Size(max = 120) String trackingNumber,
+            @Size(max = 512) String trackingUrl) {}
+
+    public record ShipmentTrackingEventDto(
+            UUID id,
+            TrackingEventSource source,
+            Integer providerStatusCode,
+            String providerRawStatus,
+            ShipmentState mappedState,
+            String activitySummary,
+            Instant occurredAt) {}
+
+    public record ShipmentTrackingHistoryResponse(UUID shipmentId, List<ShipmentTrackingEventDto> events) {}
 }

@@ -517,6 +517,42 @@ public class ShipmentJdbcRepository {
                 .update();
     }
 
+    public int markManualFallback(
+            UUID tenantId,
+            UUID shipmentId,
+            long expectedVersion,
+            String reason,
+            String carrier,
+            String trackingNumber,
+            String trackingUrl,
+            Instant updatedAt) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.shipments
+                        SET manual_fallback = true,
+                            manual_fallback_reason = :reason,
+                            carrier = COALESCE(:carrier, carrier),
+                            tracking_number = COALESCE(:trackingNumber, tracking_number),
+                            tracking_url = COALESCE(:trackingUrl, tracking_url),
+                            version = version + 1,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :shipmentId
+                          AND version = :expectedVersion
+                          AND state IN ('DRAFT', 'PACKED')
+                        """)
+                .param("reason", reason)
+                .param("carrier", carrier)
+                .param("trackingNumber", trackingNumber)
+                .param("trackingUrl", trackingUrl)
+                .param("updatedAt", utc(updatedAt))
+                .param("tenantId", tenantId)
+                .param("shipmentId", shipmentId)
+                .param("expectedVersion", expectedVersion)
+                .update();
+    }
+
     private Shipment mapShipment(ResultSet rs, int rowNum) throws SQLException {
         String providerRaw = rs.getString("provider");
         return new Shipment(

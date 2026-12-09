@@ -1062,6 +1062,16 @@ export type LoginRequest = {
 };
 
 /**
+ * Switch a pre-dispatch shipment from courier integration to manual fulfilment fallback
+ */
+export type ManualFallbackRequest = {
+  carrier?: string;
+  reason: string;
+  trackingNumber?: string;
+  trackingUrl?: string;
+};
+
+/**
  * Measurement column definition in a size-guide table.
  */
 export type MeasurementColumnDto = {
@@ -2246,6 +2256,30 @@ export type RecordCodCollectionRequest = {
 };
 
 /**
+ * Mark a dispatched shipment with a carrier or delivery exception
+ */
+export type RecordShipmentExceptionRequest = {
+  notes?: string;
+  reasonCode?: string;
+};
+
+/**
+ * Initiate RTO or confirm physical Return-To-Origin receipt at merchant warehouse
+ */
+export type RecordShipmentRtoRequest = {
+  handoffNote?: string;
+  reason?: string;
+  targetState?:
+    | "DRAFT"
+    | "PACKED"
+    | "SHIPPED"
+    | "DELIVERED"
+    | "DELIVERY_EXCEPTION"
+    | "RTO"
+    | "RETURNED_TO_ORIGIN";
+};
+
+/**
  * Regenerated single-use MFA recovery codes (prior codes invalidated).
  */
 export type RecoveryCodesResponse = {
@@ -2372,6 +2406,28 @@ export type ShipmentResponse = {
   trackingNumber?: string;
   trackingUrl?: string;
   version?: number;
+};
+
+export type ShipmentTrackingEventDto = {
+  activitySummary?: string;
+  id?: string;
+  mappedState?:
+    | "DRAFT"
+    | "PACKED"
+    | "SHIPPED"
+    | "DELIVERED"
+    | "DELIVERY_EXCEPTION"
+    | "RTO"
+    | "RETURNED_TO_ORIGIN";
+  occurredAt?: string;
+  providerRawStatus?: string;
+  providerStatusCode?: number;
+  source?: "WEBHOOK" | "RECONCILIATION" | "MERCHANT_MANUAL";
+};
+
+export type ShipmentTrackingHistoryResponse = {
+  events?: Array<ShipmentTrackingEventDto>;
+  shipmentId?: string;
 };
 
 export type ShippingConnectionListResponse = {
@@ -5697,6 +5753,49 @@ export type DispatchShipmentResponses = {
 
 export type DispatchShipmentResponse = DispatchShipmentResponses[keyof DispatchShipmentResponses];
 
+export type RecordExceptionData = {
+  body?: RecordShipmentExceptionRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    shipmentId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/shipments/{shipmentId}/exception";
+};
+
+export type RecordExceptionResponses = {
+  /**
+   * OK
+   */
+  200: ShipmentResponse;
+};
+
+export type RecordExceptionResponse = RecordExceptionResponses[keyof RecordExceptionResponses];
+
+export type SwitchToManualFallbackData = {
+  body: ManualFallbackRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    shipmentId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/shipments/{shipmentId}/manual-fallback";
+};
+
+export type SwitchToManualFallbackResponses = {
+  /**
+   * OK
+   */
+  200: ShipmentResponse;
+};
+
+export type SwitchToManualFallbackResponse =
+  SwitchToManualFallbackResponses[keyof SwitchToManualFallbackResponses];
+
 export type PackShipmentData = {
   body?: never;
   headers: {
@@ -5718,6 +5817,27 @@ export type PackShipmentResponses = {
 };
 
 export type PackShipmentResponse = PackShipmentResponses[keyof PackShipmentResponses];
+
+export type RecordRtoData = {
+  body?: RecordShipmentRtoRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    shipmentId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/shipments/{shipmentId}/rto";
+};
+
+export type RecordRtoResponses = {
+  /**
+   * OK
+   */
+  200: ShipmentResponse;
+};
+
+export type RecordRtoResponse = RecordRtoResponses[keyof RecordRtoResponses];
 
 export type AssignAwbData = {
   body?: AssignShiprocketAwbRequest;
@@ -5807,6 +5927,27 @@ export type CheckServiceabilityResponses = {
 
 export type CheckServiceabilityResponse =
   CheckServiceabilityResponses[keyof CheckServiceabilityResponses];
+
+export type ListTrackingData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    shipmentId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/shipments/{shipmentId}/tracking";
+};
+
+export type ListTrackingResponses = {
+  /**
+   * OK
+   */
+  200: ShipmentTrackingHistoryResponse;
+};
+
+export type ListTrackingResponse = ListTrackingResponses[keyof ListTrackingResponses];
 
 export type ListData = {
   body?: never;
