@@ -1135,6 +1135,52 @@
         "required": ["externalAccountId", "keyId", "keySecret", "mode", "provider"],
         "type": "object"
       },
+      "ConfigureShippingConnectionRequest": {
+        "properties": {
+          "apiEmail": {
+            "maxLength": 128,
+            "minLength": 5,
+            "type": "string"
+          },
+          "apiPassword": {
+            "maxLength": 128,
+            "minLength": 8,
+            "type": "string"
+          },
+          "externalAccountId": {
+            "maxLength": 128,
+            "minLength": 2,
+            "type": "string"
+          },
+          "mode": {
+            "enum": ["TEST", "LIVE"],
+            "type": "string"
+          },
+          "pickupLocationName": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "provider": {
+            "enum": ["SHIPROCKET"],
+            "type": "string"
+          },
+          "webhookSecret": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "apiEmail",
+          "apiPassword",
+          "externalAccountId",
+          "mode",
+          "pickupLocationName",
+          "provider"
+        ],
+        "type": "object"
+      },
       "CouponPageResponse": {
         "description": "Cursor-paginated merchant coupon response.",
         "properties": {
@@ -6064,6 +6110,114 @@
         },
         "type": "object"
       },
+      "ShippingConnectionListResponse": {
+        "properties": {
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/ShippingConnectionView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ShippingConnectionTestResponse": {
+        "properties": {
+          "connectionRef": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": ["TEST", "LIVE"],
+            "type": "string"
+          },
+          "validatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validationStatus": {
+            "enum": ["UNVERIFIED", "VERIFIED", "INVALID"],
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ShippingConnectionView": {
+        "properties": {
+          "connectionRef": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "credentialVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "emailMasked": {
+            "type": "string"
+          },
+          "encryptionKeyId": {
+            "type": "string"
+          },
+          "externalAccountId": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lastValidatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastValidationError": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": ["TEST", "LIVE"],
+            "type": "string"
+          },
+          "pickupLocationName": {
+            "type": "string"
+          },
+          "provider": {
+            "enum": ["SHIPROCKET"],
+            "type": "string"
+          },
+          "status": {
+            "enum": ["ACTIVE", "DISABLED"],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validationStatus": {
+            "enum": ["UNVERIFIED", "VERIFIED", "INVALID"],
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "webhookSecretConfigured": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "ShippingZonePageResponse": {
         "properties": {
           "hasMore": {
@@ -10382,7 +10536,7 @@
     },
     "/api/v1/merchant/integrations/payments": {
       "get": {
-        "operationId": "listConnections",
+        "operationId": "listConnections_1",
         "parameters": [
           {
             "in": "header",
@@ -10410,7 +10564,7 @@
         "tags": ["Merchant Payment Integrations"]
       },
       "put": {
-        "operationId": "upsertOrRotateConnection",
+        "operationId": "upsertOrRotateConnection_1",
         "parameters": [
           {
             "in": "header",
@@ -10458,7 +10612,7 @@
     },
     "/api/v1/merchant/integrations/payments/test": {
       "post": {
-        "operationId": "testActiveConnection",
+        "operationId": "testActiveConnection_1",
         "parameters": [
           {
             "in": "header",
@@ -10498,7 +10652,7 @@
     },
     "/api/v1/merchant/integrations/payments/{connectionId}": {
       "get": {
-        "operationId": "getConnection",
+        "operationId": "getConnection_1",
         "parameters": [
           {
             "in": "header",
@@ -10537,7 +10691,7 @@
     },
     "/api/v1/merchant/integrations/payments/{connectionId}/disable": {
       "post": {
-        "operationId": "disableConnection",
+        "operationId": "disableConnection_1",
         "parameters": [
           {
             "in": "header",
@@ -10580,6 +10734,208 @@
         },
         "summary": "Disable a payment connection when no unresolved payment attempts remain (requires If-Match)",
         "tags": ["Merchant Payment Integrations"]
+      }
+    },
+    "/api/v1/merchant/integrations/shipping": {
+      "get": {
+        "operationId": "listConnections",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShippingConnectionListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List masked merchant shipping provider connections for the workspace",
+        "tags": ["Merchant Shipping Integrations"]
+      },
+      "put": {
+        "operationId": "upsertOrRotateConnection",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureShippingConnectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShippingConnectionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create or rotate an active TEST or LIVE shipping connection (If-Match required when rotating)",
+        "tags": ["Merchant Shipping Integrations"]
+      }
+    },
+    "/api/v1/merchant/integrations/shipping/test": {
+      "post": {
+        "operationId": "testActiveConnection",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "TEST",
+              "enum": ["TEST", "LIVE"],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShippingConnectionTestResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Validate the active TEST or LIVE shipping credentials outside DB transactions",
+        "tags": ["Merchant Shipping Integrations"]
+      }
+    },
+    "/api/v1/merchant/integrations/shipping/{connectionId}": {
+      "get": {
+        "operationId": "getConnection",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "connectionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShippingConnectionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve a single masked merchant shipping connection with ETag version",
+        "tags": ["Merchant Shipping Integrations"]
+      }
+    },
+    "/api/v1/merchant/integrations/shipping/{connectionId}/disable": {
+      "post": {
+        "operationId": "disableConnection",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "connectionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShippingConnectionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Disable a shipping connection when no unresolved external operations remain (requires If-Match)",
+        "tags": ["Merchant Shipping Integrations"]
       }
     },
     "/api/v1/merchant/inventory": {
@@ -14486,6 +14842,10 @@
     {
       "description": "Dual-control time-bounded platform support grant workflows",
       "name": "Platform Support Grants"
+    },
+    {
+      "description": "Encrypted merchant courier configuration and health verification",
+      "name": "Merchant Shipping Integrations"
     },
     {
       "description": "Tenant-scoped anonymous storefront catalog, theme, and search APIs",

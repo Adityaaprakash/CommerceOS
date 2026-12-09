@@ -66,6 +66,24 @@ public enum ApiErrorCode {
             HttpStatus.UNPROCESSABLE_CONTENT,
             "Payment signature or gateway verification failed",
             "payment-verification-failed"),
+    SHIPPING_CONNECTION_UNAVAILABLE(
+            HttpStatus.CONFLICT,
+            "Active merchant shipping connection is unavailable",
+            "shipping-connection-unavailable"),
+    SHIPPING_OPERATION_IN_PROGRESS(
+            HttpStatus.CONFLICT,
+            "Shipping provider operation is already in progress",
+            "shipping-operation-in-progress"),
+    SHIPPING_OUTCOME_UNRESOLVED(
+            HttpStatus.CONFLICT,
+            "Shipping provider operation outcome requires reconciliation",
+            "shipping-outcome-unresolved"),
+    SHIPPING_CONFIGURATION_INVALID(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            "Shipping provider configuration or credentials are invalid",
+            "shipping-configuration-invalid"),
+    SHIPPING_PROVIDER_UNAVAILABLE(
+            HttpStatus.SERVICE_UNAVAILABLE, "External shipping provider unavailable", "shipping-provider-unavailable"),
     RATE_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "Rate limit exceeded", "rate-limit-exceeded"),
     AUTH_INFRASTRUCTURE_UNAVAILABLE(
             HttpStatus.SERVICE_UNAVAILABLE,

@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(42);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("044");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(43);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("045");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(44);
+        assertThat(fullMigrate.info().applied()).hasSize(45);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -212,6 +212,7 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[42].getScript()).isEqualTo("V043__cod_collections.sql");
         assertThat(fullMigrate.info().applied()[43].getScript())
                 .isEqualTo("V044__fulfilment_shipments_and_invoices.sql");
+        assertThat(fullMigrate.info().applied()[44].getScript()).isEqualTo("V045__shipping_connections.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
@@ -702,6 +703,38 @@ class PostgresRolesAndFlywayIntegrationTest {
                                     + "WHERE c.relname = 'invoices' AND t.tgname = 'trg_invoices_protect_financial_immutability' "
                                     + "AND NOT t.tgisinternal)"))
                     .isTrue();
+        }
+    }
+
+    @Test
+    @Order(21)
+    void v045ShippingConnectionsEnforcesLeastPrivilegeGrantsAndSafeLookupSecurityDefiner() throws Exception {
+        try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
+            assertV044GrantSet(migConn, "public.shipping_connections", true);
+            assertThat(
+                            queryString(
+                                    migConn,
+                                    "SELECT r.rolname FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner "
+                                            + "JOIN pg_namespace n ON n.oid = p.pronamespace "
+                                            + "WHERE n.nspname = 'public' AND p.proname = 'resolve_shipping_connection_by_ref'"))
+                    .isEqualTo(LOOKUP_USER);
+            assertThat(
+                            queryBoolean(
+                                    migConn,
+                                    "SELECT has_function_privilege('public', 'public.resolve_shipping_connection_by_ref(text)', 'EXECUTE')"))
+                    .isFalse();
+            assertThat(
+                            queryBoolean(
+                                    migConn,
+                                    "SELECT has_function_privilege('app_runtime', 'public.resolve_shipping_connection_by_ref(text)', 'EXECUTE')"))
+                    .isTrue();
+            assertThat(
+                            queryBoolean(
+                                    migConn,
+                                    "SELECT pg_get_function_result(p.oid) ILIKE '%encrypted%' "
+                                            + "FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+                                            + "WHERE n.nspname = 'public' AND p.proname = 'resolve_shipping_connection_by_ref'"))
+                    .isFalse();
         }
     }
 

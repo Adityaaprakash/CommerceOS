@@ -490,6 +490,16 @@ export type ConfigurePaymentConnectionRequest = {
   webhookSecret?: string;
 };
 
+export type ConfigureShippingConnectionRequest = {
+  apiEmail: string;
+  apiPassword: string;
+  externalAccountId: string;
+  mode: "TEST" | "LIVE";
+  pickupLocationName: string;
+  provider: "SHIPROCKET";
+  webhookSecret?: string;
+};
+
 /**
  * Cursor-paginated merchant coupon response.
  */
@@ -2328,6 +2338,40 @@ export type ShipmentResponse = {
   trackingNumber?: string;
   trackingUrl?: string;
   version?: number;
+};
+
+export type ShippingConnectionListResponse = {
+  connections?: Array<ShippingConnectionView>;
+};
+
+export type ShippingConnectionTestResponse = {
+  connectionRef?: string;
+  id?: string;
+  message?: string;
+  mode?: "TEST" | "LIVE";
+  validatedAt?: string;
+  validationStatus?: "UNVERIFIED" | "VERIFIED" | "INVALID";
+  version?: number;
+};
+
+export type ShippingConnectionView = {
+  connectionRef?: string;
+  createdAt?: string;
+  credentialVersion?: number;
+  emailMasked?: string;
+  encryptionKeyId?: string;
+  externalAccountId?: string;
+  id?: string;
+  lastValidatedAt?: string;
+  lastValidationError?: string;
+  mode?: "TEST" | "LIVE";
+  pickupLocationName?: string;
+  provider?: "SHIPROCKET";
+  status?: "ACTIVE" | "DISABLED";
+  updatedAt?: string;
+  validationStatus?: "UNVERIFIED" | "VERIFIED" | "INVALID";
+  version?: number;
+  webhookSecretConfigured?: boolean;
 };
 
 export type ShippingZonePageResponse = {
@@ -4393,7 +4437,7 @@ export type GetCustomerResponses = {
 
 export type GetCustomerResponse = GetCustomerResponses[keyof GetCustomerResponses];
 
-export type ListConnectionsData = {
+export type ListConnections1Data = {
   body?: never;
   headers: {
     "X-Tenant-Id": string;
@@ -4403,16 +4447,16 @@ export type ListConnectionsData = {
   url: "/api/v1/merchant/integrations/payments";
 };
 
-export type ListConnectionsResponses = {
+export type ListConnections1Responses = {
   /**
    * OK
    */
   200: PaymentConnectionListResponse;
 };
 
-export type ListConnectionsResponse = ListConnectionsResponses[keyof ListConnectionsResponses];
+export type ListConnections1Response = ListConnections1Responses[keyof ListConnections1Responses];
 
-export type UpsertOrRotateConnectionData = {
+export type UpsertOrRotateConnection1Data = {
   body: ConfigurePaymentConnectionRequest;
   headers: {
     "X-Tenant-Id": string;
@@ -4423,11 +4467,117 @@ export type UpsertOrRotateConnectionData = {
   url: "/api/v1/merchant/integrations/payments";
 };
 
-export type UpsertOrRotateConnectionResponses = {
+export type UpsertOrRotateConnection1Responses = {
   /**
    * OK
    */
   200: PaymentConnectionView;
+};
+
+export type UpsertOrRotateConnection1Response =
+  UpsertOrRotateConnection1Responses[keyof UpsertOrRotateConnection1Responses];
+
+export type TestActiveConnection1Data = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    mode?: "TEST" | "LIVE";
+  };
+  url: "/api/v1/merchant/integrations/payments/test";
+};
+
+export type TestActiveConnection1Responses = {
+  /**
+   * OK
+   */
+  200: PaymentConnectionTestResponse;
+};
+
+export type TestActiveConnection1Response =
+  TestActiveConnection1Responses[keyof TestActiveConnection1Responses];
+
+export type GetConnection1Data = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    connectionId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/integrations/payments/{connectionId}";
+};
+
+export type GetConnection1Responses = {
+  /**
+   * OK
+   */
+  200: PaymentConnectionView;
+};
+
+export type GetConnection1Response = GetConnection1Responses[keyof GetConnection1Responses];
+
+export type DisableConnection1Data = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    connectionId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/integrations/payments/{connectionId}/disable";
+};
+
+export type DisableConnection1Responses = {
+  /**
+   * OK
+   */
+  200: PaymentConnectionView;
+};
+
+export type DisableConnection1Response =
+  DisableConnection1Responses[keyof DisableConnection1Responses];
+
+export type ListConnectionsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/integrations/shipping";
+};
+
+export type ListConnectionsResponses = {
+  /**
+   * OK
+   */
+  200: ShippingConnectionListResponse;
+};
+
+export type ListConnectionsResponse = ListConnectionsResponses[keyof ListConnectionsResponses];
+
+export type UpsertOrRotateConnectionData = {
+  body: ConfigureShippingConnectionRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match"?: string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/integrations/shipping";
+};
+
+export type UpsertOrRotateConnectionResponses = {
+  /**
+   * OK
+   */
+  200: ShippingConnectionView;
 };
 
 export type UpsertOrRotateConnectionResponse =
@@ -4442,14 +4592,14 @@ export type TestActiveConnectionData = {
   query?: {
     mode?: "TEST" | "LIVE";
   };
-  url: "/api/v1/merchant/integrations/payments/test";
+  url: "/api/v1/merchant/integrations/shipping/test";
 };
 
 export type TestActiveConnectionResponses = {
   /**
    * OK
    */
-  200: PaymentConnectionTestResponse;
+  200: ShippingConnectionTestResponse;
 };
 
 export type TestActiveConnectionResponse =
@@ -4464,14 +4614,14 @@ export type GetConnectionData = {
     connectionId: string;
   };
   query?: never;
-  url: "/api/v1/merchant/integrations/payments/{connectionId}";
+  url: "/api/v1/merchant/integrations/shipping/{connectionId}";
 };
 
 export type GetConnectionResponses = {
   /**
    * OK
    */
-  200: PaymentConnectionView;
+  200: ShippingConnectionView;
 };
 
 export type GetConnectionResponse = GetConnectionResponses[keyof GetConnectionResponses];
@@ -4486,14 +4636,14 @@ export type DisableConnectionData = {
     connectionId: string;
   };
   query?: never;
-  url: "/api/v1/merchant/integrations/payments/{connectionId}/disable";
+  url: "/api/v1/merchant/integrations/shipping/{connectionId}/disable";
 };
 
 export type DisableConnectionResponses = {
   /**
    * OK
    */
-  200: PaymentConnectionView;
+  200: ShippingConnectionView;
 };
 
 export type DisableConnectionResponse =

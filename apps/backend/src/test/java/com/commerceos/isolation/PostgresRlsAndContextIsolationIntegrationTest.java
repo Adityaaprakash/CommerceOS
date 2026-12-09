@@ -166,7 +166,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         SHIPMENTS("shipments", true, true),
         SHIPMENT_ITEMS("shipment_items", false, true),
         INVOICES("invoices", true, true),
-        INVOICE_ITEMS("invoice_items", false, true);
+        INVOICE_ITEMS("invoice_items", false, true),
+        SHIPPING_CONNECTIONS("shipping_connections", true, false);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -235,6 +236,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "sequence_counters",
             "shipment_items",
             "shipments",
+            "shipping_connections",
             "shopper_identities",
             "shopper_sessions",
             "shopper_verification_tokens",
@@ -1350,6 +1352,29 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 .param("oid", orderId)
                 .param("oiId", orderItemId)
                 .update();
+        insertSeededShippingConnection(tenantId);
+    }
+
+    private void insertSeededShippingConnection(UUID tenantId) {
+        UUID shipConnId = UUID.randomUUID();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.shipping_connections (
+                            id, tenant_id, connection_ref, provider, mode, external_account_id,
+                            pickup_location_name, email_masked, encrypted_credentials,
+                            encryption_key_id, credential_version, status, validation_status,
+                            version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :ref, 'SHIPROCKET', 'TEST', 'sr_rls_seed',
+                            'Primary', 'rl****@seed.in', 'env:v1:kek-v1:seed',
+                            'kek-v1', 1, 'ACTIVE', 'UNVERIFIED',
+                            1, now(), now()
+                        )
+                        """)
+                .param("id", shipConnId)
+                .param("tid", tenantId)
+                .param("ref", "sconn_rls_" + shipConnId.toString().substring(0, 8))
+                .update();
     }
 
     private void insertSeededShipment(UUID tenantId, UUID orderId, UUID locationId, UUID shipmentId, String opKey) {
@@ -1548,7 +1573,9 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     SHIPMENTS,
                     SHIPMENT_ITEMS,
                     INVOICES,
-                    INVOICE_ITEMS -> buildOrderSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
+                    INVOICE_ITEMS,
+                    SHIPPING_CONNECTIONS ->
+                buildOrderSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case PAYMENT_CONNECTIONS,
                     PAYMENT_ATTEMPTS,
                     WEBHOOK_EVENTS,
@@ -1690,6 +1717,13 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededUnusedInvoiceIds.get(loomId)
                         + "', '" + seededOrderIds.get(loomId) + "', '" + seededOrderItemIds.get(loomId)
                         + "', 1, 'PRB', 'Probe Item', '6109', 'STANDARD', 1200, 10000, 0, 10000, 600, 600, 0, 0, 1200, 11200, now())";
+            case SHIPPING_CONNECTIONS ->
+                "INSERT INTO public.shipping_connections (id, tenant_id, connection_ref, provider, mode, "
+                        + "external_account_id, pickup_location_name, email_masked, encrypted_credentials, "
+                        + "encryption_key_id, credential_version, status, validation_status, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'sconn_prb_"
+                        + rowId.toString().substring(0, 8) + "', 'SHIPROCKET', 'LIVE', 'acct_prb_1', 'Primary', "
+                        + "'al****@probe.in', 'env:v1:kek-v1:prb', 'kek-v1', 1, 'ACTIVE', 'UNVERIFIED', 1, now(), now())";
             default -> throw new IllegalStateException("Unexpected order table: " + table);
         };
     }

@@ -146,7 +146,7 @@ class CatalogMigrationUpgradeIntegrationTest {
                 .locations("classpath:db/migration")
                 .validateOnMigrate(true)
                 .load();
-        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(12);
+        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(13);
         assertThat(latestFlyway.migrate().migrationsExecuted).isZero();
         latestFlyway.validate();
 
@@ -157,6 +157,7 @@ class CatalogMigrationUpgradeIntegrationTest {
         verifyPhase6CUpgradeV041(kitId);
         verifyPhase6DUpgradeV043(kitId);
         verifyPhase7AUpgradeV044(kitId);
+        verifyPhase7BUpgradeV045(kitId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -1280,6 +1281,28 @@ class CatalogMigrationUpgradeIntegrationTest {
             assertThat(countRows(appConn, "SELECT count(*) FROM public.shipments"))
                     .isZero();
             assertThat(countRows(appConn, "SELECT count(*) FROM public.invoices"))
+                    .isZero();
+            appConn.rollback();
+        }
+    }
+
+    private void verifyPhase7BUpgradeV045(UUID kitId) throws SQLException {
+        try (Connection migConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
+            int forced7b = countRows(migConn, """
+                    SELECT count(*) FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public'
+                      AND c.relname = 'shipping_connections'
+                      AND c.relrowsecurity AND c.relforcerowsecurity
+                    """);
+            assertThat(forced7b).isEqualTo(1);
+        }
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+            setTenant(appConn, kitId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.shipping_connections"))
                     .isZero();
             appConn.rollback();
         }

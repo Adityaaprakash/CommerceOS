@@ -15,8 +15,11 @@ public class FulfilmentSecurityConfigurer {
     @Bean
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     SecurityChainContribution fulfilmentHttpSecurityContribution() {
-        return http -> http.authorizeHttpRequests(
-                auth -> auth.requestMatchers("/api/v1/merchant/shipments", "/api/v1/merchant/shipments/**")
-                        .hasRole("MERCHANT"));
+        return http -> http.authorizeHttpRequests(auth -> auth.requestMatchers(
+                        "/api/v1/merchant/shipments",
+                        "/api/v1/merchant/shipments/**",
+                        "/api/v1/merchant/integrations/shipping",
+                        "/api/v1/merchant/integrations/shipping/**")
+                .hasRole("MERCHANT"));
     }
 }
