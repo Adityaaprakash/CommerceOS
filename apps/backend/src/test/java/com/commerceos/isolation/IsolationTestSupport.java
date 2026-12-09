@@ -164,6 +164,8 @@ public final class IsolationTestSupport {
                         public.webhook_events,
                         public.payment_attempts,
                         public.payment_connections,
+                        public.shipping_tracking_events,
+                        public.shipping_webhook_events,
                         public.shipping_provider_operations,
                         public.shipment_items,
                         public.shipments,

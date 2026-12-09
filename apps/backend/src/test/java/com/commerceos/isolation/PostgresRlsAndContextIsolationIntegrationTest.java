@@ -168,7 +168,9 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         INVOICES("invoices", true, true),
         INVOICE_ITEMS("invoice_items", false, true),
         SHIPPING_CONNECTIONS("shipping_connections", true, false),
-        SHIPPING_PROVIDER_OPERATIONS("shipping_provider_operations", true, true);
+        SHIPPING_PROVIDER_OPERATIONS("shipping_provider_operations", true, true),
+        SHIPPING_WEBHOOK_EVENTS("shipping_webhook_events", true, true),
+        SHIPPING_TRACKING_EVENTS("shipping_tracking_events", false, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -239,6 +241,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "shipments",
             "shipping_connections",
             "shipping_provider_operations",
+            "shipping_tracking_events",
+            "shipping_webhook_events",
             "shopper_identities",
             "shopper_sessions",
             "shopper_verification_tokens",
@@ -1398,6 +1402,38 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 .param("cid", shipConnId)
                 .param("opKey", "sr:rls:" + opId.toString().substring(0, 12))
                 .update();
+        UUID whId = UUID.randomUUID();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.shipping_webhook_events (
+                            id, tenant_id, connection_id, connection_ref, provider, mode, dedup_key,
+                            event_type, payload_hash, encryption_key_id, signature_verified_version,
+                            status, conflict_detected, conflict_count, attempts, max_attempts,
+                            lease_generation, received_at, version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :cid, :ref, 'SHIPROCKET', 'TEST', :dedup,
+                            'tracking.shipped', repeat('b', 64), 'kek-v1', 1,
+                            'PROCESSED', false, 0, 1, 8, 0, now(), 1, now(), now()
+                        )
+                        """)
+                .param("id", whId)
+                .param("tid", tenantId)
+                .param("cid", shipConnId)
+                .param("ref", "sconn_rls_" + shipConnId.toString().substring(0, 8))
+                .param("dedup", "wh-rls-" + whId.toString().substring(0, 12))
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.shipping_tracking_events (
+                            id, tenant_id, shipment_id, source, mapped_state, occurred_at, created_at
+                        ) VALUES (
+                            :id, :tid, :sid, 'WEBHOOK', 'SHIPPED', now(), now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("sid", shipmentId)
+                .update();
     }
 
     private void insertSeededShipment(UUID tenantId, UUID orderId, UUID locationId, UUID shipmentId, String opKey) {
@@ -1597,7 +1633,10 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     SHIPMENT_ITEMS,
                     INVOICES,
                     INVOICE_ITEMS -> buildOrderSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
-            case SHIPPING_CONNECTIONS, SHIPPING_PROVIDER_OPERATIONS ->
+            case SHIPPING_CONNECTIONS,
+                    SHIPPING_PROVIDER_OPERATIONS,
+                    SHIPPING_WEBHOOK_EVENTS,
+                    SHIPPING_TRACKING_EVENTS ->
                 buildShippingSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case PAYMENT_CONNECTIONS,
                     PAYMENT_ATTEMPTS,
@@ -1761,6 +1800,22 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "', '" + seededShippingConnectionIds.get(loomId)
                         + "', 1, 'SHIPROCKET', 'TEST', 'CANCEL_SHIPMENT', 'sr:prb:"
                         + rowId.toString().substring(0, 12) + "', repeat('f', 64), 'FAILED', 0, 1, now(), now())";
+            case SHIPPING_WEBHOOK_EVENTS ->
+                "INSERT INTO public.shipping_webhook_events (id, tenant_id, connection_id, connection_ref, provider, "
+                        + "mode, dedup_key, event_type, payload_hash, encryption_key_id, signature_verified_version, "
+                        + "status, conflict_detected, conflict_count, attempts, max_attempts, lease_generation, "
+                        + "received_at, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '"
+                        + seededShippingConnectionIds.get(loomId)
+                        + "', 'sconn_prb_" + rowId.toString().substring(0, 8)
+                        + "', 'SHIPROCKET', 'TEST', 'prb-" + rowId.toString().substring(0, 12)
+                        + "', 'tracking.shipped', repeat('c', 64), 'kek-v1', 1, 'PROCESSED', false, 0, 1, 8, 0, "
+                        + "now(), 1, now(), now())";
+            case SHIPPING_TRACKING_EVENTS ->
+                "INSERT INTO public.shipping_tracking_events (id, tenant_id, shipment_id, source, mapped_state, "
+                        + "occurred_at, created_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededUnusedShipmentIds.get(loomId)
+                        + "', 'WEBHOOK', 'SHIPPED', now(), now())";
             default -> throw new IllegalStateException("Unexpected shipping table: " + table);
         };
     }
@@ -2031,8 +2086,9 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     SHIPMENTS,
                     SHIPMENT_ITEMS,
                     INVOICES,
-                    INVOICE_ITEMS,
-                    SHIPPING_PROVIDER_OPERATIONS -> buildOrderCrossTenantFkSql(table, loomId, kitId, rowId);
+                    INVOICE_ITEMS -> buildOrderCrossTenantFkSql(table, loomId, kitId, rowId);
+            case SHIPPING_PROVIDER_OPERATIONS, SHIPPING_WEBHOOK_EVENTS, SHIPPING_TRACKING_EVENTS ->
+                buildShippingCrossTenantFkSql(table, loomId, kitId, rowId);
             case PAYMENT_ATTEMPTS, WEBHOOK_EVENTS, PAYMENT_TRANSACTIONS, REFUNDS, COD_COLLECTIONS ->
                 buildPaymentCrossTenantFkSql(table, loomId, kitId, rowId);
             default -> buildCatalogAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
@@ -2152,6 +2208,12 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededInvoiceIds.get(kitId)
                         + "', '" + seededOrderIds.get(kitId) + "', '" + seededOrderItemIds.get(kitId)
                         + "', 1, 'FK', 'FK Item', '6109', 'STANDARD', 1200, 10000, 0, 10000, 600, 600, 0, 0, 1200, 11200, now())";
+            default -> throw new IllegalStateException("Unexpected order FK table: " + table);
+        };
+    }
+
+    private String buildShippingCrossTenantFkSql(TenantRlsTable table, UUID loomId, UUID kitId, UUID rowId) {
+        return switch (table) {
             case SHIPPING_PROVIDER_OPERATIONS ->
                 "INSERT INTO public.shipping_provider_operations (id, tenant_id, shipment_id, connection_id, "
                         + "credential_version, provider, mode, operation_type, local_operation_key, request_hash, "
@@ -2160,7 +2222,22 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "', '" + seededShippingConnectionIds.get(kitId)
                         + "', 1, 'SHIPROCKET', 'TEST', 'CANCEL_SHIPMENT', 'sr:fk:"
                         + rowId.toString().substring(0, 12) + "', repeat('a', 64), 'FAILED', 0, 1, now(), now())";
-            default -> throw new IllegalStateException("Unexpected order FK table: " + table);
+            case SHIPPING_WEBHOOK_EVENTS ->
+                "INSERT INTO public.shipping_webhook_events (id, tenant_id, connection_id, connection_ref, provider, "
+                        + "mode, dedup_key, event_type, payload_hash, encryption_key_id, signature_verified_version, "
+                        + "status, conflict_detected, conflict_count, attempts, max_attempts, lease_generation, "
+                        + "received_at, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededShippingConnectionIds.get(kitId)
+                        + "', 'sconn_fk_" + rowId.toString().substring(0, 8)
+                        + "', 'SHIPROCKET', 'TEST', 'fk-" + rowId.toString().substring(0, 12)
+                        + "', 'tracking.shipped', repeat('d', 64), 'kek-v1', 1, 'PROCESSED', false, 0, 1, 8, 0, "
+                        + "now(), 1, now(), now())";
+            case SHIPPING_TRACKING_EVENTS ->
+                "INSERT INTO public.shipping_tracking_events (id, tenant_id, shipment_id, source, mapped_state, "
+                        + "occurred_at, created_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededShipmentIds.get(kitId)
+                        + "', 'WEBHOOK', 'SHIPPED', now(), now())";
+            default -> throw new IllegalStateException("Unexpected shipping FK table: " + table);
         };
     }
 

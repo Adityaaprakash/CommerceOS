@@ -240,6 +240,26 @@ public class ShippingProviderOperationJdbcRepository implements ShippingOperatio
                 .update();
     }
 
+    public List<ShippingProviderOperation> findDueCreateReconciliationOps(
+            UUID tenantId, Instant dbNow, int maxAttempts, int limit) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + COLUMNS
+                        + " FROM public.shipping_provider_operations"
+                        + " WHERE tenant_id = :tenantId"
+                        + " AND operation_type = 'CREATE_ORDER'"
+                        + " AND reconcile_attempts < :maxAttempts"
+                        + " AND (state = 'TIMEOUT_AMBIGUOUS' OR (state = 'INITIATING' AND lease_until <= :now))"
+                        + " ORDER BY updated_at ASC, id ASC"
+                        + " LIMIT :limit")
+                .param("tenantId", tenantId)
+                .param("maxAttempts", maxAttempts)
+                .param("now", utc(dbNow))
+                .param("limit", limit)
+                .query(this::mapRow)
+                .list();
+    }
+
     private ShippingProviderOperation mapRow(ResultSet rs, int rowNum) throws SQLException {
         return new ShippingProviderOperation(
                 rs.getObject("id", UUID.class),

@@ -385,6 +385,138 @@ public class ShipmentJdbcRepository {
                 .update();
     }
 
+    public Optional<Shipment> findByProviderReference(
+            UUID tenantId, UUID connectionId, String providerShipmentId, String awbCode) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (providerShipmentId != null && !providerShipmentId.isBlank()) {
+            Optional<Shipment> byShipId = jdbcClient
+                    .sql("SELECT " + SHIPMENT_COLUMNS
+                            + " FROM public.shipments"
+                            + " WHERE tenant_id = :tenantId AND provider = 'SHIPROCKET'"
+                            + " AND shipping_connection_id = :connId"
+                            + " AND provider_shipment_id = :providerShipmentId"
+                            + " LIMIT 1")
+                    .param("tenantId", tenantId)
+                    .param("connId", connectionId)
+                    .param("providerShipmentId", providerShipmentId.trim())
+                    .query(this::mapShipment)
+                    .optional();
+            if (byShipId.isPresent()) {
+                return byShipId;
+            }
+        }
+        if (awbCode != null && !awbCode.isBlank()) {
+            return jdbcClient
+                    .sql("SELECT " + SHIPMENT_COLUMNS
+                            + " FROM public.shipments"
+                            + " WHERE tenant_id = :tenantId AND provider = 'SHIPROCKET'"
+                            + " AND shipping_connection_id = :connId"
+                            + " AND tracking_number = :awb"
+                            + " LIMIT 1")
+                    .param("tenantId", tenantId)
+                    .param("connId", connectionId)
+                    .param("awb", awbCode.trim())
+                    .query(this::mapShipment)
+                    .optional();
+        }
+        return Optional.empty();
+    }
+
+    public List<Shipment> findTrackableShiprocketShipments(UUID tenantId, Instant syncBeforeCutoff, int limit) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + SHIPMENT_COLUMNS
+                        + " FROM public.shipments"
+                        + " WHERE tenant_id = :tenantId"
+                        + " AND provider = 'SHIPROCKET'"
+                        + " AND state IN ('SHIPPED', 'DELIVERY_EXCEPTION', 'RTO')"
+                        + " AND manual_fallback = false"
+                        + " AND shipping_connection_id IS NOT NULL"
+                        + " AND (last_provider_sync_at IS NULL OR last_provider_sync_at <= :cutoff)"
+                        + " ORDER BY last_provider_sync_at ASC NULLS FIRST, id ASC"
+                        + " LIMIT :limit")
+                .param("tenantId", tenantId)
+                .param("cutoff", utc(syncBeforeCutoff))
+                .param("limit", limit)
+                .query(this::mapShipment)
+                .list();
+    }
+
+    public int applyProviderStateTransition(
+            UUID tenantId,
+            UUID shipmentId,
+            ShipmentState expectedState,
+            long expectedVersion,
+            ShipmentState targetState,
+            Integer statusCode,
+            String rawStatus,
+            String trackingUrl,
+            String deliveredActor,
+            Instant deliveredAt,
+            Instant syncAt) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        boolean delivering = targetState == ShipmentState.DELIVERED;
+        return jdbcClient
+                .sql("""
+                        UPDATE public.shipments
+                        SET state = :targetState,
+                            delivered_by = CASE WHEN :delivering THEN :deliveredActor ELSE delivered_by END,
+                            delivered_at = CASE WHEN :delivering THEN :deliveredAt ELSE delivered_at END,
+                            provider_status_code = COALESCE(:statusCode, provider_status_code),
+                            provider_raw_status = COALESCE(:rawStatus, provider_raw_status),
+                            tracking_url = COALESCE(:trackingUrl, tracking_url),
+                            last_provider_sync_at = :syncAt,
+                            version = version + 1,
+                            updated_at = :syncAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :shipmentId
+                          AND state = :expectedState
+                          AND version = :expectedVersion
+                        """)
+                .param("targetState", targetState.name())
+                .param("delivering", delivering)
+                .param("deliveredActor", deliveredActor)
+                .param("deliveredAt", utc(deliveredAt))
+                .param("statusCode", statusCode)
+                .param("rawStatus", rawStatus)
+                .param("trackingUrl", trackingUrl)
+                .param("syncAt", utc(syncAt))
+                .param("tenantId", tenantId)
+                .param("shipmentId", shipmentId)
+                .param("expectedState", expectedState.name())
+                .param("expectedVersion", expectedVersion)
+                .update();
+    }
+
+    public int updateProviderTrackingMetadata(
+            UUID tenantId,
+            UUID shipmentId,
+            long expectedVersion,
+            Integer statusCode,
+            String rawStatus,
+            Instant syncAt) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.shipments
+                        SET provider_status_code = COALESCE(:statusCode, provider_status_code),
+                            provider_raw_status = COALESCE(:rawStatus, provider_raw_status),
+                            last_provider_sync_at = :syncAt,
+                            version = version + 1,
+                            updated_at = :syncAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :shipmentId
+                          AND version = :expectedVersion
+                        """)
+                .param("statusCode", statusCode)
+                .param("rawStatus", rawStatus)
+                .param("syncAt", utc(syncAt))
+                .param("tenantId", tenantId)
+                .param("shipmentId", shipmentId)
+                .param("expectedVersion", expectedVersion)
+                .update();
+    }
+
     private Shipment mapShipment(ResultSet rs, int rowNum) throws SQLException {
         String providerRaw = rs.getString("provider");
         return new Shipment(

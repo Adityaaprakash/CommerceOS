@@ -3,10 +3,12 @@ package com.commerceos.fulfilment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.commerceos.fulfilment.domain.ShipmentState;
 import com.commerceos.fulfilment.domain.ShippingConnection;
 import com.commerceos.fulfilment.domain.ShippingCredentialsPayload;
 import com.commerceos.fulfilment.domain.ShippingMode;
 import com.commerceos.fulfilment.domain.ShippingProvider;
+import com.commerceos.fulfilment.domain.ShiprocketStatusPolicy;
 import com.commerceos.fulfilment.internal.config.ShippingProperties;
 import com.commerceos.fulfilment.internal.config.ShippingStartupValidator;
 import com.commerceos.fulfilment.internal.security.ShippingEnvelopeCryptoService;
@@ -125,6 +127,43 @@ class ShippingInfrastructureUnitTests {
 
         ShippingProperties validProd = defaultProps("kek-v1", validKek, Map.of(), false, false);
         new ShippingStartupValidator(validProd, prodEnv).afterPropertiesSet();
+    }
+
+    @Test
+    void shiprocketStatusMappingEnforcesMonotonicNonRegressionAndCriticalApiConfirmation() {
+        var deliv = ShiprocketStatusPolicy.resolveStatus(38, "Delivered");
+        assertThat(deliv.targetState()).isEqualTo(ShipmentState.DELIVERED);
+        assertThat(deliv.criticalApiConfirmationRequired()).isTrue();
+
+        var rtoInit = ShiprocketStatusPolicy.resolveStatus(17, "RTO Initiated");
+        assertThat(rtoInit.targetState()).isEqualTo(ShipmentState.RTO);
+        assertThat(rtoInit.criticalApiConfirmationRequired()).isTrue();
+
+        var rtoDeliv = ShiprocketStatusPolicy.resolveStatus(42, "RTO Delivered");
+        assertThat(rtoDeliv.targetState()).isEqualTo(ShipmentState.RETURNED_TO_ORIGIN);
+        assertThat(rtoDeliv.criticalApiConfirmationRequired()).isTrue();
+
+        assertThat(ShiprocketStatusPolicy.resolveStatus(40, "Undelivered").targetState())
+                .isEqualTo(ShipmentState.DELIVERY_EXCEPTION);
+        assertThat(ShiprocketStatusPolicy.resolveStatus(45, "Lost").targetState())
+                .isEqualTo(ShipmentState.DELIVERY_EXCEPTION);
+        assertThat(ShiprocketStatusPolicy.resolveStatus(6, "Shipped").targetState())
+                .isEqualTo(ShipmentState.SHIPPED);
+        assertThat(ShiprocketStatusPolicy.resolveStatus(43, "Canceled").externalCancelled())
+                .isTrue();
+
+        // Must never skip dispatch or regress terminal states.
+        assertThat(ShiprocketStatusPolicy.shouldApplyTransition(ShipmentState.DRAFT, ShipmentState.DELIVERED))
+                .isFalse();
+        assertThat(ShiprocketStatusPolicy.shouldApplyTransition(ShipmentState.PACKED, ShipmentState.DELIVERED))
+                .isFalse();
+        assertThat(ShiprocketStatusPolicy.shouldApplyTransition(ShipmentState.DELIVERED, ShipmentState.SHIPPED))
+                .isFalse();
+        assertThat(ShiprocketStatusPolicy.shouldApplyTransition(
+                        ShipmentState.RETURNED_TO_ORIGIN, ShipmentState.DELIVERED))
+                .isFalse();
+        assertThat(ShiprocketStatusPolicy.shouldApplyTransition(ShipmentState.SHIPPED, ShipmentState.DELIVERED))
+                .isTrue();
     }
 
     private static ShippingProperties defaultProps(

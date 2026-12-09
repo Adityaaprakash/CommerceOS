@@ -2408,6 +2408,16 @@ export type ShippingConnectionView = {
   webhookSecretConfigured?: boolean;
 };
 
+export type ShippingWebhookAckResponse = {
+  accepted?: boolean;
+  conflictAnomalyRecorded?: boolean;
+  dedupKey?: string;
+  duplicate?: boolean;
+  eventType?: string;
+  status?: "RECEIVED" | "PROCESSING" | "PROCESSED" | "FAILED" | "IGNORED";
+  webhookEventId?: string;
+};
+
 export type ShippingZonePageResponse = {
   hasMore?: boolean;
   items?: Array<ShippingZoneResponse>;
@@ -6534,7 +6544,7 @@ export type CheckResponses = {
 
 export type CheckResponse = CheckResponses[keyof CheckResponses];
 
-export type ReceiveWebhookData = {
+export type ReceiveWebhook1Data = {
   body?: never;
   headers?: {
     "X-Razorpay-Event-Id"?: string;
@@ -6547,11 +6557,33 @@ export type ReceiveWebhookData = {
   url: "/api/v1/webhooks/commerce-payments/{connectionRef}";
 };
 
-export type ReceiveWebhookResponses = {
+export type ReceiveWebhook1Responses = {
   /**
    * OK
    */
   200: WebhookAckResponse;
+};
+
+export type ReceiveWebhook1Response = ReceiveWebhook1Responses[keyof ReceiveWebhook1Responses];
+
+export type ReceiveWebhookData = {
+  body?: never;
+  headers?: {
+    "X-Shiprocket-Event-Id"?: string;
+    "x-api-key"?: string;
+  };
+  path: {
+    connectionRef: string;
+  };
+  query?: never;
+  url: "/api/v1/webhooks/shipping/{connectionRef}";
+};
+
+export type ReceiveWebhookResponses = {
+  /**
+   * OK
+   */
+  200: ShippingWebhookAckResponse;
 };
 
 export type ReceiveWebhookResponse = ReceiveWebhookResponses[keyof ReceiveWebhookResponses];

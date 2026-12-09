@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(44);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("046");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(45);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("047");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(46);
+        assertThat(fullMigrate.info().applied()).hasSize(47);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -215,6 +215,8 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[44].getScript()).isEqualTo("V045__shipping_connections.sql");
         assertThat(fullMigrate.info().applied()[45].getScript())
                 .isEqualTo("V046__shiprocket_operations_and_shipment_metadata.sql");
+        assertThat(fullMigrate.info().applied()[46].getScript())
+                .isEqualTo("V047__shipping_webhook_events_and_tracking.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
@@ -714,6 +716,8 @@ class PostgresRolesAndFlywayIntegrationTest {
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             assertV044GrantSet(migConn, "public.shipping_connections", true);
             assertV044GrantSet(migConn, "public.shipping_provider_operations", true);
+            assertV044GrantSet(migConn, "public.shipping_webhook_events", true);
+            assertV044GrantSet(migConn, "public.shipping_tracking_events", false);
             assertThat(
                             queryString(
                                     migConn,

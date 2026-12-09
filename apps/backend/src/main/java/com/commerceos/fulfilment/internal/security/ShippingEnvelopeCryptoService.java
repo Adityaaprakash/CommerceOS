@@ -128,6 +128,29 @@ public class ShippingEnvelopeCryptoService {
         return new WebhookSecretsBundle(active, previous);
     }
 
+    public EnvelopeCiphertext encryptWebhookPayload(
+            UUID tenantId, UUID webhookEventId, ShippingMode mode, String sanitizedJson) {
+        Objects.requireNonNull(sanitizedJson, "sanitizedJson must not be null");
+        byte[] bytes = sanitizedJson.getBytes(StandardCharsets.UTF_8);
+        try {
+            return encryptBytes(tenantId, webhookEventId, 1L, mode, SecretKind.WEBHOOK_PAYLOAD, bytes);
+        } finally {
+            Arrays.fill(bytes, (byte) 0);
+        }
+    }
+
+    public String decryptWebhookPayload(UUID tenantId, UUID webhookEventId, ShippingMode mode, String encodedEnvelope) {
+        if (encodedEnvelope == null || encodedEnvelope.isBlank()) {
+            return null;
+        }
+        byte[] bytes = decryptBytes(tenantId, webhookEventId, 1L, mode, SecretKind.WEBHOOK_PAYLOAD, encodedEnvelope);
+        try {
+            return new String(bytes, StandardCharsets.UTF_8);
+        } finally {
+            Arrays.fill(bytes, (byte) 0);
+        }
+    }
+
     private String decryptWebhookSecretOrNull(
             UUID tenantId, UUID connectionId, long secretVersion, ShippingMode mode, String encodedWebhookEnvelope) {
         if (encodedWebhookEnvelope == null || encodedWebhookEnvelope.isBlank()) {
