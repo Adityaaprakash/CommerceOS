@@ -275,6 +275,37 @@ public class InventoryReservationService implements InventoryReservationPort {
     }
 
     @Override
+    public AllocatedCancellationReleaseResult releaseAllocatedForCancellation(
+            AllocatedCancellationReleaseCommand command) {
+        Objects.requireNonNull(command, "command must not be null");
+        UUID tenantId = Objects.requireNonNull(command.tenantId(), "tenantId must not be null");
+        UUID orderId = Objects.requireNonNull(command.orderId(), "orderId must not be null");
+        UUID cancellationRequestId =
+                Objects.requireNonNull(command.cancellationRequestId(), "cancellationRequestId must not be null");
+        UUID groupId =
+                Objects.requireNonNull(command.stockReservationGroupId(), "stockReservationGroupId must not be null");
+        if (command.lines() == null || command.lines().isEmpty()) {
+            throw CommerceOsException.validationFailed(
+                    "Cancelled order lines are required.",
+                    List.of(new FieldViolation("/lines", "At least one cancelled line is required.", "REQUIRED")));
+        }
+        ActorType actorType = command.actorType() == null ? ActorType.SYSTEM : command.actorType();
+        String actorId = validateActorId(command.actorId());
+        String reason = validateOptionalReason(command.reason());
+        return tenantTxExecutor.executeInTenantTransaction(
+                tenantId,
+                () -> executeAllocatedCancellationRelease(
+                        tenantId,
+                        orderId,
+                        groupId,
+                        cancellationRequestId,
+                        actorType,
+                        actorId,
+                        reason,
+                        command.lines()));
+    }
+
+    @Override
     public Optional<ReservationResult> findById(UUID tenantId, UUID reservationId) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(reservationId, "reservationId must not be null");
@@ -569,6 +600,169 @@ public class InventoryReservationService implements InventoryReservationPort {
         recordOutcomeCounter("dispatch_allocated", "dispatched");
         return new DispatchAllocatedResult(shipmentId, List.copyOf(lineResults));
     }
+
+    private AllocatedCancellationReleaseResult executeAllocatedCancellationRelease(
+            UUID tenantId,
+            UUID orderId,
+            UUID groupId,
+            UUID cancellationRequestId,
+            ActorType actorType,
+            String actorId,
+            String reason,
+            List<AllocatedCancellationLine> cancellationLines) {
+        StockReservationGroup group = reservationRepository
+                .lockGroupById(tenantId, groupId)
+                .orElseThrow(() -> CommerceOsException.notFound("Order stock reservation group was not found."));
+        if (!orderId.equals(group.orderId()) || group.status() != ReservationStatus.ALLOCATED) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION,
+                    "Order inventory allocation is not eligible for cancellation release.");
+        }
+        Map<UUID, AllocatedCancellationLine> requestedByItem = validateCancellationLines(cancellationLines);
+        List<StockReservation> reservations =
+                reservationRepository.lockLinesByReservationIdAscending(tenantId, groupId);
+        CancellationReleasePlan plan = buildCancellationReleasePlan(reservations, requestedByItem);
+        Map<UUID, Integer> releaseByInventory = plan.releaseByInventory();
+        Map<UUID, Integer> reductionByReservationLine = plan.reductionByReservationLine();
+        if (reductionByReservationLine.isEmpty()) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION,
+                    "No allocated inventory commitment matches the cancelled order lines.");
+        }
+        List<UUID> ids = List.copyOf(new java.util.TreeSet<>(releaseByInventory.keySet()));
+        List<InventoryItem> locked = itemRepository.lockByIdsAscending(tenantId, ids);
+        if (locked.size() != ids.size()) {
+            throw CommerceOsException.of(ApiErrorCode.STOCK_UNAVAILABLE, "Allocated inventory record was not found.");
+        }
+        List<StockMutationEntry> mutations =
+                buildCancellationReleaseMutations(locked, releaseByInventory, cancellationRequestId, reason);
+        mutationService.applyMutationsAtomically(tenantId, actorType, actorId, mutations);
+        Instant now = reservationRepository.fetchDatabaseClockTimestamp();
+        boolean complete = isFullyReleased(reservations, reductionByReservationLine);
+        persistCancellationRelease(tenantId, groupId, reservations, reductionByReservationLine, now, complete);
+        List<DispatchAllocatedLineResult> released = locked.stream()
+                .map(item ->
+                        new DispatchAllocatedLineResult(item.id(), item.variantId(), releaseByInventory.get(item.id())))
+                .toList();
+        return new AllocatedCancellationReleaseResult(cancellationRequestId, complete, released);
+    }
+
+    private static Map<UUID, AllocatedCancellationLine> validateCancellationLines(
+            List<AllocatedCancellationLine> lines) {
+        Map<UUID, AllocatedCancellationLine> byItem = new LinkedHashMap<>();
+        for (AllocatedCancellationLine line : lines) {
+            if (line == null
+                    || line.orderItemId() == null
+                    || line.cancelledQuantity() <= 0
+                    || line.orderedQuantity() <= 0
+                    || line.cancelledQuantity() > line.orderedQuantity()
+                    || byItem.putIfAbsent(line.orderItemId(), line) != null) {
+                throw CommerceOsException.validationFailed(
+                        "Invalid allocated cancellation release request.",
+                        List.of(new FieldViolation(
+                                "/lines", "Cancelled lines must be unique with valid quantities.", "INVALID")));
+            }
+        }
+        return byItem;
+    }
+
+    private static CancellationReleasePlan buildCancellationReleasePlan(
+            List<StockReservation> reservations, Map<UUID, AllocatedCancellationLine> requestedByItem) {
+        Map<UUID, Integer> byInventory = new LinkedHashMap<>();
+        Map<UUID, Integer> byLine = new LinkedHashMap<>();
+        for (StockReservation reservation : reservations) {
+            AllocatedCancellationLine cancellation = requestedByItem.get(reservation.orderItemId());
+            if (cancellation != null) {
+                int qty = proportionalReleaseQuantity(reservation, cancellation);
+                byInventory.merge(reservation.inventoryId(), qty, Math::addExact);
+                byLine.put(reservation.id(), qty);
+            }
+        }
+        if (byLine.isEmpty()) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION,
+                    "No allocated inventory commitment matches the cancelled order lines.");
+        }
+        return new CancellationReleasePlan(byInventory, byLine);
+    }
+
+    private static int proportionalReleaseQuantity(
+            StockReservation reservation, AllocatedCancellationLine cancellation) {
+        long scaled = Math.multiplyExact((long) reservation.quantity(), (long) cancellation.cancelledQuantity());
+        if (scaled % cancellation.orderedQuantity() != 0L) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION,
+                    "Cancellation quantity cannot be represented by the committed inventory allocation.");
+        }
+        int quantity = Math.toIntExact(scaled / cancellation.orderedQuantity());
+        if (quantity <= 0 || quantity > reservation.quantity()) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION, "Cancellation release exceeds allocated inventory.");
+        }
+        return quantity;
+    }
+
+    private static List<StockMutationEntry> buildCancellationReleaseMutations(
+            List<InventoryItem> items, Map<UUID, Integer> quantities, UUID requestId, String reason) {
+        List<StockMutationEntry> mutations = new ArrayList<>();
+        for (InventoryItem item : items) {
+            int quantity = quantities.get(item.id());
+            if (item.balance().allocated() < quantity) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.INVALID_TRANSITION, "Allocated balance no longer covers the cancelled quantity.");
+            }
+            mutations.add(new StockMutationEntry(
+                    item.id(),
+                    StockMovementType.ALLOCATE_RELEASE,
+                    0,
+                    0,
+                    -quantity,
+                    0,
+                    "CANCELLATION_REQUEST",
+                    requestId,
+                    "cancel:" + requestId + ":" + item.id(),
+                    reason != null ? reason : "Allocated stock released for order cancellation"));
+        }
+        return mutations;
+    }
+
+    private static boolean isFullyReleased(List<StockReservation> reservations, Map<UUID, Integer> reductions) {
+        return reductions.size() == reservations.size()
+                && reductions.entrySet().stream()
+                        .allMatch(entry -> reservations.stream()
+                                        .filter(reservation -> reservation.id().equals(entry.getKey()))
+                                        .findFirst()
+                                        .orElseThrow()
+                                        .quantity()
+                                == entry.getValue());
+    }
+
+    private void persistCancellationRelease(
+            UUID tenantId,
+            UUID groupId,
+            List<StockReservation> reservations,
+            Map<UUID, Integer> reductions,
+            Instant now,
+            boolean complete) {
+        if (complete) {
+            int lineCount = reservationRepository.markAllocatedLinesReleased(tenantId, groupId, now);
+            int groupCount = reservationRepository.updateGroupStatus(
+                    tenantId, groupId, ReservationStatus.ALLOCATED, ReservationStatus.RELEASED, null, now, now);
+            if (lineCount != reservations.size() || groupCount != 1) {
+                throw CommerceOsException.conflict("Concurrent inventory release prevented cancellation.");
+            }
+            return;
+        }
+        for (Map.Entry<UUID, Integer> entry : reductions.entrySet()) {
+            if (reservationRepository.reduceAllocatedLineQuantity(tenantId, entry.getKey(), entry.getValue(), now)
+                    != 1) {
+                throw CommerceOsException.conflict("Concurrent allocation update prevented cancellation.");
+            }
+        }
+    }
+
+    private record CancellationReleasePlan(
+            Map<UUID, Integer> releaseByInventory, Map<UUID, Integer> reductionByReservationLine) {}
 
     private void verifyReservationGroupAllocated(UUID tenantId, UUID orderId, UUID stockReservationGroupId) {
         if (stockReservationGroupId == null) {

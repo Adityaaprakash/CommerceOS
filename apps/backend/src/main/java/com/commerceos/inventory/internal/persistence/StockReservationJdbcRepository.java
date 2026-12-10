@@ -288,6 +288,30 @@ public class StockReservationJdbcRepository {
                 .update();
     }
 
+    public int reduceAllocatedLineQuantity(UUID tenantId, UUID lineId, int reduction, Instant updatedAt) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.stock_reservations
+                        SET quantity = quantity - :reduction,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :id
+                          AND status = 'ALLOCATED'
+                          AND quantity > :reduction
+                        """)
+                .param("tenantId", tenantId)
+                .param("id", lineId)
+                .param("reduction", reduction)
+                .param("updatedAt", toUtcOffset(updatedAt))
+                .update();
+    }
+
+    public int markAllocatedLinesReleased(UUID tenantId, UUID reservationId, Instant updatedAt) {
+        return updateLinesStatusByReservationId(
+                tenantId, reservationId, ReservationStatus.ALLOCATED, ReservationStatus.RELEASED, null, updatedAt);
+    }
+
     public Instant fetchDatabaseClockTimestamp() {
         OffsetDateTime ts = jdbcClient
                 .sql("SELECT clock_timestamp()")

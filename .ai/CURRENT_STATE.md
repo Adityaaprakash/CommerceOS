@@ -1,6 +1,6 @@
 # CommerceOS — Current State
 
-Last updated: 2026-12-09 | Baseline: Phase 7B Complete (`7A` Manual Fulfilment + `7B.1`–`7B.5` Shiprocket Connections, Orchestration, Webhooks, Reconciliation, Exceptions, RTO, Manual Fallback, Persistent DB Upgrade `V043 -> V047`, Full Regression `584/584` & Sign-off Report Complete; Pending Final Closure CI; `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`) | Maintainer: Adityaaprakash
+Last updated: 2026-12-10 | Baseline: Phase 7C.1 checkpoint prepared on top of Phase 7B; V048 fresh PostgreSQL/Testcontainers migration and runtime-role verification passed (48 migrations), while persistent Compose upgrade remains deferred to 7C.6; `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING` remain open | Maintainer: Adityaaprakash
 
 ## 1. Status Summary
 | Item | Current evidence |

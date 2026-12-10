@@ -25,6 +25,9 @@ public interface OrderFulfilmentPort {
 
     DeliveryOrderUpdateOutcome recordDeliveryOnOrder(RecordDeliveryCommand command);
 
+    Order markProcessingForPacking(
+            UUID tenantId, UUID orderId, ActorType actorType, String actorId, String correlationId);
+
     Optional<InvoiceSummary> findInvoiceSummaryByShipmentId(UUID tenantId, UUID shipmentId);
 
     record InvoiceSummary(UUID invoiceId, String invoiceNumber) {}

@@ -459,6 +459,51 @@ public class OrderJdbcRepository {
                 .update();
     }
 
+    public int incrementItemCancelledQty(UUID tenantId, UUID orderId, UUID orderItemId, int deltaQty) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.order_items
+                        SET cancelled_qty = cancelled_qty + :deltaQty,
+                            allocated_qty = CASE WHEN allocated_qty >= :deltaQty THEN allocated_qty - :deltaQty
+                                                 ELSE allocated_qty END
+                        WHERE tenant_id = :tenantId
+                          AND order_id = :orderId
+                          AND id = :orderItemId
+                          AND :deltaQty > 0
+                          AND (allocated_qty = 0 OR allocated_qty >= :deltaQty)
+                          AND cancelled_qty + :deltaQty <= ordered_qty
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .param("orderItemId", orderItemId)
+                .param("deltaQty", deltaQty)
+                .update();
+    }
+
+    public int transitionToCancelled(
+            UUID tenantId, UUID orderId, OrderStatus expectedFromStatus, long expectedVersion, Instant cancelledAt) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.orders
+                        SET status = 'CANCELLED',
+                            cancelled_at = COALESCE(cancelled_at, :cancelledAt),
+                            version = version + 1,
+                            updated_at = :cancelledAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :orderId
+                          AND status = :expectedFromStatus
+                          AND version = :expectedVersion
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .param("expectedFromStatus", expectedFromStatus.name())
+                .param("expectedVersion", expectedVersion)
+                .param("cancelledAt", utc(cancelledAt))
+                .update();
+    }
+
     public int transitionFulfilmentStatus(
             UUID tenantId,
             UUID orderId,

@@ -27,6 +27,8 @@ public interface InventoryReservationPort {
 
     DispatchAllocatedResult dispatchAllocated(DispatchAllocatedCommand command);
 
+    AllocatedCancellationReleaseResult releaseAllocatedForCancellation(AllocatedCancellationReleaseCommand command);
+
     Optional<ReservationResult> findById(UUID tenantId, UUID reservationId);
 
     Optional<ReservationResult> findByOperationKey(UUID tenantId, String operationKey);
@@ -120,6 +122,22 @@ public interface InventoryReservationPort {
     record DispatchAllocatedLineResult(UUID inventoryId, UUID variantId, int quantityDeducted) {}
 
     record DispatchAllocatedResult(UUID shipmentId, List<DispatchAllocatedLineResult> lines) {}
+
+    /** Releases only the unshipped allocated commitments attributable to the cancelled order lines. */
+    record AllocatedCancellationReleaseCommand(
+            UUID tenantId,
+            UUID orderId,
+            UUID stockReservationGroupId,
+            UUID cancellationRequestId,
+            ActorType actorType,
+            String actorId,
+            String reason,
+            List<AllocatedCancellationLine> lines) {}
+
+    record AllocatedCancellationLine(UUID orderItemId, int cancelledQuantity, int orderedQuantity) {}
+
+    record AllocatedCancellationReleaseResult(
+            UUID cancellationRequestId, boolean fullyReleased, List<DispatchAllocatedLineResult> lines) {}
 
     record ReservationLineResult(
             UUID id,

@@ -20,6 +20,8 @@ public class OrderSecurityConfigurer {
         return http -> http.authorizeHttpRequests(auth -> auth.requestMatchers(
                         "/api/v1/merchant/orders",
                         "/api/v1/merchant/orders/**",
+                        "/api/v1/merchant/cancellations",
+                        "/api/v1/merchant/cancellations/**",
                         "/api/v1/merchant/invoices",
                         "/api/v1/merchant/invoices/**")
                 .hasRole("MERCHANT"));

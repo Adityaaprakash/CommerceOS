@@ -341,6 +341,8 @@ public class FulfilmentService {
             verifyOrderAllocationIntact(tenantId, order);
 
             Instant now = orderCtx.dbNow();
+            orderFulfilmentPort.markProcessingForPacking(
+                    tenantId, order.id(), ActorType.MERCHANT_USER, actorId, correlationId);
             int updated = shipmentRepository.markPacked(tenantId, shipmentId, locked.version(), actorId, now, now);
             if (updated != 1) {
                 throw CommerceOsException.conflict("Concurrent modification prevented packing shipment " + shipmentId);

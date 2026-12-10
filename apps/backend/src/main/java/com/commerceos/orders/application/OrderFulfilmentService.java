@@ -133,6 +133,47 @@ public class OrderFulfilmentService implements OrderFulfilmentPort {
     }
 
     @Override
+    public Order markProcessingForPacking(
+            UUID tenantId, UUID orderId, ActorType actorType, String actorId, String correlationId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(orderId, "orderId must not be null");
+        return tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+            Order order = orderRepository
+                    .lockByIdForUpdate(tenantId, orderId)
+                    .orElseThrow(() -> CommerceOsException.notFound("Order was not found."));
+            if (order.status() != OrderStatus.CONFIRMED) {
+                return order;
+            }
+            Instant now = orderRepository.dbClockNow(tenantId);
+            ActorType effectiveType = defaultActorType(actorType);
+            String effectiveActor = defaultActorId(actorId);
+            if (orderRepository.transitionFulfilmentStatus(
+                            tenantId,
+                            orderId,
+                            OrderStatus.CONFIRMED,
+                            OrderStatus.PROCESSING,
+                            order.version(),
+                            null,
+                            now)
+                    != 1) {
+                throw CommerceOsException.conflict("Concurrent order modification prevented packing.");
+            }
+            orderRepository.insertStatusHistory(new OrderStatusHistoryEntry(
+                    UUID.randomUUID(),
+                    tenantId,
+                    orderId,
+                    OrderStatus.CONFIRMED,
+                    OrderStatus.PROCESSING,
+                    effectiveActor,
+                    effectiveType,
+                    "Packing started",
+                    now,
+                    correlationId));
+            return orderRepository.findById(tenantId, orderId).orElseThrow();
+        });
+    }
+
+    @Override
     public DispatchSettlementOutcome settleDispatchAndIssueInvoice(SettleDispatchCommand command) {
         Objects.requireNonNull(command, "command must not be null");
         UUID tenantId = Objects.requireNonNull(command.tenantId(), "tenantId must not be null");
