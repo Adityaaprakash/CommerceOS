@@ -64,6 +64,7 @@ public class OrderCancellationService {
     private final InventoryReservationPort inventoryPort;
     private final OrderCancellationCouponPort couponPort;
     private final OrderCancellationFinancialRecoveryPort financialRecoveryPort;
+    private final OrderCancellationFulfilmentPort fulfilmentPort;
     private final MerchantAuthorizationGuard authorizationGuard;
     private final AuditRecorder auditRecorder;
     private final OutboxPublisher outboxPublisher;
@@ -79,6 +80,7 @@ public class OrderCancellationService {
             InventoryReservationPort inventoryPort,
             OrderCancellationCouponPort couponPort,
             OrderCancellationFinancialRecoveryPort financialRecoveryPort,
+            OrderCancellationFulfilmentPort fulfilmentPort,
             MerchantAuthorizationGuard authorizationGuard,
             AuditRecorder auditRecorder,
             OutboxPublisher outboxPublisher,
@@ -94,6 +96,7 @@ public class OrderCancellationService {
         this.couponPort = Objects.requireNonNull(couponPort, "couponPort must not be null");
         this.financialRecoveryPort =
                 Objects.requireNonNull(financialRecoveryPort, "financialRecoveryPort must not be null");
+        this.fulfilmentPort = Objects.requireNonNull(fulfilmentPort, "fulfilmentPort must not be null");
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
         this.outboxPublisher = Objects.requireNonNull(outboxPublisher, "outboxPublisher must not be null");
@@ -108,17 +111,18 @@ public class OrderCancellationService {
             List<String> guestTokens,
             String idempotencyKey,
             CreateCancellationRequest request) {
-        var access = paymentAccessPort.authorizeAndInspectForPayment(
-                actor, tenantId, orderId, guestTokens, Duration.ZERO, false);
-        return createOrReplay(
-                tenantId,
-                orderId,
-                ActorType.SHOPPER,
-                access.actorScope(),
-                access.actorScope(),
-                idempotencyKey,
-                request,
-                false);
+        return tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+            var access = paymentAccessPort.authorizeAndInspectForPayment(
+                    actor, tenantId, orderId, guestTokens, Duration.ZERO, false);
+            return createOrReplay(
+                    tenantId,
+                    orderId,
+                    ActorType.SHOPPER,
+                    access.actorScope(),
+                    access.actorScope(),
+                    idempotencyKey,
+                    request);
+        });
     }
 
     public CancellationResponse merchantCancel(
@@ -130,14 +134,7 @@ public class OrderCancellationService {
         var workspace = authorizationGuard.requirePermission(actor, tenantId, WorkspacePermission.ORDER_CANCEL_APPROVE);
         String actorId = workspace.merchantUserId().toString();
         return createOrReplay(
-                tenantId,
-                orderId,
-                ActorType.MERCHANT_USER,
-                "merchant:" + actorId,
-                actorId,
-                idempotencyKey,
-                request,
-                true);
+                tenantId, orderId, ActorType.MERCHANT_USER, "merchant:" + actorId, actorId, idempotencyKey, request);
     }
 
     public CancellationResponse approve(
@@ -183,8 +180,7 @@ public class OrderCancellationService {
             String actorScope,
             String actorId,
             String rawKey,
-            CreateCancellationRequest request,
-            boolean merchantInitiated) {
+            CreateCancellationRequest request) {
         validateCreate(request);
         String keyHash = sha256(requiredKey(rawKey));
         String requestHash = sha256(canonicalCreateHash(orderId, request));
@@ -205,7 +201,8 @@ public class OrderCancellationService {
                     .orElseThrow(() -> CommerceOsException.notFound("Order was not found."));
             List<OrderItem> items = orderRepository.lockItemsByOrderIdForUpdate(tenantId, orderId);
             List<Line> lines = resolveLines(order, items, request.items());
-            CancellationRequestStatus initial = initialStatus(order, merchantInitiated);
+            CancellationRequestStatus initial = initialStatus(order);
+            fulfilmentPort.assertCancellationSafe(tenantId, orderId);
             String snapshot = writeSnapshot(lines);
             CancellationRequest cancellation = new CancellationRequest(
                     UUID.randomUUID(),
@@ -312,6 +309,7 @@ public class OrderCancellationService {
                 }
                 List<Line> lines = readSnapshot(pending.itemsSnapshotJson());
                 validateLinesRemainEligible(order, items, lines);
+                fulfilmentPort.assertCancellationSafe(tenantId, order.id());
                 if (cancellationRepository.resolve(
                                 tenantId,
                                 pending.id(),
@@ -500,10 +498,8 @@ public class OrderCancellationService {
         }
     }
 
-    private static CancellationRequestStatus initialStatus(Order order, boolean merchantInitiated) {
-        if (order.status() == OrderStatus.PENDING_PAYMENT
-                || order.status() == OrderStatus.CONFIRMED
-                || merchantInitiated) {
+    private static CancellationRequestStatus initialStatus(Order order) {
+        if (order.status() == OrderStatus.PENDING_PAYMENT || order.status() == OrderStatus.CONFIRMED) {
             return CancellationRequestStatus.AUTO_APPROVED;
         }
         if (order.status() == OrderStatus.PROCESSING) {
@@ -523,7 +519,24 @@ public class OrderCancellationService {
                 : requestedLines(requested, byId);
         rejectEmptyLines(lines);
         validateLinesRemainEligible(order, items, lines);
+        rejectPartialUnpaidCancellation(order, items, lines);
         return List.copyOf(lines);
+    }
+
+    private static void rejectPartialUnpaidCancellation(Order order, List<OrderItem> items, List<Line> lines) {
+        if (order.status() != OrderStatus.PENDING_PAYMENT) {
+            return;
+        }
+        boolean cancelsEntireOrder = lines.size() == items.size()
+                && lines.stream()
+                        .allMatch(line -> items.stream()
+                                .anyMatch(item -> item.id().equals(line.orderItemId())
+                                        && line.quantity() == item.orderedQty() - item.cancelledQty()));
+        if (!cancelsEntireOrder) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.INVALID_TRANSITION,
+                    "Partial cancellation is not available while the unpaid order holds a single stock and coupon reservation.");
+        }
     }
 
     private static List<Line> allEligibleLines(Order order, List<OrderItem> items) {

@@ -76,7 +76,7 @@ public class StockMovementJdbcRepository {
                 .param("resultingQuarantine", movement.resultingQuarantine())
                 .param("referenceType", movement.referenceType())
                 .param("referenceId", movement.referenceId())
-                .param("actorType", movement.actorType().name())
+                .param("actorType", toPersistedActorType(movement.actorType()))
                 .param("actorId", movement.actorId())
                 .param("operationKey", movement.operationKey())
                 .param("reason", movement.reason())
@@ -165,7 +165,7 @@ public class StockMovementJdbcRepository {
                 rs.getInt("resulting_quarantine"),
                 rs.getString("reference_type"),
                 rs.getObject("reference_id", UUID.class),
-                ActorType.valueOf(rs.getString("actor_type")),
+                fromPersistedActorType(rs.getString("actor_type")),
                 rs.getString("actor_id"),
                 rs.getString("operation_key"),
                 rs.getString("reason"),
@@ -191,5 +191,21 @@ public class StockMovementJdbcRepository {
 
     private static OffsetDateTime toUtcOffset(Instant instant) {
         return instant == null ? null : OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+
+    private static String toPersistedActorType(ActorType actorType) {
+        return switch (actorType) {
+            case SHOPPER -> "SHOPPER_USER";
+            case MERCHANT_USER, PLATFORM_USER, SYSTEM -> actorType.name();
+            case WEBHOOK, ANONYMOUS -> "SYSTEM";
+        };
+    }
+
+    private static ActorType fromPersistedActorType(String persistedActorType) {
+        return switch (persistedActorType) {
+            case "SHOPPER_USER" -> ActorType.SHOPPER;
+            case "WORKER" -> ActorType.SYSTEM;
+            default -> ActorType.valueOf(persistedActorType);
+        };
     }
 }

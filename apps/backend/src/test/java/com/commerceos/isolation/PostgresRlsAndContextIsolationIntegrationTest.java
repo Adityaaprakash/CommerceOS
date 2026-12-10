@@ -151,6 +151,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         COUPON_REDEMPTIONS("coupon_redemptions", true, true),
         CARTS("carts", true, true),
         CART_ITEMS("cart_items", true, true),
+        CANCELLATION_REQUESTS("cancellation_requests", true, true),
         SEQUENCE_COUNTERS("sequence_counters", true, false),
         ORDERS("orders", true, true),
         ORDER_ITEMS("order_items", true, true),
@@ -200,6 +201,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "audit_logs",
             "cart_items",
             "carts",
+            "cancellation_requests",
             "categories",
             "checkout_quotes",
             "cod_collections",
@@ -1031,8 +1033,27 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     seededOrderIds.get(tenantId),
                     seededOrderItemIds.get(tenantId),
                     seededLocationIds.get(tenantId));
+            seedPhase7CCancellationRows(tenantId);
             return null;
         });
+    }
+
+    private void seedPhase7CCancellationRows(UUID tenantId) {
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.cancellation_requests (
+                            id, tenant_id, order_id, requester_type, requester_id, reason, items_snapshot, status,
+                            reviewed_by, reviewed_at, review_reason, resolved_at, idempotency_reference,
+                            financial_recovery_reference, version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tenantId, :orderId, 'SHOPPER', 'rls-seed', 'RLS seed', '[]'::jsonb,
+                            'PENDING_REVIEW', NULL, NULL, NULL, NULL, 'rls-seed', NULL, 1, now(), now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tenantId", tenantId)
+                .param("orderId", seededOrderIds.get(tenantId))
+                .update();
     }
 
     private void seedPhase6AOrderRows(UUID tenantId, String prefix, UUID customerId) {
@@ -1628,6 +1649,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     ORDER_ITEMS,
                     ORDER_ITEM_ADDONS,
                     ORDER_STATUS_HISTORY,
+                    CANCELLATION_REQUESTS,
                     IDEMPOTENCY_RECORDS,
                     SHIPMENTS,
                     SHIPMENT_ITEMS,
@@ -1746,6 +1768,10 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 "INSERT INTO public.order_status_history (id, tenant_id, order_id, prior_status, new_status, actor, actor_type, reason, occurred_at) "
                         + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededOrderIds.get(loomId)
                         + "', NULL, 'PENDING_PAYMENT', 'shopper:probe', 'SHOPPER', 'Probe', now())";
+            case CANCELLATION_REQUESTS ->
+                "INSERT INTO public.cancellation_requests (id, tenant_id, order_id, requester_type, requester_id, reason, items_snapshot, status, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededOrderIds.get(loomId)
+                        + "', 'SHOPPER', 'probe', 'Probe cancellation', '[]'::jsonb, 'PENDING_REVIEW', 1, now(), now())";
             case IDEMPOTENCY_RECORDS ->
                 "INSERT INTO public.idempotency_records (id, tenant_id, actor_scope, operation, key_hash, request_hash, response_state, expires_at, created_at, updated_at) "
                         + "VALUES ('" + rowId + "', '" + targetTenantId + "', 'guest:probe', 'checkout.create_order', '"
@@ -2083,6 +2109,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     ORDER_ITEMS,
                     ORDER_ITEM_ADDONS,
                     ORDER_STATUS_HISTORY,
+                    CANCELLATION_REQUESTS,
                     SHIPMENTS,
                     SHIPMENT_ITEMS,
                     INVOICES,
@@ -2180,6 +2207,10 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 "INSERT INTO public.order_status_history (id, tenant_id, order_id, prior_status, new_status, actor, actor_type, reason, occurred_at) "
                         + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededOrderIds.get(kitId)
                         + "', NULL, 'PENDING_PAYMENT', 'shopper:fk', 'SHOPPER', 'FK', now())";
+            case CANCELLATION_REQUESTS ->
+                "INSERT INTO public.cancellation_requests (id, tenant_id, order_id, requester_type, requester_id, reason, items_snapshot, status, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededOrderIds.get(kitId)
+                        + "', 'SHOPPER', 'probe', 'Cross-tenant cancellation', '[]'::jsonb, 'PENDING_REVIEW', 1, now(), now())";
             case SHIPMENTS ->
                 "INSERT INTO public.shipments (id, tenant_id, order_id, origin_location_id, carrier, state, operation_key, "
                         + "address_snapshot, charge_paise, created_by, version, created_at, updated_at) "

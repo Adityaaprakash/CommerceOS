@@ -189,6 +189,42 @@ export type AttributeValueResponse = {
   version?: number;
 };
 
+export type CancellationLineRequest = {
+  orderItemId: string;
+  quantity?: number;
+};
+
+export type CancellationLineView = {
+  orderItemId?: string;
+  quantity?: number;
+};
+
+export type CancellationResponse = {
+  createdAt?: string;
+  financialRecoveryPending?: boolean;
+  financialRecoveryReference?: string;
+  id?: string;
+  idempotentReplay?: boolean;
+  items?: Array<CancellationLineView>;
+  orderId?: string;
+  orderStatus?:
+    | "PENDING_PAYMENT"
+    | "CONFIRMED"
+    | "PROCESSING"
+    | "COMPLETED"
+    | "CANCELLED"
+    | "EXPIRED"
+    | "RTO_RETURNED";
+  resolvedAt?: string;
+  status?:
+    | "AUTO_APPROVED"
+    | "PENDING_REVIEW"
+    | "APPROVED"
+    | "REJECTED"
+    | "APPLIED"
+    | "RECOVERY_REQUIRED";
+};
+
 /**
  * Current coupon preview status without consuming global or customer capacity.
  */
@@ -596,6 +632,11 @@ export type CreateAttributeValueRequest = {
   code: string;
   label: string;
   sortOrder?: number;
+};
+
+export type CreateCancellationRequest = {
+  items?: Array<CancellationLineRequest>;
+  reason: string;
 };
 
 /**
@@ -2333,6 +2374,10 @@ export type ResolvedSizeGuideDto = {
   unitDefault?: "CM" | "IN";
 };
 
+export type ReviewCancellationRequest = {
+  reason: string;
+};
+
 /**
  * Optional reason when revoking a support grant.
  */
@@ -3306,6 +3351,28 @@ export type UpdateAddressResponses = {
 
 export type UpdateAddressResponse = UpdateAddressResponses[keyof UpdateAddressResponses];
 
+export type RequestCancellationData = {
+  body: CreateCancellationRequest;
+  headers: {
+    "Idempotency-Key": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/orders/{orderId}/cancellation-requests";
+};
+
+export type RequestCancellationResponses = {
+  /**
+   * OK
+   */
+  200: CancellationResponse;
+};
+
+export type RequestCancellationResponse =
+  RequestCancellationResponses[keyof RequestCancellationResponses];
+
 export type GetShopperOrderInvoiceData = {
   body?: never;
   path: {
@@ -4149,6 +4216,50 @@ export type UpdateAttributeValueResponses = {
 
 export type UpdateAttributeValueResponse =
   UpdateAttributeValueResponses[keyof UpdateAttributeValueResponses];
+
+export type ApproveData = {
+  body: ReviewCancellationRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "Idempotency-Key": string;
+  };
+  path: {
+    requestId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/cancellations/{requestId}/approve";
+};
+
+export type ApproveResponses = {
+  /**
+   * OK
+   */
+  200: CancellationResponse;
+};
+
+export type ApproveResponse = ApproveResponses[keyof ApproveResponses];
+
+export type RejectData = {
+  body: ReviewCancellationRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "Idempotency-Key": string;
+  };
+  path: {
+    requestId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/cancellations/{requestId}/reject";
+};
+
+export type RejectResponses = {
+  /**
+   * OK
+   */
+  200: CancellationResponse;
+};
+
+export type RejectResponse = RejectResponses[keyof RejectResponses];
 
 export type ListCategoriesData = {
   body?: never;
@@ -5007,6 +5118,49 @@ export type GetOrderDetailResponses = {
 };
 
 export type GetOrderDetailResponse = GetOrderDetailResponses[keyof GetOrderDetailResponses];
+
+export type CancelOrderData = {
+  body: CreateCancellationRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "Idempotency-Key": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/orders/{orderId}/cancel";
+};
+
+export type CancelOrderResponses = {
+  /**
+   * OK
+   */
+  200: CancellationResponse;
+};
+
+export type CancelOrderResponse = CancelOrderResponses[keyof CancelOrderResponses];
+
+export type List1Data = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/orders/{orderId}/cancellation-requests";
+};
+
+export type List1Responses = {
+  /**
+   * OK
+   */
+  200: Array<CancellationResponse>;
+};
+
+export type List1Response = List1Responses[keyof List1Responses];
 
 export type RecordCollectionData = {
   body: RecordCodCollectionRequest;

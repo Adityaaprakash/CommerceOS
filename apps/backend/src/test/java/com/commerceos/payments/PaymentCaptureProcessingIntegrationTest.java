@@ -29,6 +29,9 @@ import com.commerceos.isolation.IsolationTestSupport;
 import com.commerceos.isolation.TenantIsolationSuite;
 import com.commerceos.isolation.TenantIsolationSuite.DualTenantScenario;
 import com.commerceos.isolation.TenantIsolationSuite.StoreFixture;
+import com.commerceos.orders.application.OrderCancellationDtos.CreateCancellationRequest;
+import com.commerceos.orders.application.OrderCancellationService;
+import com.commerceos.orders.domain.CancellationRequestStatus;
 import com.commerceos.orders.domain.OrderStatus;
 import com.commerceos.payments.application.MerchantPaymentConnectionService;
 import com.commerceos.payments.application.MerchantPaymentDtos.ConfigurePaymentConnectionRequest;
@@ -166,6 +169,9 @@ class PaymentCaptureProcessingIntegrationTest {
 
     @Autowired
     private PaymentCaptureProcessor captureProcessor;
+
+    @Autowired
+    private OrderCancellationService cancellationService;
 
     @Autowired
     private PaymentTransactionJdbcRepository txRepository;
@@ -518,6 +524,66 @@ class PaymentCaptureProcessingIntegrationTest {
             assertThat(r.amountPaise()).isEqualTo(attempt.expectedAmountPaise());
             assertThat(r.providerPaymentId()).isEqualTo(payExcess);
             assertThat(r.reasonCode()).isEqualTo("EXCESS_DUPLICATE_CAPTURE");
+            return null;
+        });
+    }
+
+    @Test
+    void explicitCancellationOfCapturedOrderCreatesOneDurableRecoveryObligation() throws Exception {
+        DualTenantScenario scenario = suite.provisionDualTenantScenario("cancel.capture@commerceos.test");
+        StoreFixture store = scenario.kitroom();
+        FixtureIds fixture = seedFullCatalogAndCoupon(store.tenantId(), "CANCELCAP", 5, 2, 10, 10);
+        String connectionRef = configureTestConnection(scenario.kitroomOwner().userId(), store.tenantId(), ACCOUNT_ID);
+        AuthenticatedActor shopper =
+                shopperActor(store.tenantId(), scenario.kitroomShopper().userId());
+
+        OrderPlacementExecution placed = placeConfiguredPrepaidOrder(store.tenantId(), shopper, fixture, 1, null);
+        UUID orderId = placed.response().orderId();
+        PaymentAttemptResponse attempt =
+                initiationService.initiate(shopper, store.tenantId(), orderId, List.of(), "init-cancel-captured");
+        deliverSignedWebhook(
+                connectionRef,
+                "evt_cancel_captured_1",
+                webhookCapturedJson(
+                        ACCOUNT_ID, attempt.providerOrderId(), "pay_cancel_captured_1", attempt.expectedAmountPaise()));
+        var capture = webhookProcessingService.processDueEventsForTenant(store.tenantId(), "cancel-capture-worker", 10);
+        assertThat(capture.processed()).isEqualTo(1);
+
+        var cancellation = cancellationService.requestShopperCancellation(
+                shopper,
+                store.tenantId(),
+                orderId,
+                List.of(),
+                "cancel-captured-order-1",
+                new CreateCancellationRequest("Customer cancelled captured order", List.of()));
+        assertThat(cancellation.status()).isEqualTo(CancellationRequestStatus.RECOVERY_REQUIRED);
+        assertThat(cancellation.financialRecoveryPending()).isTrue();
+        assertThat(cancellation.financialRecoveryReference()).isNotNull();
+        assertThat(cancellation.orderStatus()).isEqualTo(OrderStatus.CANCELLED);
+
+        var replay = cancellationService.requestShopperCancellation(
+                shopper,
+                store.tenantId(),
+                orderId,
+                List.of(),
+                "cancel-captured-order-1",
+                new CreateCancellationRequest("Customer cancelled captured order", List.of()));
+        assertThat(replay.id()).isEqualTo(cancellation.id());
+        assertThat(replay.idempotentReplay()).isTrue();
+
+        suite.executeInTrustedTenantTx(store.tenantId(), () -> {
+            PaymentTransaction funding = txRepository
+                    .findOrderFundingTransaction(store.tenantId(), orderId)
+                    .orElseThrow();
+            assertThat(refundRepository.findByOrderId(store.tenantId(), orderId))
+                    .singleElement()
+                    .extracting(
+                            RefundRecord::paymentTransactionId,
+                            RefundRecord::amountPaise,
+                            RefundRecord::status,
+                            RefundRecord::reasonCode)
+                    .containsExactly(
+                            funding.id(), attempt.expectedAmountPaise(), RefundStatus.REQUESTED, "ORDER_CANCELLATION");
             return null;
         });
     }

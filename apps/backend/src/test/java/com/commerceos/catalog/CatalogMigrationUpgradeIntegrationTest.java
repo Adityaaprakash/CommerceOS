@@ -141,14 +141,15 @@ class CatalogMigrationUpgradeIntegrationTest {
 
         verifyPhase5AUpgradeV032(kitId, loomId);
 
-        Flyway latestFlyway = Flyway.configure()
+        Flyway v047Flyway = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
                 .locations("classpath:db/migration")
+                .target("047")
                 .validateOnMigrate(true)
                 .load();
-        assertThat(latestFlyway.migrate().migrationsExecuted).isEqualTo(16);
-        assertThat(latestFlyway.migrate().migrationsExecuted).isZero();
-        latestFlyway.validate();
+        assertThat(v047Flyway.migrate().migrationsExecuted).isEqualTo(15);
+        assertThat(v047Flyway.migrate().migrationsExecuted).isZero();
+        v047Flyway.validate();
 
         verifyPhase5BUpgradeV033ToV034(kitId, loomId, kitProductId);
         verifyPhase5CUpgradeV035(kitId, loomId, kitProductId);
@@ -160,6 +161,18 @@ class CatalogMigrationUpgradeIntegrationTest {
         verifyPhase7BUpgradeV045(kitId);
         verifyPhase7BUpgradeV046(kitId);
         verifyPhase7BUpgradeV047(kitId);
+
+        Flyway v048Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("048")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v048Flyway.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(v048Flyway.migrate().migrationsExecuted).isZero();
+        v048Flyway.validate();
+
+        verifyPhase7CUpgradeV048(kitId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -1352,6 +1365,38 @@ class CatalogMigrationUpgradeIntegrationTest {
                     .isZero();
             assertThat(countRows(appConn, "SELECT count(*) FROM public.shipping_tracking_events"))
                     .isZero();
+            appConn.rollback();
+        }
+    }
+
+    private void verifyPhase7CUpgradeV048(UUID kitId) throws SQLException {
+        try (Connection migConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
+            int forced = countRows(migConn, """
+                    SELECT count(*) FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public'
+                      AND c.relname = 'cancellation_requests'
+                      AND c.relrowsecurity AND c.relforcerowsecurity
+                    """);
+            assertThat(forced).isEqualTo(1);
+            int tenantForeignKeys = countRows(migConn, """
+                    SELECT count(*) FROM pg_constraint
+                    WHERE conname IN (
+                        'fk_cancellation_requests_tenant_order',
+                        'fk_cancellation_requests_tenant_refund'
+                    )
+                    """);
+            assertThat(tenantForeignKeys).isEqualTo(2);
+        }
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+            setTenant(appConn, kitId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.cancellation_requests"))
+                    .isZero();
+            assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.cancellation_requests"))
+                    .isInstanceOf(SQLException.class);
             appConn.rollback();
         }
     }

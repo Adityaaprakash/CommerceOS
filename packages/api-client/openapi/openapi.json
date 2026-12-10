@@ -347,6 +347,94 @@
         },
         "type": "object"
       },
+      "CancellationLineRequest": {
+        "properties": {
+          "orderItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "exclusiveMinimum": 0,
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": ["orderItemId"],
+        "type": "object"
+      },
+      "CancellationLineView": {
+        "properties": {
+          "orderItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CancellationResponse": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "financialRecoveryPending": {
+            "type": "boolean"
+          },
+          "financialRecoveryReference": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CancellationLineView"
+            },
+            "type": "array"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderStatus": {
+            "enum": [
+              "PENDING_PAYMENT",
+              "CONFIRMED",
+              "PROCESSING",
+              "COMPLETED",
+              "CANCELLED",
+              "EXPIRED",
+              "RTO_RETURNED"
+            ],
+            "type": "string"
+          },
+          "resolvedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "AUTO_APPROVED",
+              "PENDING_REVIEW",
+              "APPROVED",
+              "REJECTED",
+              "APPLIED",
+              "RECOVERY_REQUIRED"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CartCouponEvaluationSummary": {
         "description": "Current coupon preview status without consuming global or customer capacity.",
         "properties": {
@@ -1438,6 +1526,22 @@
           }
         },
         "required": ["code", "label"],
+        "type": "object"
+      },
+      "CreateCancellationRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CancellationLineRequest"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
         "type": "object"
       },
       "CreateCategoryRequest": {
@@ -6075,6 +6179,16 @@
         },
         "type": "object"
       },
+      "ReviewCancellationRequest": {
+        "properties": {
+          "reason": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "type": "object"
+      },
       "RevokeSupportGrantRequest": {
         "description": "Optional reason when revoking a support grant.",
         "properties": {
@@ -8392,6 +8506,54 @@
         "tags": ["Shopper Account"]
       }
     },
+    "/api/v1/account/orders/{orderId}/cancellation-requests": {
+      "post": {
+        "operationId": "requestCancellation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCancellationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancellationResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Request cancellation; applies eligible pre-pack scope or queues merchant review after packing",
+        "tags": ["Shopper Order Cancellations"]
+      }
+    },
     "/api/v1/account/orders/{orderId}/invoice": {
       "get": {
         "operationId": "getShopperOrderInvoice",
@@ -9902,6 +10064,120 @@
         },
         "summary": "Update an allowed option value label or sort order (requires If-Match)",
         "tags": ["Merchant Attributes"]
+      }
+    },
+    "/api/v1/merchant/cancellations/{requestId}/approve": {
+      "post": {
+        "operationId": "approve",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewCancellationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancellationResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Approve and apply a pending cancellation request after revalidation",
+        "tags": ["Merchant Cancellations"]
+      }
+    },
+    "/api/v1/merchant/cancellations/{requestId}/reject": {
+      "post": {
+        "operationId": "reject",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewCancellationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancellationResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Reject a pending cancellation request without inventory or financial side effects",
+        "tags": ["Merchant Cancellations"]
       }
     },
     "/api/v1/merchant/categories": {
@@ -11772,6 +12048,105 @@
         },
         "summary": "Retrieve immutable commercial order detail, line items, add-ons, and status history",
         "tags": ["Merchant Orders"]
+      }
+    },
+    "/api/v1/merchant/orders/{orderId}/cancel": {
+      "post": {
+        "operationId": "cancelOrder",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCancellationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancellationResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Merchant-initiated pre-dispatch cancellation",
+        "tags": ["Merchant Cancellations"]
+      }
+    },
+    "/api/v1/merchant/orders/{orderId}/cancellation-requests": {
+      "get": {
+        "operationId": "list_1",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CancellationResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List cancellation requests for an order",
+        "tags": ["Merchant Cancellations"]
       }
     },
     "/api/v1/merchant/orders/{orderId}/cod-collect": {
@@ -15488,8 +15863,16 @@
       "name": "Merchant Staff"
     },
     {
+      "description": "Review and resolve tenant cancellation requests",
+      "name": "Merchant Cancellations"
+    },
+    {
       "description": "Tenant-scoped customer directory and DPDP privacy request administration",
       "name": "Merchant Customers"
+    },
+    {
+      "description": "Customer-owned order cancellation requests",
+      "name": "Shopper Order Cancellations"
     },
     {
       "description": "Server-authoritative 10-minute checkout quote calculation and persistence",

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -27,6 +28,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -539,6 +541,354 @@ class FulfilmentLifecycleAndConcurrencyIntegrationTest {
         assertStock(tenantId, fx.patchVarId(), 17, 0, 0);
     }
 
+    @Test
+    void cancellationLifecycleReleasesCommitmentsPreservesDispatchHistoryAndKeepsCouponAndCodSemantics()
+            throws Exception {
+        DualTenantScenario scenario = suite.provisionDualTenantScenario("cancel.lifecycle@commerceos.test");
+        StoreFixture store = scenario.kitroom();
+        UUID tenantId = store.tenantId();
+        MerchantSessionFixture owner = scenario.kitroomOwner();
+        ShopperSessionFixture shopper = scenario.kitroomShopper();
+        SeedFixture fixture = seedFulfilmentFixture(tenantId, "REGULAR");
+        UUID addressId = createAddress(store, shopper, "KA", "560001");
+
+        long prepaidCartVersion = addItemToCart(
+                store,
+                shopper,
+                fixture.jerseyVarId(),
+                2,
+                List.of(
+                        Map.of("addonId", fixture.numAddonId(), "inputValue", "10"),
+                        Map.of("addonId", fixture.patchAddonId(), "inputValue", "SELECTED")));
+        PlacedOrder prepaid = placeOrder(store, shopper, addressId, prepaidCartVersion, "PREPAID", "cancel-prepaid-1");
+        confirmPrepaidOrder(tenantId, prepaid.orderId(), prepaid.grandTotalPaise());
+
+        MvcResult prePackCancel = requestShopperCancellation(
+                store, shopper, prepaid.orderId(), "cancel-prepaid-1", "Changed mind", List.of());
+        assertThat(prePackCancel.getResponse().getStatus()).isEqualTo(200);
+        assertThat(cancellationStatus(prePackCancel)).isEqualTo("APPLIED");
+        assertThat(orderStatus(tenantId, prepaid.orderId())).isEqualTo("CANCELLED");
+        assertStock(tenantId, fixture.jerseyVarId(), 20, 0, 0);
+        assertStock(tenantId, fixture.patchVarId(), 20, 0, 0);
+        assertThat(refundCount(tenantId, prepaid.orderId())).isZero();
+
+        MvcResult replay = requestShopperCancellation(
+                store, shopper, prepaid.orderId(), "cancel-prepaid-1", "Changed mind", List.of());
+        assertThat(replay.getResponse().getStatus()).isEqualTo(200);
+        assertThat(jsonMapper
+                        .readTree(replay.getResponse().getContentAsString())
+                        .path("idempotentReplay")
+                        .asBoolean())
+                .isTrue();
+        assertThat(cancellationCount(tenantId, prepaid.orderId())).isEqualTo(1);
+        assertThat(refundCount(tenantId, prepaid.orderId())).isZero();
+
+        long packedCartVersion = addItemToCart(store, shopper, fixture.shortsVarId(), 1, List.of());
+        PlacedOrder packed = placeOrder(store, shopper, addressId, packedCartVersion, "COD", "cancel-packed-1");
+        createAndPackShipment(owner, tenantId, packed, 1, "cancel-packed");
+        MvcResult packedRequest = requestShopperCancellation(
+                store, shopper, packed.orderId(), "cancel-packed-1", "No longer needed", List.of());
+        assertThat(packedRequest.getResponse().getStatus()).isEqualTo(200);
+        assertThat(cancellationStatus(packedRequest)).isEqualTo("PENDING_REVIEW");
+        assertThat(orderStatus(tenantId, packed.orderId())).isEqualTo("PROCESSING");
+        assertStock(tenantId, fixture.shortsVarId(), 20, 0, 1);
+
+        UUID packedRequestId = cancellationId(packedRequest);
+        MvcResult rejection =
+                reviewCancellation(owner, tenantId, packedRequestId, "cancel-reject-1", "Keep the packed order", false);
+        assertThat(rejection.getResponse().getStatus()).isEqualTo(200);
+        assertThat(cancellationStatus(rejection)).isEqualTo("REJECTED");
+        assertThat(orderStatus(tenantId, packed.orderId())).isEqualTo("PROCESSING");
+        assertStock(tenantId, fixture.shortsVarId(), 20, 0, 1);
+        assertThat(countInvoicesForOrder(tenantId, packed.orderId())).isZero();
+        assertThat(codCollectionStatus(tenantId, packed.orderId())).isEqualTo("DUE");
+
+        long approveCartVersion = addItemToCart(store, shopper, fixture.shortsVarId(), 1, List.of());
+        PlacedOrder approval = placeOrder(store, shopper, addressId, approveCartVersion, "COD", "cancel-approve-1");
+        createAndPackShipment(owner, tenantId, approval, 1, "cancel-approve");
+        MvcResult approvalRequest = requestShopperCancellation(
+                store, shopper, approval.orderId(), "cancel-approve-1", "Packed in error", List.of());
+        MvcResult approvalResult = reviewCancellation(
+                owner, tenantId, cancellationId(approvalRequest), "cancel-approve-review-1", "Approved", true);
+        assertThat(approvalResult.getResponse().getStatus()).isEqualTo(200);
+        assertThat(cancellationStatus(approvalResult)).isEqualTo("APPLIED");
+        assertThat(orderStatus(tenantId, approval.orderId())).isEqualTo("CANCELLED");
+        assertStock(tenantId, fixture.shortsVarId(), 20, 0, 1);
+        assertThat(codCollectionStatus(tenantId, approval.orderId())).isEqualTo("DUE");
+
+        long partialCartVersion = addItemToCart(store, shopper, fixture.jerseyVarId(), 2, List.of());
+        PlacedOrder partial = placeOrder(store, shopper, addressId, partialCartVersion, "COD", "cancel-partial-1");
+        MvcResult partialCancel = requestShopperCancellation(
+                store,
+                shopper,
+                partial.orderId(),
+                "cancel-partial-1",
+                "Cancel one unit",
+                List.of(Map.of("orderItemId", partial.firstItemId(), "quantity", 1)));
+        assertThat(partialCancel.getResponse().getStatus()).isEqualTo(200);
+        assertThat(cancellationStatus(partialCancel)).isEqualTo("APPLIED");
+        assertThat(orderStatus(tenantId, partial.orderId())).isEqualTo("CONFIRMED");
+        assertThat(orderItemCancelledQuantity(tenantId, partial.firstItemId())).isEqualTo(1);
+        assertStock(tenantId, fixture.jerseyVarId(), 20, 0, 1);
+
+        UUID couponId = createFixedCoupon(owner, tenantId, "CANCEL10");
+        long couponCartVersion = addItemToCart(store, shopper, fixture.patchVarId(), 1, List.of());
+        long versionWithCoupon = applyCoupon(store, shopper, "CANCEL10");
+        assertThat(versionWithCoupon).isGreaterThan(couponCartVersion);
+        PlacedOrder unpaid = placeOrder(store, shopper, addressId, versionWithCoupon, "PREPAID", "cancel-unpaid-1");
+        assertThat(orderStatus(tenantId, unpaid.orderId())).isEqualTo("PENDING_PAYMENT");
+        assertThat(couponRedemptionState(tenantId, unpaid.orderId())).isEqualTo("RESERVED");
+        requestShopperCancellation(store, shopper, unpaid.orderId(), "cancel-unpaid-1", "Payment abandoned", List.of());
+        assertThat(orderStatus(tenantId, unpaid.orderId())).isEqualTo("CANCELLED");
+        assertThat(couponRedemptionState(tenantId, unpaid.orderId())).isEqualTo("RELEASED");
+        assertThat(couponReservedCount(tenantId, couponId)).isZero();
+        assertStock(tenantId, fixture.patchVarId(), 20, 0, 0);
+
+        long dispatchedCartVersion = addItemToCart(store, shopper, fixture.patchVarId(), 1, List.of());
+        PlacedOrder dispatched =
+                placeOrder(store, shopper, addressId, dispatchedCartVersion, "COD", "cancel-dispatched-1");
+        UUID dispatchedShipment = createAndPackShipment(owner, tenantId, dispatched, 1, "cancel-dispatched");
+        suite.mockMvc()
+                .perform(
+                        merchantPost(owner, tenantId, "/api/v1/merchant/shipments/" + dispatchedShipment + "/dispatch"))
+                .andExpect(status().isOk());
+        MvcResult rejectedDispatched = requestShopperCancellation(
+                store, shopper, dispatched.orderId(), "cancel-dispatched-1", "Too late", List.of());
+        assertThat(rejectedDispatched.getResponse().getStatus()).isEqualTo(409);
+        assertThat(orderStatus(tenantId, dispatched.orderId())).isEqualTo("PROCESSING");
+        assertThat(countInvoicesForOrder(tenantId, dispatched.orderId())).isEqualTo(1);
+        assertStock(tenantId, fixture.patchVarId(), 19, 0, 0);
+        assertThat(codCollectionStatus(tenantId, dispatched.orderId())).isEqualTo("DUE");
+    }
+
+    @Test
+    void cancellationSecurityProviderGuardAndRollbackPreserveTenantState() throws Exception {
+        DualTenantScenario scenario = suite.provisionDualTenantScenario("cancel.security@commerceos.test");
+        StoreFixture store = scenario.kitroom();
+        UUID tenantId = store.tenantId();
+        MerchantSessionFixture owner = scenario.kitroomOwner();
+        ShopperSessionFixture shopper = scenario.kitroomShopper();
+        ShopperSessionFixture otherShopper = suite.registerAndVerifyShopper(
+                store, "cancel.bystander@kitroom.test", "Bystander!2026Z", "Cancellation Bystander");
+        SeedFixture fixture = seedFulfilmentFixture(tenantId, "REGULAR");
+        UUID addressId = createAddress(store, shopper, "KA", "560001");
+
+        long firstVersion = addItemToCart(store, shopper, fixture.jerseyVarId(), 1, List.of());
+        PlacedOrder first = placeOrder(store, shopper, addressId, firstVersion, "COD", "cancel-security-first");
+        long secondVersion = addItemToCart(store, shopper, fixture.shortsVarId(), 1, List.of());
+        PlacedOrder second = placeOrder(store, shopper, addressId, secondVersion, "COD", "cancel-security-second");
+
+        MvcResult sameTenantIdor = requestShopperCancellation(
+                store, otherShopper, first.orderId(), "cancel-id-or-1", "Not this shopper's order", List.of());
+        assertThat(sameTenantIdor.getResponse().getStatus()).isEqualTo(404);
+        MvcResult crossTenantIdor = requestShopperCancellation(
+                scenario.loomcraft(),
+                scenario.loomcraftShopper(),
+                first.orderId(),
+                "cancel-id-or-2",
+                "Cross tenant order",
+                List.of());
+        assertThat(crossTenantIdor.getResponse().getStatus()).isEqualTo(404);
+        MvcResult crossOrderItem = requestShopperCancellation(
+                store,
+                shopper,
+                second.orderId(),
+                "cancel-cross-order-item",
+                "Injected order item",
+                List.of(Map.of("orderItemId", first.firstItemId(), "quantity", 1)));
+        assertThat(crossOrderItem.getResponse().getStatus()).isEqualTo(422);
+        assertThat(cancellationCount(tenantId, first.orderId())).isZero();
+        assertThat(cancellationCount(tenantId, second.orderId())).isZero();
+
+        long reviewVersion = addItemToCart(store, shopper, fixture.patchVarId(), 1, List.of());
+        PlacedOrder reviewOrder = placeOrder(store, shopper, addressId, reviewVersion, "COD", "cancel-security-review");
+        createAndPackShipment(owner, tenantId, reviewOrder, 1, "cancel-security-review");
+        UUID requestId = cancellationId(requestShopperCancellation(
+                store, shopper, reviewOrder.orderId(), "cancel-security-review", "Review security", List.of()));
+        MvcResult unauthorizedReview = reviewCancellation(
+                scenario.kitroomSupport(), tenantId, requestId, "cancel-security-review-deny", "No permission", false);
+        assertThat(unauthorizedReview.getResponse().getStatus()).isEqualTo(403);
+        assertThat(cancellationRequestStatus(tenantId, requestId)).isEqualTo("PENDING_REVIEW");
+
+        long providerVersion = addItemToCart(store, shopper, fixture.jerseyVarId(), 1, List.of());
+        PlacedOrder providerOrder =
+                placeOrder(store, shopper, addressId, providerVersion, "COD", "cancel-provider-guard");
+        UUID providerShipment = createShipment(
+                owner,
+                tenantId,
+                providerOrder.orderId(),
+                "cancel-provider-guard-ship",
+                Map.of("items", List.of(Map.of("orderItemId", providerOrder.firstItemId(), "quantity", 1))));
+        suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql(
+                                "UPDATE public.shipments SET provider = 'SHIPROCKET', provider_order_id = :providerOrderId "
+                                        + "WHERE tenant_id = :tid AND id = :shipmentId")
+                        .param(
+                                "providerOrderId",
+                                "sr-cancel-" + providerShipment.toString().substring(0, 8))
+                        .param("tid", tenantId)
+                        .param("shipmentId", providerShipment)
+                        .update());
+        MvcResult providerBlocked = requestShopperCancellation(
+                store,
+                shopper,
+                providerOrder.orderId(),
+                "cancel-provider-guard",
+                "External shipment exists",
+                List.of());
+        assertThat(providerBlocked.getResponse().getStatus()).isEqualTo(409);
+        assertThat(providerBlocked.getResponse().getContentAsString()).contains("SHIPPING_OPERATION_IN_PROGRESS");
+        assertThat(orderStatus(tenantId, providerOrder.orderId())).isEqualTo("CONFIRMED");
+        assertThat(cancellationCount(tenantId, providerOrder.orderId())).isZero();
+
+        long rollbackVersion = addItemToCart(store, shopper, fixture.shortsVarId(), 1, List.of());
+        PlacedOrder rollbackOrder = placeOrder(store, shopper, addressId, rollbackVersion, "COD", "cancel-rollback");
+        int auditBefore = tenantRowCount(tenantId, "audit_logs");
+        int outboxBefore = tenantRowCount(tenantId, "outbox_events");
+        suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql(
+                                "UPDATE public.inventory_items SET allocated = 0 WHERE tenant_id = :tid AND variant_id = :variantId")
+                        .param("tid", tenantId)
+                        .param("variantId", fixture.shortsVarId())
+                        .update());
+        MvcResult rollbackFailure = requestShopperCancellation(
+                store, shopper, rollbackOrder.orderId(), "cancel-rollback", "Force release failure", List.of());
+        assertThat(rollbackFailure.getResponse().getStatus()).isEqualTo(409);
+        assertThat(orderStatus(tenantId, rollbackOrder.orderId())).isEqualTo("CONFIRMED");
+        assertThat(cancellationCount(tenantId, rollbackOrder.orderId())).isZero();
+        assertThat(tenantRowCount(tenantId, "audit_logs")).isEqualTo(auditBefore);
+        assertThat(tenantRowCount(tenantId, "outbox_events")).isEqualTo(outboxBefore);
+    }
+
+    @Test
+    void cancellationRacesSerializeAgainstCancellationShipmentCreationPackingAndPaymentConfirmation() throws Exception {
+        DualTenantScenario scenario = suite.provisionDualTenantScenario("cancel.races@commerceos.test");
+        StoreFixture store = scenario.kitroom();
+        UUID tenantId = store.tenantId();
+        MerchantSessionFixture owner = scenario.kitroomOwner();
+        ShopperSessionFixture shopper = scenario.kitroomShopper();
+        SeedFixture fixture = seedFulfilmentFixture(tenantId, "REGULAR");
+        UUID addressId = createAddress(store, shopper, "KA", "560001");
+
+        long duplicateVersion = addItemToCart(store, shopper, fixture.jerseyVarId(), 1, List.of());
+        PlacedOrder duplicateOrder = placeOrder(store, shopper, addressId, duplicateVersion, "COD", "cancel-race-dup");
+        List<MvcResult> duplicateResults = runConcurrentPair(
+                () -> requestShopperCancellation(
+                        store, shopper, duplicateOrder.orderId(), "cancel-race-dup", "Duplicate race", List.of()),
+                () -> requestShopperCancellation(
+                        store, shopper, duplicateOrder.orderId(), "cancel-race-dup", "Duplicate race", List.of()));
+        assertThat(responseStatuses(duplicateResults)).containsOnly(200);
+        assertThat(cancellationCount(tenantId, duplicateOrder.orderId())).isEqualTo(1);
+        assertThat(orderStatus(tenantId, duplicateOrder.orderId())).isEqualTo("CANCELLED");
+        assertStock(tenantId, fixture.jerseyVarId(), 20, 0, 0);
+
+        long creationVersion = addItemToCart(store, shopper, fixture.shortsVarId(), 1, List.of());
+        PlacedOrder creationOrder = placeOrder(store, shopper, addressId, creationVersion, "COD", "cancel-race-create");
+        List<MvcResult> creationResults = runConcurrentPair(
+                () -> requestShopperCancellation(
+                        store, shopper, creationOrder.orderId(), "cancel-race-create", "Creation race", List.of()),
+                () -> suite.mockMvc()
+                        .perform(merchantPost(
+                                        owner,
+                                        tenantId,
+                                        "/api/v1/merchant/orders/" + creationOrder.orderId() + "/shipments")
+                                .header("Idempotency-Key", "cancel-race-create-ship")
+                                .content(jsonMapper.writeValueAsString(Map.of(
+                                        "items",
+                                        List.of(Map.of("orderItemId", creationOrder.firstItemId(), "quantity", 1))))))
+                        .andReturn());
+        assertThat(creationResults.get(0).getResponse().getStatus()).isEqualTo(200);
+        assertThat(creationResults.get(1).getResponse().getStatus()).isIn(201, 409);
+        assertThat(orderStatus(tenantId, creationOrder.orderId())).isEqualTo("CANCELLED");
+        assertStock(tenantId, fixture.shortsVarId(), 20, 0, 0);
+        assertCreatedShipmentCannotPackCancelledOrder(owner, tenantId, creationOrder, creationResults.get(1));
+
+        long packingVersion = addItemToCart(store, shopper, fixture.patchVarId(), 1, List.of());
+        PlacedOrder packingOrder = placeOrder(store, shopper, addressId, packingVersion, "COD", "cancel-race-pack");
+        UUID packingShipment = createShipment(
+                owner,
+                tenantId,
+                packingOrder.orderId(),
+                "cancel-race-pack-ship",
+                Map.of("items", List.of(Map.of("orderItemId", packingOrder.firstItemId(), "quantity", 1))));
+        List<MvcResult> packingResults = runConcurrentPair(
+                () -> requestShopperCancellation(
+                        store, shopper, packingOrder.orderId(), "cancel-race-pack", "Packing race", List.of()),
+                () -> suite.mockMvc()
+                        .perform(
+                                merchantPost(owner, tenantId, "/api/v1/merchant/shipments/" + packingShipment + "/pack")
+                                        .header("Idempotency-Key", "cancel-race-pack-op"))
+                        .andReturn());
+        assertThat(packingResults.get(0).getResponse().getStatus()).isEqualTo(200);
+        assertThat(packingResults.get(1).getResponse().getStatus()).isIn(200, 409);
+        assertCancellationPackingRaceState(tenantId, packingOrder, fixture.patchVarId(), packingResults);
+
+        long captureVersion = addItemToCart(store, shopper, fixture.patchVarId(), 1, List.of());
+        PlacedOrder captureOrder =
+                placeOrder(store, shopper, addressId, captureVersion, "PREPAID", "cancel-race-capture");
+        List<Object> captureResults = runConcurrentPair(
+                () -> requestShopperCancellation(
+                        store, shopper, captureOrder.orderId(), "cancel-race-capture", "Capture race", List.of()),
+                () -> orderConfirmationPort.confirmActiveOrRecoverLateCapture(new OrderCaptureConfirmationCommand(
+                        tenantId,
+                        captureOrder.orderId(),
+                        captureOrder.grandTotalPaise(),
+                        "INR",
+                        UUID.randomUUID(),
+                        "pay_cancel_race_" + captureOrder.orderId().toString().substring(0, 8),
+                        ActorType.SYSTEM,
+                        "test:capture-race",
+                        null)));
+        assertThat(((MvcResult) captureResults.get(0)).getResponse().getStatus())
+                .isEqualTo(200);
+        assertThat(captureResults.get(1)).isInstanceOf(OrderCaptureConfirmationOutcome.class);
+        assertThat(orderStatus(tenantId, captureOrder.orderId())).isEqualTo("CANCELLED");
+        assertStock(tenantId, fixture.patchVarId(), 20, 0, 0);
+    }
+
+    @Test
+    void cancellationReviewRacesWithRejectionAndDispatchWithoutMutatingInvoicesOrAllocationsTwice() throws Exception {
+        DualTenantScenario scenario = suite.provisionDualTenantScenario("cancel.review.races@commerceos.test");
+        StoreFixture store = scenario.kitroom();
+        UUID tenantId = store.tenantId();
+        MerchantSessionFixture owner = scenario.kitroomOwner();
+        ShopperSessionFixture shopper = scenario.kitroomShopper();
+        SeedFixture fixture = seedFulfilmentFixture(tenantId, "REGULAR");
+        UUID addressId = createAddress(store, shopper, "KA", "560001");
+
+        long reviewVersion = addItemToCart(store, shopper, fixture.jerseyVarId(), 1, List.of());
+        PlacedOrder reviewOrder = placeOrder(store, shopper, addressId, reviewVersion, "COD", "cancel-review-race");
+        createAndPackShipment(owner, tenantId, reviewOrder, 1, "cancel-review-race");
+        UUID reviewRequestId = cancellationId(requestShopperCancellation(
+                store, shopper, reviewOrder.orderId(), "cancel-review-race", "Review race", List.of()));
+        List<MvcResult> reviewResults = runConcurrentPair(
+                () -> reviewCancellation(owner, tenantId, reviewRequestId, "cancel-review-approve", "Approve", true),
+                () -> reviewCancellation(owner, tenantId, reviewRequestId, "cancel-review-reject", "Reject", false));
+        assertThat(responseStatuses(reviewResults)).containsExactlyInAnyOrder(200, 409);
+        assertReviewRaceState(tenantId, reviewOrder, reviewRequestId, fixture.jerseyVarId());
+
+        long dispatchVersion = addItemToCart(store, shopper, fixture.shortsVarId(), 1, List.of());
+        PlacedOrder dispatchOrder =
+                placeOrder(store, shopper, addressId, dispatchVersion, "COD", "cancel-dispatch-race");
+        UUID shipmentId = createAndPackShipment(owner, tenantId, dispatchOrder, 1, "cancel-dispatch-race");
+        UUID dispatchRequestId = cancellationId(requestShopperCancellation(
+                store, shopper, dispatchOrder.orderId(), "cancel-dispatch-race", "Dispatch race", List.of()));
+        List<MvcResult> dispatchResults = runConcurrentPair(
+                () -> reviewCancellation(
+                        owner, tenantId, dispatchRequestId, "cancel-dispatch-approve", "Approve", true),
+                () -> suite.mockMvc()
+                        .perform(merchantPost(owner, tenantId, "/api/v1/merchant/shipments/" + shipmentId + "/dispatch")
+                                .header("Idempotency-Key", "cancel-dispatch-op"))
+                        .andReturn());
+        assertThat(responseStatuses(dispatchResults)).containsExactlyInAnyOrder(200, 409);
+        assertDispatchApprovalRaceState(
+                tenantId, dispatchOrder, dispatchRequestId, fixture.shortsVarId(), dispatchResults);
+    }
+
     private void assertConcurrentCreateExactlyOneWins(
             MerchantSessionFixture owner, UUID tenantId, UUID orderId, UUID orderItemId) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -732,6 +1082,181 @@ class FulfilmentLifecycleAndConcurrencyIntegrationTest {
                 .perform(merchantPost(owner, tenantId, "/api/v1/merchant/shipments/" + shipId + "/pack"))
                 .andExpect(status().isOk());
         return shipId;
+    }
+
+    private MvcResult requestShopperCancellation(
+            StoreFixture store,
+            ShopperSessionFixture shopper,
+            UUID orderId,
+            String idempotencyKey,
+            String reason,
+            List<Map<String, Object>> items)
+            throws Exception {
+        String path = "/api/v1/account/orders/" + orderId + "/cancellation-requests";
+        return suite.mockMvc()
+                .perform(shopperMutate(
+                                post(path), "POST", path, store, shopper, Map.of("reason", reason, "items", items))
+                        .header("Idempotency-Key", idempotencyKey))
+                .andReturn();
+    }
+
+    private MvcResult reviewCancellation(
+            MerchantSessionFixture owner,
+            UUID tenantId,
+            UUID cancellationId,
+            String idempotencyKey,
+            String reason,
+            boolean approve)
+            throws Exception {
+        String action = approve ? "approve" : "reject";
+        return suite.mockMvc()
+                .perform(
+                        merchantPost(owner, tenantId, "/api/v1/merchant/cancellations/" + cancellationId + "/" + action)
+                                .header("Idempotency-Key", idempotencyKey)
+                                .content(jsonMapper.writeValueAsString(Map.of("reason", reason))))
+                .andReturn();
+    }
+
+    private UUID createFixedCoupon(MerchantSessionFixture owner, UUID tenantId, String code) throws Exception {
+        MvcResult response = suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/coupons")
+                        .content(jsonMapper.writeValueAsString(Map.of(
+                                "code",
+                                code,
+                                "name",
+                                "Cancellation test coupon",
+                                "discountType",
+                                "FIXED",
+                                "discountAmountPaise",
+                                1_000L,
+                                "validFrom",
+                                Instant.now().minusSeconds(60).toString(),
+                                "status",
+                                "ACTIVE"))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(jsonMapper
+                .readTree(response.getResponse().getContentAsString())
+                .path("id")
+                .asString());
+    }
+
+    private long applyCoupon(StoreFixture store, ShopperSessionFixture shopper, String couponCode) throws Exception {
+        MvcResult response = suite.mockMvc()
+                .perform(shopperMutate(
+                        put("/api/v1/cart/coupon"),
+                        "PUT",
+                        "/api/v1/cart/coupon",
+                        store,
+                        shopper,
+                        Map.of("couponCode", couponCode)))
+                .andExpect(status().isOk())
+                .andReturn();
+        return jsonMapper
+                .readTree(response.getResponse().getContentAsString())
+                .path("version")
+                .asLong();
+    }
+
+    private static UUID cancellationId(MvcResult result) throws Exception {
+        return UUID.fromString(JsonMapper.builder()
+                .build()
+                .readTree(result.getResponse().getContentAsString())
+                .path("id")
+                .asString());
+    }
+
+    private static String cancellationStatus(MvcResult result) throws Exception {
+        return JsonMapper.builder()
+                .build()
+                .readTree(result.getResponse().getContentAsString())
+                .path("status")
+                .asString();
+    }
+
+    private <T> List<T> runConcurrentPair(ConcurrentOperation<T> first, ConcurrentOperation<T> second)
+            throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<T> firstFuture = pool.submit(concurrentTask(first, ready, start));
+            Future<T> secondFuture = pool.submit(concurrentTask(second, ready, start));
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            return List.of(firstFuture.get(25, TimeUnit.SECONDS), secondFuture.get(25, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private static <T> Callable<T> concurrentTask(
+            ConcurrentOperation<T> operation, CountDownLatch ready, CountDownLatch start) {
+        return () -> {
+            ready.countDown();
+            if (!start.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Concurrent test start was not released.");
+            }
+            return operation.execute();
+        };
+    }
+
+    private static List<Integer> responseStatuses(List<MvcResult> results) {
+        return results.stream().map(result -> result.getResponse().getStatus()).toList();
+    }
+
+    private void assertCreatedShipmentCannotPackCancelledOrder(
+            MerchantSessionFixture owner, UUID tenantId, PlacedOrder order, MvcResult creationResult) throws Exception {
+        if (creationResult.getResponse().getStatus() != 201) {
+            return;
+        }
+        UUID shipmentId = UUID.fromString(jsonMapper
+                .readTree(creationResult.getResponse().getContentAsString())
+                .path("id")
+                .asString());
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/shipments/" + shipmentId + "/pack"))
+                .andExpect(status().isConflict());
+    }
+
+    private void assertCancellationPackingRaceState(
+            UUID tenantId, PlacedOrder order, UUID variantId, List<MvcResult> results) throws Exception {
+        if (results.get(1).getResponse().getStatus() == 200) {
+            assertThat(cancellationStatus(results.get(0))).isEqualTo("PENDING_REVIEW");
+            assertThat(orderStatus(tenantId, order.orderId())).isEqualTo("PROCESSING");
+            assertStock(tenantId, variantId, 20, 0, 1);
+            return;
+        }
+        assertThat(cancellationStatus(results.get(0))).isEqualTo("APPLIED");
+        assertThat(orderStatus(tenantId, order.orderId())).isEqualTo("CANCELLED");
+        assertStock(tenantId, variantId, 20, 0, 0);
+    }
+
+    private void assertReviewRaceState(UUID tenantId, PlacedOrder order, UUID requestId, UUID variantId) {
+        String requestStatus = cancellationRequestStatus(tenantId, requestId);
+        if ("APPLIED".equals(requestStatus)) {
+            assertThat(orderStatus(tenantId, order.orderId())).isEqualTo("CANCELLED");
+            assertStock(tenantId, variantId, 20, 0, 0);
+            return;
+        }
+        assertThat(requestStatus).isEqualTo("REJECTED");
+        assertThat(orderStatus(tenantId, order.orderId())).isEqualTo("PROCESSING");
+        assertStock(tenantId, variantId, 20, 0, 1);
+    }
+
+    private void assertDispatchApprovalRaceState(
+            UUID tenantId, PlacedOrder order, UUID requestId, UUID variantId, List<MvcResult> results) {
+        if (results.get(0).getResponse().getStatus() == 200) {
+            assertThat(cancellationRequestStatus(tenantId, requestId)).isEqualTo("APPLIED");
+            assertThat(orderStatus(tenantId, order.orderId())).isEqualTo("CANCELLED");
+            assertThat(countInvoicesForOrder(tenantId, order.orderId())).isZero();
+            assertStock(tenantId, variantId, 20, 0, 0);
+            return;
+        }
+        assertThat(cancellationRequestStatus(tenantId, requestId)).isEqualTo("PENDING_REVIEW");
+        assertThat(orderStatus(tenantId, order.orderId())).isEqualTo("PROCESSING");
+        assertThat(countInvoicesForOrder(tenantId, order.orderId())).isEqualTo(1);
+        assertStock(tenantId, variantId, 19, 0, 0);
     }
 
     private UUID createShipment(
@@ -1091,6 +1616,84 @@ class FulfilmentLifecycleAndConcurrencyIntegrationTest {
                         .single());
     }
 
+    private int cancellationCount(UUID tenantId, UUID orderId) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql(
+                                "SELECT count(*) FROM public.cancellation_requests WHERE tenant_id = :tid AND order_id = :oid")
+                        .param("tid", tenantId)
+                        .param("oid", orderId)
+                        .query(Integer.class)
+                        .single());
+    }
+
+    private int tenantRowCount(UUID tenantId, String tableName) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT count(*) FROM public." + tableName + " WHERE tenant_id = :tid")
+                        .param("tid", tenantId)
+                        .query(Integer.class)
+                        .single());
+    }
+
+    private String cancellationRequestStatus(UUID tenantId, UUID cancellationRequestId) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT status FROM public.cancellation_requests WHERE tenant_id = :tid AND id = :id")
+                        .param("tid", tenantId)
+                        .param("id", cancellationRequestId)
+                        .query(String.class)
+                        .single());
+    }
+
+    private int refundCount(UUID tenantId, UUID orderId) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT count(*) FROM public.refunds WHERE tenant_id = :tid AND order_id = :oid")
+                        .param("tid", tenantId)
+                        .param("oid", orderId)
+                        .query(Integer.class)
+                        .single());
+    }
+
+    private int orderItemCancelledQuantity(UUID tenantId, UUID orderItemId) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT cancelled_qty FROM public.order_items WHERE tenant_id = :tid AND id = :itemId")
+                        .param("tid", tenantId)
+                        .param("itemId", orderItemId)
+                        .query(Integer.class)
+                        .single());
+    }
+
+    private String couponRedemptionState(UUID tenantId, UUID orderId) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT state FROM public.coupon_redemptions WHERE tenant_id = :tid AND order_id = :oid")
+                        .param("tid", tenantId)
+                        .param("oid", orderId)
+                        .query(String.class)
+                        .single());
+    }
+
+    private int couponReservedCount(UUID tenantId, UUID couponId) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT reserved_count FROM public.coupon_counters "
+                                + "WHERE tenant_id = :tid AND coupon_id = :couponId AND counter_scope = 'GLOBAL'")
+                        .param("tid", tenantId)
+                        .param("couponId", couponId)
+                        .query(Integer.class)
+                        .single());
+    }
+
     private String orderStatus(UUID tenantId, UUID orderId) {
         return suite.executeInTrustedTenantTx(
                 tenantId,
@@ -1162,4 +1765,9 @@ class FulfilmentLifecycleAndConcurrencyIntegrationTest {
             UUID jerseyVarId, UUID shortsVarId, UUID patchVarId, UUID numAddonId, UUID patchAddonId) {}
 
     private record PlacedOrder(UUID orderId, UUID firstItemId, long grandTotalPaise) {}
+
+    @FunctionalInterface
+    private interface ConcurrentOperation<T> {
+        T execute() throws Exception;
+    }
 }
