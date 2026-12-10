@@ -825,7 +825,8 @@ class FulfilmentLifecycleAndConcurrencyIntegrationTest {
                         .andReturn());
         assertThat(packingResults.get(0).getResponse().getStatus()).isEqualTo(200);
         assertThat(packingResults.get(1).getResponse().getStatus()).isIn(200, 409);
-        assertCancellationPackingRaceState(tenantId, packingOrder, fixture.patchVarId(), packingResults);
+        int retainedPackingAllocation =
+                assertCancellationPackingRaceState(tenantId, packingOrder, fixture.patchVarId(), packingResults);
 
         long captureVersion = addItemToCart(store, shopper, fixture.patchVarId(), 1, List.of());
         PlacedOrder captureOrder =
@@ -847,7 +848,7 @@ class FulfilmentLifecycleAndConcurrencyIntegrationTest {
                 .isEqualTo(200);
         assertThat(captureResults.get(1)).isInstanceOf(OrderCaptureConfirmationOutcome.class);
         assertThat(orderStatus(tenantId, captureOrder.orderId())).isEqualTo("CANCELLED");
-        assertStock(tenantId, fixture.patchVarId(), 20, 0, 0);
+        assertStock(tenantId, fixture.patchVarId(), 20, 0, retainedPackingAllocation);
     }
 
     @Test
@@ -1219,17 +1220,18 @@ class FulfilmentLifecycleAndConcurrencyIntegrationTest {
                 .andExpect(status().isConflict());
     }
 
-    private void assertCancellationPackingRaceState(
+    private int assertCancellationPackingRaceState(
             UUID tenantId, PlacedOrder order, UUID variantId, List<MvcResult> results) throws Exception {
         if (results.get(1).getResponse().getStatus() == 200) {
             assertThat(cancellationStatus(results.get(0))).isEqualTo("PENDING_REVIEW");
             assertThat(orderStatus(tenantId, order.orderId())).isEqualTo("PROCESSING");
             assertStock(tenantId, variantId, 20, 0, 1);
-            return;
+            return 1;
         }
         assertThat(cancellationStatus(results.get(0))).isEqualTo("APPLIED");
         assertThat(orderStatus(tenantId, order.orderId())).isEqualTo("CANCELLED");
         assertStock(tenantId, variantId, 20, 0, 0);
+        return 0;
     }
 
     private void assertReviewRaceState(UUID tenantId, PlacedOrder order, UUID requestId, UUID variantId) {
