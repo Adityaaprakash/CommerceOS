@@ -178,7 +178,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         RETURN_INSPECTIONS("return_inspections", true, true),
         RETURN_EVIDENCE("return_evidence", true, true),
         RETURN_RESOLUTION_OBLIGATIONS("return_resolution_obligations", true, true),
-        EXCHANGES("exchanges", true, true);
+        EXCHANGES("exchanges", true, true),
+        REFUND_ITEMS("refund_items", false, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -245,6 +246,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "product_variants",
             "products",
             "promotion_rules",
+            "refund_items",
             "refunds",
             "return_evidence",
             "return_inspections",
@@ -497,6 +499,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededReturnItemIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededUnusedReturnItemIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededReturnObligationIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededRefundIds = new ConcurrentHashMap<>();
 
     private void seedExtraCrossTenantRows(DualTenantScenario s) {
         seedTenantExtraRows(s.kitroom().tenantId(), "kit");
@@ -1302,6 +1305,24 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 .param("cid", connectionId)
                 .param("opKey", "ref-rls-" + refundId.toString().substring(0, 8))
                 .update();
+        seededRefundIds.put(tenantId, refundId);
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.refund_items (
+                            id, tenant_id, refund_id, order_id, order_item_id,
+                            return_item_id, return_resolution_obligation_id,
+                            component_type, quantity, amount_paise, created_at
+                        ) VALUES (
+                            :id, :tid, :refId, :oid, NULL,
+                            NULL, NULL,
+                            'SHIPPING', 0, 1200, now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("refId", refundId)
+                .param("oid", orderId)
+                .update();
     }
 
     private void seedPhase6DCodRows(UUID tenantId, UUID customerId) {
@@ -1835,6 +1856,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     WEBHOOK_EVENTS,
                     PAYMENT_TRANSACTIONS,
                     REFUNDS,
+                    REFUND_ITEMS,
                     COD_COLLECTIONS ->
                 buildPaymentSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             default -> buildCoreSyntheticSql(table, s, targetTenantId, rowId);
@@ -1897,6 +1919,11 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "VALUES ('" + rowId + "', '" + targetTenantId + "', '"
                         + seededUnusedCodOrderIds.get(loomId)
                         + "', 11550, NULL, 'INR', 'DUE', 1, now(), now())";
+            case REFUND_ITEMS ->
+                "INSERT INTO public.refund_items (id, tenant_id, refund_id, order_id, order_item_id, "
+                        + "component_type, quantity, amount_paise, created_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededRefundIds.get(loomId)
+                        + "', '" + seededOrderIds.get(loomId) + "', NULL, 'SHIPPING', 0, 500, now())";
             default -> throw new IllegalStateException("Unexpected payment table: " + table);
         };
     }
@@ -2349,7 +2376,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     RETURN_EVIDENCE,
                     RETURN_RESOLUTION_OBLIGATIONS,
                     EXCHANGES -> buildReturnCrossTenantFkSql(table, loomId, kitId, rowId);
-            case PAYMENT_ATTEMPTS, WEBHOOK_EVENTS, PAYMENT_TRANSACTIONS, REFUNDS, COD_COLLECTIONS ->
+            case PAYMENT_ATTEMPTS, WEBHOOK_EVENTS, PAYMENT_TRANSACTIONS, REFUNDS, REFUND_ITEMS, COD_COLLECTIONS ->
                 buildPaymentCrossTenantFkSql(table, loomId, kitId, rowId);
             default -> buildCatalogAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
         };
@@ -2402,6 +2429,11 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "collected_amount_paise, currency, status, version, created_at, updated_at) "
                         + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededCodOrderIds.get(kitId)
                         + "', 11550, NULL, 'INR', 'DUE', 1, now(), now())";
+            case REFUND_ITEMS ->
+                "INSERT INTO public.refund_items (id, tenant_id, refund_id, order_id, order_item_id, "
+                        + "component_type, quantity, amount_paise, created_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededRefundIds.get(kitId)
+                        + "', '" + seededOrderIds.get(kitId) + "', NULL, 'SHIPPING', 0, 500, now())";
             default -> throw new IllegalStateException("Unexpected payment FK table: " + table);
         };
     }

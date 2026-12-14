@@ -5,6 +5,7 @@ import com.commerceos.payments.domain.RefundChannel;
 import com.commerceos.payments.domain.RefundExecutionStage;
 import com.commerceos.payments.domain.RefundOutcomeUncertainty;
 import com.commerceos.payments.domain.RefundRecord;
+import com.commerceos.payments.domain.RefundSourceType;
 import com.commerceos.payments.domain.RefundStatus;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import java.sql.ResultSet;
@@ -28,23 +29,28 @@ import org.springframework.stereotype.Repository;
 public class RefundRecordJdbcRepository {
 
     private static final String COLUMNS = """
-            id, tenant_id, order_id, payment_transaction_id, connection_id, provider_payment_id,
-            mode, expected_external_account_id, refund_channel, operation_key, provider_receipt,
-            provider_refund_id, amount_paise, currency, status, execution_stage, outcome_uncertainty,
-            provider_refund_status, exception_required, reason_code, reason, initiated_by,
-            attempts, max_attempts, next_retry_at, lease_owner, lease_generation, lease_until,
-            last_error_code, last_error, last_reconciled_at, resolved_at, version, created_at, updated_at
+            id, tenant_id, order_id, payment_transaction_id, cod_collection_id,
+            return_request_id, cancellation_request_id, connection_id, provider_payment_id,
+            mode, expected_external_account_id, refund_channel, refund_source_type,
+            operation_key, request_hash, provider_receipt, provider_refund_id,
+            offline_payout_ref, offline_settled_at, amount_paise, currency, status,
+            execution_stage, outcome_uncertainty, provider_refund_status, exception_required,
+            reason_code, reason, initiated_by, attempts, max_attempts, next_retry_at,
+            lease_owner, lease_generation, lease_until, last_error_code, last_error,
+            last_reconciled_at, resolved_at, version, created_at, updated_at
             """;
 
     private static final String TABLE_COLUMNS = """
-            r.id, r.tenant_id, r.order_id, r.payment_transaction_id, r.connection_id,
+            r.id, r.tenant_id, r.order_id, r.payment_transaction_id, r.cod_collection_id,
+            r.return_request_id, r.cancellation_request_id, r.connection_id,
             r.provider_payment_id, r.mode, r.expected_external_account_id, r.refund_channel,
-            r.operation_key, r.provider_receipt, r.provider_refund_id, r.amount_paise, r.currency,
-            r.status, r.execution_stage, r.outcome_uncertainty, r.provider_refund_status,
-            r.exception_required, r.reason_code, r.reason, r.initiated_by, r.attempts,
-            r.max_attempts, r.next_retry_at, r.lease_owner, r.lease_generation, r.lease_until,
-            r.last_error_code, r.last_error, r.last_reconciled_at, r.resolved_at, r.version,
-            r.created_at, r.updated_at
+            r.refund_source_type, r.operation_key, r.request_hash, r.provider_receipt,
+            r.provider_refund_id, r.offline_payout_ref, r.offline_settled_at,
+            r.amount_paise, r.currency, r.status, r.execution_stage, r.outcome_uncertainty,
+            r.provider_refund_status, r.exception_required, r.reason_code, r.reason,
+            r.initiated_by, r.attempts, r.max_attempts, r.next_retry_at, r.lease_owner,
+            r.lease_generation, r.lease_until, r.last_error_code, r.last_error,
+            r.last_reconciled_at, r.resolved_at, r.version, r.created_at, r.updated_at
             """;
 
     private final JdbcClient jdbcClient;
@@ -70,19 +76,23 @@ public class RefundRecordJdbcRepository {
         Optional<RefundRecord> inserted = jdbcClient
                 .sql("""
                         INSERT INTO public.refunds (
-                            id, tenant_id, order_id, payment_transaction_id, connection_id,
+                            id, tenant_id, order_id, payment_transaction_id, cod_collection_id,
+                            return_request_id, cancellation_request_id, connection_id,
                             provider_payment_id, mode, expected_external_account_id, refund_channel,
-                            operation_key, provider_receipt, provider_refund_id, amount_paise,
-                            currency, status, execution_stage, outcome_uncertainty,
+                            refund_source_type, operation_key, request_hash, provider_receipt,
+                            provider_refund_id, offline_payout_ref, offline_settled_at,
+                            amount_paise, currency, status, execution_stage, outcome_uncertainty,
                             provider_refund_status, exception_required, reason_code, reason,
                             initiated_by, attempts, max_attempts, next_retry_at, lease_owner,
                             lease_generation, lease_until, last_error_code, last_error,
                             last_reconciled_at, resolved_at, version, created_at, updated_at
                         ) VALUES (
-                            :id, :tenantId, :orderId, :paymentTransactionId, :connectionId,
+                            :id, :tenantId, :orderId, :paymentTransactionId, :codCollectionId,
+                            :returnRequestId, :cancellationRequestId, :connectionId,
                             :providerPaymentId, :mode, :expectedExternalAccountId, :refundChannel,
-                            :operationKey, :providerReceipt, :providerRefundId, :amountPaise,
-                            :currency, :status, :executionStage, :outcomeUncertainty,
+                            :refundSourceType, :operationKey, :requestHash, :providerReceipt,
+                            :providerRefundId, :offlinePayoutRef, :offlineSettledAt,
+                            :amountPaise, :currency, :status, :executionStage, :outcomeUncertainty,
                             :providerRefundStatus, :exceptionRequired, :reasonCode, :reason,
                             :initiatedBy, :attempts, :maxAttempts, :nextRetryAt, :leaseOwner,
                             :leaseGen, :leaseUntil, :lastErrorCode, :lastError,
@@ -95,14 +105,21 @@ public class RefundRecordJdbcRepository {
                 .param("tenantId", refund.tenantId())
                 .param("orderId", refund.orderId())
                 .param("paymentTransactionId", refund.paymentTransactionId())
+                .param("codCollectionId", refund.codCollectionId())
+                .param("returnRequestId", refund.returnRequestId())
+                .param("cancellationRequestId", refund.cancellationRequestId())
                 .param("connectionId", refund.connectionId())
                 .param("providerPaymentId", refund.providerPaymentId())
                 .param("mode", refund.mode() != null ? refund.mode().name() : null)
                 .param("expectedExternalAccountId", refund.expectedExternalAccountId())
                 .param("refundChannel", refund.refundChannel().name())
+                .param("refundSourceType", refund.refundSourceType().name())
                 .param("operationKey", refund.operationKey())
+                .param("requestHash", refund.requestHash())
                 .param("providerReceipt", refund.providerReceipt())
                 .param("providerRefundId", refund.providerRefundId())
+                .param("offlinePayoutRef", refund.offlinePayoutRef())
+                .param("offlineSettledAt", toUtcOffset(refund.offlineSettledAt()))
                 .param("amountPaise", refund.amountPaise())
                 .param("currency", refund.currency())
                 .param("status", refund.status().name())
@@ -315,6 +332,94 @@ public class RefundRecordJdbcRepository {
                 .query(Long.class)
                 .single();
         return total == null ? 0L : total;
+    }
+
+    public long sumCommittedAmountForCodCollection(UUID tenantId, UUID codCollectionId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Long total = jdbcClient
+                .sql("""
+                        SELECT COALESCE(SUM(amount_paise), 0)
+                        FROM public.refunds
+                        WHERE tenant_id = :tenantId
+                          AND cod_collection_id = :codCollectionId
+                          AND (status IN ('REQUESTED', 'SUBMITTED', 'SUCCEEDED')
+                               OR outcome_uncertainty <> 'NONE')
+                        """)
+                .param("tenantId", tenantId)
+                .param("codCollectionId", codCollectionId)
+                .query(Long.class)
+                .single();
+        return total == null ? 0L : total;
+    }
+
+    public long sumCommittedAmountForOrder(UUID tenantId, UUID orderId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Long total = jdbcClient
+                .sql("""
+                        SELECT COALESCE(SUM(amount_paise), 0)
+                        FROM public.refunds
+                        WHERE tenant_id = :tenantId
+                          AND order_id = :orderId
+                          AND (status IN ('REQUESTED', 'SUBMITTED', 'SUCCEEDED')
+                               OR outcome_uncertainty <> 'NONE')
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .query(Long.class)
+                .single();
+        return total == null ? 0L : total;
+    }
+
+    public Optional<RefundRecord> findActiveByCancellationRequestId(UUID tenantId, UUID cancellationRequestId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT
+                        """ + COLUMNS + """
+                        FROM public.refunds
+                        WHERE tenant_id = :tenantId
+                          AND cancellation_request_id = :cancellationRequestId
+                          AND (status <> 'FAILED' OR outcome_uncertainty <> 'NONE')
+                        LIMIT 1
+                        """)
+                .param("tenantId", tenantId)
+                .param("cancellationRequestId", cancellationRequestId)
+                .query((rs, rowNum) -> mapRow(rs))
+                .optional();
+    }
+
+    public Optional<RefundRecord> claimSingleGatewayRefundForExecution(
+            UUID tenantId, UUID refundId, String leaseOwner, Instant leaseUntil, Instant dbNow) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.refunds r
+                        SET execution_stage = 'IN_PROGRESS',
+                            provider_receipt = COALESCE(r.provider_receipt, 'rf_' || replace(r.id::text, '-', '')),
+                            lease_owner = :leaseOwner,
+                            lease_generation = r.lease_generation + 1,
+                            lease_until = :leaseUntil,
+                            attempts = r.attempts + 1,
+                            version = r.version + 1,
+                            updated_at = :now
+                        WHERE r.tenant_id = :tenantId
+                          AND r.id = :refundId
+                          AND r.refund_channel = 'GATEWAY'
+                          AND r.status = 'REQUESTED'
+                          AND r.execution_stage = 'PENDING_CLAIM'
+                          AND r.outcome_uncertainty = 'NONE'
+                          AND r.exception_required = false
+                          AND r.attempts < r.max_attempts
+                          AND r.lease_owner IS NULL
+                        RETURNING
+                        """ + TABLE_COLUMNS)
+                .param("tenantId", tenantId)
+                .param("refundId", refundId)
+                .param("now", toUtcOffset(dbNow))
+                .param("leaseOwner", leaseOwner)
+                .param("leaseUntil", toUtcOffset(leaseUntil))
+                .query((rs, rowNum) -> mapRow(rs))
+                .optional();
     }
 
     public boolean hasUnresolvedRefundsForConnection(UUID tenantId, UUID connectionId) {
@@ -598,14 +703,21 @@ public class RefundRecordJdbcRepository {
                 rs.getObject("tenant_id", UUID.class),
                 rs.getObject("order_id", UUID.class),
                 rs.getObject("payment_transaction_id", UUID.class),
+                rs.getObject("cod_collection_id", UUID.class),
+                rs.getObject("return_request_id", UUID.class),
+                rs.getObject("cancellation_request_id", UUID.class),
                 rs.getObject("connection_id", UUID.class),
                 rs.getString("provider_payment_id"),
                 modeRaw == null ? null : PaymentMode.valueOf(modeRaw),
                 rs.getString("expected_external_account_id"),
                 RefundChannel.valueOf(rs.getString("refund_channel")),
+                RefundSourceType.valueOf(rs.getString("refund_source_type")),
                 rs.getString("operation_key"),
+                rs.getString("request_hash"),
                 rs.getString("provider_receipt"),
                 rs.getString("provider_refund_id"),
+                rs.getString("offline_payout_ref"),
+                toInstant(rs.getObject("offline_settled_at", OffsetDateTime.class)),
                 rs.getLong("amount_paise"),
                 rs.getString("currency"),
                 RefundStatus.valueOf(rs.getString("status")),

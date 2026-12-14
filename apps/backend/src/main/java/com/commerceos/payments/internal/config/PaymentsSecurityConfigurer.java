@@ -50,11 +50,15 @@ public class PaymentsSecurityConfigurer {
                                 HttpMethod.GET,
                                 "/api/v1/merchant/payments/orders/*",
                                 "/api/v1/merchant/refunds",
+                                "/api/v1/merchant/refunds/*",
+                                "/api/v1/merchant/orders/*/refunds",
                                 "/api/v1/merchant/orders/*/cod-collection",
                                 "/api/v1/merchant/cod-collections")
                         .hasRole("MERCHANT")
                         .requestMatchers(
                                 HttpMethod.POST,
+                                "/api/v1/merchant/orders/*/refunds",
+                                "/api/v1/merchant/refunds/*/execute",
                                 "/api/v1/merchant/orders/*/cod-collect",
                                 "/api/v1/merchant/orders/*/cod-reconcile")
                         .hasRole("MERCHANT")

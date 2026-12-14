@@ -490,7 +490,49 @@ public class OrderJdbcRepository {
                           AND id = :orderItemId
                           AND :deltaQty > 0
                           AND replacement_qty + :deltaQty <= returned_qty
-                          AND replacement_qty + refunded_qty + :deltaQty <= returned_qty
+                          AND replacement_qty + refunded_qty + :deltaQty <= returned_qty + cancelled_qty
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .param("orderItemId", orderItemId)
+                .param("deltaQty", deltaQty)
+                .update();
+    }
+
+    public int incrementItemRefundedQty(
+            UUID tenantId, UUID orderId, UUID orderItemId, int deltaQty, boolean requireReturnedUnitsOnly) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        String upperBoundClause = requireReturnedUnitsOnly
+                ? "AND replacement_qty + refunded_qty + :deltaQty <= returned_qty"
+                : "AND replacement_qty + refunded_qty + :deltaQty <= returned_qty + cancelled_qty";
+        return jdbcClient
+                .sql("""
+                        UPDATE public.order_items
+                        SET refunded_qty = refunded_qty + :deltaQty
+                        WHERE tenant_id = :tenantId
+                          AND order_id = :orderId
+                          AND id = :orderItemId
+                          AND :deltaQty > 0
+                          AND refunded_qty + :deltaQty <= ordered_qty
+                        """ + upperBoundClause)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .param("orderItemId", orderItemId)
+                .param("deltaQty", deltaQty)
+                .update();
+    }
+
+    public int decrementItemRefundedQty(UUID tenantId, UUID orderId, UUID orderItemId, int deltaQty) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.order_items
+                        SET refunded_qty = refunded_qty - :deltaQty
+                        WHERE tenant_id = :tenantId
+                          AND order_id = :orderId
+                          AND id = :orderItemId
+                          AND :deltaQty > 0
+                          AND refunded_qty >= :deltaQty
                         """)
                 .param("tenantId", tenantId)
                 .param("orderId", orderId)

@@ -1,5 +1,8 @@
 package com.commerceos.payments.application;
 
+import com.commerceos.orders.application.OrderRefundPort;
+import com.commerceos.orders.application.OrderRefundPort.OrderRefundSettlementCommand;
+import com.commerceos.orders.application.OrderRefundPort.SettledRefundItem;
 import com.commerceos.payments.application.PaymentProviderPort.CreateProviderRefundCommand;
 import com.commerceos.payments.application.PaymentProviderPort.CreateRefundOutcome;
 import com.commerceos.payments.application.PaymentProviderPort.FetchPaymentRefundsOutcome;
@@ -11,12 +14,14 @@ import com.commerceos.payments.domain.PaymentCredentialsPayload;
 import com.commerceos.payments.domain.PaymentTransaction;
 import com.commerceos.payments.domain.PaymentTransactionType;
 import com.commerceos.payments.domain.RefundExecutionStage;
+import com.commerceos.payments.domain.RefundItemComponentType;
 import com.commerceos.payments.domain.RefundOutcomeUncertainty;
 import com.commerceos.payments.domain.RefundRecord;
 import com.commerceos.payments.domain.RefundStatus;
 import com.commerceos.payments.internal.config.PaymentProperties;
 import com.commerceos.payments.internal.persistence.PaymentConnectionJdbcRepository;
 import com.commerceos.payments.internal.persistence.PaymentTransactionJdbcRepository;
+import com.commerceos.payments.internal.persistence.RefundItemJdbcRepository;
 import com.commerceos.payments.internal.persistence.RefundRecordJdbcRepository;
 import com.commerceos.payments.internal.persistence.RefundRecordJdbcRepository.RefundBacklogStats;
 import com.commerceos.payments.internal.security.PaymentEnvelopeCryptoService;
@@ -65,6 +70,8 @@ public class RefundExecutionService {
 
     private final TenantTransactionExecutor tenantTxExecutor;
     private final RefundRecordJdbcRepository refundRepository;
+    private final RefundItemJdbcRepository refundItemRepository;
+    private final OrderRefundPort orderRefundPort;
     private final PaymentTransactionJdbcRepository transactionRepository;
     private final PaymentConnectionJdbcRepository connectionRepository;
     private final PaymentEnvelopeCryptoService cryptoService;
@@ -83,6 +90,8 @@ public class RefundExecutionService {
     public RefundExecutionService(
             TenantTransactionExecutor tenantTxExecutor,
             RefundRecordJdbcRepository refundRepository,
+            RefundItemJdbcRepository refundItemRepository,
+            OrderRefundPort orderRefundPort,
             PaymentTransactionJdbcRepository transactionRepository,
             PaymentConnectionJdbcRepository connectionRepository,
             PaymentEnvelopeCryptoService cryptoService,
@@ -93,6 +102,9 @@ public class RefundExecutionService {
             ObjectProvider<MeterRegistry> meterRegistryProvider) {
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.refundRepository = Objects.requireNonNull(refundRepository, "refundRepository must not be null");
+        this.refundItemRepository =
+                Objects.requireNonNull(refundItemRepository, "refundItemRepository must not be null");
+        this.orderRefundPort = Objects.requireNonNull(orderRefundPort, "orderRefundPort must not be null");
         this.transactionRepository =
                 Objects.requireNonNull(transactionRepository, "transactionRepository must not be null");
         this.connectionRepository =
@@ -120,6 +132,37 @@ public class RefundExecutionService {
 
     public void setBeforeCreateOutcomePersistHook(Runnable hook) {
         this.beforeCreateOutcomePersistHook = hook;
+    }
+
+    /**
+     * Claims and executes a single {@code REQUESTED} {@code GATEWAY} refund synchronously outside any
+     * database transaction, preserving provider leases, cumulative cap verification, and safe
+     * timeout/reconciliation fallback.
+     */
+    public RefundRecord executeSingleGatewayRefundSynchronously(UUID tenantId, UUID refundId, String actorScope) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(refundId, "refundId must not be null");
+        assertOutsideTransaction();
+
+        String workerId = actorScope != null && !actorScope.isBlank()
+                ? actorScope
+                : "merchant-sync:" + UUID.randomUUID().toString().substring(0, 8);
+        ClaimedRefundPlan plan = tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+            Instant dbNow = connectionRepository.dbClockNow(tenantId);
+            Instant leaseUntil = dbNow.plus(properties.reconciliation().claimLeaseDuration());
+            RefundRecord claimed = refundRepository
+                    .claimSingleGatewayRefundForExecution(tenantId, refundId, workerId, leaseUntil, dbNow)
+                    .orElse(null);
+            if (claimed == null) {
+                return null;
+            }
+            return prepareClaimedPlanWithoutSourceRestriction(tenantId, claimed, workerId, dbNow);
+        });
+        if (plan != null) {
+            executeSingleClaimedRefund(plan);
+        }
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(
+                tenantId, () -> refundRepository.findById(tenantId, refundId).orElse(null));
     }
 
     public RefundCycleOutcome executeAndReconcileForTenant(UUID tenantId, String workerId, int batchLimit) {
@@ -211,6 +254,27 @@ public class RefundExecutionService {
             return null;
         }
         PaymentCredentialsPayload creds = decryptConnectionCredentials(tenantId, conn, credsCache);
+        return new ClaimedRefundPlan(r, conn, creds, workerId);
+    }
+
+    private ClaimedRefundPlan prepareClaimedPlanWithoutSourceRestriction(
+            UUID tenantId, RefundRecord r, String workerId, Instant dbNow) {
+        if (r.paymentTransactionId() == null || r.connectionId() == null || r.providerPaymentId() == null) {
+            escalateClaimInCurrentTx(
+                    r, workerId, "INELIGIBLE_REFUND_OBLIGATION", "Refund lacks provider transaction context.", dbNow);
+            return null;
+        }
+        PaymentTransaction tx = transactionRepository
+                .lockByIdForUpdate(tenantId, r.paymentTransactionId())
+                .orElse(null);
+        PaymentConnection conn =
+                connectionRepository.findById(tenantId, r.connectionId()).orElse(null);
+        String validationError = validatePlanPreconditions(r, tx, conn);
+        if (validationError != null) {
+            escalateClaimInCurrentTx(r, workerId, "REFUND_VALIDATION_FAILED", validationError, dbNow);
+            return null;
+        }
+        PaymentCredentialsPayload creds = decryptConnectionCredentials(tenantId, conn, new LinkedHashMap<>());
         return new ClaimedRefundPlan(r, conn, creds, workerId);
     }
 
@@ -388,10 +452,25 @@ public class RefundExecutionService {
                     escalate ? null : dbNow,
                     dbNow);
             if (rows == 1) {
+                if (!escalate) {
+                    releaseOrderEntitlementsOnDefinitiveFailure(refund, dbNow);
+                }
                 recordAudit(refund, auditAction, AuditResult.FAILURE, code, dbNow);
             }
             return rows == 1;
         }));
+    }
+
+    private void releaseOrderEntitlementsOnDefinitiveFailure(RefundRecord refund, Instant dbNow) {
+        List<SettledRefundItem> itemLines = refundItemRepository.findByRefundId(refund.tenantId(), refund.id()).stream()
+                .filter(i -> i.componentType() == RefundItemComponentType.ITEM)
+                .map(i -> new SettledRefundItem(i.orderItemId(), i.returnResolutionObligationId(), i.quantity()))
+                .toList();
+        if (itemLines.isEmpty() && refund.returnRequestId() == null) {
+            return;
+        }
+        orderRefundPort.finalizeOrReleaseRefundOrderEffectsInTx(new OrderRefundSettlementCommand(
+                refund.tenantId(), refund.orderId(), refund.id(), refund.returnRequestId(), false, itemLines, dbNow));
     }
 
     private ReconcileBatchTotals processReconciliationClaims(UUID tenantId, String workerId, int limit) {

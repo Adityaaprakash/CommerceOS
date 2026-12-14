@@ -177,12 +177,18 @@ class CatalogMigrationUpgradeIntegrationTest {
         migrateV049();
 
         verifyPhase7CUpgradeV049(kitId);
+        migrateV050ToV054AndVerify(kitId);
+    }
+
+    private void migrateV050ToV054AndVerify(UUID kitId) throws SQLException {
         migrateV050();
         verifyPhase7CUpgradeV050(kitId);
         migrateV051();
         migrateV052();
         migrateV053();
         verifyPhase7CUpgradeV053(kitId);
+        migrateV054();
+        verifyPhase7CUpgradeV054(kitId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -1562,6 +1568,49 @@ class CatalogMigrationUpgradeIntegrationTest {
             assertThat(countRows(appConn, "SELECT count(*) FROM public.exchanges"))
                     .isZero();
             assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.exchanges"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+        }
+    }
+
+    private void migrateV054() {
+        Flyway v054Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("054")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v054Flyway.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(v054Flyway.migrate().migrationsExecuted).isZero();
+        v054Flyway.validate();
+    }
+
+    private void verifyPhase7CUpgradeV054(UUID kitId) throws SQLException {
+        try (Connection migConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
+            assertThat(countRows(migConn, """
+                    SELECT count(*) FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public' AND c.relname = 'refund_items'
+                      AND c.relrowsecurity AND c.relforcerowsecurity
+                    """)).isEqualTo(1);
+            assertThat(countRows(migConn, """
+                    SELECT count(*) FROM pg_constraint
+                    WHERE conname IN ('fk_refunds_tenant_cod_collection',
+                                      'fk_refunds_tenant_return_request',
+                                      'fk_refunds_tenant_cancellation',
+                                      'fk_refund_items_tenant_refund',
+                                      'fk_refund_items_tenant_order',
+                                      'fk_refund_items_tenant_order_item')
+                    """)).isEqualTo(6);
+        }
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+            setTenant(appConn, kitId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.refund_items"))
+                    .isZero();
+            assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.refund_items"))
                     .isInstanceOf(SQLException.class);
             appConn.rollback();
         }

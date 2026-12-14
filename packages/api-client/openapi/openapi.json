@@ -2598,9 +2598,72 @@
         },
         "type": "object"
       },
+      "InitiateOrderRefundRequest": {
+        "description": "Request to initiate a full or partial online/offline refund for an order.",
+        "properties": {
+          "amountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cancellationRequestId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/InitiateRefundLineRequest"
+            },
+            "type": "array"
+          },
+          "offlinePayoutRef": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "refundChannel": {
+            "enum": ["GATEWAY", "BANK_TRANSFER", "UPI_PAYOUT"],
+            "type": "string"
+          },
+          "returnRequestId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "InitiatePaymentRequest": {
         "properties": {
           "checkoutChannel": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "InitiateRefundLineRequest": {
+        "description": "Component or line breakdown for a refund initiation request.",
+        "properties": {
+          "amountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "componentType": {
+            "enum": ["ITEM", "SHIPPING", "COD_FEE", "ORDER_ADJUSTMENT"],
+            "type": "string"
+          },
+          "orderItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "returnResolutionObligationId": {
+            "format": "uuid",
             "type": "string"
           }
         },
@@ -3874,6 +3937,187 @@
         },
         "type": "object"
       },
+      "MerchantRefundDetailResponse": {
+        "description": "Sanitized refund record detail with line/component allocations.",
+        "properties": {
+          "amountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "attempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "cancellationRequestId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "codCollectionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "exceptionRequired": {
+            "type": "boolean"
+          },
+          "executionStage": {
+            "enum": [
+              "PENDING_CLAIM",
+              "IN_PROGRESS",
+              "PROVIDER_PENDING",
+              "RECONCILIATION_REQUIRED",
+              "MANUAL_REVIEW_REQUIRED",
+              "COMPLETED",
+              "DEFINITIVELY_FAILED"
+            ],
+            "type": "string"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "initiatedBy": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantRefundItemView"
+            },
+            "type": "array"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "lastErrorCode": {
+            "type": "string"
+          },
+          "lastReconciledAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "maxAttempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "offlinePayoutRef": {
+            "type": "string"
+          },
+          "offlineSettledAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "outcomeUncertainty": {
+            "enum": [
+              "NONE",
+              "TIMEOUT_AMBIGUOUS",
+              "AMBIGUOUS_MULTIPLE_MATCHES",
+              "LOCAL_PERSIST_FAILED",
+              "RECONCILIATION_FAILED",
+              "CONFLICTING_TERMINAL_STATE"
+            ],
+            "type": "string"
+          },
+          "paymentTransactionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "providerPaymentId": {
+            "type": "string"
+          },
+          "providerRefundId": {
+            "type": "string"
+          },
+          "providerRefundStatus": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "refundChannel": {
+            "enum": ["GATEWAY", "BANK_TRANSFER", "UPI_PAYOUT"],
+            "type": "string"
+          },
+          "refundId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "refundSourceType": {
+            "enum": [
+              "SYSTEM_LATE_CAPTURE",
+              "SYSTEM_CANCELLATION",
+              "EXTERNAL_PROVIDER",
+              "RETURN_OBLIGATION",
+              "RETURN_FALLBACK",
+              "CANCELLATION_REQUEST",
+              "MERCHANT_MANUAL"
+            ],
+            "type": "string"
+          },
+          "resolvedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "returnRequestId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": ["REQUESTED", "SUBMITTED", "SUCCEEDED", "FAILED"],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantRefundItemView": {
+        "description": "Sanitized line or ancillary component allocation on a refund record.",
+        "properties": {
+          "amountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "componentType": {
+            "enum": ["ITEM", "SHIPPING", "COD_FEE", "ORDER_ADJUSTMENT"],
+            "type": "string"
+          },
+          "orderItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "refundItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "returnItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "returnResolutionObligationId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "MerchantRefundListResponse": {
         "description": "Sanitized merchant list of automatic exception and unresolved refund records.",
         "properties": {
@@ -4615,6 +4859,128 @@
             "type": "integer"
           },
           "utgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "OrderRefundItemCapacityView": {
+        "description": "Remaining refundable quantity and monetary capacity for one order line item.",
+        "properties": {
+          "cancelledQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "committedRefundPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lineTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "orderItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderedQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "refundedQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "remainingRefundablePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "remainingRefundableQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "replacementQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "returnedQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "skuSnapshot": {
+            "type": "string"
+          },
+          "titleSnapshot": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "OrderRefundSummaryResponse": {
+        "description": "Order-level refund capacity and sanitized refund history summary.",
+        "properties": {
+          "committedCodFeePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "committedRefundPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "committedShippingPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fundingCeilingPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "itemCapacities": {
+            "items": {
+              "$ref": "#/components/schemas/OrderRefundItemCapacityView"
+            },
+            "type": "array"
+          },
+          "maxCodFeeRefundPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "maxShippingRefundPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "orderGrandTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderStatus": {
+            "enum": [
+              "PENDING_PAYMENT",
+              "CONFIRMED",
+              "PROCESSING",
+              "COMPLETED",
+              "CANCELLED",
+              "EXPIRED",
+              "RTO_RETURNED"
+            ],
+            "type": "string"
+          },
+          "paymentMethod": {
+            "enum": ["PREPAID", "COD"],
+            "type": "string"
+          },
+          "refunds": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantRefundDetailResponse"
+            },
+            "type": "array"
+          },
+          "remainingRefundablePaise": {
             "format": "int64",
             "type": "integer"
           }
@@ -13101,6 +13467,100 @@
         "tags": ["Merchant Invoices"]
       }
     },
+    "/api/v1/merchant/orders/{orderId}/refunds": {
+      "get": {
+        "operationId": "getOrderRefundSummary",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderRefundSummaryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Inspect refundable balances, line capacities, and refund records for an order",
+        "tags": ["Merchant Refunds"]
+      },
+      "post": {
+        "operationId": "initiateOrderRefund",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InitiateOrderRefundRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantRefundDetailResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Initiate an idempotent online gateway or offline COD refund for an order",
+        "tags": ["Merchant Refunds"]
+      }
+    },
     "/api/v1/merchant/orders/{orderId}/shipments": {
       "get": {
         "operationId": "listOrderShipments",
@@ -14243,6 +14703,84 @@
         },
         "summary": "List tenant exception, pending, and unresolved refund records",
         "tags": ["Merchant Financial Exceptions"]
+      }
+    },
+    "/api/v1/merchant/refunds/{refundId}": {
+      "get": {
+        "operationId": "getRefundDetail",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "refundId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantRefundDetailResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve detailed sanitized state and line breakdown for a single refund",
+        "tags": ["Merchant Refunds"]
+      }
+    },
+    "/api/v1/merchant/refunds/{refundId}/execute": {
+      "post": {
+        "operationId": "executePendingGatewayRefund",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "refundId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantRefundDetailResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Execute an existing REQUESTED gateway refund obligation against the provider",
+        "tags": ["Merchant Refunds"]
       }
     },
     "/api/v1/merchant/returns": {
@@ -17050,6 +17588,10 @@
     {
       "description": "Domain-neutral product catalog, metadata, and lifecycle APIs",
       "name": "Merchant Products"
+    },
+    {
+      "description": "Online and offline merchant refund orchestration and capacity APIs",
+      "name": "Merchant Refunds"
     },
     {
       "description": "Tenant-scoped store profile and India GST registration settings",

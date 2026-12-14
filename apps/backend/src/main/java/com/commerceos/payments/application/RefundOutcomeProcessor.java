@@ -1,16 +1,22 @@
 package com.commerceos.payments.application;
 
+import com.commerceos.orders.application.OrderRefundPort;
+import com.commerceos.orders.application.OrderRefundPort.OrderRefundSettlementCommand;
+import com.commerceos.orders.application.OrderRefundPort.SettledRefundItem;
 import com.commerceos.payments.application.PaymentProviderPort.ProviderRefundSummary;
 import com.commerceos.payments.domain.PaymentMode;
 import com.commerceos.payments.domain.PaymentTransaction;
 import com.commerceos.payments.domain.PaymentTransactionType;
 import com.commerceos.payments.domain.RefundChannel;
 import com.commerceos.payments.domain.RefundExecutionStage;
+import com.commerceos.payments.domain.RefundItem;
+import com.commerceos.payments.domain.RefundItemComponentType;
 import com.commerceos.payments.domain.RefundOutcomeUncertainty;
 import com.commerceos.payments.domain.RefundRecord;
 import com.commerceos.payments.domain.RefundStatus;
 import com.commerceos.payments.internal.persistence.PaymentConnectionJdbcRepository;
 import com.commerceos.payments.internal.persistence.PaymentTransactionJdbcRepository;
+import com.commerceos.payments.internal.persistence.RefundItemJdbcRepository;
 import com.commerceos.payments.internal.persistence.RefundRecordJdbcRepository;
 import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
@@ -24,6 +30,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -46,6 +53,8 @@ public class RefundOutcomeProcessor {
     private final TenantTransactionExecutor tenantTxExecutor;
     private final PaymentTransactionJdbcRepository transactionRepository;
     private final RefundRecordJdbcRepository refundRepository;
+    private final RefundItemJdbcRepository refundItemRepository;
+    private final OrderRefundPort orderRefundPort;
     private final PaymentConnectionJdbcRepository connectionRepository;
     private final AuditRecorder auditRecorder;
     private final OutboxPublisher outboxPublisher;
@@ -55,6 +64,8 @@ public class RefundOutcomeProcessor {
             TenantTransactionExecutor tenantTxExecutor,
             PaymentTransactionJdbcRepository transactionRepository,
             RefundRecordJdbcRepository refundRepository,
+            RefundItemJdbcRepository refundItemRepository,
+            OrderRefundPort orderRefundPort,
             PaymentConnectionJdbcRepository connectionRepository,
             AuditRecorder auditRecorder,
             OutboxPublisher outboxPublisher,
@@ -63,6 +74,9 @@ public class RefundOutcomeProcessor {
         this.transactionRepository =
                 Objects.requireNonNull(transactionRepository, "transactionRepository must not be null");
         this.refundRepository = Objects.requireNonNull(refundRepository, "refundRepository must not be null");
+        this.refundItemRepository =
+                Objects.requireNonNull(refundItemRepository, "refundItemRepository must not be null");
+        this.orderRefundPort = Objects.requireNonNull(orderRefundPort, "orderRefundPort must not be null");
         this.connectionRepository =
                 Objects.requireNonNull(connectionRepository, "connectionRepository must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
@@ -92,6 +106,16 @@ public class RefundOutcomeProcessor {
             String correlationId) {
         return tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
             Instant dbNow = connectionRepository.dbClockNow(tenantId);
+            RefundRecord snapshot =
+                    refundRepository.findById(tenantId, refundId).orElse(null);
+            if (snapshot == null) {
+                return OutcomeApplyResult.unmatched();
+            }
+            PaymentTransaction tx = snapshot.paymentTransactionId() == null
+                    ? null
+                    : transactionRepository
+                            .lockByIdForUpdate(tenantId, snapshot.paymentTransactionId())
+                            .orElse(null);
             RefundRecord current =
                     refundRepository.lockByIdForUpdate(tenantId, refundId).orElse(null);
             if (current == null) {
@@ -101,9 +125,6 @@ public class RefundOutcomeProcessor {
                     || expectedLeaseGeneration != current.leaseGeneration()) {
                 return OutcomeApplyResult.fencedResult();
             }
-            PaymentTransaction tx = transactionRepository
-                    .lockByIdForUpdate(tenantId, current.paymentTransactionId())
-                    .orElse(null);
             if (tx == null) {
                 return markManualExceptionWithLock(
                         current,
@@ -351,11 +372,40 @@ public class RefundOutcomeProcessor {
         RefundRecord refreshed =
                 refundRepository.findById(current.tenantId(), current.id()).orElseThrow();
         boolean statusChanged = current.status() != refreshed.status() || current.providerRefundId() == null;
+        if (shouldSyncOrderEntitlements(current, refreshed)) {
+            syncOrderEntitlementsOnSettlement(refreshed, dbNow);
+        }
         if (statusChanged) {
             emitOutcomeAuditAndOutbox(refreshed, mapped.status(), dbNow, actorType, actorId, correlationId);
         }
         incrementMetric(mapped.status().name().toLowerCase(Locale.ROOT));
         return new OutcomeApplyResult(true, false, statusChanged, refreshed, refreshed.exceptionRequired());
+    }
+
+    private static boolean shouldSyncOrderEntitlements(RefundRecord previous, RefundRecord current) {
+        if (previous.status() == current.status() || current.outcomeUncertainty() != RefundOutcomeUncertainty.NONE) {
+            return false;
+        }
+        return current.status() == RefundStatus.SUCCEEDED || current.status() == RefundStatus.FAILED;
+    }
+
+    private void syncOrderEntitlementsOnSettlement(RefundRecord refreshed, Instant dbNow) {
+        List<RefundItem> items = refundItemRepository.findByRefundId(refreshed.tenantId(), refreshed.id());
+        if (items.isEmpty() && refreshed.returnRequestId() == null) {
+            return;
+        }
+        List<SettledRefundItem> settled = items.stream()
+                .filter(i -> i.componentType() == RefundItemComponentType.ITEM)
+                .map(i -> new SettledRefundItem(i.orderItemId(), i.returnResolutionObligationId(), i.quantity()))
+                .toList();
+        orderRefundPort.finalizeOrReleaseRefundOrderEffectsInTx(new OrderRefundSettlementCommand(
+                refreshed.tenantId(),
+                refreshed.orderId(),
+                refreshed.id(),
+                refreshed.returnRequestId(),
+                refreshed.status() == RefundStatus.SUCCEEDED,
+                settled,
+                dbNow));
     }
 
     private OutcomeApplyResult recordExternalProviderRefundInTx(

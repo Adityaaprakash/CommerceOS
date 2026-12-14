@@ -444,6 +444,18 @@ public class OrderCancellationService {
         if (recoveryAmount <= 0L) {
             return null;
         }
+        List<OrderCancellationFinancialRecoveryPort.RecoveredLine> recoveredLines = lines.stream()
+                .map(l -> {
+                    OrderItem item = items.stream()
+                            .filter(i -> i.id().equals(l.orderItemId()))
+                            .findFirst()
+                            .orElseThrow();
+                    long itemAmount =
+                            Math.multiplyExact(item.lineTotalPaise(), (long) l.quantity()) / item.orderedQty();
+                    return new OrderCancellationFinancialRecoveryPort.RecoveredLine(
+                            l.orderItemId(), l.quantity(), itemAmount);
+                })
+                .toList();
         return financialRecoveryPort
                 .commitCapturedCancellationRecovery(
                         new OrderCancellationFinancialRecoveryPort.CancellationRecoveryCommand(
@@ -454,7 +466,8 @@ public class OrderCancellationService {
                                 order.currency(),
                                 actorType,
                                 actorId,
-                                now))
+                                now,
+                                recoveredLines))
                 .map(OrderCancellationFinancialRecoveryPort.RecoveryCommitment::refundId)
                 .orElse(null);
     }

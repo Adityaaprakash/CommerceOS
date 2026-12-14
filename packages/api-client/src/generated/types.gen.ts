@@ -1036,8 +1036,33 @@ export type InitiateMediaUploadResponse = {
   version?: number;
 };
 
+/**
+ * Request to initiate a full or partial online/offline refund for an order.
+ */
+export type InitiateOrderRefundRequest = {
+  amountPaise?: number;
+  cancellationRequestId?: string;
+  lines?: Array<InitiateRefundLineRequest>;
+  offlinePayoutRef?: string;
+  reason?: string;
+  reasonCode?: string;
+  refundChannel?: "GATEWAY" | "BANK_TRANSFER" | "UPI_PAYOUT";
+  returnRequestId?: string;
+};
+
 export type InitiatePaymentRequest = {
   checkoutChannel?: string;
+};
+
+/**
+ * Component or line breakdown for a refund initiation request.
+ */
+export type InitiateRefundLineRequest = {
+  amountPaise?: number;
+  componentType?: "ITEM" | "SHIPPING" | "COD_FEE" | "ORDER_ADJUSTMENT";
+  orderItemId?: string;
+  quantity?: number;
+  returnResolutionObligationId?: string;
 };
 
 export type InitiateReturnEvidenceRequest = {
@@ -1492,6 +1517,77 @@ export type MerchantPaymentTransactionView = {
 };
 
 /**
+ * Sanitized refund record detail with line/component allocations.
+ */
+export type MerchantRefundDetailResponse = {
+  amountPaise?: number;
+  attempts?: number;
+  cancellationRequestId?: string;
+  codCollectionId?: string;
+  createdAt?: string;
+  currency?: string;
+  exceptionRequired?: boolean;
+  executionStage?:
+    | "PENDING_CLAIM"
+    | "IN_PROGRESS"
+    | "PROVIDER_PENDING"
+    | "RECONCILIATION_REQUIRED"
+    | "MANUAL_REVIEW_REQUIRED"
+    | "COMPLETED"
+    | "DEFINITIVELY_FAILED";
+  idempotentReplay?: boolean;
+  initiatedBy?: string;
+  items?: Array<MerchantRefundItemView>;
+  lastError?: string;
+  lastErrorCode?: string;
+  lastReconciledAt?: string;
+  maxAttempts?: number;
+  offlinePayoutRef?: string;
+  offlineSettledAt?: string;
+  orderId?: string;
+  outcomeUncertainty?:
+    | "NONE"
+    | "TIMEOUT_AMBIGUOUS"
+    | "AMBIGUOUS_MULTIPLE_MATCHES"
+    | "LOCAL_PERSIST_FAILED"
+    | "RECONCILIATION_FAILED"
+    | "CONFLICTING_TERMINAL_STATE";
+  paymentTransactionId?: string;
+  providerPaymentId?: string;
+  providerRefundId?: string;
+  providerRefundStatus?: string;
+  reason?: string;
+  reasonCode?: string;
+  refundChannel?: "GATEWAY" | "BANK_TRANSFER" | "UPI_PAYOUT";
+  refundId?: string;
+  refundSourceType?:
+    | "SYSTEM_LATE_CAPTURE"
+    | "SYSTEM_CANCELLATION"
+    | "EXTERNAL_PROVIDER"
+    | "RETURN_OBLIGATION"
+    | "RETURN_FALLBACK"
+    | "CANCELLATION_REQUEST"
+    | "MERCHANT_MANUAL";
+  resolvedAt?: string;
+  returnRequestId?: string;
+  status?: "REQUESTED" | "SUBMITTED" | "SUCCEEDED" | "FAILED";
+  updatedAt?: string;
+};
+
+/**
+ * Sanitized line or ancillary component allocation on a refund record.
+ */
+export type MerchantRefundItemView = {
+  amountPaise?: number;
+  componentType?: "ITEM" | "SHIPPING" | "COD_FEE" | "ORDER_ADJUSTMENT";
+  orderItemId?: string;
+  quantity?: number;
+  refundItemId?: string;
+  returnItemId?: string;
+  returnResolutionObligationId?: string;
+};
+
+/**
  * Sanitized merchant list of automatic exception and unresolved refund records.
  */
 export type MerchantRefundListResponse = {
@@ -1788,6 +1884,50 @@ export type OrderPlacementResponse = {
   taxPaise?: number;
   taxablePaise?: number;
   utgstPaise?: number;
+};
+
+/**
+ * Remaining refundable quantity and monetary capacity for one order line item.
+ */
+export type OrderRefundItemCapacityView = {
+  cancelledQty?: number;
+  committedRefundPaise?: number;
+  lineTotalPaise?: number;
+  orderItemId?: string;
+  orderedQty?: number;
+  refundedQty?: number;
+  remainingRefundablePaise?: number;
+  remainingRefundableQty?: number;
+  replacementQty?: number;
+  returnedQty?: number;
+  skuSnapshot?: string;
+  titleSnapshot?: string;
+};
+
+/**
+ * Order-level refund capacity and sanitized refund history summary.
+ */
+export type OrderRefundSummaryResponse = {
+  committedCodFeePaise?: number;
+  committedRefundPaise?: number;
+  committedShippingPaise?: number;
+  fundingCeilingPaise?: number;
+  itemCapacities?: Array<OrderRefundItemCapacityView>;
+  maxCodFeeRefundPaise?: number;
+  maxShippingRefundPaise?: number;
+  orderGrandTotalPaise?: number;
+  orderId?: string;
+  orderStatus?:
+    | "PENDING_PAYMENT"
+    | "CONFIRMED"
+    | "PROCESSING"
+    | "COMPLETED"
+    | "CANCELLED"
+    | "EXPIRED"
+    | "RTO_RETURNED";
+  paymentMethod?: "PREPAID" | "COD";
+  refunds?: Array<MerchantRefundDetailResponse>;
+  remainingRefundablePaise?: number;
 };
 
 export type OrderShipmentsResponse = {
@@ -5586,6 +5726,51 @@ export type ListOrderInvoicesResponses = {
 export type ListOrderInvoicesResponse =
   ListOrderInvoicesResponses[keyof ListOrderInvoicesResponses];
 
+export type GetOrderRefundSummaryData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/orders/{orderId}/refunds";
+};
+
+export type GetOrderRefundSummaryResponses = {
+  /**
+   * OK
+   */
+  200: OrderRefundSummaryResponse;
+};
+
+export type GetOrderRefundSummaryResponse =
+  GetOrderRefundSummaryResponses[keyof GetOrderRefundSummaryResponses];
+
+export type InitiateOrderRefundData = {
+  body: InitiateOrderRefundRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "Idempotency-Key": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/orders/{orderId}/refunds";
+};
+
+export type InitiateOrderRefundResponses = {
+  /**
+   * OK
+   */
+  200: MerchantRefundDetailResponse;
+};
+
+export type InitiateOrderRefundResponse =
+  InitiateOrderRefundResponses[keyof InitiateOrderRefundResponses];
+
 export type ListOrderShipmentsData = {
   body?: never;
   headers: {
@@ -6114,6 +6299,49 @@ export type ListRefundsResponses = {
 };
 
 export type ListRefundsResponse = ListRefundsResponses[keyof ListRefundsResponses];
+
+export type GetRefundDetailData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    refundId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/refunds/{refundId}";
+};
+
+export type GetRefundDetailResponses = {
+  /**
+   * OK
+   */
+  200: MerchantRefundDetailResponse;
+};
+
+export type GetRefundDetailResponse = GetRefundDetailResponses[keyof GetRefundDetailResponses];
+
+export type ExecutePendingGatewayRefundData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    refundId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/refunds/{refundId}/execute";
+};
+
+export type ExecutePendingGatewayRefundResponses = {
+  /**
+   * OK
+   */
+  200: MerchantRefundDetailResponse;
+};
+
+export type ExecutePendingGatewayRefundResponse =
+  ExecutePendingGatewayRefundResponses[keyof ExecutePendingGatewayRefundResponses];
 
 export type List2Data = {
   body?: never;
