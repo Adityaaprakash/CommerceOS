@@ -1,8 +1,12 @@
 package com.commerceos.payments.application;
 
+import com.commerceos.orders.application.OrderCreditNotePort;
+import com.commerceos.orders.application.OrderCreditNotePort.IssueCreditNotesCommand;
+import com.commerceos.orders.application.OrderCreditNotePort.IssuedCreditNotes;
 import com.commerceos.orders.application.OrderRefundPort;
 import com.commerceos.orders.application.OrderRefundPort.OrderRefundSettlementCommand;
 import com.commerceos.orders.application.OrderRefundPort.SettledRefundItem;
+import com.commerceos.orders.domain.CreditNoteAllocationPolicy.CreditNoteItemTarget;
 import com.commerceos.payments.application.PaymentProviderPort.ProviderRefundSummary;
 import com.commerceos.payments.domain.PaymentMode;
 import com.commerceos.payments.domain.PaymentTransaction;
@@ -38,6 +42,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Single authoritative refund outcome processor shared across direct gateway execution,
@@ -55,6 +61,7 @@ public class RefundOutcomeProcessor {
     private final RefundRecordJdbcRepository refundRepository;
     private final RefundItemJdbcRepository refundItemRepository;
     private final OrderRefundPort orderRefundPort;
+    private final OrderCreditNotePort orderCreditNotePort;
     private final PaymentConnectionJdbcRepository connectionRepository;
     private final AuditRecorder auditRecorder;
     private final OutboxPublisher outboxPublisher;
@@ -66,6 +73,7 @@ public class RefundOutcomeProcessor {
             RefundRecordJdbcRepository refundRepository,
             RefundItemJdbcRepository refundItemRepository,
             OrderRefundPort orderRefundPort,
+            OrderCreditNotePort orderCreditNotePort,
             PaymentConnectionJdbcRepository connectionRepository,
             AuditRecorder auditRecorder,
             OutboxPublisher outboxPublisher,
@@ -77,6 +85,7 @@ public class RefundOutcomeProcessor {
         this.refundItemRepository =
                 Objects.requireNonNull(refundItemRepository, "refundItemRepository must not be null");
         this.orderRefundPort = Objects.requireNonNull(orderRefundPort, "orderRefundPort must not be null");
+        this.orderCreditNotePort = Objects.requireNonNull(orderCreditNotePort, "orderCreditNotePort must not be null");
         this.connectionRepository =
                 Objects.requireNonNull(connectionRepository, "connectionRepository must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
@@ -111,6 +120,8 @@ public class RefundOutcomeProcessor {
             if (snapshot == null) {
                 return OutcomeApplyResult.unmatched();
             }
+            // Global lock ordering: tenants -> orders -> payment_transactions -> refunds -> invoices
+            lockOrderFirst(tenantId, snapshot.orderId());
             PaymentTransaction tx = snapshot.paymentTransactionId() == null
                     ? null
                     : transactionRepository
@@ -170,6 +181,8 @@ public class RefundOutcomeProcessor {
             if (foundTx.isEmpty()) {
                 return OutcomeApplyResult.unmatched();
             }
+            // Global lock ordering: tenants -> orders -> payment_transactions -> refunds -> invoices
+            lockOrderFirst(tenantId, foundTx.get().orderId());
             PaymentTransaction tx = transactionRepository
                     .lockByIdForUpdate(tenantId, foundTx.get().id())
                     .orElseThrow();
@@ -186,6 +199,12 @@ public class RefundOutcomeProcessor {
             }
             return recordExternalProviderRefundInTx(tx, summary, dbNow, actorType, actorId, correlationId);
         });
+    }
+
+    private void lockOrderFirst(UUID tenantId, UUID orderId) {
+        if (orderId != null) {
+            orderRefundPort.lockOrderRefundContext(tenantId, orderId);
+        }
     }
 
     private Optional<RefundRecord> resolveLocalRefundForWebhook(
@@ -373,7 +392,9 @@ public class RefundOutcomeProcessor {
                 refundRepository.findById(current.tenantId(), current.id()).orElseThrow();
         boolean statusChanged = current.status() != refreshed.status() || current.providerRefundId() == null;
         if (shouldSyncOrderEntitlements(current, refreshed)) {
-            syncOrderEntitlementsOnSettlement(refreshed, dbNow);
+            List<RefundItem> items = refundItemRepository.findByRefundId(refreshed.tenantId(), refreshed.id());
+            syncOrderEntitlementsOnSettlement(refreshed, items, dbNow);
+            issueCreditNotesOnSettlementInTx(refreshed, items, dbNow, actorType, actorId, correlationId);
         }
         if (statusChanged) {
             emitOutcomeAuditAndOutbox(refreshed, mapped.status(), dbNow, actorType, actorId, correlationId);
@@ -389,8 +410,7 @@ public class RefundOutcomeProcessor {
         return current.status() == RefundStatus.SUCCEEDED || current.status() == RefundStatus.FAILED;
     }
 
-    private void syncOrderEntitlementsOnSettlement(RefundRecord refreshed, Instant dbNow) {
-        List<RefundItem> items = refundItemRepository.findByRefundId(refreshed.tenantId(), refreshed.id());
+    private void syncOrderEntitlementsOnSettlement(RefundRecord refreshed, List<RefundItem> items, Instant dbNow) {
         if (items.isEmpty() && refreshed.returnRequestId() == null) {
             return;
         }
@@ -406,6 +426,72 @@ public class RefundOutcomeProcessor {
                 refreshed.status() == RefundStatus.SUCCEEDED,
                 settled,
                 dbNow));
+    }
+
+    private void issueCreditNotesOnSettlementInTx(
+            RefundRecord refund,
+            List<RefundItem> items,
+            Instant dbNow,
+            ActorType actorType,
+            String actorId,
+            String correlationId) {
+        if (refund.status() != RefundStatus.SUCCEEDED || refund.outcomeUncertainty() != RefundOutcomeUncertainty.NONE) {
+            return;
+        }
+        IssuedCreditNotes issued = orderCreditNotePort.issueCreditNotesForRefundInTx(
+                buildCreditNoteCommand(refund, items, actorType, actorId, correlationId, dbNow));
+        if (!issued.creditNoteIds().isEmpty() && TransactionSynchronizationManager.isSynchronizationActive()) {
+            UUID tenantId = refund.tenantId();
+            List<UUID> creditNoteIds = issued.creditNoteIds();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    orderCreditNotePort.ensureCreditNotePdfsReady(tenantId, creditNoteIds);
+                }
+            });
+        }
+    }
+
+    static IssueCreditNotesCommand buildCreditNoteCommand(
+            RefundRecord refund,
+            List<RefundItem> items,
+            ActorType actorType,
+            String actorId,
+            String correlationId,
+            Instant dbNow) {
+        List<CreditNoteItemTarget> itemTargets = items.stream()
+                .filter(i -> i.componentType() == RefundItemComponentType.ITEM && i.orderItemId() != null)
+                .map(i -> new CreditNoteItemTarget(i.orderItemId(), i.quantity(), i.amountPaise()))
+                .toList();
+        long shipping = items.stream()
+                .filter(i -> i.componentType() == RefundItemComponentType.SHIPPING)
+                .mapToLong(RefundItem::amountPaise)
+                .sum();
+        long codFee = items.stream()
+                .filter(i -> i.componentType() == RefundItemComponentType.COD_FEE)
+                .mapToLong(RefundItem::amountPaise)
+                .sum();
+        long adjustment = items.stream()
+                .filter(i -> i.componentType() == RefundItemComponentType.ORDER_ADJUSTMENT)
+                .mapToLong(RefundItem::amountPaise)
+                .sum();
+        return new IssueCreditNotesCommand(
+                refund.tenantId(),
+                refund.orderId(),
+                refund.id(),
+                refund.operationKey(),
+                refund.amountPaise(),
+                refund.refundChannel().name(),
+                refund.reasonCode(),
+                refund.reason(),
+                actorType,
+                actorId,
+                correlationId,
+                itemTargets,
+                shipping,
+                codFee,
+                adjustment,
+                dbNow);
     }
 
     private OutcomeApplyResult recordExternalProviderRefundInTx(

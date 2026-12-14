@@ -433,6 +433,9 @@ public class RefundExecutionService {
 
         return Boolean.TRUE.equals(tenantTxExecutor.executeInTenantTransaction(refund.tenantId(), () -> {
             Instant dbNow = connectionRepository.dbClockNow(refund.tenantId());
+            if (!escalate && refund.orderId() != null) {
+                orderRefundPort.lockOrderRefundContext(refund.tenantId(), refund.orderId());
+            }
             int rows = refundRepository.applyLeaseFencedOutcome(
                     refund.tenantId(),
                     refund.id(),

@@ -179,7 +179,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         RETURN_EVIDENCE("return_evidence", true, true),
         RETURN_RESOLUTION_OBLIGATIONS("return_resolution_obligations", true, true),
         EXCHANGES("exchanges", true, true),
-        REFUND_ITEMS("refund_items", false, true);
+        REFUND_ITEMS("refund_items", false, true),
+        REFUND_CREDIT_NOTE_LINKS("refund_credit_note_links", false, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -246,6 +247,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "product_variants",
             "products",
             "promotion_rules",
+            "refund_credit_note_links",
             "refund_items",
             "refunds",
             "return_evidence",
@@ -1421,6 +1423,48 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 .param("oid", orderId)
                 .param("oiId", orderItemId)
                 .update();
+        UUID rlsCreditNoteId = UUID.randomUUID();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.invoices (
+                            id, tenant_id, order_id, shipment_id, type, document_kind, original_invoice_id,
+                            fiscal_series, invoice_number, currency, subtotal_paise, discount_paise,
+                            shipping_paise, shipping_discount_paise, cod_fee_paise, taxable_paise,
+                            cgst_paise, sgst_paise, utgst_paise, igst_paise, tax_paise, grand_total_paise,
+                            snapshot, issued_by, issued_at, pdf_status, version, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :oid, NULL, 'CREDIT_NOTE', 'CREDIT_NOTE', :origInvId,
+                            '2026', 'CN-2026-00001', 'INR', 1000, 0, 0, 0, 0, 1000,
+                            0, 0, 0, 0, 0, 1000,
+                            '{}'::jsonb, 'rls-seed', now(), 'PENDING', 1, now(), now()
+                        )
+                        """)
+                .param("id", rlsCreditNoteId)
+                .param("tid", tenantId)
+                .param("oid", orderId)
+                .param("origInvId", invoiceId)
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.refund_credit_note_links (
+                            id, tenant_id, refund_id, order_id, original_invoice_id, credit_note_id,
+                            operation_key, allocated_subtotal_paise, allocated_discount_paise,
+                            allocated_shipping_paise, allocated_shipping_discount_paise,
+                            allocated_cod_fee_paise, allocated_taxable_paise, allocated_tax_paise,
+                            allocated_total_paise, created_at
+                        ) VALUES (
+                            :id, :tid, :refId, :oid, :origInvId, :cnId,
+                            :opKey, 1000, 0, 0, 0, 0, 1000, 0, 1000, now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("refId", seededRefundIds.get(tenantId))
+                .param("oid", orderId)
+                .param("origInvId", invoiceId)
+                .param("cnId", rlsCreditNoteId)
+                .param("opKey", "rls-cn-seed-" + prefix)
+                .update();
         insertSeededShippingConnection(tenantId, shipmentId);
         insertSeededReturnRows(tenantId, prefix, orderId, orderItemId, shipmentId, locationId);
     }
@@ -1857,6 +1901,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     PAYMENT_TRANSACTIONS,
                     REFUNDS,
                     REFUND_ITEMS,
+                    REFUND_CREDIT_NOTE_LINKS,
                     COD_COLLECTIONS ->
                 buildPaymentSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             default -> buildCoreSyntheticSql(table, s, targetTenantId, rowId);
@@ -1924,6 +1969,16 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "component_type, quantity, amount_paise, created_at) "
                         + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededRefundIds.get(loomId)
                         + "', '" + seededOrderIds.get(loomId) + "', NULL, 'SHIPPING', 0, 500, now())";
+            case REFUND_CREDIT_NOTE_LINKS ->
+                "INSERT INTO public.refund_credit_note_links (id, tenant_id, refund_id, order_id, "
+                        + "original_invoice_id, credit_note_id, operation_key, allocated_subtotal_paise, "
+                        + "allocated_discount_paise, allocated_shipping_paise, allocated_shipping_discount_paise, "
+                        + "allocated_cod_fee_paise, allocated_taxable_paise, allocated_tax_paise, "
+                        + "allocated_total_paise, created_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededRefundIds.get(loomId)
+                        + "', '" + seededOrderIds.get(loomId) + "', '" + seededUnusedInvoiceIds.get(loomId)
+                        + "', '" + seededUnusedInvoiceIds.get(loomId) + "', 'synth-cn-"
+                        + rowId.toString().substring(0, 8) + "', 500, 0, 0, 0, 0, 500, 0, 500, now())";
             default -> throw new IllegalStateException("Unexpected payment table: " + table);
         };
     }
@@ -2376,8 +2431,13 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     RETURN_EVIDENCE,
                     RETURN_RESOLUTION_OBLIGATIONS,
                     EXCHANGES -> buildReturnCrossTenantFkSql(table, loomId, kitId, rowId);
-            case PAYMENT_ATTEMPTS, WEBHOOK_EVENTS, PAYMENT_TRANSACTIONS, REFUNDS, REFUND_ITEMS, COD_COLLECTIONS ->
-                buildPaymentCrossTenantFkSql(table, loomId, kitId, rowId);
+            case PAYMENT_ATTEMPTS,
+                    WEBHOOK_EVENTS,
+                    PAYMENT_TRANSACTIONS,
+                    REFUNDS,
+                    REFUND_ITEMS,
+                    REFUND_CREDIT_NOTE_LINKS,
+                    COD_COLLECTIONS -> buildPaymentCrossTenantFkSql(table, loomId, kitId, rowId);
             default -> buildCatalogAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
         };
         execSql(conn, sql);
@@ -2434,6 +2494,16 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "component_type, quantity, amount_paise, created_at) "
                         + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededRefundIds.get(kitId)
                         + "', '" + seededOrderIds.get(kitId) + "', NULL, 'SHIPPING', 0, 500, now())";
+            case REFUND_CREDIT_NOTE_LINKS ->
+                "INSERT INTO public.refund_credit_note_links (id, tenant_id, refund_id, order_id, "
+                        + "original_invoice_id, credit_note_id, operation_key, allocated_subtotal_paise, "
+                        + "allocated_discount_paise, allocated_shipping_paise, allocated_shipping_discount_paise, "
+                        + "allocated_cod_fee_paise, allocated_taxable_paise, allocated_tax_paise, "
+                        + "allocated_total_paise, created_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededRefundIds.get(kitId)
+                        + "', '" + seededOrderIds.get(kitId) + "', '" + seededUnusedInvoiceIds.get(kitId)
+                        + "', '" + seededUnusedInvoiceIds.get(kitId) + "', 'fk-cn-"
+                        + rowId.toString().substring(0, 8) + "', 500, 0, 0, 0, 0, 500, 0, 500, now())";
             default -> throw new IllegalStateException("Unexpected payment FK table: " + table);
         };
     }

@@ -1,5 +1,7 @@
 package com.commerceos.orders.api.web;
 
+import com.commerceos.orders.application.OrderCreditNoteDtos.OrderCreditNoteListResponse;
+import com.commerceos.orders.application.OrderCreditNoteService;
 import com.commerceos.orders.application.OrderInvoiceDtos.OrderInvoiceListResponse;
 import com.commerceos.orders.application.OrderInvoiceDtos.OrderInvoiceResponse;
 import com.commerceos.orders.application.OrderInvoiceService;
@@ -33,9 +35,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class MerchantInvoiceController {
 
     private final OrderInvoiceService invoiceService;
+    private final OrderCreditNoteService creditNoteService;
 
-    public MerchantInvoiceController(OrderInvoiceService invoiceService) {
+    public MerchantInvoiceController(OrderInvoiceService invoiceService, OrderCreditNoteService creditNoteService) {
         this.invoiceService = Objects.requireNonNull(invoiceService, "invoiceService must not be null");
+        this.creditNoteService = Objects.requireNonNull(creditNoteService, "creditNoteService must not be null");
     }
 
     @GetMapping("/orders/{orderId}/invoice")
@@ -73,6 +77,32 @@ public class MerchantInvoiceController {
             @PathVariable UUID invoiceId) {
         UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
         OrderInvoiceResponse response = invoiceService.getMerchantInvoiceById(actor, activeTenantId, invoiceId);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
+    }
+
+    @GetMapping("/orders/{orderId}/credit-notes")
+    @Operation(summary = "List reconciled credit notes, original invoice balances, and signed PDFs for an order")
+    public ResponseEntity<OrderCreditNoteListResponse> listOrderCreditNotes(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @Parameter(in = ParameterIn.HEADER, name = "X-Tenant-Id", required = true) @RequestHeader("X-Tenant-Id")
+                    UUID tenantId,
+            @PathVariable UUID orderId) {
+        UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
+        OrderCreditNoteListResponse response =
+                creditNoteService.listMerchantOrderCreditNotes(actor, activeTenantId, orderId);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
+    }
+
+    @GetMapping("/credit-notes/{creditNoteId}")
+    @Operation(summary = "Retrieve an immutable credit note by ID with fresh private signed PDF URL")
+    public ResponseEntity<OrderInvoiceResponse> getCreditNoteById(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @Parameter(in = ParameterIn.HEADER, name = "X-Tenant-Id", required = true) @RequestHeader("X-Tenant-Id")
+                    UUID tenantId,
+            @PathVariable UUID creditNoteId) {
+        UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
+        OrderInvoiceResponse response =
+                creditNoteService.getMerchantCreditNoteById(actor, activeTenantId, creditNoteId);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
     }
 }

@@ -5,6 +5,7 @@ import com.commerceos.orders.domain.InvoiceDocumentKind;
 import com.commerceos.orders.domain.InvoiceItem;
 import com.commerceos.orders.domain.InvoicePdfStatus;
 import com.commerceos.orders.domain.InvoiceType;
+import com.commerceos.orders.domain.RefundCreditNoteLink;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -180,9 +181,49 @@ public class InvoiceJdbcRepository {
         return jdbcClient
                 .sql("SELECT " + INVOICE_COLUMNS
                         + " FROM public.invoices WHERE tenant_id = :tenantId AND order_id = :orderId"
+                        + " AND type = 'INVOICE'"
                         + " ORDER BY issued_at ASC, invoice_number ASC, id ASC")
                 .param("tenantId", tenantId)
                 .param("orderId", orderId)
+                .query(this::mapInvoice)
+                .list();
+    }
+
+    public List<Invoice> lockOriginalInvoicesByOrderIdForUpdate(UUID tenantId, UUID orderId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + INVOICE_COLUMNS
+                        + " FROM public.invoices WHERE tenant_id = :tenantId AND order_id = :orderId"
+                        + " AND type = 'INVOICE'"
+                        + " ORDER BY issued_at ASC, invoice_number ASC, id ASC FOR UPDATE")
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .query(this::mapInvoice)
+                .list();
+    }
+
+    public List<Invoice> findCreditNotesByOrderId(UUID tenantId, UUID orderId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + INVOICE_COLUMNS
+                        + " FROM public.invoices WHERE tenant_id = :tenantId AND order_id = :orderId"
+                        + " AND type = 'CREDIT_NOTE'"
+                        + " ORDER BY issued_at ASC, invoice_number ASC, id ASC")
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .query(this::mapInvoice)
+                .list();
+    }
+
+    public List<Invoice> findCreditNotesByOriginalInvoiceId(UUID tenantId, UUID originalInvoiceId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + INVOICE_COLUMNS
+                        + " FROM public.invoices WHERE tenant_id = :tenantId"
+                        + " AND original_invoice_id = :originalInvoiceId AND type = 'CREDIT_NOTE'"
+                        + " ORDER BY issued_at ASC, invoice_number ASC, id ASC")
+                .param("tenantId", tenantId)
+                .param("originalInvoiceId", originalInvoiceId)
                 .query(this::mapInvoice)
                 .list();
     }
@@ -202,12 +243,117 @@ public class InvoiceJdbcRepository {
     public List<InvoiceItem> findItemsByOrderId(UUID tenantId, UUID orderId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient
-                .sql("SELECT " + INVOICE_ITEM_COLUMNS
-                        + " FROM public.invoice_items WHERE tenant_id = :tenantId AND order_id = :orderId"
-                        + " ORDER BY created_at ASC, id ASC")
+                .sql("""
+                        SELECT ii.id, ii.tenant_id, ii.invoice_id, ii.order_id, ii.order_item_id, ii.quantity,
+                               ii.sku_snapshot, ii.title_snapshot, ii.hsn_code, ii.tax_class, ii.gst_rate_bps,
+                               ii.subtotal_paise, ii.discount_paise, ii.taxable_paise, ii.cgst_paise, ii.sgst_paise,
+                               ii.utgst_paise, ii.igst_paise, ii.tax_paise, ii.line_total_paise, ii.created_at
+                        FROM public.invoice_items ii
+                        JOIN public.invoices inv ON inv.tenant_id = ii.tenant_id AND inv.id = ii.invoice_id
+                        WHERE ii.tenant_id = :tenantId
+                          AND ii.order_id = :orderId
+                          AND inv.type = 'INVOICE'
+                        ORDER BY ii.created_at ASC, ii.id ASC
+                        """)
                 .param("tenantId", tenantId)
                 .param("orderId", orderId)
                 .query(this::mapInvoiceItem)
+                .list();
+    }
+
+    public List<InvoiceItem> findCreditNoteItemsByOriginalInvoiceId(UUID tenantId, UUID originalInvoiceId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT ii.id, ii.tenant_id, ii.invoice_id, ii.order_id, ii.order_item_id, ii.quantity,
+                               ii.sku_snapshot, ii.title_snapshot, ii.hsn_code, ii.tax_class, ii.gst_rate_bps,
+                               ii.subtotal_paise, ii.discount_paise, ii.taxable_paise, ii.cgst_paise, ii.sgst_paise,
+                               ii.utgst_paise, ii.igst_paise, ii.tax_paise, ii.line_total_paise, ii.created_at
+                        FROM public.invoice_items ii
+                        JOIN public.invoices inv ON inv.tenant_id = ii.tenant_id AND inv.id = ii.invoice_id
+                        WHERE ii.tenant_id = :tenantId
+                          AND inv.original_invoice_id = :originalInvoiceId
+                          AND inv.type = 'CREDIT_NOTE'
+                        ORDER BY ii.created_at ASC, ii.id ASC
+                        """)
+                .param("tenantId", tenantId)
+                .param("originalInvoiceId", originalInvoiceId)
+                .query(this::mapInvoiceItem)
+                .list();
+    }
+
+    public void insertCreditNoteLink(RefundCreditNoteLink link) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(link.tenantId());
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.refund_credit_note_links (
+                            id, tenant_id, refund_id, order_id, original_invoice_id, credit_note_id,
+                            operation_key, allocated_subtotal_paise, allocated_discount_paise,
+                            allocated_shipping_paise, allocated_shipping_discount_paise,
+                            allocated_cod_fee_paise, allocated_taxable_paise, allocated_tax_paise,
+                            allocated_total_paise, created_at
+                        ) VALUES (
+                            :id, :tenantId, :refundId, :orderId, :originalInvoiceId, :creditNoteId,
+                            :operationKey, :subtotal, :discount,
+                            :shipping, :shippingDiscount,
+                            :codFee, :taxable, :tax,
+                            :total, :createdAt
+                        )
+                        """)
+                .param("id", link.id())
+                .param("tenantId", link.tenantId())
+                .param("refundId", link.refundId())
+                .param("orderId", link.orderId())
+                .param("originalInvoiceId", link.originalInvoiceId())
+                .param("creditNoteId", link.creditNoteId())
+                .param("operationKey", link.operationKey())
+                .param("subtotal", link.allocatedSubtotalPaise())
+                .param("discount", link.allocatedDiscountPaise())
+                .param("shipping", link.allocatedShippingPaise())
+                .param("shippingDiscount", link.allocatedShippingDiscountPaise())
+                .param("codFee", link.allocatedCodFeePaise())
+                .param("taxable", link.allocatedTaxablePaise())
+                .param("tax", link.allocatedTaxPaise())
+                .param("total", link.allocatedTotalPaise())
+                .param("createdAt", utc(link.createdAt()))
+                .update();
+    }
+
+    public List<RefundCreditNoteLink> findCreditNoteLinksByRefundId(UUID tenantId, UUID refundId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, refund_id, order_id, original_invoice_id, credit_note_id,
+                               operation_key, allocated_subtotal_paise, allocated_discount_paise,
+                               allocated_shipping_paise, allocated_shipping_discount_paise,
+                               allocated_cod_fee_paise, allocated_taxable_paise, allocated_tax_paise,
+                               allocated_total_paise, created_at
+                        FROM public.refund_credit_note_links
+                        WHERE tenant_id = :tenantId AND refund_id = :refundId
+                        ORDER BY created_at ASC, id ASC
+                        """)
+                .param("tenantId", tenantId)
+                .param("refundId", refundId)
+                .query(this::mapCreditNoteLink)
+                .list();
+    }
+
+    public List<RefundCreditNoteLink> findCreditNoteLinksByOrderId(UUID tenantId, UUID orderId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, refund_id, order_id, original_invoice_id, credit_note_id,
+                               operation_key, allocated_subtotal_paise, allocated_discount_paise,
+                               allocated_shipping_paise, allocated_shipping_discount_paise,
+                               allocated_cod_fee_paise, allocated_taxable_paise, allocated_tax_paise,
+                               allocated_total_paise, created_at
+                        FROM public.refund_credit_note_links
+                        WHERE tenant_id = :tenantId AND order_id = :orderId
+                        ORDER BY created_at ASC, id ASC
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .query(this::mapCreditNoteLink)
                 .list();
     }
 
@@ -328,6 +474,26 @@ public class InvoiceJdbcRepository {
                 rs.getLong("igst_paise"),
                 rs.getLong("tax_paise"),
                 rs.getLong("line_total_paise"),
+                toInstant(rs.getObject("created_at", OffsetDateTime.class)));
+    }
+
+    private RefundCreditNoteLink mapCreditNoteLink(ResultSet rs, int rowNum) throws SQLException {
+        return new RefundCreditNoteLink(
+                rs.getObject("id", UUID.class),
+                rs.getObject("tenant_id", UUID.class),
+                rs.getObject("refund_id", UUID.class),
+                rs.getObject("order_id", UUID.class),
+                rs.getObject("original_invoice_id", UUID.class),
+                rs.getObject("credit_note_id", UUID.class),
+                rs.getString("operation_key"),
+                rs.getLong("allocated_subtotal_paise"),
+                rs.getLong("allocated_discount_paise"),
+                rs.getLong("allocated_shipping_paise"),
+                rs.getLong("allocated_shipping_discount_paise"),
+                rs.getLong("allocated_cod_fee_paise"),
+                rs.getLong("allocated_taxable_paise"),
+                rs.getLong("allocated_tax_paise"),
+                rs.getLong("allocated_total_paise"),
                 toInstant(rs.getObject("created_at", OffsetDateTime.class)));
     }
 

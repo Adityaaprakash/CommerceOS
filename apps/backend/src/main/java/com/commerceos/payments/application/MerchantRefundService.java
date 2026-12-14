@@ -1,5 +1,8 @@
 package com.commerceos.payments.application;
 
+import com.commerceos.orders.application.OrderCreditNoteDtos.RefundCreditNoteReconciliationResponse;
+import com.commerceos.orders.application.OrderCreditNotePort;
+import com.commerceos.orders.application.OrderCreditNotePort.IssuedCreditNotes;
 import com.commerceos.orders.application.OrderRefundPort;
 import com.commerceos.orders.application.OrderRefundPort.ItemEntitlementReservation;
 import com.commerceos.orders.application.OrderRefundPort.OrderRefundContext;
@@ -33,6 +36,7 @@ import com.commerceos.payments.domain.RefundChannel;
 import com.commerceos.payments.domain.RefundExecutionStage;
 import com.commerceos.payments.domain.RefundItem;
 import com.commerceos.payments.domain.RefundItemComponentType;
+import com.commerceos.payments.domain.RefundOutcomeUncertainty;
 import com.commerceos.payments.domain.RefundRecord;
 import com.commerceos.payments.domain.RefundSourceType;
 import com.commerceos.payments.domain.RefundStatus;
@@ -72,6 +76,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
@@ -105,6 +110,7 @@ public class MerchantRefundService {
     private final MerchantAuthorizationGuard authorizationGuard;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final OrderRefundPort orderRefundPort;
+    private final OrderCreditNotePort orderCreditNotePort;
     private final PaymentTransactionJdbcRepository transactionRepository;
     private final CodCollectionJdbcRepository codCollectionRepository;
     private final RefundRecordJdbcRepository refundRepository;
@@ -119,6 +125,7 @@ public class MerchantRefundService {
             MerchantAuthorizationGuard authorizationGuard,
             TenantTransactionExecutor tenantTxExecutor,
             OrderRefundPort orderRefundPort,
+            OrderCreditNotePort orderCreditNotePort,
             PaymentTransactionJdbcRepository transactionRepository,
             CodCollectionJdbcRepository codCollectionRepository,
             RefundRecordJdbcRepository refundRepository,
@@ -131,6 +138,7 @@ public class MerchantRefundService {
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.orderRefundPort = Objects.requireNonNull(orderRefundPort, "orderRefundPort must not be null");
+        this.orderCreditNotePort = Objects.requireNonNull(orderCreditNotePort, "orderCreditNotePort must not be null");
         this.transactionRepository =
                 Objects.requireNonNull(transactionRepository, "transactionRepository must not be null");
         this.codCollectionRepository =
@@ -179,7 +187,7 @@ public class MerchantRefundService {
                 }
                 assertReplayMatches(existingByKey, orderId, funding, channel, requestHash);
                 List<RefundItem> items = refundItemRepository.findByRefundId(tenantId, existingByKey.id());
-                return new TxReservationResult(false, existingByKey, items);
+                return new TxReservationResult(false, existingByKey, items, List.of());
             }
             if (input.cancellationRequestId() != null) {
                 refundRepository
@@ -237,8 +245,11 @@ public class MerchantRefundService {
             }
             List<RefundItem> savedItems = refundItemRepository.findByRefundId(
                     tenantId, outcome.refund().id());
-            return new TxReservationResult(outcome.created(), outcome.refund(), savedItems);
+            List<UUID> issuedCreditNoteIds =
+                    issueImmediateCreditNotesInTx(actor, outcome.refund(), savedItems, ctx.dbNow());
+            return new TxReservationResult(outcome.created(), outcome.refund(), savedItems, issuedCreditNoteIds);
         });
+        orderCreditNotePort.ensureCreditNotePdfsReady(tenantId, committed.issuedCreditNoteIds());
 
         RefundRecord finalRecord = committed.refund();
         if (finalRecord.refundChannel() == RefundChannel.GATEWAY
@@ -345,6 +356,66 @@ public class MerchantRefundService {
             List<RefundItem> items = refundItemRepository.findByRefundId(tenantId, refundId);
             return MerchantRefundDetailResponse.fromDomain(record, items, false);
         });
+    }
+
+    public RefundCreditNoteReconciliationResponse reconcileRefundCreditNotes(
+            AuthenticatedActor actor, UUID tenantId, UUID refundId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(refundId, "refundId must not be null");
+        authorizationGuard.requirePermission(actor, tenantId, WorkspacePermission.REFUND_INITIATE);
+
+        record ReconcileResult(UUID orderId, long amountPaise, List<UUID> creditNoteIds, boolean idempotentReplay) {}
+        ReconcileResult result = tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+            authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
+                    tenantId, actor.userId(), WorkspacePermission.REFUND_INITIATE);
+            RefundRecord current = refundRepository
+                    .findById(tenantId, refundId)
+                    .orElseThrow(() -> CommerceOsException.notFound("Refund record was not found."));
+            if (current.status() != RefundStatus.SUCCEEDED
+                    || current.outcomeUncertainty() != RefundOutcomeUncertainty.NONE) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.INVALID_TRANSITION,
+                        "Credit notes can only be issued for SUCCEEDED refunds without outcome uncertainty.");
+            }
+            OrderRefundContext ctx = orderRefundPort.lockOrderRefundContext(tenantId, current.orderId());
+            List<RefundItem> items = refundItemRepository.findByRefundId(tenantId, refundId);
+            IssuedCreditNotes issued =
+                    orderCreditNotePort.issueCreditNotesForRefundInTx(RefundOutcomeProcessor.buildCreditNoteCommand(
+                            current,
+                            items,
+                            ActorType.MERCHANT_USER,
+                            "merchant:" + actor.userId(),
+                            MDC.get("correlationId"),
+                            ctx.dbNow()));
+            return new ReconcileResult(
+                    current.orderId(), current.amountPaise(), issued.creditNoteIds(), !issued.newlyCreated());
+        });
+
+        orderCreditNotePort.ensureCreditNotePdfsReady(tenantId, result.creditNoteIds());
+        return orderCreditNotePort.buildRefundCreditNoteReconciliation(
+                tenantId,
+                result.orderId(),
+                refundId,
+                result.amountPaise(),
+                result.idempotentReplay(),
+                ActorType.MERCHANT_USER,
+                "merchant:" + actor.userId());
+    }
+
+    private List<UUID> issueImmediateCreditNotesInTx(
+            AuthenticatedActor actor, RefundRecord refund, List<RefundItem> savedItems, Instant dbNow) {
+        if (refund.status() != RefundStatus.SUCCEEDED || refund.outcomeUncertainty() != RefundOutcomeUncertainty.NONE) {
+            return List.of();
+        }
+        IssuedCreditNotes issued =
+                orderCreditNotePort.issueCreditNotesForRefundInTx(RefundOutcomeProcessor.buildCreditNoteCommand(
+                        refund,
+                        savedItems,
+                        ActorType.MERCHANT_USER,
+                        "merchant:" + actor.userId(),
+                        MDC.get("correlationId"),
+                        dbNow));
+        return issued.creditNoteIds();
     }
 
     private ResolvedPlan resolveRefundPlan(UUID tenantId, OrderRefundContext ctx, ValidatedInput input) {
@@ -971,7 +1042,8 @@ public class MerchantRefundService {
 
     private record FundingTarget(UUID paymentTransactionId, UUID codCollectionId) {}
 
-    private record TxReservationResult(boolean created, RefundRecord refund, List<RefundItem> items) {}
+    private record TxReservationResult(
+            boolean created, RefundRecord refund, List<RefundItem> items, List<UUID> issuedCreditNoteIds) {}
 
     private record ResolvedPlan(
             RefundSourceType sourceType,

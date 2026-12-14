@@ -153,7 +153,7 @@ public class OrderInvoiceService {
         return listAuthorizedOrderInvoices(tenantId, orderId, ActorType.SHOPPER, customerId.toString());
     }
 
-    private UUID requireOwnedShopperCustomerId(AuthenticatedActor actor, UUID tenantId, UUID orderId) {
+    public UUID requireOwnedShopperCustomerId(AuthenticatedActor actor, UUID tenantId, UUID orderId) {
         if (actor == null
                 || actor.audience() != AuthAudience.SHOPPER
                 || actor.authState() != AuthSessionState.AUTHENTICATED
@@ -285,6 +285,11 @@ public class OrderInvoiceService {
         } catch (RuntimeException ignored) {
             // Preserve original availability error.
         }
+    }
+
+    public OrderInvoiceResponse toSignedDocumentResponse(
+            UUID tenantId, Invoice document, ActorType actorType, String actorId, boolean recordAccessAudit) {
+        return buildSignedResponse(tenantId, document, actorType, actorId, recordAccessAudit);
     }
 
     private OrderInvoiceResponse buildSignedResponse(

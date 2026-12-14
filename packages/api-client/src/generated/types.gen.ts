@@ -1759,6 +1759,17 @@ export type MultiValueMapStringString = {
   [key: string]: Array<string> | boolean | undefined;
 };
 
+export type OrderCreditNoteListResponse = {
+  creditNotes?: Array<OrderInvoiceResponse>;
+  invoiceBalances?: Array<OriginalInvoiceBalanceSummary>;
+  orderDisplayNumber?: string;
+  orderId?: string;
+  refundLinks?: Array<RefundCreditNoteLinkSummary>;
+  remainingCreditablePaise?: number;
+  totalCreditedPaise?: number;
+  totalInvoicedPaise?: number;
+};
+
 /**
  * Line-item GST and commercial breakdown inside an invoice
  */
@@ -1961,6 +1972,15 @@ export type OrderSummaryLineView = {
   title?: string;
   unitPricePaise?: number;
   variantId?: string;
+};
+
+export type OriginalInvoiceBalanceSummary = {
+  invoiceId?: string;
+  invoiceNumber?: string;
+  originalGrandTotalPaise?: number;
+  remainingCreditablePaise?: number;
+  shipmentId?: string;
+  totalCreditedPaise?: number;
 };
 
 /**
@@ -2527,6 +2547,31 @@ export type RecordShipmentRtoRequest = {
 export type RecoveryCodesResponse = {
   csrfToken?: string;
   recoveryCodes?: Array<string>;
+};
+
+export type RefundCreditNoteLinkSummary = {
+  amountPaise?: number;
+  createdAt?: string;
+  creditNoteId?: string;
+  creditNoteNumber?: string;
+  currency?: string;
+  id?: string;
+  originalInvoiceId?: string;
+  originalInvoiceNumber?: string;
+  refundId?: string;
+};
+
+export type RefundCreditNoteReconciliationResponse = {
+  creditNotes?: Array<OrderInvoiceResponse>;
+  currency?: string;
+  idempotentReplay?: boolean;
+  orderDisplayNumber?: string;
+  orderId?: string;
+  refundAmountPaise?: number;
+  refundId?: string;
+  refundLinks?: Array<RefundCreditNoteLinkSummary>;
+  totalCreditedPaise?: number;
+  unallocatedPreDispatchAmountPaise?: number;
 };
 
 /**
@@ -3634,6 +3679,25 @@ export type RequestCancellationResponses = {
 
 export type RequestCancellationResponse =
   RequestCancellationResponses[keyof RequestCancellationResponses];
+
+export type ListShopperOrderCreditNotesData = {
+  body?: never;
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/orders/{orderId}/credit-notes";
+};
+
+export type ListShopperOrderCreditNotesResponses = {
+  /**
+   * OK
+   */
+  200: OrderCreditNoteListResponse;
+};
+
+export type ListShopperOrderCreditNotesResponse =
+  ListShopperOrderCreditNotesResponses[keyof ListShopperOrderCreditNotesResponses];
 
 export type GetShopperOrderInvoiceData = {
   body?: never;
@@ -5025,6 +5089,28 @@ export type UpdateCouponResponses = {
 
 export type UpdateCouponResponse = UpdateCouponResponses[keyof UpdateCouponResponses];
 
+export type GetCreditNoteByIdData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    creditNoteId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/credit-notes/{creditNoteId}";
+};
+
+export type GetCreditNoteByIdResponses = {
+  /**
+   * OK
+   */
+  200: OrderInvoiceResponse;
+};
+
+export type GetCreditNoteByIdResponse =
+  GetCreditNoteByIdResponses[keyof GetCreditNoteByIdResponses];
+
 export type ListCustomersData = {
   body?: never;
   headers: {
@@ -5681,6 +5767,28 @@ export type ReconcileSettlementResponses = {
 export type ReconcileSettlementResponse =
   ReconcileSettlementResponses[keyof ReconcileSettlementResponses];
 
+export type ListOrderCreditNotesData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/orders/{orderId}/credit-notes";
+};
+
+export type ListOrderCreditNotesResponses = {
+  /**
+   * OK
+   */
+  200: OrderCreditNoteListResponse;
+};
+
+export type ListOrderCreditNotesResponse =
+  ListOrderCreditNotesResponses[keyof ListOrderCreditNotesResponses];
+
 export type GetOrderInvoiceData = {
   body?: never;
   headers: {
@@ -6320,6 +6428,28 @@ export type GetRefundDetailResponses = {
 };
 
 export type GetRefundDetailResponse = GetRefundDetailResponses[keyof GetRefundDetailResponses];
+
+export type ReconcileRefundCreditNotesData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    refundId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/refunds/{refundId}/credit-notes";
+};
+
+export type ReconcileRefundCreditNotesResponses = {
+  /**
+   * OK
+   */
+  200: RefundCreditNoteReconciliationResponse;
+};
+
+export type ReconcileRefundCreditNotesResponse =
+  ReconcileRefundCreditNotesResponses[keyof ReconcileRefundCreditNotesResponses];
 
 export type ExecutePendingGatewayRefundData = {
   body?: never;

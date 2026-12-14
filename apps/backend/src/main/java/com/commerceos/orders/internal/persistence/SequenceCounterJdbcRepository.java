@@ -59,13 +59,26 @@ public class SequenceCounterJdbcRepository {
     }
 
     public InvoiceNumber nextInvoiceNumber(UUID tenantId, String fiscalSeries, Instant now) {
+        return InvoiceNumber.formatInvoice(
+                fiscalSeries.trim().toUpperCase(java.util.Locale.ROOT),
+                allocateSeriesNumber(tenantId, OrderSequenceType.INVOICE, fiscalSeries, now));
+    }
+
+    public InvoiceNumber nextCreditNoteNumber(UUID tenantId, String fiscalSeries, Instant now) {
+        return InvoiceNumber.formatCreditNote(
+                fiscalSeries.trim().toUpperCase(java.util.Locale.ROOT),
+                allocateSeriesNumber(tenantId, OrderSequenceType.CREDIT_NOTE, fiscalSeries, now));
+    }
+
+    private long allocateSeriesNumber(UUID tenantId, OrderSequenceType seriesType, String fiscalSeries, Instant now) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(seriesType, "seriesType must not be null");
         Objects.requireNonNull(fiscalSeries, "fiscalSeries must not be null");
         Objects.requireNonNull(now, "now must not be null");
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         String series = fiscalSeries.trim().toUpperCase(java.util.Locale.ROOT);
         OffsetDateTime utcNow = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
-        long allocated = jdbcClient
+        return jdbcClient
                 .sql("""
                         INSERT INTO public.sequence_counters (
                             id, tenant_id, series_type, fiscal_series, next_number, created_at, updated_at
@@ -80,13 +93,12 @@ public class SequenceCounterJdbcRepository {
                         """)
                 .param("id", UUID.randomUUID())
                 .param("tenantId", tenantId)
-                .param("seriesType", OrderSequenceType.INVOICE.name())
+                .param("seriesType", seriesType.name())
                 .param("fiscalSeries", series)
                 .param("createdAt", utcNow)
                 .param("updatedAt", utcNow)
                 .query(Long.class)
                 .single();
-        return InvoiceNumber.formatInvoice(series, allocated);
     }
 
     public Optional<Long> findNextNumber(UUID tenantId, OrderSequenceType seriesType, String fiscalSeries) {

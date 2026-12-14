@@ -1,5 +1,7 @@
 package com.commerceos.orders.api.web;
 
+import com.commerceos.orders.application.OrderCreditNoteDtos.OrderCreditNoteListResponse;
+import com.commerceos.orders.application.OrderCreditNoteService;
 import com.commerceos.orders.application.OrderInvoiceDtos.OrderInvoiceListResponse;
 import com.commerceos.orders.application.OrderInvoiceDtos.OrderInvoiceResponse;
 import com.commerceos.orders.application.OrderInvoiceService;
@@ -30,9 +32,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AccountOrderInvoiceController {
 
     private final OrderInvoiceService invoiceService;
+    private final OrderCreditNoteService creditNoteService;
 
-    public AccountOrderInvoiceController(OrderInvoiceService invoiceService) {
+    public AccountOrderInvoiceController(OrderInvoiceService invoiceService, OrderCreditNoteService creditNoteService) {
         this.invoiceService = Objects.requireNonNull(invoiceService, "invoiceService must not be null");
+        this.creditNoteService = Objects.requireNonNull(creditNoteService, "creditNoteService must not be null");
     }
 
     @GetMapping("/{orderId}/invoice")
@@ -52,6 +56,15 @@ public class AccountOrderInvoiceController {
             @AuthenticationPrincipal AuthenticatedActor actor, @PathVariable UUID orderId) {
         UUID tenantId = TenantContextHolder.requireCurrentTenantId();
         OrderInvoiceListResponse response = invoiceService.listShopperOrderInvoices(actor, tenantId, orderId);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
+    }
+
+    @GetMapping("/{orderId}/credit-notes")
+    @Operation(summary = "List reconciled credit notes and signed PDF download URLs for a customer-owned order")
+    public ResponseEntity<OrderCreditNoteListResponse> listShopperOrderCreditNotes(
+            @AuthenticationPrincipal AuthenticatedActor actor, @PathVariable UUID orderId) {
+        UUID tenantId = TenantContextHolder.requireCurrentTenantId();
+        OrderCreditNoteListResponse response = creditNoteService.listShopperOrderCreditNotes(actor, tenantId, orderId);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
     }
 }

@@ -27,7 +27,9 @@ public class OrderSecurityConfigurer {
                         "/api/v1/merchant/exchanges",
                         "/api/v1/merchant/exchanges/**",
                         "/api/v1/merchant/invoices",
-                        "/api/v1/merchant/invoices/**")
+                        "/api/v1/merchant/invoices/**",
+                        "/api/v1/merchant/credit-notes",
+                        "/api/v1/merchant/credit-notes/**")
                 .hasRole("MERCHANT"));
     }
 }

@@ -43,6 +43,14 @@ public record InvoiceNumber(String value) {
         return new InvoiceNumber(String.format(Locale.ROOT, "INV-%s-%05d", normalizedSeries, sequenceValue));
     }
 
+    public static InvoiceNumber formatCreditNote(String fiscalSeries, long sequenceValue) {
+        String normalizedSeries = validateSeries(fiscalSeries);
+        if (sequenceValue < 1L) {
+            throw new IllegalArgumentException("sequenceValue must be >= 1");
+        }
+        return new InvoiceNumber(String.format(Locale.ROOT, "CN-%s-%05d", normalizedSeries, sequenceValue));
+    }
+
     private static String validateSeries(String fiscalSeries) {
         Objects.requireNonNull(fiscalSeries, "fiscalSeries must not be null");
         String trimmed = fiscalSeries.trim().toUpperCase(Locale.ROOT);

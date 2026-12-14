@@ -360,7 +360,8 @@ class MerchantRefundAndCodRefundIntegrationTest {
                             .single())
                     .isEqualTo(ord.grandTotalPaise());
             assertThat(jdbcClient
-                            .sql("SELECT COUNT(*) FROM public.invoices WHERE tenant_id = :tid AND order_id = :oid")
+                            .sql("SELECT COUNT(*) FROM public.invoices "
+                                    + "WHERE tenant_id = :tid AND order_id = :oid AND type = 'INVOICE'")
                             .param("tid", tenantId)
                             .param("oid", ord.orderId())
                             .query(Long.class)

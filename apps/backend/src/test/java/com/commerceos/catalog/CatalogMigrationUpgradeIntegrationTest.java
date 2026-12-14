@@ -189,6 +189,8 @@ class CatalogMigrationUpgradeIntegrationTest {
         verifyPhase7CUpgradeV053(kitId);
         migrateV054();
         verifyPhase7CUpgradeV054(kitId);
+        migrateV055();
+        verifyPhase7CUpgradeV055(kitId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -1611,6 +1613,52 @@ class CatalogMigrationUpgradeIntegrationTest {
             assertThat(countRows(appConn, "SELECT count(*) FROM public.refund_items"))
                     .isZero();
             assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.refund_items"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+        }
+    }
+
+    private void migrateV055() {
+        Flyway v055Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("055")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v055Flyway.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(v055Flyway.migrate().migrationsExecuted).isZero();
+        v055Flyway.validate();
+    }
+
+    private void verifyPhase7CUpgradeV055(UUID kitId) throws SQLException {
+        try (Connection suConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
+            int forcedRls = countRows(suConn, """
+                    SELECT count(*)
+                    FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public' AND c.relname = 'refund_credit_note_links'
+                      AND c.relrowsecurity AND c.relforcerowsecurity
+                    """);
+            assertThat(forcedRls).isEqualTo(1);
+
+            int fkCount = countRows(suConn, """
+                    SELECT count(*)
+                    FROM information_schema.table_constraints
+                    WHERE table_schema = 'public'
+                      AND table_name = 'refund_credit_note_links'
+                      AND constraint_type = 'FOREIGN KEY'
+                    """);
+            assertThat(fkCount).isGreaterThanOrEqualTo(5);
+        }
+
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+            setTenant(appConn, kitId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.refund_credit_note_links"))
+                    .isZero();
+            assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.refund_credit_note_links"))
                     .isInstanceOf(SQLException.class);
             appConn.rollback();
         }

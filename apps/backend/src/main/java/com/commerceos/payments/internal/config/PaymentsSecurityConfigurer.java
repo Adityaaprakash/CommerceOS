@@ -59,6 +59,7 @@ public class PaymentsSecurityConfigurer {
                                 HttpMethod.POST,
                                 "/api/v1/merchant/orders/*/refunds",
                                 "/api/v1/merchant/refunds/*/execute",
+                                "/api/v1/merchant/refunds/*/credit-notes",
                                 "/api/v1/merchant/orders/*/cod-collect",
                                 "/api/v1/merchant/orders/*/cod-reconcile")
                         .hasRole("MERCHANT")

@@ -1,5 +1,6 @@
 package com.commerceos.payments.api.web;
 
+import com.commerceos.orders.application.OrderCreditNoteDtos.RefundCreditNoteReconciliationResponse;
 import com.commerceos.payments.application.MerchantRefundDtos.InitiateOrderRefundRequest;
 import com.commerceos.payments.application.MerchantRefundDtos.MerchantRefundDetailResponse;
 import com.commerceos.payments.application.MerchantRefundDtos.OrderRefundSummaryResponse;
@@ -91,6 +92,19 @@ public class MerchantRefundController {
             @PathVariable UUID refundId) {
         UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
         MerchantRefundDetailResponse response = refundService.getRefundDetail(actor, activeTenantId, refundId);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
+    }
+
+    @PostMapping("/refunds/{refundId}/credit-notes")
+    @Operation(summary = "Idempotently issue and reconcile GST credit notes for a SUCCEEDED refund")
+    public ResponseEntity<RefundCreditNoteReconciliationResponse> reconcileRefundCreditNotes(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @Parameter(in = ParameterIn.HEADER, name = "X-Tenant-Id", required = true) @RequestHeader("X-Tenant-Id")
+                    UUID tenantId,
+            @PathVariable UUID refundId) {
+        UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
+        RefundCreditNoteReconciliationResponse response =
+                refundService.reconcileRefundCreditNotes(actor, activeTenantId, refundId);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
     }
 }

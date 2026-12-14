@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(52);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("054");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(53);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("055");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(54);
+        assertThat(fullMigrate.info().applied()).hasSize(55);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -226,6 +226,8 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .isEqualTo("V053__exchanges_and_replacement_orders.sql");
         assertThat(fullMigrate.info().applied()[53].getScript())
                 .isEqualTo("V054__refunds_extensions_and_refund_items.sql");
+        assertThat(fullMigrate.info().applied()[54].getScript())
+                .isEqualTo("V055__credit_notes_and_refund_reconciliation.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(

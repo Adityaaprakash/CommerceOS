@@ -4489,6 +4489,48 @@
         },
         "type": "object"
       },
+      "OrderCreditNoteListResponse": {
+        "properties": {
+          "creditNotes": {
+            "items": {
+              "$ref": "#/components/schemas/OrderInvoiceResponse"
+            },
+            "type": "array"
+          },
+          "invoiceBalances": {
+            "items": {
+              "$ref": "#/components/schemas/OriginalInvoiceBalanceSummary"
+            },
+            "type": "array"
+          },
+          "orderDisplayNumber": {
+            "type": "string"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "refundLinks": {
+            "items": {
+              "$ref": "#/components/schemas/RefundCreditNoteLinkSummary"
+            },
+            "type": "array"
+          },
+          "remainingCreditablePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalCreditedPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalInvoicedPaise": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "OrderInvoiceItemResponse": {
         "description": "Line-item GST and commercial breakdown inside an invoice",
         "properties": {
@@ -5092,6 +5134,34 @@
           "variantId": {
             "format": "uuid",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "OriginalInvoiceBalanceSummary": {
+        "properties": {
+          "invoiceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "originalGrandTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "remainingCreditablePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shipmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "totalCreditedPaise": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -6635,6 +6705,90 @@
               "type": "string"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RefundCreditNoteLinkSummary": {
+        "properties": {
+          "amountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "creditNoteId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "creditNoteNumber": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "originalInvoiceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "originalInvoiceNumber": {
+            "type": "string"
+          },
+          "refundId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RefundCreditNoteReconciliationResponse": {
+        "properties": {
+          "creditNotes": {
+            "items": {
+              "$ref": "#/components/schemas/OrderInvoiceResponse"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "orderDisplayNumber": {
+            "type": "string"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "refundAmountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "refundLinks": {
+            "items": {
+              "$ref": "#/components/schemas/RefundCreditNoteLinkSummary"
+            },
+            "type": "array"
+          },
+          "totalCreditedPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unallocatedPreDispatchAmountPaise": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -9275,6 +9429,36 @@
         },
         "summary": "Request cancellation; applies eligible pre-pack scope or queues merchant review after packing",
         "tags": ["Shopper Order Cancellations"]
+      }
+    },
+    "/api/v1/account/orders/{orderId}/credit-notes": {
+      "get": {
+        "operationId": "listShopperOrderCreditNotes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderCreditNoteListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List reconciled credit notes and signed PDF download URLs for a customer-owned order",
+        "tags": ["Shopper Order Invoices"]
       }
     },
     "/api/v1/account/orders/{orderId}/invoice": {
@@ -11990,6 +12174,45 @@
         "tags": ["Merchant Coupons"]
       }
     },
+    "/api/v1/merchant/credit-notes/{creditNoteId}": {
+      "get": {
+        "operationId": "getCreditNoteById",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "creditNoteId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderInvoiceResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve an immutable credit note by ID with fresh private signed PDF URL",
+        "tags": ["Merchant Invoices"]
+      }
+    },
     "/api/v1/merchant/customers": {
       "get": {
         "operationId": "listCustomers",
@@ -13380,6 +13603,45 @@
         "tags": ["Merchant COD Collections"]
       }
     },
+    "/api/v1/merchant/orders/{orderId}/credit-notes": {
+      "get": {
+        "operationId": "listOrderCreditNotes",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderCreditNoteListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List reconciled credit notes, original invoice balances, and signed PDFs for an order",
+        "tags": ["Merchant Invoices"]
+      }
+    },
     "/api/v1/merchant/orders/{orderId}/invoice": {
       "get": {
         "operationId": "getOrderInvoice",
@@ -14741,6 +15003,45 @@
           }
         },
         "summary": "Retrieve detailed sanitized state and line breakdown for a single refund",
+        "tags": ["Merchant Refunds"]
+      }
+    },
+    "/api/v1/merchant/refunds/{refundId}/credit-notes": {
+      "post": {
+        "operationId": "reconcileRefundCreditNotes",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "refundId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCreditNoteReconciliationResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Idempotently issue and reconcile GST credit notes for a SUCCEEDED refund",
         "tags": ["Merchant Refunds"]
       }
     },

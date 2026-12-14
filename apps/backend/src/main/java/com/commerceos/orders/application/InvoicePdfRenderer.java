@@ -79,16 +79,39 @@ public class InvoicePdfRenderer {
         String supplyType = snap.path("supplyType").asString("");
 
         writer.writeLine(invoice.documentKind().title(), 15f);
-        writer.writeLine(
-                "Invoice No: " + invoice.invoiceNumber() + "   |   Issued: " + formatInstant(invoice.issuedAt()), 9.5f);
-        writer.writeLine(
-                "Order: "
-                        + orderDisplayNumber
-                        + "   |   Shipment: "
-                        + invoice.shipmentId()
-                        + optionalSuffix(" (", carrier, ")")
-                        + optionalSuffix(" AWB ", trackingNumber, ""),
-                9f);
+        if (invoice.type() == com.commerceos.orders.domain.InvoiceType.CREDIT_NOTE) {
+            String origNo = snap.path("originalInvoiceNumber").asString("");
+            String refundRef = snap.path("refundId").asString("");
+            String reason = snap.path("reasonCode").asString("");
+            writer.writeLine(
+                    "Credit Note No: "
+                            + invoice.invoiceNumber()
+                            + "   |   Issued: "
+                            + formatInstant(invoice.issuedAt()),
+                    9.5f);
+            writer.writeLine(
+                    "Original Invoice: "
+                            + (origNo.isBlank() ? String.valueOf(invoice.originalInvoiceId()) : origNo)
+                            + "   |   Order: "
+                            + orderDisplayNumber
+                            + optionalSuffix("   |   Refund: ", refundRef, ""),
+                    9f);
+            if (!reason.isBlank()) {
+                writer.writeLine("Reason: " + reason, 8.5f);
+            }
+        } else {
+            writer.writeLine(
+                    "Invoice No: " + invoice.invoiceNumber() + "   |   Issued: " + formatInstant(invoice.issuedAt()),
+                    9.5f);
+            writer.writeLine(
+                    "Order: "
+                            + orderDisplayNumber
+                            + "   |   Shipment: "
+                            + invoice.shipmentId()
+                            + optionalSuffix(" (", carrier, ")")
+                            + optionalSuffix(" AWB ", trackingNumber, ""),
+                    9f);
+        }
         writer.advance(4f);
         writer.drawHorizontalRule();
         renderSellerAndPartyDetails(writer, seller, shipping, billing, placeOfSupply, supplyType);
