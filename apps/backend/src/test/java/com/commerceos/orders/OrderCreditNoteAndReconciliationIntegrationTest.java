@@ -275,7 +275,7 @@ class OrderCreditNoteAndReconciliationIntegrationTest {
                     .andExpect(status().isOk());
         }
         UUID returnReqId = createInspectedMultiSkuReturn(
-                store, owner, shopper, ord.orderId(), ord.itemAId(), 1, ord.itemBId(), 2, "ret-cn2");
+                store, owner, shopper, ord.orderId(), "REFUND", ord.itemAId(), 1, ord.itemBId(), 2, "ret-cn2");
 
         long halfItemA = ord.itemALineTotalPaise() / 2L;
         long refund2Amount = ord.itemBLineTotalPaise() + halfItemA;
@@ -397,6 +397,7 @@ class OrderCreditNoteAndReconciliationIntegrationTest {
             MerchantSessionFixture owner,
             ShopperSessionFixture shopper,
             UUID orderId,
+            String requestedResolution,
             UUID itemAId,
             int qtyA,
             UUID itemBId,
@@ -412,18 +413,16 @@ class OrderCreditNoteAndReconciliationIntegrationTest {
                         .param("tid", tenantId)
                         .query(UUID.class)
                         .single());
+        List<Map<String, Object>> reqItems = qtyB > 0
+                ? List.of(
+                        Map.of("orderItemId", itemAId, "quantity", qtyA),
+                        Map.of("orderItemId", itemBId, "quantity", qtyB))
+                : List.of(Map.of("orderItemId", itemAId, "quantity", qtyA));
         MvcResult rRes = suite.mockMvc()
                 .perform(shopperPost(shopper, store, "/api/v1/account/returns/orders/" + orderId)
                         .header("Idempotency-Key", prefix + "-req")
                         .content(jsonMapper.writeValueAsString(Map.of(
-                                "reason",
-                                "DEFECTIVE",
-                                "requestedResolution",
-                                "REFUND",
-                                "items",
-                                List.of(
-                                        Map.of("orderItemId", itemAId, "quantity", qtyA),
-                                        Map.of("orderItemId", itemBId, "quantity", qtyB))))))
+                                "reason", "DEFECTIVE", "requestedResolution", requestedResolution, "items", reqItems))))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode rJson = jsonMapper.readTree(rRes.getResponse().getContentAsString());
@@ -463,6 +462,121 @@ class OrderCreditNoteAndReconciliationIntegrationTest {
                     .andExpect(status().isOk());
         }
         return reqId;
+    }
+
+    @Test
+    void codExchangeFallbackOfflineRefundIssuesCreditNoteAndSignedPdf() throws Exception {
+        DualTenantScenario s = suite.provisionDualTenantScenario("cn7c6.codfb@commerceos.test");
+        StoreFixture store = s.kitroom();
+        MerchantSessionFixture owner = suite.stepUpMerchant(s.kitroomOwner());
+        ShopperSessionFixture shopper = s.kitroomShopper();
+        UUID tenantId = store.tenantId();
+
+        UUID[] variants = seedTwoStandardGstVariants(tenantId, 100_000L, 50_000L, "codfb");
+        UUID addrId = createAddress(store, shopper);
+        long ver = addToCart(store, shopper, variants[0], 1);
+        MvcResult qRes = suite.mockMvc()
+                .perform(shopperPost(shopper, store, "/api/v1/checkout/quote")
+                        .content(jsonMapper.writeValueAsString(
+                                Map.of("cartVersion", ver, "paymentMethod", "COD", "addressId", addrId))))
+                .andExpect(status().isOk())
+                .andReturn();
+        UUID quoteId = UUID.fromString(jsonMapper
+                .readTree(qRes.getResponse().getContentAsString())
+                .path("quoteId")
+                .asString());
+        MvcResult oRes = suite.mockMvc()
+                .perform(shopperPost(shopper, store, "/api/v1/checkout/orders")
+                        .header("Idempotency-Key", "ord-codfb-1")
+                        .content(jsonMapper.writeValueAsString(Map.of("quoteId", quoteId))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode oJson = jsonMapper.readTree(oRes.getResponse().getContentAsString());
+        UUID orderId = UUID.fromString(oJson.path("orderId").asString());
+        long grandTotal = oJson.path("grandTotalPaise").asLong();
+        UUID orderItemId = suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT id FROM public.order_items WHERE tenant_id = :tid AND order_id = :oid")
+                        .param("tid", tenantId)
+                        .param("oid", orderId)
+                        .query(UUID.class)
+                        .single());
+
+        UUID shipId = createPackAndDispatchShipment(
+                owner, tenantId, orderId, "codfb-s1", List.of(Map.of("orderItemId", orderItemId, "quantity", 1)));
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/shipments/" + shipId + "/deliver"))
+                .andExpect(status().isOk());
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/orders/" + orderId + "/cod-collect")
+                        .header("Idempotency-Key", "codfb-col-1")
+                        .content(jsonMapper.writeValueAsString(Map.of(
+                                "collectedAmountPaise", grandTotal,
+                                "currency", "INR",
+                                "collectionSource", "COURIER",
+                                "collectionEvidence", "AWB-CODFB-1"))))
+                .andExpect(status().isOk());
+
+        UUID retReqId = createInspectedMultiSkuReturn(
+                store, owner, shopper, orderId, "EXCHANGE", orderItemId, 1, orderItemId, 0, "codfb-ret");
+        // Wipe sellable stock so equal-price exchange triggers STOCK_UNAVAILABLE_REFUND_FALLBACK
+        suite.executeInTrustedTenantTx(tenantId, () -> {
+            jdbcClient
+                    .sql("UPDATE public.inventory_items SET on_hand = 0, reserved = 0, allocated = 0 "
+                            + "WHERE tenant_id = :tid AND variant_id = :vid")
+                    .param("tid", tenantId)
+                    .param("vid", variants[0])
+                    .update();
+            return null;
+        });
+        UUID retItemId = suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT id FROM public.return_items WHERE tenant_id = :tid AND return_request_id = :rid")
+                        .param("tid", tenantId)
+                        .param("rid", retReqId)
+                        .query(UUID.class)
+                        .single());
+        suite.mockMvc()
+                .perform(shopperPost(shopper, store, "/api/v1/account/returns/" + retReqId + "/exchange")
+                        .header("Idempotency-Key", "codfb-exch")
+                        .content(jsonMapper.writeValueAsString(
+                                Map.of("returnItemId", retItemId, "targetVariantId", variants[0], "quantity", 1))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("STOCK_UNAVAILABLE_REFUND_FALLBACK"));
+
+        // Offline COD refund settles immediately -> auto-issues CREDIT_NOTE linked to dispatch INVOICE + signed PDF
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/orders/" + orderId + "/refunds")
+                        .header("Idempotency-Key", "codfb-refund-1")
+                        .content(jsonMapper.writeValueAsString(Map.of(
+                                "returnRequestId", retReqId,
+                                "refundChannel", "BANK_TRANSFER",
+                                "offlinePayoutRef", "UTR-CODFB-7C6",
+                                "reasonCode", "EXCHANGE_STOCK_UNAVAILABLE",
+                                "reason", "COD exchange fallback refund"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.refundSourceType").value("RETURN_FALLBACK"));
+
+        MvcResult cnRes = suite.mockMvc()
+                .perform(merchantGet(owner, tenantId, "/api/v1/merchant/orders/" + orderId + "/credit-notes"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalCreditedPaise").value(grandTotal))
+                .andExpect(jsonPath("$.creditNotes.length()").value(1))
+                .andExpect(jsonPath("$.creditNotes[0].pdfStatus").value("READY"))
+                .andReturn();
+        String url = jsonMapper
+                .readTree(cnRes.getResponse().getContentAsString())
+                .path("creditNotes")
+                .get(0)
+                .path("downloadUrl")
+                .asString();
+        HttpResponse<byte[]> pdf = HttpClient.newHttpClient()
+                .send(HttpRequest.newBuilder(URI.create(url)).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(pdf.statusCode()).isEqualTo(200);
+        assertThat(new String(pdf.body(), 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
     }
 
     private void assertReconciledCreditNotesAndGst(
