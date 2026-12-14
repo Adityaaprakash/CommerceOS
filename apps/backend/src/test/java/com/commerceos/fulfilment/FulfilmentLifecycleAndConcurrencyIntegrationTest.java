@@ -662,6 +662,165 @@ class FulfilmentLifecycleAndConcurrencyIntegrationTest {
     }
 
     @Test
+    void deliveredReturnLifecycleSerializesReceiptAndInspectionAndCreatesOnePendingResolution() throws Exception {
+        DualTenantScenario scenario = suite.provisionDualTenantScenario("return.lifecycle@commerceos.test");
+        StoreFixture store = scenario.kitroom();
+        UUID tenantId = store.tenantId();
+        MerchantSessionFixture owner = scenario.kitroomOwner();
+        ShopperSessionFixture shopper = scenario.kitroomShopper();
+        SeedFixture fixture = seedFulfilmentFixture(tenantId, "REGULAR");
+        UUID addressId = createAddress(store, shopper, "KA", "560001");
+
+        long cartVersion = addItemToCart(store, shopper, fixture.jerseyVarId(), 3, List.of());
+        PlacedOrder order = placeOrder(store, shopper, addressId, cartVersion, "COD", "return-lifecycle-1");
+        UUID shipmentId = createAndPackShipment(owner, tenantId, order, 3, "return-lifecycle");
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/shipments/" + shipmentId + "/dispatch"))
+                .andExpect(status().isOk());
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/shipments/" + shipmentId + "/deliver"))
+                .andExpect(status().isOk());
+        assertStock(tenantId, fixture.jerseyVarId(), 17, 0, 0);
+        assertThat(countInvoicesForOrder(tenantId, order.orderId())).isEqualTo(1);
+
+        String requestPath = "/api/v1/account/returns/orders/" + order.orderId();
+        Map<String, Object> requestBody = Map.of(
+                "reason",
+                "CHANGE_OF_MIND",
+                "requestedResolution",
+                "REFUND",
+                "items",
+                List.of(Map.of("orderItemId", order.firstItemId(), "quantity", 2)));
+        MvcResult created = suite.mockMvc()
+                .perform(shopperMutate(post(requestPath), "POST", requestPath, store, shopper, requestBody)
+                        .header("Idempotency-Key", "return-lifecycle-request"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REQUESTED"))
+                .andExpect(jsonPath("$.items[0].requestedQuantity").value(2))
+                .andReturn();
+        JsonNode createdJson = jsonMapper.readTree(created.getResponse().getContentAsString());
+        UUID requestId = UUID.fromString(createdJson.path("id").asString());
+        UUID returnItemId =
+                UUID.fromString(createdJson.path("items").get(0).path("id").asString());
+
+        suite.mockMvc()
+                .perform(shopperMutate(post(requestPath), "POST", requestPath, store, shopper, requestBody)
+                        .header("Idempotency-Key", "return-lifecycle-request"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idempotentReplay").value(true));
+        assertThat(tenantRowCount(tenantId, "return_requests")).isEqualTo(1);
+
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/returns/" + requestId + "/approve")
+                        .content(jsonMapper.writeValueAsString(Map.of("reason", "Eligible delivered goods"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+
+        Map<String, Object> firstReceipt = Map.of(
+                "returnItemId",
+                returnItemId,
+                "stockLocationId",
+                fixture.stockLocationId(),
+                "quantity",
+                1,
+                "operationKey",
+                "return-lifecycle-receive-1");
+        String receivePath = "/api/v1/merchant/returns/" + requestId + "/receive";
+        suite.mockMvc()
+                .perform(
+                        merchantPost(owner, tenantId, receivePath).content(jsonMapper.writeValueAsString(firstReceipt)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RECEIVED"));
+        assertStock(tenantId, fixture.jerseyVarId(), 17, 0, 0);
+        suite.mockMvc()
+                .perform(
+                        merchantPost(owner, tenantId, receivePath).content(jsonMapper.writeValueAsString(firstReceipt)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idempotentReplay").value(true));
+        assertThat(tenantRowCount(tenantId, "return_receipts")).isEqualTo(1);
+
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, receivePath)
+                        .content(jsonMapper.writeValueAsString(Map.of(
+                                "returnItemId",
+                                returnItemId,
+                                "stockLocationId",
+                                fixture.stockLocationId(),
+                                "quantity",
+                                1,
+                                "operationKey",
+                                "return-lifecycle-receive-2"))))
+                .andExpect(status().isOk());
+        assertStock(tenantId, fixture.jerseyVarId(), 17, 0, 0);
+
+        String inspectPath = "/api/v1/merchant/returns/" + requestId + "/inspect";
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, inspectPath)
+                        .content(jsonMapper.writeValueAsString(Map.of(
+                                "returnItemId",
+                                returnItemId,
+                                "stockLocationId",
+                                fixture.stockLocationId(),
+                                "restockQuantity",
+                                1,
+                                "quarantineQuantity",
+                                0,
+                                "reason",
+                                "Resellable",
+                                "operationKey",
+                                "return-lifecycle-inspect-restock"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RECEIVED"));
+        assertStock(tenantId, fixture.jerseyVarId(), 18, 0, 0);
+
+        Map<String, Object> quarantineInspection = Map.of(
+                "returnItemId",
+                returnItemId,
+                "stockLocationId",
+                fixture.stockLocationId(),
+                "restockQuantity",
+                0,
+                "quarantineQuantity",
+                1,
+                "reason",
+                "Damaged packaging",
+                "operationKey",
+                "return-lifecycle-inspect-quarantine");
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, inspectPath)
+                        .content(jsonMapper.writeValueAsString(quarantineInspection)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RESOLUTION_PENDING"));
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, inspectPath)
+                        .content(jsonMapper.writeValueAsString(quarantineInspection)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idempotentReplay").value(true));
+
+        assertStockWithQuarantine(tenantId, fixture.jerseyVarId(), 18, 0, 0, 1);
+        assertDeliveredReturnFinalCounts(tenantId, requestId, order.orderId());
+    }
+
+    private void assertDeliveredReturnFinalCounts(UUID tenantId, UUID requestId, UUID orderId) {
+        assertThat(tenantRowCount(tenantId, "return_inspections")).isEqualTo(2);
+        assertThat(returnResolutionObligationCount(tenantId, requestId)).isEqualTo(1);
+        assertThat(returnOutboxCount(tenantId, requestId, "RETURN_REQUESTED.v1"))
+                .isEqualTo(1);
+        assertThat(returnOutboxCount(tenantId, requestId, "RETURN_APPROVED.v1")).isEqualTo(1);
+        assertThat(returnOutboxCount(tenantId, requestId, "RETURN_RECEIVED.v1")).isEqualTo(2);
+        assertThat(returnOutboxCount(tenantId, requestId, "RETURN_RESTOCKED.v1"))
+                .isEqualTo(1);
+        assertThat(returnOutboxCount(tenantId, requestId, "RETURN_QUARANTINED.v1"))
+                .isEqualTo(1);
+        assertThat(returnOutboxCount(tenantId, requestId, "RETURN_RESOLUTION_PENDING.v1"))
+                .isEqualTo(1);
+        assertThat(returnAuditCount(tenantId, requestId, "RETURN_QUARANTINED")).isEqualTo(1);
+        assertThat(countInvoicesForOrder(tenantId, orderId)).isEqualTo(1);
+        assertThat(codCollectionStatus(tenantId, orderId)).isEqualTo("DUE");
+        assertThat(refundCount(tenantId, orderId)).isZero();
+    }
+
+    @Test
     void cancellationSecurityProviderGuardAndRollbackPreserveTenantState() throws Exception {
         DualTenantScenario scenario = suite.provisionDualTenantScenario("cancel.security@commerceos.test");
         StoreFixture store = scenario.kitroom();
@@ -890,6 +1049,468 @@ class FulfilmentLifecycleAndConcurrencyIntegrationTest {
                 tenantId, dispatchOrder, dispatchRequestId, fixture.shortsVarId(), dispatchResults);
     }
 
+    @Test
+    void returnInspectionRollbacksForRestockAndQuarantineAndRejectionAuditInvariants() throws Exception {
+        DualTenantScenario scenario = suite.provisionDualTenantScenario("ret.rollback@commerceos.test");
+        StoreFixture store = scenario.kitroom();
+        UUID tenantId = store.tenantId();
+        MerchantSessionFixture owner = scenario.kitroomOwner();
+        ShopperSessionFixture shopper = scenario.kitroomShopper();
+        SeedFixture fixture = seedFulfilmentFixture(tenantId, "REGULAR");
+        UUID addressId = createAddress(store, shopper, "KA", "560001");
+
+        long cartVer = addItemToCart(store, shopper, fixture.jerseyVarId(), 2, List.of());
+        PlacedOrder order = placeOrder(store, shopper, addressId, cartVer, "COD", "ret-rb-1");
+        UUID shipId = deliverCodShipment(owner, tenantId, order, 2, "ret-rb-ship");
+        assertThat(shipId).isNotNull();
+
+        JsonNode created = requestShopperReturn(store, shopper, order.orderId(), order.firstItemId(), 2, "ret-rb-req");
+        UUID requestId = UUID.fromString(created.path("id").asString());
+        UUID returnItemId =
+                UUID.fromString(created.path("items").get(0).path("id").asString());
+        approveReturn(owner, tenantId, requestId, "Approved");
+        receiveReturn(owner, tenantId, requestId, returnItemId, fixture.stockLocationId(), 1, "ret-rb-rcpt-1")
+                .andExpect(status().isOk());
+
+        // Inject failure AFTER applyReturnDisposition by saturating returned_qty before inspect.
+        suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql(
+                                "UPDATE public.order_items SET returned_qty = shipped_qty WHERE tenant_id = :tid AND id = :oi")
+                        .param("tid", tenantId)
+                        .param("oi", order.firstItemId())
+                        .update());
+
+        int movBefore = tenantRowCount(tenantId, "stock_movements");
+        int auditBefore = tenantRowCount(tenantId, "audit_logs");
+        int outboxBefore = tenantRowCount(tenantId, "outbox_events");
+
+        inspectReturn(owner, tenantId, requestId, returnItemId, fixture.stockLocationId(), 1, 0, "ret-rb-restock")
+                .andExpect(status().isConflict());
+        assertReturnRollbackClean(
+                tenantId, fixture.jerseyVarId(), requestId, returnItemId, 18, 0, movBefore, auditBefore, outboxBefore);
+
+        inspectReturn(owner, tenantId, requestId, returnItemId, fixture.stockLocationId(), 0, 1, "ret-rb-quarantine")
+                .andExpect(status().isConflict());
+        assertReturnRollbackClean(
+                tenantId, fixture.jerseyVarId(), requestId, returnItemId, 18, 0, movBefore, auditBefore, outboxBefore);
+
+        // Restore and confirm conflicting operationKey payload checks never mutate rows.
+        suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("UPDATE public.order_items SET returned_qty = 0 WHERE tenant_id = :tid AND id = :oi")
+                        .param("tid", tenantId)
+                        .param("oi", order.firstItemId())
+                        .update());
+        receiveReturn(owner, tenantId, requestId, returnItemId, fixture.stockLocationId(), 2, "ret-rb-rcpt-1")
+                .andExpect(status().isConflict());
+        inspectReturn(owner, tenantId, requestId, returnItemId, fixture.stockLocationId(), 1, 0, "ret-rb-restock-ok")
+                .andExpect(status().isOk());
+        inspectReturn(owner, tenantId, requestId, returnItemId, fixture.stockLocationId(), 0, 1, "ret-rb-restock-ok")
+                .andExpect(status().isConflict());
+
+        // Rejection path: emits audit & outbox, creates zero obligations, and blocks downstream steps.
+        long rejVer = addItemToCart(store, shopper, fixture.shortsVarId(), 1, List.of());
+        PlacedOrder rejOrder = placeOrder(store, shopper, addressId, rejVer, "COD", "ret-rej-1");
+        deliverCodShipment(owner, tenantId, rejOrder, 1, "ret-rej-ship");
+        JsonNode rejCreated =
+                requestShopperReturn(store, shopper, rejOrder.orderId(), rejOrder.firstItemId(), 1, "ret-rej-req");
+        UUID rejReqId = UUID.fromString(rejCreated.path("id").asString());
+        UUID rejItemId =
+                UUID.fromString(rejCreated.path("items").get(0).path("id").asString());
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/returns/" + rejReqId + "/reject")
+                        .content(jsonMapper.writeValueAsString(Map.of("reason", "Outside return criteria"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"));
+        assertThat(returnAuditCount(tenantId, rejReqId, "RETURN_REJECTED")).isEqualTo(1);
+        assertThat(returnOutboxCount(tenantId, rejReqId, "RETURN_REJECTED.v1")).isEqualTo(1);
+        assertThat(returnResolutionObligationCount(tenantId, rejReqId)).isZero();
+        assertStock(tenantId, fixture.shortsVarId(), 19, 0, 0);
+        receiveReturn(owner, tenantId, rejReqId, rejItemId, fixture.stockLocationId(), 1, "ret-rej-rcpt")
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void returnSecurityEnforcesIsolationCustomizedQuarantinePolicySnapshotRbacAndTenantLifecycle() throws Exception {
+        DualTenantScenario scenario = suite.provisionDualTenantScenario("ret.sec@commerceos.test");
+        StoreFixture kit = scenario.kitroom();
+        UUID tenantId = kit.tenantId();
+        MerchantSessionFixture owner = scenario.kitroomOwner();
+        ShopperSessionFixture shopper = scenario.kitroomShopper();
+        ShopperSessionFixture bystander = suite.registerAndVerifyShopper(
+                kit, "ret.bystander@kitroom.test", "BystanderRet!2026", "Return Bystander");
+        SeedFixture fixture = seedFulfilmentFixture(tenantId, "REGULAR");
+        seedFulfilmentFixture(scenario.loomcraft().tenantId(), "REGULAR");
+        UUID addressId = createAddress(storeAddressHost(kit), shopper, "KA", "560001");
+
+        // Regular delivered order + unrelated delivered order (for cross-order injection check) + customized order.
+        long v1 = addItemToCart(kit, shopper, fixture.jerseyVarId(), 1, List.of());
+        PlacedOrder ord1 = placeOrder(kit, shopper, addressId, v1, "COD", "ret-sec-1");
+        deliverCodShipment(owner, tenantId, ord1, 1, "ret-sec-s1");
+
+        long v2 = addItemToCart(kit, shopper, fixture.shortsVarId(), 1, List.of());
+        PlacedOrder ord2 = placeOrder(kit, shopper, addressId, v2, "COD", "ret-sec-2");
+        deliverCodShipment(owner, tenantId, ord2, 1, "ret-sec-s2");
+
+        // Cross-shopper, cross-tenant, cross-order item injection, and undelivered protections.
+        String reqPath1 = "/api/v1/account/returns/orders/" + ord1.orderId();
+        suite.mockMvc()
+                .perform(shopperMutate(
+                                post(reqPath1),
+                                "POST",
+                                reqPath1,
+                                kit,
+                                bystander,
+                                returnBody("DEFECTIVE", "REFUND", ord1.firstItemId(), 1))
+                        .header("Idempotency-Key", "ret-idor-1"))
+                .andExpect(status().isNotFound());
+        suite.mockMvc()
+                .perform(shopperMutate(
+                                post(reqPath1),
+                                "POST",
+                                reqPath1,
+                                scenario.loomcraft(),
+                                scenario.loomcraftShopper(),
+                                returnBody("DEFECTIVE", "REFUND", ord1.firstItemId(), 1))
+                        .header("Idempotency-Key", "ret-idor-2"))
+                .andExpect(status().isNotFound());
+        suite.mockMvc()
+                .perform(shopperMutate(
+                                post("/api/v1/account/returns/orders/" + ord2.orderId()),
+                                "POST",
+                                "/api/v1/account/returns/orders/" + ord2.orderId(),
+                                kit,
+                                shopper,
+                                returnBody("DEFECTIVE", "REFUND", ord1.firstItemId(), 1))
+                        .header("Idempotency-Key", "ret-cross-item"))
+                .andExpect(status().isNotFound());
+
+        // Policy snapshot provenance & RESTRICTED continuity vs SUSPENDED fail-closed.
+        suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("UPDATE public.orders SET policy_snapshot = '{\"returnWindowDays\":14}'::jsonb "
+                                + "WHERE tenant_id = :tid AND id = :oid")
+                        .param("tid", tenantId)
+                        .param("oid", ord1.orderId())
+                        .update());
+        JsonNode created = requestShopperReturn(kit, shopper, ord1.orderId(), ord1.firstItemId(), 1, "ret-sec-req-1");
+        UUID reqId = UUID.fromString(created.path("id").asString());
+        UUID itemId = UUID.fromString(created.path("items").get(0).path("id").asString());
+
+        // Unauthorized staff (SUPPORT) rejected with 403 on approve/reject/receive/inspect; cross-tenant gets 404.
+        MerchantSessionFixture support = scenario.kitroomSupport();
+        suite.mockMvc()
+                .perform(merchantPost(support, tenantId, "/api/v1/merchant/returns/" + reqId + "/approve")
+                        .content(jsonMapper.writeValueAsString(Map.of("reason", "Deny"))))
+                .andExpect(status().isForbidden());
+        suite.mockMvc()
+                .perform(merchantPost(
+                                scenario.loomcraftOwner(),
+                                scenario.loomcraft().tenantId(),
+                                "/api/v1/merchant/returns/" + reqId + "/approve")
+                        .content(jsonMapper.writeValueAsString(Map.of("reason", "Cross tenant"))))
+                .andExpect(status().isNotFound());
+
+        // RESTRICTED tenant retains continuity for return review/receipt/inspection.
+        suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("UPDATE public.tenants SET status = 'RESTRICTED' WHERE id = :tid")
+                        .param("tid", tenantId)
+                        .update());
+        approveReturn(owner, tenantId, reqId, "Approved while restricted");
+        receiveReturn(owner, tenantId, reqId, itemId, fixture.stockLocationId(), 1, "ret-sec-rcpt-1")
+                .andExpect(status().isOk());
+        inspectReturn(owner, tenantId, reqId, itemId, fixture.stockLocationId(), 1, 0, "ret-sec-insp-1")
+                .andExpect(status().isOk());
+        String resolutionSnap = suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT resolution_snapshot::text FROM public.return_resolution_obligations "
+                                + "WHERE tenant_id = :tid AND return_request_id = :reqId")
+                        .param("tid", tenantId)
+                        .param("reqId", reqId)
+                        .query(String.class)
+                        .single());
+        assertThat(resolutionSnap).contains("returnWindowDays").contains("14");
+
+        // Customized item: CHANGE_OF_MIND rejected; DEFECTIVE accepted, restock rejected, QUARANTINE allowed.
+        assertCustomizedItemQuarantinePolicy(kit, owner, shopper, addressId, fixture, ord2);
+    }
+
+    private void assertCustomizedItemQuarantinePolicy(
+            StoreFixture kit,
+            MerchantSessionFixture owner,
+            ShopperSessionFixture shopper,
+            UUID addressId,
+            SeedFixture fixture,
+            PlacedOrder ord2)
+            throws Exception {
+        UUID tenantId = kit.tenantId();
+        suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("UPDATE public.tenants SET status = 'ACTIVE' WHERE id = :tid")
+                        .param("tid", tenantId)
+                        .update());
+        long customVer = addItemToCart(
+                kit,
+                shopper,
+                fixture.jerseyVarId(),
+                1,
+                List.of(Map.of("addonId", fixture.numAddonId(), "inputValue", "10")));
+        PlacedOrder customOrd = placeOrder(kit, shopper, addressId, customVer, "COD", "ret-sec-cust");
+        deliverCodShipment(owner, tenantId, customOrd, 1, "ret-sec-cust-s");
+        String custPath = "/api/v1/account/returns/orders/" + customOrd.orderId();
+        suite.mockMvc()
+                .perform(shopperMutate(
+                                post(custPath),
+                                "POST",
+                                custPath,
+                                kit,
+                                shopper,
+                                returnBody("CHANGE_OF_MIND", "REFUND", customOrd.firstItemId(), 1))
+                        .header("Idempotency-Key", "ret-cust-deny"))
+                .andExpect(status().isConflict());
+        MvcResult custOk = suite.mockMvc()
+                .perform(shopperMutate(
+                                post(custPath),
+                                "POST",
+                                custPath,
+                                kit,
+                                shopper,
+                                returnBody("DEFECTIVE", "REFUND", customOrd.firstItemId(), 1))
+                        .header("Idempotency-Key", "ret-cust-ok"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode custJson = jsonMapper.readTree(custOk.getResponse().getContentAsString());
+        UUID custReqId = UUID.fromString(custJson.path("id").asString());
+        UUID custItemId =
+                UUID.fromString(custJson.path("items").get(0).path("id").asString());
+        approveReturn(owner, tenantId, custReqId, "Defective custom item");
+        receiveReturn(owner, tenantId, custReqId, custItemId, fixture.stockLocationId(), 1, "ret-cust-rcpt")
+                .andExpect(status().isOk());
+        inspectReturn(owner, tenantId, custReqId, custItemId, fixture.stockLocationId(), 1, 0, "ret-cust-restock-deny")
+                .andExpect(status().isConflict());
+        inspectReturn(owner, tenantId, custReqId, custItemId, fixture.stockLocationId(), 0, 1, "ret-cust-quar-ok")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RESOLUTION_PENDING"));
+        assertStockWithQuarantine(tenantId, fixture.jerseyVarId(), 19, 0, 0, 1);
+
+        suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("UPDATE public.tenants SET status = 'SUSPENDED' WHERE id = :tid")
+                        .param("tid", tenantId)
+                        .update());
+        suite.mockMvc()
+                .perform(shopperMutate(
+                                post("/api/v1/account/returns/orders/" + ord2.orderId()),
+                                "POST",
+                                "/api/v1/account/returns/orders/" + ord2.orderId(),
+                                kit,
+                                shopper,
+                                returnBody("DEFECTIVE", "REFUND", ord2.firstItemId(), 1))
+                        .header("Idempotency-Key", "ret-susp-deny"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void returnLifecycleConcurrencySerializesRequestsApprovalsReceiptsDispositionsRtoAndTenants() throws Exception {
+        DualTenantScenario scenario = suite.provisionDualTenantScenario("ret.race@commerceos.test");
+        StoreFixture kit = scenario.kitroom();
+        StoreFixture loom = scenario.loomcraft();
+        UUID kitId = kit.tenantId();
+        UUID loomId = loom.tenantId();
+        MerchantSessionFixture kitOwner = scenario.kitroomOwner();
+        MerchantSessionFixture loomOwner = scenario.loomcraftOwner();
+        ShopperSessionFixture kitShopper = scenario.kitroomShopper();
+        ShopperSessionFixture loomShopper = scenario.loomcraftShopper();
+        SeedFixture kitFx = seedFulfilmentFixture(kitId, "REGULAR");
+        SeedFixture loomFx = seedFulfilmentFixture(loomId, "REGULAR");
+        UUID kitAddr = createAddress(kit, kitShopper, "KA", "560001");
+        UUID loomAddr = createAddress(loom, loomShopper, "KA", "560001");
+
+        // 1. Concurrent over-quantity requests against 1 delivered unit: only 1 succeeds (200 vs 409).
+        PlacedOrder reqRaceOrd = placeAndDeliverCod(kit, kitOwner, kitShopper, kitAddr, kitFx.jerseyVarId(), 1, "rr1");
+        String rrPath = "/api/v1/account/returns/orders/" + reqRaceOrd.orderId();
+        List<MvcResult> reqRace = runConcurrentPair(
+                () -> suite.mockMvc()
+                        .perform(shopperMutate(
+                                        post(rrPath),
+                                        "POST",
+                                        rrPath,
+                                        kit,
+                                        kitShopper,
+                                        returnBody("DEFECTIVE", "REFUND", reqRaceOrd.firstItemId(), 1))
+                                .header("Idempotency-Key", "rr-key-a"))
+                        .andReturn(),
+                () -> suite.mockMvc()
+                        .perform(shopperMutate(
+                                        post(rrPath),
+                                        "POST",
+                                        rrPath,
+                                        kit,
+                                        kitShopper,
+                                        returnBody("DEFECTIVE", "REFUND", reqRaceOrd.firstItemId(), 1))
+                                .header("Idempotency-Key", "rr-key-b"))
+                        .andReturn());
+        assertThat(responseStatuses(reqRace)).containsExactlyInAnyOrder(200, 409);
+
+        // 2 & 3. Concurrent approvals + concurrent receipts on approved return (qty 1).
+        MvcResult winReq = reqRace.get(0).getResponse().getStatus() == 200 ? reqRace.get(0) : reqRace.get(1);
+        JsonNode winJson = jsonMapper.readTree(winReq.getResponse().getContentAsString());
+        UUID rrId = UUID.fromString(winJson.path("id").asString());
+        UUID rrItemId = UUID.fromString(winJson.path("items").get(0).path("id").asString());
+
+        List<MvcResult> approveRace = runConcurrentPair(
+                () -> suite.mockMvc()
+                        .perform(merchantPost(kitOwner, kitId, "/api/v1/merchant/returns/" + rrId + "/approve")
+                                .content(jsonMapper.writeValueAsString(Map.of("reason", "Approve A"))))
+                        .andReturn(),
+                () -> suite.mockMvc()
+                        .perform(merchantPost(kitOwner, kitId, "/api/v1/merchant/returns/" + rrId + "/approve")
+                                .content(jsonMapper.writeValueAsString(Map.of("reason", "Approve B"))))
+                        .andReturn());
+        assertThat(responseStatuses(approveRace)).containsExactlyInAnyOrder(200, 409);
+        assertThat(returnOutboxCount(kitId, rrId, "RETURN_APPROVED.v1")).isEqualTo(1);
+
+        List<MvcResult> rcptRace = runConcurrentPair(
+                () -> receiveReturn(kitOwner, kitId, rrId, rrItemId, kitFx.stockLocationId(), 1, "rcpt-race-1")
+                        .andReturn(),
+                () -> receiveReturn(kitOwner, kitId, rrId, rrItemId, kitFx.stockLocationId(), 1, "rcpt-race-2")
+                        .andReturn());
+        assertThat(responseStatuses(rcptRace)).containsExactlyInAnyOrder(200, 409);
+        assertStock(kitId, kitFx.jerseyVarId(), 19, 0, 0);
+
+        // 4 & 5 & 10. RESTOCKABLE vs QUARANTINE contention on the same 1 unit + single obligation/event check.
+        List<MvcResult> dispRace = runConcurrentPair(
+                () -> inspectReturn(kitOwner, kitId, rrId, rrItemId, kitFx.stockLocationId(), 1, 0, "insp-race-restock")
+                        .andReturn(),
+                () -> inspectReturn(kitOwner, kitId, rrId, rrItemId, kitFx.stockLocationId(), 0, 1, "insp-race-quar")
+                        .andReturn());
+        assertThat(responseStatuses(dispRace)).containsExactlyInAnyOrder(200, 409);
+        assertThat(returnResolutionObligationCount(kitId, rrId)).isEqualTo(1);
+        assertThat(returnOutboxCount(kitId, rrId, "RETURN_INSPECTED.v1")).isEqualTo(1);
+        int onHandAfterDisp = queryOnHand(kitId, kitFx.jerseyVarId());
+        assertThat(onHandAfterDisp + queryQuarantine(kitId, kitFx.jerseyVarId()))
+                .isEqualTo(20);
+
+        // 6. Ordinary return vs concurrent RTO on a two-shipment order (qty=2): non-overlapping split <= shipped_qty.
+        PlacedOrder rtoRaceOrd =
+                placeAndDeliverSplitForRtoRace(kit, kitOwner, kitShopper, kitAddr, kitFx.shortsVarId(), "rr-rto");
+        String rtoRetPath = "/api/v1/account/returns/orders/" + rtoRaceOrd.orderId();
+        UUID shippedOnlyId = suite.executeInTrustedTenantTx(
+                kitId,
+                () -> jdbcClient
+                        .sql("SELECT id FROM public.shipments WHERE tenant_id = :tid AND order_id = :oid "
+                                + "AND state = 'RTO' LIMIT 1")
+                        .param("tid", kitId)
+                        .param("oid", rtoRaceOrd.orderId())
+                        .query(UUID.class)
+                        .single());
+        List<MvcResult> rtoVsOrdinary = runConcurrentPair(
+                () -> suite.mockMvc()
+                        .perform(shopperMutate(
+                                        post(rtoRetPath),
+                                        "POST",
+                                        rtoRetPath,
+                                        kit,
+                                        kitShopper,
+                                        returnBody("DEFECTIVE", "REFUND", rtoRaceOrd.firstItemId(), 1))
+                                .header("Idempotency-Key", "rr-vs-rto"))
+                        .andReturn(),
+                () -> suite.mockMvc()
+                        .perform(merchantPost(kitOwner, kitId, "/api/v1/merchant/shipments/" + shippedOnlyId + "/rto")
+                                .content(jsonMapper.writeValueAsString(
+                                        Map.of("targetState", "RETURNED_TO_ORIGIN", "handoffNote", "RTO race"))))
+                        .andReturn());
+        assertThat(responseStatuses(rtoVsOrdinary)).containsOnly(200);
+        suite.mockMvc()
+                .perform(shopperMutate(
+                                post(rtoRetPath),
+                                "POST",
+                                rtoRetPath,
+                                kit,
+                                kitShopper,
+                                returnBody("DEFECTIVE", "REFUND", rtoRaceOrd.firstItemId(), 1))
+                        .header("Idempotency-Key", "rr-vs-rto-extra"))
+                .andExpect(status().isConflict());
+
+        // 7. Cancellation blocked once delivered; post-pack cancellation vs delivery/return overlap safe.
+        suite.mockMvc()
+                .perform(requestShopperCancellationBuilder(
+                        kit, kitShopper, rtoRaceOrd.orderId(), "cancel-after-deliver", "Too late", List.of()))
+                .andExpect(status().isConflict());
+
+        // 8 & 9. Shared inventory lock determinism across distinct orders AND concurrent multi-tenant inspection.
+        assertSharedMultiTenantReturnConcurrency(
+                kit, loom, kitOwner, loomOwner, kitShopper, loomShopper, kitAddr, loomAddr, kitFx, loomFx);
+    }
+
+    private void assertSharedMultiTenantReturnConcurrency(
+            StoreFixture kit,
+            StoreFixture loom,
+            MerchantSessionFixture kitOwner,
+            MerchantSessionFixture loomOwner,
+            ShopperSessionFixture kitShopper,
+            ShopperSessionFixture loomShopper,
+            UUID kitAddr,
+            UUID loomAddr,
+            SeedFixture kitFx,
+            SeedFixture loomFx)
+            throws Exception {
+        UUID kitId = kit.tenantId();
+        UUID loomId = loom.tenantId();
+        PlacedOrder ordK1 = placeAndDeliverCod(kit, kitOwner, kitShopper, kitAddr, kitFx.patchVarId(), 1, "shared-k1");
+        PlacedOrder ordK2 = placeAndDeliverCod(kit, kitOwner, kitShopper, kitAddr, kitFx.patchVarId(), 1, "shared-k2");
+        PlacedOrder ordL1 =
+                placeAndDeliverCod(loom, loomOwner, loomShopper, loomAddr, loomFx.patchVarId(), 1, "shared-l1");
+        ReturnReady readyK1 = prepareReceivedReturn(kit, kitOwner, kitShopper, ordK1, kitFx.stockLocationId(), "sk1");
+        ReturnReady readyK2 = prepareReceivedReturn(kit, kitOwner, kitShopper, ordK2, kitFx.stockLocationId(), "sk2");
+        ReturnReady readyL1 =
+                prepareReceivedReturn(loom, loomOwner, loomShopper, ordL1, loomFx.stockLocationId(), "sl1");
+
+        List<MvcResult> multiTenantInsp = runConcurrentTriple(
+                () -> inspectReturn(
+                                kitOwner,
+                                kitId,
+                                readyK1.reqId(),
+                                readyK1.itemId(),
+                                kitFx.stockLocationId(),
+                                1,
+                                0,
+                                "m-k1")
+                        .andReturn(),
+                () -> inspectReturn(
+                                kitOwner,
+                                kitId,
+                                readyK2.reqId(),
+                                readyK2.itemId(),
+                                kitFx.stockLocationId(),
+                                1,
+                                0,
+                                "m-k2")
+                        .andReturn(),
+                () -> inspectReturn(
+                                loomOwner,
+                                loomId,
+                                readyL1.reqId(),
+                                readyL1.itemId(),
+                                loomFx.stockLocationId(),
+                                1,
+                                0,
+                                "m-l1")
+                        .andReturn());
+        assertThat(responseStatuses(multiTenantInsp)).containsOnly(200);
+        assertStock(kitId, kitFx.patchVarId(), 20, 0, 0);
+        assertStock(loomId, loomFx.patchVarId(), 20, 0, 0);
+    }
+
     private void assertConcurrentCreateExactlyOneWins(
             MerchantSessionFixture owner, UUID tenantId, UUID orderId, UUID orderItemId) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -1100,6 +1721,260 @@ class FulfilmentLifecycleAndConcurrencyIntegrationTest {
                         .header("Idempotency-Key", idempotencyKey))
                 .andReturn();
     }
+
+    private MockHttpServletRequestBuilder requestShopperCancellationBuilder(
+            StoreFixture store,
+            ShopperSessionFixture shopper,
+            UUID orderId,
+            String idempotencyKey,
+            String reason,
+            List<Map<String, Object>> items)
+            throws Exception {
+        String path = "/api/v1/account/orders/" + orderId + "/cancellation-requests";
+        return shopperMutate(post(path), "POST", path, store, shopper, Map.of("reason", reason, "items", items))
+                .header("Idempotency-Key", idempotencyKey);
+    }
+
+    private UUID deliverCodShipment(
+            MerchantSessionFixture owner, UUID tenantId, PlacedOrder order, int qty, String prefix) throws Exception {
+        UUID shipId = createAndPackShipment(owner, tenantId, order, qty, prefix);
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/shipments/" + shipId + "/dispatch"))
+                .andExpect(status().isOk());
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/shipments/" + shipId + "/deliver"))
+                .andExpect(status().isOk());
+        return shipId;
+    }
+
+    private JsonNode requestShopperReturn(
+            StoreFixture store, ShopperSessionFixture shopper, UUID orderId, UUID orderItemId, int qty, String key)
+            throws Exception {
+        String path = "/api/v1/account/returns/orders/" + orderId;
+        MvcResult res = suite.mockMvc()
+                .perform(shopperMutate(
+                                post(path),
+                                "POST",
+                                path,
+                                store,
+                                shopper,
+                                returnBody("DEFECTIVE", "REFUND", orderItemId, qty))
+                        .header("Idempotency-Key", key))
+                .andExpect(status().isOk())
+                .andReturn();
+        return jsonMapper.readTree(res.getResponse().getContentAsString());
+    }
+
+    private void approveReturn(MerchantSessionFixture owner, UUID tenantId, UUID requestId, String reason)
+            throws Exception {
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/returns/" + requestId + "/approve")
+                        .content(jsonMapper.writeValueAsString(Map.of("reason", reason))))
+                .andExpect(status().isOk());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions receiveReturn(
+            MerchantSessionFixture owner,
+            UUID tenantId,
+            UUID requestId,
+            UUID returnItemId,
+            UUID stockLocationId,
+            int qty,
+            String opKey)
+            throws Exception {
+        return suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/returns/" + requestId + "/receive")
+                        .content(jsonMapper.writeValueAsString(Map.of(
+                                "returnItemId",
+                                returnItemId,
+                                "stockLocationId",
+                                stockLocationId,
+                                "quantity",
+                                qty,
+                                "operationKey",
+                                opKey))));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions inspectReturn(
+            MerchantSessionFixture owner,
+            UUID tenantId,
+            UUID requestId,
+            UUID returnItemId,
+            UUID stockLocationId,
+            int restockQty,
+            int quarantineQty,
+            String opKey)
+            throws Exception {
+        return suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/returns/" + requestId + "/inspect")
+                        .content(jsonMapper.writeValueAsString(Map.of(
+                                "returnItemId",
+                                returnItemId,
+                                "stockLocationId",
+                                stockLocationId,
+                                "restockQuantity",
+                                restockQty,
+                                "quarantineQuantity",
+                                quarantineQty,
+                                "reason",
+                                "Inspection check",
+                                "operationKey",
+                                opKey))));
+    }
+
+    private void assertReturnRollbackClean(
+            UUID tenantId,
+            UUID variantId,
+            UUID requestId,
+            UUID returnItemId,
+            int expectedOnHand,
+            int expectedQuarantine,
+            int movBefore,
+            int auditBefore,
+            int outboxBefore) {
+        assertStockWithQuarantine(tenantId, variantId, expectedOnHand, 0, 0, expectedQuarantine);
+        assertThat(tenantRowCount(tenantId, "stock_movements")).isEqualTo(movBefore);
+        assertThat(tenantRowCount(tenantId, "return_inspections")).isZero();
+        assertThat(returnResolutionObligationCount(tenantId, requestId)).isZero();
+        assertThat(tenantRowCount(tenantId, "audit_logs")).isEqualTo(auditBefore);
+        assertThat(tenantRowCount(tenantId, "outbox_events")).isEqualTo(outboxBefore);
+        suite.executeInTrustedTenantTx(tenantId, () -> {
+            String status = jdbcClient
+                    .sql("SELECT status FROM public.return_requests WHERE tenant_id = :tid AND id = :id")
+                    .param("tid", tenantId)
+                    .param("id", requestId)
+                    .query(String.class)
+                    .single();
+            assertThat(status).isEqualTo("RECEIVED");
+            Integer inspQty = jdbcClient
+                    .sql("SELECT inspected_qty FROM public.return_items WHERE tenant_id = :tid AND id = :id")
+                    .param("tid", tenantId)
+                    .param("id", returnItemId)
+                    .query(Integer.class)
+                    .single();
+            assertThat(inspQty).isZero();
+            return null;
+        });
+    }
+
+    private static Map<String, Object> returnBody(String reason, String resolution, UUID orderItemId, int qty) {
+        return Map.of(
+                "reason",
+                reason,
+                "requestedResolution",
+                resolution,
+                "items",
+                List.of(Map.of("orderItemId", orderItemId, "quantity", qty)));
+    }
+
+    private static StoreFixture storeAddressHost(StoreFixture store) {
+        return store;
+    }
+
+    private PlacedOrder placeAndDeliverCod(
+            StoreFixture store,
+            MerchantSessionFixture owner,
+            ShopperSessionFixture shopper,
+            UUID addressId,
+            UUID varId,
+            int qty,
+            String key)
+            throws Exception {
+        long ver = addItemToCart(store, shopper, varId, qty, List.of());
+        PlacedOrder ord = placeOrder(store, shopper, addressId, ver, "COD", key);
+        deliverCodShipment(owner, store.tenantId(), ord, qty, key + "-ship");
+        return ord;
+    }
+
+    private PlacedOrder placeAndDeliverSplitForRtoRace(
+            StoreFixture store,
+            MerchantSessionFixture owner,
+            ShopperSessionFixture shopper,
+            UUID addressId,
+            UUID varId,
+            String key)
+            throws Exception {
+        UUID tenantId = store.tenantId();
+        long ver = addItemToCart(store, shopper, varId, 2, List.of());
+        PlacedOrder ord = placeOrder(store, shopper, addressId, ver, "COD", key);
+        UUID s1 = createAndPackShipment(owner, tenantId, ord, 1, key + "-s1");
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/shipments/" + s1 + "/dispatch"))
+                .andExpect(status().isOk());
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/shipments/" + s1 + "/deliver"))
+                .andExpect(status().isOk());
+        UUID s2 = createAndPackShipment(owner, tenantId, ord, 1, key + "-s2");
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/shipments/" + s2 + "/dispatch"))
+                .andExpect(status().isOk());
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/shipments/" + s2 + "/rto")
+                        .content(jsonMapper.writeValueAsString(Map.of("targetState", "RTO", "reason", "Race setup"))))
+                .andExpect(status().isOk());
+        return ord;
+    }
+
+    private ReturnReady prepareReceivedReturn(
+            StoreFixture store,
+            MerchantSessionFixture owner,
+            ShopperSessionFixture shopper,
+            PlacedOrder order,
+            UUID stockLocationId,
+            String key)
+            throws Exception {
+        UUID tenantId = store.tenantId();
+        JsonNode created = requestShopperReturn(store, shopper, order.orderId(), order.firstItemId(), 1, key + "-req");
+        UUID reqId = UUID.fromString(created.path("id").asString());
+        UUID itemId = UUID.fromString(created.path("items").get(0).path("id").asString());
+        approveReturn(owner, tenantId, reqId, "Ready");
+        receiveReturn(owner, tenantId, reqId, itemId, stockLocationId, 1, key + "-rcpt")
+                .andExpect(status().isOk());
+        return new ReturnReady(reqId, itemId);
+    }
+
+    private <T> List<T> runConcurrentTriple(
+            ConcurrentOperation<T> first, ConcurrentOperation<T> second, ConcurrentOperation<T> third)
+            throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(3);
+        CountDownLatch ready = new CountDownLatch(3);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<T> f1 = pool.submit(concurrentTask(first, ready, start));
+            Future<T> f2 = pool.submit(concurrentTask(second, ready, start));
+            Future<T> f3 = pool.submit(concurrentTask(third, ready, start));
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            return List.of(f1.get(25, TimeUnit.SECONDS), f2.get(25, TimeUnit.SECONDS), f3.get(25, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private int queryOnHand(UUID tenantId, UUID variantId) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT on_hand FROM public.inventory_items WHERE tenant_id = :tid AND variant_id = :vid")
+                        .param("tid", tenantId)
+                        .param("vid", variantId)
+                        .query(Integer.class)
+                        .single());
+    }
+
+    private int queryQuarantine(UUID tenantId, UUID variantId) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT quarantine FROM public.inventory_items "
+                                + "WHERE tenant_id = :tid AND variant_id = :vid")
+                        .param("tid", tenantId)
+                        .param("vid", variantId)
+                        .query(Integer.class)
+                        .single());
+    }
+
+    private record ReturnReady(UUID reqId, UUID itemId) {}
 
     private MvcResult reviewCancellation(
             MerchantSessionFixture owner,
@@ -1337,7 +2212,7 @@ class FulfilmentLifecycleAndConcurrencyIntegrationTest {
             insertZones(tenantId, shipTax, codTax);
             return null;
         });
-        return new SeedFixture(jrsVar, shVar, patchVar, numAddon, patchAddon);
+        return new SeedFixture(jrsVar, shVar, patchVar, numAddon, patchAddon, locId);
     }
 
     private void insertZones(UUID tenantId, UUID shipTax, UUID codTax) {
@@ -1595,6 +2470,21 @@ class FulfilmentLifecycleAndConcurrencyIntegrationTest {
         });
     }
 
+    private void assertStockWithQuarantine(
+            UUID tenantId, UUID variantId, int onHand, int reserved, int allocated, int quarantine) {
+        suite.executeInTrustedTenantTx(tenantId, () -> {
+            var row = jdbcClient
+                    .sql("SELECT on_hand, reserved, allocated, quarantine FROM public.inventory_items "
+                            + "WHERE tenant_id = :tid AND variant_id = :vid")
+                    .param("tid", tenantId)
+                    .param("vid", variantId)
+                    .query((rs, rowNum) -> List.of(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4)))
+                    .single();
+            assertThat(row).containsExactly(onHand, reserved, allocated, quarantine);
+            return null;
+        });
+    }
+
     private int countDispatchMovements(UUID tenantId, UUID shipmentId) {
         return suite.executeInTrustedTenantTx(
                 tenantId,
@@ -1640,6 +2530,33 @@ class FulfilmentLifecycleAndConcurrencyIntegrationTest {
                         .single());
     }
 
+    private int returnOutboxCount(UUID tenantId, UUID requestId, String type) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql(
+                                "SELECT count(*) FROM public.outbox_events WHERE tenant_id = :tid "
+                                        + "AND aggregate_type = 'RETURN_REQUEST' AND aggregate_id = :requestId AND type = :type")
+                        .param("tid", tenantId)
+                        .param("requestId", requestId.toString())
+                        .param("type", type)
+                        .query(Integer.class)
+                        .single());
+    }
+
+    private int returnAuditCount(UUID tenantId, UUID requestId, String action) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT count(*) FROM public.audit_logs WHERE tenant_id = :tid "
+                                + "AND resource = :resource AND action = :action")
+                        .param("tid", tenantId)
+                        .param("resource", "return:" + requestId)
+                        .param("action", action)
+                        .query(Integer.class)
+                        .single());
+    }
+
     private String cancellationRequestStatus(UUID tenantId, UUID cancellationRequestId) {
         return suite.executeInTrustedTenantTx(
                 tenantId,
@@ -1658,6 +2575,18 @@ class FulfilmentLifecycleAndConcurrencyIntegrationTest {
                         .sql("SELECT count(*) FROM public.refunds WHERE tenant_id = :tid AND order_id = :oid")
                         .param("tid", tenantId)
                         .param("oid", orderId)
+                        .query(Integer.class)
+                        .single());
+    }
+
+    private int returnResolutionObligationCount(UUID tenantId, UUID returnRequestId) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT count(*) FROM public.return_resolution_obligations "
+                                + "WHERE tenant_id = :tid AND return_request_id = :requestId AND status = 'PENDING'")
+                        .param("tid", tenantId)
+                        .param("requestId", returnRequestId)
                         .query(Integer.class)
                         .single());
     }
@@ -1764,7 +2693,12 @@ class FulfilmentLifecycleAndConcurrencyIntegrationTest {
     }
 
     private record SeedFixture(
-            UUID jerseyVarId, UUID shortsVarId, UUID patchVarId, UUID numAddonId, UUID patchAddonId) {}
+            UUID jerseyVarId,
+            UUID shortsVarId,
+            UUID patchVarId,
+            UUID numAddonId,
+            UUID patchAddonId,
+            UUID stockLocationId) {}
 
     private record PlacedOrder(UUID orderId, UUID firstItemId, long grandTotalPaise) {}
 

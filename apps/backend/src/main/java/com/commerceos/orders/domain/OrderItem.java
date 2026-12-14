@@ -172,7 +172,7 @@ public record OrderItem(
         }
         requireBounded(shipped, 0, allocated, "shippedQty");
         requireBounded(delivered, 0, shipped, "deliveredQty");
-        requireBounded(returned, 0, delivered, "returnedQty");
+        requireBounded(returned, 0, shipped, "returnedQty");
         requireBounded(replacement, 0, returned, "replacementQty");
         requireBounded(refunded, 0, ordered, "refundedQty");
     }

@@ -1847,6 +1847,27 @@
         "required": ["slug", "title"],
         "type": "object"
       },
+      "CreateReturnRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnLineRequest"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "reason": {
+            "enum": ["CHANGE_OF_MIND", "DEFECTIVE", "DAMAGED", "INCORRECT_ITEM", "OTHER"],
+            "type": "string"
+          },
+          "requestedResolution": {
+            "enum": ["REFUND", "EXCHANGE"],
+            "type": "string"
+          }
+        },
+        "required": ["items", "reason", "requestedResolution"],
+        "type": "object"
+      },
       "CreateShipmentItemRequest": {
         "properties": {
           "orderItemId": {
@@ -2479,6 +2500,51 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "InitiateReturnEvidenceRequest": {
+        "properties": {
+          "contentType": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "sizeBytes": {
+            "exclusiveMinimum": 0,
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": ["contentType"],
+        "type": "object"
+      },
+      "InspectReturnRequest": {
+        "properties": {
+          "operationKey": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "quarantineQuantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "reason": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "restockQuantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "returnItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "stockLocationId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": ["operationKey", "reason", "returnItemId", "stockLocationId"],
         "type": "object"
       },
       "InventoryAdjustmentResponse": {
@@ -5961,6 +6027,29 @@
         },
         "type": "object"
       },
+      "ReceiveReturnRequest": {
+        "properties": {
+          "operationKey": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "quantity": {
+            "exclusiveMinimum": 0,
+            "format": "int32",
+            "type": "integer"
+          },
+          "returnItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "stockLocationId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": ["operationKey", "returnItemId", "stockLocationId"],
+        "type": "object"
+      },
       "ReconcileCodCollectionRequest": {
         "description": "Request to reconcile a previously COLLECTED COD ledger entry with bank remittance proof.",
         "properties": {
@@ -6179,7 +6268,170 @@
         },
         "type": "object"
       },
+      "ReturnEvidenceDownloadResponse": {
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ReturnEvidenceUploadResponse": {
+        "properties": {
+          "evidenceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "formFields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "maxBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "method": {
+            "type": "string"
+          },
+          "requiredHeaders": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ReturnLineRequest": {
+        "properties": {
+          "orderItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "exclusiveMinimum": 0,
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": ["orderItemId"],
+        "type": "object"
+      },
+      "ReturnLineView": {
+        "properties": {
+          "approvedQuantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inspectedQuantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "orderItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quarantineQuantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "receivedQuantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "requestedQuantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "restockQuantity": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ReturnResponse": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnLineView"
+            },
+            "type": "array"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "enum": ["CHANGE_OF_MIND", "DEFECTIVE", "DAMAGED", "INCORRECT_ITEM", "OTHER"],
+            "type": "string"
+          },
+          "requestedResolution": {
+            "enum": ["REFUND", "EXCHANGE"],
+            "type": "string"
+          },
+          "resolutionReference": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "REQUESTED",
+              "APPROVED",
+              "REJECTED",
+              "IN_TRANSIT",
+              "RECEIVED",
+              "INSPECTED",
+              "RESOLUTION_PENDING",
+              "WITHDRAWN"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ReviewCancellationRequest": {
+        "properties": {
+          "reason": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "type": "object"
+      },
+      "ReviewReturnRequest": {
         "properties": {
           "reason": {
             "minLength": 1,
@@ -8804,6 +9056,208 @@
         "tags": ["Shopper Account"]
       }
     },
+    "/api/v1/account/returns/evidence/{evidenceId}/complete": {
+      "post": {
+        "operationId": "completeEvidence_1",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evidenceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Validate and malware-scan uploaded return evidence",
+        "tags": ["Shopper Returns"]
+      }
+    },
+    "/api/v1/account/returns/evidence/{evidenceId}/download": {
+      "get": {
+        "operationId": "downloadEvidence_1",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evidenceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnEvidenceDownloadResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Issue a short-lived signed URL for approved owned return evidence",
+        "tags": ["Shopper Returns"]
+      }
+    },
+    "/api/v1/account/returns/orders/{orderId}": {
+      "get": {
+        "operationId": "list_1",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReturnResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List return requests for an owned order",
+        "tags": ["Shopper Returns"]
+      },
+      "post": {
+        "operationId": "request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReturnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Request a post-delivery return within the policy window",
+        "tags": ["Shopper Returns"]
+      }
+    },
+    "/api/v1/account/returns/{requestId}/cancel": {
+      "post": {
+        "operationId": "withdraw",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Withdraw an unreviewed return request",
+        "tags": ["Shopper Returns"]
+      }
+    },
+    "/api/v1/account/returns/{requestId}/evidence/uploads": {
+      "post": {
+        "operationId": "initiateEvidence_1",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InitiateReturnEvidenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnEvidenceUploadResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Initiate a private, server-authorized return-evidence upload",
+        "tags": ["Shopper Returns"]
+      }
+    },
     "/api/v1/auth/csrf": {
       "get": {
         "operationId": "csrf",
@@ -10068,7 +10522,7 @@
     },
     "/api/v1/merchant/cancellations/{requestId}/approve": {
       "post": {
-        "operationId": "approve",
+        "operationId": "approve_1",
         "parameters": [
           {
             "in": "header",
@@ -10125,7 +10579,7 @@
     },
     "/api/v1/merchant/cancellations/{requestId}/reject": {
       "post": {
-        "operationId": "reject",
+        "operationId": "reject_1",
         "parameters": [
           {
             "in": "header",
@@ -12109,7 +12563,7 @@
     },
     "/api/v1/merchant/orders/{orderId}/cancellation-requests": {
       "get": {
-        "operationId": "list_1",
+        "operationId": "list_3",
         "parameters": [
           {
             "in": "header",
@@ -13531,6 +13985,394 @@
         },
         "summary": "List tenant exception, pending, and unresolved refund records",
         "tags": ["Merchant Financial Exceptions"]
+      }
+    },
+    "/api/v1/merchant/returns": {
+      "get": {
+        "operationId": "list_2",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReturnResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List return requests in the current workspace",
+        "tags": ["Merchant Returns"]
+      }
+    },
+    "/api/v1/merchant/returns/evidence/{evidenceId}/complete": {
+      "post": {
+        "operationId": "completeEvidence",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "evidenceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Validate and malware-scan merchant-uploaded return evidence",
+        "tags": ["Merchant Returns"]
+      }
+    },
+    "/api/v1/merchant/returns/evidence/{evidenceId}/download": {
+      "get": {
+        "operationId": "downloadEvidence",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "evidenceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnEvidenceDownloadResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Issue a short-lived signed URL for approved tenant return evidence",
+        "tags": ["Merchant Returns"]
+      }
+    },
+    "/api/v1/merchant/returns/{requestId}": {
+      "get": {
+        "operationId": "get_1",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Read a tenant return request",
+        "tags": ["Merchant Returns"]
+      }
+    },
+    "/api/v1/merchant/returns/{requestId}/approve": {
+      "post": {
+        "operationId": "approve",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewReturnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Approve a return after current delivery and quantity revalidation",
+        "tags": ["Merchant Returns"]
+      }
+    },
+    "/api/v1/merchant/returns/{requestId}/evidence/uploads": {
+      "post": {
+        "operationId": "initiateEvidence",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InitiateReturnEvidenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnEvidenceUploadResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Initiate a private merchant return-evidence upload",
+        "tags": ["Merchant Returns"]
+      }
+    },
+    "/api/v1/merchant/returns/{requestId}/inspect": {
+      "post": {
+        "operationId": "inspect",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectReturnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Inspect receipt and record exactly one restock or quarantine stock movement",
+        "tags": ["Merchant Returns"]
+      }
+    },
+    "/api/v1/merchant/returns/{requestId}/receive": {
+      "post": {
+        "operationId": "receive",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiveReturnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Record physical receipt; this does not make stock sellable",
+        "tags": ["Merchant Returns"]
+      }
+    },
+    "/api/v1/merchant/returns/{requestId}/reject": {
+      "post": {
+        "operationId": "reject",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewReturnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Reject a return without stock or financial side effects",
+        "tags": ["Merchant Returns"]
       }
     },
     "/api/v1/merchant/settings": {
@@ -15899,6 +16741,10 @@
       "name": "Shopping Cart"
     },
     {
+      "description": "Review and inspect tenant return requests",
+      "name": "Merchant Returns"
+    },
+    {
       "description": "Customer-owned dispatched order invoice access",
       "name": "Shopper Order Invoices"
     },
@@ -15953,6 +16799,10 @@
     {
       "description": "Storefront checkout payment attempt initiation and gateway handshake",
       "name": "Checkout Payments"
+    },
+    {
+      "description": "Customer-owned post-delivery return requests",
+      "name": "Shopper Returns"
     },
     {
       "description": "Tenant-scoped inventory balances, stock movements, manual adjustments, thresholds, and locations",

@@ -22,6 +22,8 @@ public class OrderSecurityConfigurer {
                         "/api/v1/merchant/orders/**",
                         "/api/v1/merchant/cancellations",
                         "/api/v1/merchant/cancellations/**",
+                        "/api/v1/merchant/returns",
+                        "/api/v1/merchant/returns/**",
                         "/api/v1/merchant/invoices",
                         "/api/v1/merchant/invoices/**")
                 .hasRole("MERCHANT"));

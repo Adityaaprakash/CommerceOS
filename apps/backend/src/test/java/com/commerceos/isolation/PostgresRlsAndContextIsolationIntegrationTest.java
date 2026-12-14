@@ -171,7 +171,13 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         SHIPPING_CONNECTIONS("shipping_connections", true, false),
         SHIPPING_PROVIDER_OPERATIONS("shipping_provider_operations", true, true),
         SHIPPING_WEBHOOK_EVENTS("shipping_webhook_events", true, true),
-        SHIPPING_TRACKING_EVENTS("shipping_tracking_events", false, true);
+        SHIPPING_TRACKING_EVENTS("shipping_tracking_events", false, true),
+        RETURN_REQUESTS("return_requests", true, true),
+        RETURN_ITEMS("return_items", true, true),
+        RETURN_RECEIPTS("return_receipts", true, true),
+        RETURN_INSPECTIONS("return_inspections", true, true),
+        RETURN_EVIDENCE("return_evidence", true, true),
+        RETURN_RESOLUTION_OBLIGATIONS("return_resolution_obligations", true, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -238,6 +244,12 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "products",
             "promotion_rules",
             "refunds",
+            "return_evidence",
+            "return_inspections",
+            "return_items",
+            "return_receipts",
+            "return_requests",
+            "return_resolution_obligations",
             "sequence_counters",
             "shipment_items",
             "shipments",
@@ -477,6 +489,11 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededInvoiceIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededUnusedInvoiceIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededShippingConnectionIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededReturnRequestIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededParentReturnRequestIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededUnusedReturnRequestIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededReturnItemIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededUnusedReturnItemIds = new ConcurrentHashMap<>();
 
     private void seedExtraCrossTenantRows(DualTenantScenario s) {
         seedTenantExtraRows(s.kitroom().tenantId(), "kit");
@@ -1381,6 +1398,122 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 .param("oiId", orderItemId)
                 .update();
         insertSeededShippingConnection(tenantId, shipmentId);
+        insertSeededReturnRows(tenantId, prefix, orderId, orderItemId, shipmentId, locationId);
+    }
+
+    private void insertSeededReturnRows(
+            UUID tenantId, String prefix, UUID orderId, UUID orderItemId, UUID shipmentId, UUID locationId) {
+        UUID retReqId = UUID.randomUUID();
+        UUID unusedRetReqId = UUID.randomUUID();
+        UUID probeRetReqId = UUID.randomUUID();
+        UUID retItemId = UUID.randomUUID();
+        UUID unusedRetItemId = UUID.randomUUID();
+        seededReturnRequestIds.put(tenantId, probeRetReqId);
+        seededParentReturnRequestIds.put(tenantId, retReqId);
+        seededUnusedReturnRequestIds.put(tenantId, unusedRetReqId);
+        seededReturnItemIds.put(tenantId, retItemId);
+        seededUnusedReturnItemIds.put(tenantId, unusedRetItemId);
+        for (var entry : Map.of(retReqId, "rls-ret-1", unusedRetReqId, "rls-ret-2", probeRetReqId, "rls-ret-3")
+                .entrySet()) {
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.return_requests (
+                                id, tenant_id, order_id, requester_type, requester_id, reason, requested_resolution,
+                                status, policy_snapshot, review_reason, reviewed_by, reviewed_at, received_by,
+                                received_at, resolution_reference, idempotency_reference, version,
+                                created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, :oid, 'SHOPPER', 'rls-shopper', 'DEFECTIVE', 'REFUND',
+                                'RECEIVED', '{"returnWindowDays":7}'::jsonb, 'Approved', 'rls-merch', now(),
+                                'rls-merch', now(), NULL, :idem, 1, now(), now()
+                            )
+                            """)
+                    .param("id", entry.getKey())
+                    .param("tid", tenantId)
+                    .param("oid", orderId)
+                    .param("idem", entry.getValue() + "-" + prefix)
+                    .update();
+        }
+        for (var item : List.of(Map.entry(retItemId, retReqId), Map.entry(unusedRetItemId, unusedRetReqId))) {
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.return_items (
+                                id, tenant_id, return_request_id, order_id, order_item_id, shipment_id,
+                                requested_qty, approved_qty, received_qty, inspected_qty, restock_qty,
+                                quarantine_qty, version, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, :reqId, :oid, :oiId, :sid,
+                                1, 1, 1, 1, 1, 0, 1, now(), now()
+                            )
+                            """)
+                    .param("id", item.getKey())
+                    .param("tid", tenantId)
+                    .param("reqId", item.getValue())
+                    .param("oid", orderId)
+                    .param("oiId", orderItemId)
+                    .param("sid", shipmentId)
+                    .update();
+        }
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.return_receipts (
+                            id, tenant_id, return_request_id, return_item_id, stock_location_id,
+                            quantity, operation_key, received_by, received_at, created_at
+                        ) VALUES (:id, :tid, :reqId, :riId, :locId, 1, :opKey, 'rls-merch', now(), now())
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("reqId", retReqId)
+                .param("riId", retItemId)
+                .param("locId", locationId)
+                .param("opKey", "rls-ret-rcpt-" + prefix)
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.return_inspections (
+                            id, tenant_id, return_request_id, return_item_id, stock_location_id,
+                            restock_qty, quarantine_qty, reason, operation_key, inspected_by, inspected_at, created_at
+                        ) VALUES (:id, :tid, :reqId, :riId, :locId, 1, 0, 'Good', :opKey, 'rls-merch', now(), now())
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("reqId", retReqId)
+                .param("riId", retItemId)
+                .param("locId", locationId)
+                .param("opKey", "rls-ret-insp-" + prefix)
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.return_evidence (
+                            id, tenant_id, return_request_id, object_key, sha256, content_type,
+                            status, uploaded_by, created_at
+                        ) VALUES (
+                            :id, :tid, :reqId, :objKey, repeat('a', 64), 'image/jpeg', 'APPROVED', 'rls-shopper', now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("reqId", retReqId)
+                .param("objKey", "return-evidence/approved/" + tenantId + "/" + retReqId)
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.return_resolution_obligations (
+                            id, tenant_id, return_request_id, return_item_id, order_id, order_item_id,
+                            requested_resolution, status, operation_key, resolution_snapshot, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :reqId, :riId, :oid, :oiId,
+                            'REFUND', 'PENDING', :opKey, '{"inspectedQuantity":1}'::jsonb, now(), now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("reqId", retReqId)
+                .param("riId", retItemId)
+                .param("oid", orderId)
+                .param("oiId", orderItemId)
+                .param("opKey", "rls-ret-res-" + prefix)
+                .update();
     }
 
     private void insertSeededShippingConnection(UUID tenantId, UUID shipmentId) {
@@ -1660,6 +1793,13 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     SHIPPING_WEBHOOK_EVENTS,
                     SHIPPING_TRACKING_EVENTS ->
                 buildShippingSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
+            case RETURN_REQUESTS,
+                    RETURN_ITEMS,
+                    RETURN_RECEIPTS,
+                    RETURN_INSPECTIONS,
+                    RETURN_EVIDENCE,
+                    RETURN_RESOLUTION_OBLIGATIONS ->
+                buildReturnSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case PAYMENT_CONNECTIONS,
                     PAYMENT_ATTEMPTS,
                     WEBHOOK_EVENTS,
@@ -1843,6 +1983,51 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededUnusedShipmentIds.get(loomId)
                         + "', 'WEBHOOK', 'SHIPPED', now(), now())";
             default -> throw new IllegalStateException("Unexpected shipping table: " + table);
+        };
+    }
+
+    private String buildReturnSyntheticSql(TenantRlsTable table, UUID loomId, UUID targetTenantId, UUID rowId) {
+        return switch (table) {
+            case RETURN_REQUESTS ->
+                "INSERT INTO public.return_requests (id, tenant_id, order_id, requester_type, requester_id, reason, "
+                        + "requested_resolution, status, policy_snapshot, idempotency_reference, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededOrderIds.get(loomId)
+                        + "', 'SHOPPER', 'probe', 'DEFECTIVE', 'REFUND', 'REQUESTED', '{\"returnWindowDays\":7}'::jsonb, "
+                        + "'ret-prb-" + rowId + "', 1, now(), now())";
+            case RETURN_ITEMS ->
+                "INSERT INTO public.return_items (id, tenant_id, return_request_id, order_id, order_item_id, shipment_id, "
+                        + "requested_qty, approved_qty, received_qty, inspected_qty, restock_qty, quarantine_qty, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededReturnRequestIds.get(loomId)
+                        + "', '" + seededOrderIds.get(loomId) + "', '" + seededOrderItemIds.get(loomId)
+                        + "', '" + seededShipmentIds.get(loomId) + "', 1, 1, 1, 0, 0, 0, 1, now(), now())";
+            case RETURN_RECEIPTS ->
+                "INSERT INTO public.return_receipts (id, tenant_id, return_request_id, return_item_id, stock_location_id, "
+                        + "quantity, operation_key, received_by, received_at, created_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '"
+                        + seededParentReturnRequestIds.get(loomId) + "', '" + seededReturnItemIds.get(loomId)
+                        + "', '" + seededLocationIds.get(loomId) + "', 1, 'rcpt-prb-" + rowId
+                        + "', 'probe', now(), now())";
+            case RETURN_INSPECTIONS ->
+                "INSERT INTO public.return_inspections (id, tenant_id, return_request_id, return_item_id, stock_location_id, "
+                        + "restock_qty, quarantine_qty, reason, operation_key, inspected_by, inspected_at, created_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '"
+                        + seededParentReturnRequestIds.get(loomId) + "', '" + seededReturnItemIds.get(loomId)
+                        + "', '" + seededLocationIds.get(loomId) + "', 1, 0, 'Probe', 'insp-prb-" + rowId
+                        + "', 'probe', now(), now())";
+            case RETURN_EVIDENCE ->
+                "INSERT INTO public.return_evidence (id, tenant_id, return_request_id, object_key, sha256, content_type, status, uploaded_by, created_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '"
+                        + seededParentReturnRequestIds.get(loomId) + "', 'return-evidence/prb/" + rowId
+                        + "', repeat('b', 64), 'image/jpeg', 'APPROVED', 'probe', now())";
+            case RETURN_RESOLUTION_OBLIGATIONS ->
+                "INSERT INTO public.return_resolution_obligations (id, tenant_id, return_request_id, return_item_id, "
+                        + "order_id, order_item_id, requested_resolution, status, operation_key, resolution_snapshot, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '"
+                        + seededUnusedReturnRequestIds.get(loomId) + "', '" + seededUnusedReturnItemIds.get(loomId)
+                        + "', '" + seededOrderIds.get(loomId) + "', '" + seededOrderItemIds.get(loomId)
+                        + "', 'REFUND', 'PENDING', 'res-prb-" + rowId
+                        + "', '{\"inspectedQuantity\":1}'::jsonb, now(), now())";
+            default -> throw new IllegalStateException("Unexpected return table: " + table);
         };
     }
 
@@ -2116,6 +2301,12 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     INVOICE_ITEMS -> buildOrderCrossTenantFkSql(table, loomId, kitId, rowId);
             case SHIPPING_PROVIDER_OPERATIONS, SHIPPING_WEBHOOK_EVENTS, SHIPPING_TRACKING_EVENTS ->
                 buildShippingCrossTenantFkSql(table, loomId, kitId, rowId);
+            case RETURN_REQUESTS,
+                    RETURN_ITEMS,
+                    RETURN_RECEIPTS,
+                    RETURN_INSPECTIONS,
+                    RETURN_EVIDENCE,
+                    RETURN_RESOLUTION_OBLIGATIONS -> buildReturnCrossTenantFkSql(table, loomId, kitId, rowId);
             case PAYMENT_ATTEMPTS, WEBHOOK_EVENTS, PAYMENT_TRANSACTIONS, REFUNDS, COD_COLLECTIONS ->
                 buildPaymentCrossTenantFkSql(table, loomId, kitId, rowId);
             default -> buildCatalogAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
@@ -2269,6 +2460,48 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededShipmentIds.get(kitId)
                         + "', 'WEBHOOK', 'SHIPPED', now(), now())";
             default -> throw new IllegalStateException("Unexpected shipping FK table: " + table);
+        };
+    }
+
+    private String buildReturnCrossTenantFkSql(TenantRlsTable table, UUID loomId, UUID kitId, UUID rowId) {
+        return switch (table) {
+            case RETURN_REQUESTS ->
+                "INSERT INTO public.return_requests (id, tenant_id, order_id, requester_type, requester_id, reason, "
+                        + "requested_resolution, status, policy_snapshot, idempotency_reference, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededOrderIds.get(kitId)
+                        + "', 'SHOPPER', 'fk', 'DEFECTIVE', 'REFUND', 'REQUESTED', '{\"returnWindowDays\":7}'::jsonb, "
+                        + "'ret-fk-" + rowId + "', 1, now(), now())";
+            case RETURN_ITEMS ->
+                "INSERT INTO public.return_items (id, tenant_id, return_request_id, order_id, order_item_id, shipment_id, "
+                        + "requested_qty, approved_qty, received_qty, inspected_qty, restock_qty, quarantine_qty, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededReturnRequestIds.get(kitId)
+                        + "', '" + seededOrderIds.get(kitId) + "', '" + seededOrderItemIds.get(kitId)
+                        + "', '" + seededShipmentIds.get(kitId) + "', 1, 1, 1, 0, 0, 0, 1, now(), now())";
+            case RETURN_RECEIPTS ->
+                "INSERT INTO public.return_receipts (id, tenant_id, return_request_id, return_item_id, stock_location_id, "
+                        + "quantity, operation_key, received_by, received_at, created_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededParentReturnRequestIds.get(kitId)
+                        + "', '" + seededReturnItemIds.get(kitId) + "', '" + seededLocationIds.get(loomId)
+                        + "', 1, 'rcpt-fk-" + rowId + "', 'fk', now(), now())";
+            case RETURN_INSPECTIONS ->
+                "INSERT INTO public.return_inspections (id, tenant_id, return_request_id, return_item_id, stock_location_id, "
+                        + "restock_qty, quarantine_qty, reason, operation_key, inspected_by, inspected_at, created_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededParentReturnRequestIds.get(kitId)
+                        + "', '" + seededReturnItemIds.get(kitId) + "', '" + seededLocationIds.get(loomId)
+                        + "', 1, 0, 'FK', 'insp-fk-" + rowId + "', 'fk', now(), now())";
+            case RETURN_EVIDENCE ->
+                "INSERT INTO public.return_evidence (id, tenant_id, return_request_id, object_key, sha256, content_type, status, uploaded_by, created_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededParentReturnRequestIds.get(kitId)
+                        + "', 'return-evidence/fk/" + rowId
+                        + "', repeat('c', 64), 'image/jpeg', 'APPROVED', 'fk', now())";
+            case RETURN_RESOLUTION_OBLIGATIONS ->
+                "INSERT INTO public.return_resolution_obligations (id, tenant_id, return_request_id, return_item_id, "
+                        + "order_id, order_item_id, requested_resolution, status, operation_key, resolution_snapshot, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededUnusedReturnRequestIds.get(kitId)
+                        + "', '" + seededUnusedReturnItemIds.get(kitId) + "', '" + seededOrderIds.get(kitId)
+                        + "', '" + seededOrderItemIds.get(kitId) + "', 'REFUND', 'PENDING', 'res-fk-" + rowId
+                        + "', '{\"inspectedQuantity\":1}'::jsonb, now(), now())";
+            default -> throw new IllegalStateException("Unexpected return FK table: " + table);
         };
     }
 

@@ -199,6 +199,39 @@ class ShipmentExceptionsRtoAndFallbackIntegrationTest {
         // Verify no blind restock, zero refunds auto-created, and Phase 7C inspection handoff timeline recorded.
         assertStock(tenantId, jerseyVarId, 17, 0, 0);
         assertThat(refundCount(tenantId)).isZero();
+        RtoReturn rtoReturn = rtoReturn(tenantId, ship2);
+        assertThat(rtoReturn.status()).isEqualTo("RECEIVED");
+        assertThat(rtoReturn.shipmentId()).isEqualTo(ship2);
+        assertThat(rtoReturn.resolutionReference()).contains("rto:" + ship2).contains(":invoice:");
+        assertThat(countAuditForReturn(tenantId, rtoReturn.requestId(), "RETURN_RTO_ASSOCIATED"))
+                .isEqualTo(1);
+        assertThat(countOutboxForReturn(tenantId, rtoReturn.requestId(), "RETURN_RTO_ASSOCIATED.v1"))
+                .isEqualTo(1);
+        assertThat(countAuditForReturn(tenantId, rtoReturn.requestId(), "RETURN_RECEIVED"))
+                .isEqualTo(1);
+        assertThat(countOutboxForReturn(tenantId, rtoReturn.requestId(), "RETURN_RECEIVED.v1"))
+                .isEqualTo(1);
+
+        suite.mockMvc()
+                .perform(merchantPost(owner, tenantId, "/api/v1/merchant/returns/" + rtoReturn.requestId() + "/inspect")
+                        .content(jsonMapper.writeValueAsString(Map.of(
+                                "returnItemId",
+                                rtoReturn.itemId(),
+                                "stockLocationId",
+                                stockLocationId(tenantId, jerseyVarId),
+                                "restockQuantity",
+                                2,
+                                "quarantineQuantity",
+                                0,
+                                "reason",
+                                "Factory inspection passed",
+                                "operationKey",
+                                "rto-inspect-" + ship2))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RESOLUTION_PENDING"));
+        assertStock(tenantId, jerseyVarId, 19, 0, 0);
+        assertThat(refundCount(tenantId)).isZero();
+        assertThat(returnResolutionCount(tenantId, rtoReturn.itemId())).isEqualTo(1);
         suite.mockMvc()
                 .perform(merchantGet(owner, tenantId, "/api/v1/merchant/shipments/" + ship2 + "/tracking"))
                 .andExpect(status().isOk())
@@ -635,6 +668,75 @@ class ShipmentExceptionsRtoAndFallbackIntegrationTest {
                         .single());
     }
 
+    private RtoReturn rtoReturn(UUID tenantId, UUID shipmentId) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT rr.id AS request_id, ri.id AS item_id, rr.status, rr.resolution_reference, "
+                                + "ri.shipment_id FROM public.return_requests rr JOIN public.return_items ri "
+                                + "ON ri.tenant_id = rr.tenant_id AND ri.return_request_id = rr.id "
+                                + "WHERE rr.tenant_id = :tid AND ri.shipment_id = :sid")
+                        .param("tid", tenantId)
+                        .param("sid", shipmentId)
+                        .query((rs, rowNum) -> new RtoReturn(
+                                rs.getObject("request_id", UUID.class),
+                                rs.getObject("item_id", UUID.class),
+                                rs.getString("status"),
+                                rs.getString("resolution_reference"),
+                                rs.getObject("shipment_id", UUID.class)))
+                        .single());
+    }
+
+    private UUID stockLocationId(UUID tenantId, UUID variantId) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT location_id FROM public.inventory_items "
+                                + "WHERE tenant_id = :tid AND variant_id = :vid")
+                        .param("tid", tenantId)
+                        .param("vid", variantId)
+                        .query(UUID.class)
+                        .single());
+    }
+
+    private int returnResolutionCount(UUID tenantId, UUID returnItemId) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT count(*) FROM public.return_resolution_obligations "
+                                + "WHERE tenant_id = :tid AND return_item_id = :itemId")
+                        .param("tid", tenantId)
+                        .param("itemId", returnItemId)
+                        .query(Integer.class)
+                        .single());
+    }
+
+    private int countAuditForReturn(UUID tenantId, UUID requestId, String action) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT count(*) FROM public.audit_logs WHERE tenant_id = :tid "
+                                + "AND resource = :res AND action = :act")
+                        .param("tid", tenantId)
+                        .param("res", "return:" + requestId)
+                        .param("act", action)
+                        .query(Integer.class)
+                        .single());
+    }
+
+    private int countOutboxForReturn(UUID tenantId, UUID requestId, String type) {
+        return suite.executeInTrustedTenantTx(
+                tenantId,
+                () -> jdbcClient
+                        .sql("SELECT count(*) FROM public.outbox_events WHERE tenant_id = :tid "
+                                + "AND aggregate_type = 'RETURN_REQUEST' AND aggregate_id = :id AND type = :type")
+                        .param("tid", tenantId)
+                        .param("id", requestId.toString())
+                        .param("type", type)
+                        .query(Integer.class)
+                        .single());
+    }
+
     private String shipmentState(UUID tenantId, UUID shipmentId) {
         return suite.executeInTrustedTenantTx(
                 tenantId,
@@ -714,6 +816,8 @@ class ShipmentExceptionsRtoAndFallbackIntegrationTest {
     }
 
     private record PlacedOrder(UUID orderId, UUID firstItemId, int qty, long grandTotalPaise) {}
+
+    private record RtoReturn(UUID requestId, UUID itemId, String status, String resolutionReference, UUID shipmentId) {}
 
     private static final class OutageSimulatingShiprocketServer {
 

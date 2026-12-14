@@ -17,6 +17,9 @@ import com.commerceos.fulfilment.internal.persistence.ShippingTrackingEventJdbcR
 import com.commerceos.orders.application.OrderFulfilmentPort;
 import com.commerceos.orders.application.OrderFulfilmentPort.InvoiceSummary;
 import com.commerceos.orders.application.OrderFulfilmentPort.OrderFulfilmentContext;
+import com.commerceos.orders.application.OrderReturnRtoPort;
+import com.commerceos.orders.application.OrderReturnRtoPort.RtoLine;
+import com.commerceos.orders.application.OrderReturnRtoPort.RtoReceipt;
 import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.AuditResult;
@@ -61,6 +64,7 @@ public class ShipmentLifecycleExceptionService {
     private final ShippingProviderOperationJdbcRepository operationRepository;
     private final ShippingTrackingEventJdbcRepository trackingRepository;
     private final OrderFulfilmentPort orderFulfilmentPort;
+    private final OrderReturnRtoPort orderReturnRtoPort;
     private final AuditRecorder auditRecorder;
     private final OutboxPublisher outboxPublisher;
 
@@ -71,6 +75,7 @@ public class ShipmentLifecycleExceptionService {
             ShippingProviderOperationJdbcRepository operationRepository,
             ShippingTrackingEventJdbcRepository trackingRepository,
             OrderFulfilmentPort orderFulfilmentPort,
+            OrderReturnRtoPort orderReturnRtoPort,
             AuditRecorder auditRecorder,
             OutboxPublisher outboxPublisher) {
         this.authGuard = Objects.requireNonNull(authGuard);
@@ -79,6 +84,7 @@ public class ShipmentLifecycleExceptionService {
         this.operationRepository = Objects.requireNonNull(operationRepository);
         this.trackingRepository = Objects.requireNonNull(trackingRepository);
         this.orderFulfilmentPort = Objects.requireNonNull(orderFulfilmentPort);
+        this.orderReturnRtoPort = Objects.requireNonNull(orderReturnRtoPort);
         this.auditRecorder = Objects.requireNonNull(auditRecorder);
         this.outboxPublisher = Objects.requireNonNull(outboxPublisher);
     }
@@ -196,8 +202,23 @@ public class ShipmentLifecycleExceptionService {
                     auditAction,
                     outboxType,
                     correlationId);
+            if (received) {
+                recordPhysicalRtoReceipt(tenantId, locked, actorId);
+            }
             return toResponse(tenantId, reloadShipment(tenantId, shipmentId), false);
         });
+    }
+
+    private void recordPhysicalRtoReceipt(UUID tenantId, Shipment shipment, String actorId) {
+        List<RtoLine> items = shipmentRepository.findItemsByShipmentId(tenantId, shipment.id()).stream()
+                .map(item -> new RtoLine(item.orderItemId(), item.quantity()))
+                .toList();
+        UUID invoiceId = orderFulfilmentPort
+                .findInvoiceSummaryByShipmentId(tenantId, shipment.id())
+                .map(InvoiceSummary::invoiceId)
+                .orElse(null);
+        orderReturnRtoPort.recordPhysicalRtoReceipt(new RtoReceipt(
+                tenantId, shipment.orderId(), shipment.id(), shipment.originLocationId(), invoiceId, actorId, items));
     }
 
     private static ShipmentState parseRtoTarget(RecordShipmentRtoRequest request) {

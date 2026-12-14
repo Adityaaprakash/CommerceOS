@@ -173,6 +173,14 @@ class CatalogMigrationUpgradeIntegrationTest {
         v048Flyway.validate();
 
         verifyPhase7CUpgradeV048(kitId);
+
+        migrateV049();
+
+        verifyPhase7CUpgradeV049(kitId);
+        migrateV050();
+        verifyPhase7CUpgradeV050(kitId);
+        migrateV051();
+        migrateV052();
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -1399,6 +1407,119 @@ class CatalogMigrationUpgradeIntegrationTest {
                     .isInstanceOf(SQLException.class);
             appConn.rollback();
         }
+    }
+
+    private void migrateV049() {
+        Flyway v049Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("049")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v049Flyway.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(v049Flyway.migrate().migrationsExecuted).isZero();
+        v049Flyway.validate();
+    }
+
+    private void verifyPhase7CUpgradeV049(UUID kitId) throws SQLException {
+        List<String> returnTables =
+                List.of("return_requests", "return_items", "return_receipts", "return_inspections", "return_evidence");
+        try (Connection migConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
+            int forced = countRows(migConn, """
+                    SELECT count(*) FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public'
+                      AND c.relname = ANY (ARRAY['return_requests', 'return_items', 'return_receipts',
+                                                 'return_inspections', 'return_evidence'])
+                      AND c.relrowsecurity AND c.relforcerowsecurity
+                    """);
+            assertThat(forced).isEqualTo(5);
+            assertThat(countRows(migConn, """
+                    SELECT count(*) FROM pg_constraint
+                    WHERE conname IN ('fk_return_requests_tenant_order', 'fk_return_items_tenant_request',
+                                      'fk_return_items_tenant_order_item', 'fk_return_receipts_tenant_item',
+                                      'fk_return_inspections_tenant_item')
+                    """)).isEqualTo(5);
+        }
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+            setTenant(appConn, kitId);
+            for (String table : returnTables) {
+                assertThat(countRows(appConn, "SELECT count(*) FROM public." + table))
+                        .isZero();
+                assertThatThrownBy(() -> exec(appConn, "DELETE FROM public." + table))
+                        .isInstanceOf(SQLException.class);
+                appConn.rollback();
+                setTenant(appConn, kitId);
+            }
+            appConn.rollback();
+        }
+    }
+
+    private void migrateV050() {
+        Flyway v050Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("050")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v050Flyway.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(v050Flyway.migrate().migrationsExecuted).isZero();
+        v050Flyway.validate();
+    }
+
+    private void verifyPhase7CUpgradeV050(UUID kitId) throws SQLException {
+        try (Connection migConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
+            assertThat(countRows(migConn, """
+                    SELECT count(*) FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public' AND c.relname = 'return_resolution_obligations'
+                      AND c.relrowsecurity AND c.relforcerowsecurity
+                    """)).isEqualTo(1);
+            assertThat(countRows(migConn, """
+                    SELECT count(*) FROM pg_constraint
+                    WHERE conname IN ('fk_return_resolution_obligations_request',
+                                      'fk_return_resolution_obligations_item',
+                                      'fk_return_resolution_obligations_order_item')
+                    """)).isEqualTo(3);
+        }
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+            setTenant(appConn, kitId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.return_resolution_obligations"))
+                    .isZero();
+            assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.return_resolution_obligations"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+        }
+    }
+
+    private void migrateV051() {
+        Flyway v051Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("051")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v051Flyway.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(v051Flyway.migrate().migrationsExecuted).isZero();
+        v051Flyway.validate();
+    }
+
+    private void migrateV052() {
+        Flyway v052Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("052")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v052Flyway.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(v052Flyway.migrate().migrationsExecuted).isZero();
+        v052Flyway.validate();
     }
 
     private static UUID queryUuid(Connection conn, String sql) throws SQLException {

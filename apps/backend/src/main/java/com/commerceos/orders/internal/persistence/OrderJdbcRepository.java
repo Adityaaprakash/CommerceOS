@@ -459,6 +459,26 @@ public class OrderJdbcRepository {
                 .update();
     }
 
+    /** Applies physically inspected return quantity only after a durable return disposition commits. */
+    public int incrementItemReturnedQty(UUID tenantId, UUID orderId, UUID orderItemId, int deltaQty) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.order_items
+                        SET returned_qty = returned_qty + :deltaQty
+                        WHERE tenant_id = :tenantId
+                          AND order_id = :orderId
+                          AND id = :orderItemId
+                          AND :deltaQty > 0
+                          AND returned_qty + :deltaQty <= shipped_qty
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .param("orderItemId", orderItemId)
+                .param("deltaQty", deltaQty)
+                .update();
+    }
+
     public int incrementItemCancelledQty(UUID tenantId, UUID orderId, UUID orderItemId, int deltaQty) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient

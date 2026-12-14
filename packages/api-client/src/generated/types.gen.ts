@@ -754,6 +754,12 @@ export type CreateProductRequest = {
   title: string;
 };
 
+export type CreateReturnRequest = {
+  items: Array<ReturnLineRequest>;
+  reason: "CHANGE_OF_MIND" | "DEFECTIVE" | "DAMAGED" | "INCORRECT_ITEM" | "OTHER";
+  requestedResolution: "REFUND" | "EXCHANGE";
+};
+
 export type CreateShipmentItemRequest = {
   orderItemId: string;
   quantity: number;
@@ -998,6 +1004,20 @@ export type InitiateMediaUploadResponse = {
 
 export type InitiatePaymentRequest = {
   checkoutChannel?: string;
+};
+
+export type InitiateReturnEvidenceRequest = {
+  contentType: string;
+  sizeBytes?: number;
+};
+
+export type InspectReturnRequest = {
+  operationKey: string;
+  quarantineQuantity?: number;
+  reason: string;
+  restockQuantity?: number;
+  returnItemId: string;
+  stockLocationId: string;
 };
 
 /**
@@ -2269,6 +2289,13 @@ export type PublicVariantDetail = {
   weightG?: number;
 };
 
+export type ReceiveReturnRequest = {
+  operationKey: string;
+  quantity?: number;
+  returnItemId: string;
+  stockLocationId: string;
+};
+
 /**
  * Request to reconcile a previously COLLECTED COD ledger entry with bank remittance proof.
  */
@@ -2374,7 +2401,67 @@ export type ResolvedSizeGuideDto = {
   unitDefault?: "CM" | "IN";
 };
 
+export type ReturnEvidenceDownloadResponse = {
+  expiresAt?: string;
+  url?: string;
+};
+
+export type ReturnEvidenceUploadResponse = {
+  evidenceId?: string;
+  expiresAt?: string;
+  formFields?: {
+    [key: string]: string;
+  };
+  maxBytes?: number;
+  method?: string;
+  requiredHeaders?: {
+    [key: string]: string;
+  };
+  url?: string;
+};
+
+export type ReturnLineRequest = {
+  orderItemId: string;
+  quantity?: number;
+};
+
+export type ReturnLineView = {
+  approvedQuantity?: number;
+  id?: string;
+  inspectedQuantity?: number;
+  orderItemId?: string;
+  quarantineQuantity?: number;
+  receivedQuantity?: number;
+  requestedQuantity?: number;
+  restockQuantity?: number;
+};
+
+export type ReturnResponse = {
+  createdAt?: string;
+  id?: string;
+  idempotentReplay?: boolean;
+  items?: Array<ReturnLineView>;
+  orderId?: string;
+  reason?: "CHANGE_OF_MIND" | "DEFECTIVE" | "DAMAGED" | "INCORRECT_ITEM" | "OTHER";
+  requestedResolution?: "REFUND" | "EXCHANGE";
+  resolutionReference?: string;
+  status?:
+    | "REQUESTED"
+    | "APPROVED"
+    | "REJECTED"
+    | "IN_TRANSIT"
+    | "RECEIVED"
+    | "INSPECTED"
+    | "RESOLUTION_PENDING"
+    | "WITHDRAWN";
+  updatedAt?: string;
+};
+
 export type ReviewCancellationRequest = {
+  reason: string;
+};
+
+export type ReviewReturnRequest = {
   reason: string;
 };
 
@@ -3523,6 +3610,117 @@ export type UpdateProfileResponses = {
 
 export type UpdateProfileResponse = UpdateProfileResponses[keyof UpdateProfileResponses];
 
+export type CompleteEvidence1Data = {
+  body?: never;
+  path: {
+    evidenceId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/returns/evidence/{evidenceId}/complete";
+};
+
+export type CompleteEvidence1Responses = {
+  /**
+   * OK
+   */
+  200: unknown;
+};
+
+export type DownloadEvidence1Data = {
+  body?: never;
+  path: {
+    evidenceId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/returns/evidence/{evidenceId}/download";
+};
+
+export type DownloadEvidence1Responses = {
+  /**
+   * OK
+   */
+  200: ReturnEvidenceDownloadResponse;
+};
+
+export type DownloadEvidence1Response =
+  DownloadEvidence1Responses[keyof DownloadEvidence1Responses];
+
+export type List1Data = {
+  body?: never;
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/returns/orders/{orderId}";
+};
+
+export type List1Responses = {
+  /**
+   * OK
+   */
+  200: Array<ReturnResponse>;
+};
+
+export type List1Response = List1Responses[keyof List1Responses];
+
+export type RequestData = {
+  body: CreateReturnRequest;
+  headers: {
+    "Idempotency-Key": string;
+  };
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/returns/orders/{orderId}";
+};
+
+export type RequestResponses = {
+  /**
+   * OK
+   */
+  200: ReturnResponse;
+};
+
+export type RequestResponse = RequestResponses[keyof RequestResponses];
+
+export type WithdrawData = {
+  body?: never;
+  path: {
+    requestId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/returns/{requestId}/cancel";
+};
+
+export type WithdrawResponses = {
+  /**
+   * OK
+   */
+  200: ReturnResponse;
+};
+
+export type WithdrawResponse = WithdrawResponses[keyof WithdrawResponses];
+
+export type InitiateEvidence1Data = {
+  body: InitiateReturnEvidenceRequest;
+  path: {
+    requestId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/returns/{requestId}/evidence/uploads";
+};
+
+export type InitiateEvidence1Responses = {
+  /**
+   * OK
+   */
+  200: ReturnEvidenceUploadResponse;
+};
+
+export type InitiateEvidence1Response =
+  InitiateEvidence1Responses[keyof InitiateEvidence1Responses];
+
 export type CsrfData = {
   body?: never;
   path?: never;
@@ -4217,7 +4415,7 @@ export type UpdateAttributeValueResponses = {
 export type UpdateAttributeValueResponse =
   UpdateAttributeValueResponses[keyof UpdateAttributeValueResponses];
 
-export type ApproveData = {
+export type Approve1Data = {
   body: ReviewCancellationRequest;
   headers: {
     "X-Tenant-Id": string;
@@ -4230,16 +4428,16 @@ export type ApproveData = {
   url: "/api/v1/merchant/cancellations/{requestId}/approve";
 };
 
-export type ApproveResponses = {
+export type Approve1Responses = {
   /**
    * OK
    */
   200: CancellationResponse;
 };
 
-export type ApproveResponse = ApproveResponses[keyof ApproveResponses];
+export type Approve1Response = Approve1Responses[keyof Approve1Responses];
 
-export type RejectData = {
+export type Reject1Data = {
   body: ReviewCancellationRequest;
   headers: {
     "X-Tenant-Id": string;
@@ -4252,14 +4450,14 @@ export type RejectData = {
   url: "/api/v1/merchant/cancellations/{requestId}/reject";
 };
 
-export type RejectResponses = {
+export type Reject1Responses = {
   /**
    * OK
    */
   200: CancellationResponse;
 };
 
-export type RejectResponse = RejectResponses[keyof RejectResponses];
+export type Reject1Response = Reject1Responses[keyof Reject1Responses];
 
 export type ListCategoriesData = {
   body?: never;
@@ -5141,7 +5339,7 @@ export type CancelOrderResponses = {
 
 export type CancelOrderResponse = CancelOrderResponses[keyof CancelOrderResponses];
 
-export type List1Data = {
+export type List3Data = {
   body?: never;
   headers: {
     "X-Tenant-Id": string;
@@ -5153,14 +5351,14 @@ export type List1Data = {
   url: "/api/v1/merchant/orders/{orderId}/cancellation-requests";
 };
 
-export type List1Responses = {
+export type List3Responses = {
   /**
    * OK
    */
   200: Array<CancellationResponse>;
 };
 
-export type List1Response = List1Responses[keyof List1Responses];
+export type List3Response = List3Responses[keyof List3Responses];
 
 export type RecordCollectionData = {
   body: RecordCodCollectionRequest;
@@ -5802,6 +6000,191 @@ export type ListRefundsResponses = {
 };
 
 export type ListRefundsResponse = ListRefundsResponses[keyof ListRefundsResponses];
+
+export type List2Data = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/returns";
+};
+
+export type List2Responses = {
+  /**
+   * OK
+   */
+  200: Array<ReturnResponse>;
+};
+
+export type List2Response = List2Responses[keyof List2Responses];
+
+export type CompleteEvidenceData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    evidenceId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/returns/evidence/{evidenceId}/complete";
+};
+
+export type CompleteEvidenceResponses = {
+  /**
+   * OK
+   */
+  200: unknown;
+};
+
+export type DownloadEvidenceData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    evidenceId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/returns/evidence/{evidenceId}/download";
+};
+
+export type DownloadEvidenceResponses = {
+  /**
+   * OK
+   */
+  200: ReturnEvidenceDownloadResponse;
+};
+
+export type DownloadEvidenceResponse = DownloadEvidenceResponses[keyof DownloadEvidenceResponses];
+
+export type Get1Data = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    requestId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/returns/{requestId}";
+};
+
+export type Get1Responses = {
+  /**
+   * OK
+   */
+  200: ReturnResponse;
+};
+
+export type Get1Response = Get1Responses[keyof Get1Responses];
+
+export type ApproveData = {
+  body: ReviewReturnRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    requestId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/returns/{requestId}/approve";
+};
+
+export type ApproveResponses = {
+  /**
+   * OK
+   */
+  200: ReturnResponse;
+};
+
+export type ApproveResponse = ApproveResponses[keyof ApproveResponses];
+
+export type InitiateEvidenceData = {
+  body: InitiateReturnEvidenceRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    requestId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/returns/{requestId}/evidence/uploads";
+};
+
+export type InitiateEvidenceResponses = {
+  /**
+   * OK
+   */
+  200: ReturnEvidenceUploadResponse;
+};
+
+export type InitiateEvidenceResponse = InitiateEvidenceResponses[keyof InitiateEvidenceResponses];
+
+export type InspectData = {
+  body: InspectReturnRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    requestId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/returns/{requestId}/inspect";
+};
+
+export type InspectResponses = {
+  /**
+   * OK
+   */
+  200: ReturnResponse;
+};
+
+export type InspectResponse = InspectResponses[keyof InspectResponses];
+
+export type ReceiveData = {
+  body: ReceiveReturnRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    requestId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/returns/{requestId}/receive";
+};
+
+export type ReceiveResponses = {
+  /**
+   * OK
+   */
+  200: ReturnResponse;
+};
+
+export type ReceiveResponse = ReceiveResponses[keyof ReceiveResponses];
+
+export type RejectData = {
+  body: ReviewReturnRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    requestId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/returns/{requestId}/reject";
+};
+
+export type RejectResponses = {
+  /**
+   * OK
+   */
+  200: ReturnResponse;
+};
+
+export type RejectResponse = RejectResponses[keyof RejectResponses];
 
 export type GetSettingsData = {
   body?: never;

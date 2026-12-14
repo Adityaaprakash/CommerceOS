@@ -1,5 +1,18 @@
 # Phase 7C Incremental Report
 
+| Checkpoint | Implementation | Tests | Git | CI | Status |
+|---|---|---|---|---|---|
+| 7C.1 | Complete | Passed (`8/8` + `6/6`) | Pushed (`478e688`) | Passed (`5/5`) | Closed |
+| 7C.2-V1 | Complete | Passed (`2/2` ClamAV + S3) | Pending closure | Pending | Complete |
+| 7C.2-V2 | Complete | Passed (Rollback + Audit/Outbox) | Pending closure | Pending | Complete |
+| 7C.2-V3 | Complete | Passed (`72/72` RLS + RBAC/IDOR) | Pending closure | Pending | Complete |
+| 7C.2-V4 | Complete | Passed (`12/12` + `2/2` Concurrency) | Pending closure | Pending | Complete |
+| 7C.2 closure | Complete | Passed | Committing | Pending | Closing |
+| 7C.3 | Pending | Pending | Pending | Pending | Pending |
+| 7C.4 | Pending | Pending | Pending | Pending | Pending |
+| 7C.5 | Pending | Pending | Pending | Pending | Pending |
+| 7C.6 | Pending | Pending | Pending | Pending | Pending |
+
 ## 7C.1 — Order cancellation lifecycle and eligibility
 
 Implemented locally on 2026-12-10. `V048__order_cancellation_requests.sql` adds tenant-scoped, FORCE-RLS cancellation evidence with immutable requested-scope snapshots, reviewer evidence, optimistic versions, durable idempotency reference, financial recovery reference, RLS policy, indexes, restricted runtime grants, and terminal-state constraints.
@@ -33,3 +46,17 @@ Local verification passed with Docker Desktop/Testcontainers running (the origin
 No external Shiprocket or Razorpay operation was attempted. The persistent Compose database remains intentionally at V047; its final V048 upgrade remains Phase 7C.6 work.
 
 Deferred to later 7C checkpoints: physical return lifecycle, reverse logistics, restock/quarantine decisions, credit notes, a general merchant refund workflow, and storefront/merchant UI. `7C.2` has not been started. Subject to the required closure-commit remote CI, the returns and inspection subsystem is safe to begin; no Phase 7C.2 implementation occurred here.
+
+## 7C.2 — Return lifecycle, receipt, inspection, private evidence and closure
+
+`V049__return_requests_and_inspection.sql`, `V050__return_resolution_obligations.sql`, `V051__return_evidence_upload_metadata.sql`, and `V052__allow_rto_returned_quantity.sql` deliver tenant-scoped `return_requests`, `return_items`, `return_receipts`, `return_inspections`, `return_evidence`, and `return_resolution_obligations` with composite tenant foreign keys, `FORCE ROW LEVEL SECURITY` (`71` tables total across `52` migrations), and least-privilege `app_runtime` permissions (zero `DELETE` grants).
+
+Verified implementation & remediation guarantees:
+
+- **Lifecycle, inventory disposition & RTO receipt:** Delivered-order return eligibility (`policy_snapshot` origin), restricted customized-item returns (`DEFECTIVE`/`DAMAGED`/`INCORRECT_ITEM` only; `QUARANTINE`-only disposition), physical receipt without sellable stock increase, inspection disposition (`RETURN_RESTOCK` / `RETURN_QUARANTINE`), durable `PENDING` resolution obligations preserving source shipment/invoice references, and merchant-confirmed `RETURNED_TO_ORIGIN` physical receipt via `OrderReturnRtoPort` without blind restock or automatic refund/COD mutation.
+- **Remediation from V1/V4 verification:** `ReturnEvidenceService.completeAuthorized` runs real ClamAV malware scanning before magic-byte signature validation so EICAR uploads fail directly at malware scanning and purge quarantine objects; `OrderReturnService` and `ReturnRequestJdbcRepository` separate committed ordinary (`shipment_id IS NULL`) vs RTO (`shipment_id IS NOT NULL`) return accounting while bounding total committed quantity to `shipped_qty` without double-counting partially inspected returns.
+- **V1 — Private Evidence (`ReturnEvidenceSecurityAndClamAvIntegrationTest`, `2/2`):** Verified authorized shopper, verified-guest token, and merchant uploads (`image/jpeg`, `image/png`, `application/pdf`), real `ClamAV 1.5.5` clean promotion & EICAR malware rejection, signature/size tampering rejection with quarantine deletion, 5-minute signed download URLs (`Cache-Control: no-store`), anonymous S3 `403`, and cross-shopper/cross-tenant/unauthorized-merchant rejection.
+- **V2 — Rollback & Audit/Outbox (`FulfilmentLifecycleAndConcurrencyIntegrationTest`, `ShipmentExceptionsRtoAndFallbackIntegrationTest`):** Verified full PostgreSQL transaction rollback across both `RESTOCKABLE` and `QUARANTINE` inspection failures (zero leftover inventory balance, stock movement, inspection, return status, resolution obligation, audit, or outbox rows), plus rejection (`RETURN_REJECTED`) and RTO (`RETURN_RTO_ASSOCIATED`, `RETURN_RECEIVED`) audit/outbox invariants.
+- **V3 — Security & RLS (`PostgresRlsAndContextIsolationIntegrationTest` `72/72`, `FulfilmentLifecycleAndConcurrencyIntegrationTest`):** Verified direct native-SQL `FORCE RLS`, missing-context fail-closed, cross-tenant composite FK rejection, runtime `DELETE`/`TRUNCATE` denial, HikariCP PID pool reuse across all `6` return tables (`71` tenant tables total), plus shopper/tenant IDOR, cross-order item injection, `SUPPORT`/`CATALOG` `403`, historical `policy_snapshot` provenance, customized quarantine rules, `RESTRICTED` continuity, and `SUSPENDED` blocking.
+- **V4 — Deterministic Concurrency (`FulfilmentLifecycleAndConcurrencyIntegrationTest` `12/12`):** Verified synchronized `CountDownLatch` races across concurrent requests, approvals, duplicate receipts, `RESTOCKABLE` vs `QUARANTINE` dispositions, concurrent ordinary vs split-RTO returns, cancellation vs delivery, shared inventory locks across distinct orders, and concurrent multi-tenant inspection.
+- **Static & Contract Verification:** Spotless clean, Checkstyle `0` violations, `OrderReturnPolicyUnitTests` `2/2`, `ModuleArchitectureTests` `2/2`, `OpenApiContractSyncTest` `1/1`, `pnpm openapi:check`, `pnpm typecheck` (`6` projects), and `pnpm format:check` pass. Persist Compose stays at `V047` until `7C.6`.
