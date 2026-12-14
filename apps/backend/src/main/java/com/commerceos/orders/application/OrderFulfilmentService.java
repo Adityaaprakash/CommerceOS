@@ -67,6 +67,7 @@ public class OrderFulfilmentService implements OrderFulfilmentPort {
     private final OrderJdbcRepository orderRepository;
     private final InvoiceJdbcRepository invoiceRepository;
     private final SequenceCounterJdbcRepository sequenceRepository;
+    private final OrderExchangeService orderExchangeService;
     private final TenantDirectory tenantDirectory;
     private final InventoryReadFacade inventoryReadFacade;
     private final TenantTransactionExecutor tenantTxExecutor;
@@ -79,6 +80,7 @@ public class OrderFulfilmentService implements OrderFulfilmentPort {
             OrderJdbcRepository orderRepository,
             InvoiceJdbcRepository invoiceRepository,
             SequenceCounterJdbcRepository sequenceRepository,
+            OrderExchangeService orderExchangeService,
             TenantDirectory tenantDirectory,
             InventoryReadFacade inventoryReadFacade,
             TenantTransactionExecutor tenantTxExecutor,
@@ -89,6 +91,8 @@ public class OrderFulfilmentService implements OrderFulfilmentPort {
         this.orderRepository = Objects.requireNonNull(orderRepository, "orderRepository must not be null");
         this.invoiceRepository = Objects.requireNonNull(invoiceRepository, "invoiceRepository must not be null");
         this.sequenceRepository = Objects.requireNonNull(sequenceRepository, "sequenceRepository must not be null");
+        this.orderExchangeService =
+                Objects.requireNonNull(orderExchangeService, "orderExchangeService must not be null");
         this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.inventoryReadFacade = Objects.requireNonNull(inventoryReadFacade, "inventoryReadFacade must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
@@ -533,6 +537,9 @@ public class OrderFulfilmentService implements OrderFulfilmentPort {
         Order completed = orderRepository
                 .findById(tenantId, orderId)
                 .orElseThrow(() -> new IllegalStateException("Order vanished after completion"));
+        if (completed.exchangeId() != null) {
+            orderExchangeService.markExchangeCompletedInTx(tenantId, completed.exchangeId(), now);
+        }
         outboxPublisher.enqueueTenant(new TenantOutboxEvent(
                 tenantId,
                 UUID.randomUUID(),

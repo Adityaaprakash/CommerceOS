@@ -479,6 +479,45 @@ public class OrderJdbcRepository {
                 .update();
     }
 
+    public int incrementItemReplacementQty(UUID tenantId, UUID orderId, UUID orderItemId, int deltaQty) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.order_items
+                        SET replacement_qty = replacement_qty + :deltaQty
+                        WHERE tenant_id = :tenantId
+                          AND order_id = :orderId
+                          AND id = :orderItemId
+                          AND :deltaQty > 0
+                          AND replacement_qty + :deltaQty <= returned_qty
+                          AND replacement_qty + refunded_qty + :deltaQty <= returned_qty
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .param("orderItemId", orderItemId)
+                .param("deltaQty", deltaQty)
+                .update();
+    }
+
+    public int decrementItemReplacementQty(UUID tenantId, UUID orderId, UUID orderItemId, int deltaQty) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.order_items
+                        SET replacement_qty = replacement_qty - :deltaQty
+                        WHERE tenant_id = :tenantId
+                          AND order_id = :orderId
+                          AND id = :orderItemId
+                          AND :deltaQty > 0
+                          AND replacement_qty >= :deltaQty
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .param("orderItemId", orderItemId)
+                .param("deltaQty", deltaQty)
+                .update();
+    }
+
     public int incrementItemCancelledQty(UUID tenantId, UUID orderId, UUID orderItemId, int deltaQty) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient
@@ -539,7 +578,7 @@ public class OrderJdbcRepository {
                         SET status = :nextStatus,
                             completed_at = COALESCE(completed_at, :completedAt),
                             version = version + 1,
-                            updated_at = :updatedAt
+                            updated_at = GREATEST(created_at, updated_at, :updatedAt)
                         WHERE tenant_id = :tenantId
                           AND id = :orderId
                           AND status = :expectedFromStatus

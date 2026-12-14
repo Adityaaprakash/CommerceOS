@@ -9,5 +9,6 @@ public enum ReturnRequestStatus {
     RECEIVED,
     INSPECTED,
     RESOLUTION_PENDING,
-    WITHDRAWN
+    WITHDRAWN,
+    RESOLVED
 }

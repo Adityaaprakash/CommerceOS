@@ -288,6 +288,45 @@ public class StockReservationJdbcRepository {
                 .update();
     }
 
+    public int attachOrderToAllocatedGroup(
+            UUID tenantId, UUID reservationId, UUID orderId, UUID orderItemId, Instant updatedAt) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        int groupRows = jdbcClient
+                .sql("""
+                        UPDATE public.stock_reservation_groups
+                        SET order_id = :orderId,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :reservationId
+                          AND status = 'ALLOCATED'
+                          AND order_id IS NULL
+                        """)
+                .param("tenantId", tenantId)
+                .param("reservationId", reservationId)
+                .param("orderId", orderId)
+                .param("updatedAt", toUtcOffset(updatedAt))
+                .update();
+        if (groupRows == 1) {
+            jdbcClient
+                    .sql("""
+                            UPDATE public.stock_reservations
+                            SET order_id = :orderId,
+                                order_item_id = COALESCE(order_item_id, :orderItemId),
+                                updated_at = :updatedAt
+                            WHERE tenant_id = :tenantId
+                              AND reservation_id = :reservationId
+                              AND status = 'ALLOCATED'
+                            """)
+                    .param("tenantId", tenantId)
+                    .param("reservationId", reservationId)
+                    .param("orderId", orderId)
+                    .param("orderItemId", orderItemId)
+                    .param("updatedAt", toUtcOffset(updatedAt))
+                    .update();
+        }
+        return groupRows;
+    }
+
     public int reduceAllocatedLineQuantity(UUID tenantId, UUID lineId, int reduction, Instant updatedAt) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient

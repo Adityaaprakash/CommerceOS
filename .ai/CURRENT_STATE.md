@@ -1,6 +1,6 @@
 # CommerceOS — Current State
 
-Last updated: 2026-12-14 | Baseline: Phase 7C.2 Returns, Inspection, Private Evidence & Inventory Disposition Complete (`V049`–`V052`, `52` Flyway migrations, `71` `FORCE RLS` tables verified locally; persistent Compose remains at `V047` until `7C.6`; `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING` remain open) | Maintainer: Adityaaprakash
+Last updated: 2026-12-14 | Baseline: Phase 7C.3 Equal-Price Exchanges & Replacement Orders Complete (`V053`, `53` Flyway migrations, `72` `FORCE RLS` tables verified locally; persistent Compose remains at `V047` until `7C.6`; `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING` remain open) | Maintainer: Adityaaprakash
 
 ## 1. Status Summary
 | Item | Current evidence |

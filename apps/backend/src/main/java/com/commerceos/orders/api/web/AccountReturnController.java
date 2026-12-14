@@ -1,5 +1,8 @@
 package com.commerceos.orders.api.web;
 
+import com.commerceos.orders.application.OrderExchangeDtos.CreateExchangeRequest;
+import com.commerceos.orders.application.OrderExchangeDtos.ExchangeResponse;
+import com.commerceos.orders.application.OrderExchangeService;
 import com.commerceos.orders.application.OrderPaymentAccessPort;
 import com.commerceos.orders.application.OrderReturnDtos.CreateReturnRequest;
 import com.commerceos.orders.application.OrderReturnDtos.InitiateReturnEvidenceRequest;
@@ -36,14 +39,17 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Shopper Returns", description = "Customer-owned post-delivery return requests")
 public class AccountReturnController {
     private final OrderReturnService returnService;
+    private final OrderExchangeService exchangeService;
     private final OrderPaymentAccessPort orderPaymentAccessPort;
     private final ReturnEvidenceService returnEvidenceService;
 
     public AccountReturnController(
             OrderReturnService returnService,
+            OrderExchangeService exchangeService,
             OrderPaymentAccessPort orderPaymentAccessPort,
             ReturnEvidenceService returnEvidenceService) {
         this.returnService = Objects.requireNonNull(returnService, "returnService must not be null");
+        this.exchangeService = Objects.requireNonNull(exchangeService, "exchangeService must not be null");
         this.orderPaymentAccessPort =
                 Objects.requireNonNull(orderPaymentAccessPort, "orderPaymentAccessPort must not be null");
         this.returnEvidenceService =
@@ -147,5 +153,38 @@ public class AccountReturnController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(new ReturnEvidenceDownloadResponse(url.url(), url.expiresAt()));
+    }
+
+    @PostMapping("/{requestId}/exchange")
+    @Operation(summary = "Create an equal-price exchange and zero-total replacement order from an inspected return")
+    public ResponseEntity<ExchangeResponse> createExchange(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @PathVariable UUID requestId,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @Valid @RequestBody CreateExchangeRequest request,
+            HttpServletRequest servletRequest) {
+        UUID tenantId = TenantContextHolder.requireCurrentTenantId();
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(exchangeService.createShopperExchange(
+                        actor,
+                        tenantId,
+                        requestId,
+                        orderPaymentAccessPort.readGuestOrderTokens(servletRequest),
+                        idempotencyKey,
+                        request));
+    }
+
+    @GetMapping("/orders/{orderId}/exchanges")
+    @Operation(summary = "List exchanges created for an owned order")
+    public ResponseEntity<List<ExchangeResponse>> listExchanges(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @PathVariable UUID orderId,
+            HttpServletRequest servletRequest) {
+        UUID tenantId = TenantContextHolder.requireCurrentTenantId();
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(exchangeService.listForOrder(
+                        actor, tenantId, orderId, orderPaymentAccessPort.readGuestOrderTokens(servletRequest)));
     }
 }

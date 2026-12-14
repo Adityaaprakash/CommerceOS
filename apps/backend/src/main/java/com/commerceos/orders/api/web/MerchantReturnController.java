@@ -1,5 +1,8 @@
 package com.commerceos.orders.api.web;
 
+import com.commerceos.orders.application.OrderExchangeDtos.CreateExchangeRequest;
+import com.commerceos.orders.application.OrderExchangeDtos.ExchangeResponse;
+import com.commerceos.orders.application.OrderExchangeService;
 import com.commerceos.orders.application.OrderReturnDtos.InitiateReturnEvidenceRequest;
 import com.commerceos.orders.application.OrderReturnDtos.InspectReturnRequest;
 import com.commerceos.orders.application.OrderReturnDtos.ReceiveReturnRequest;
@@ -36,10 +39,15 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Merchant Returns", description = "Review and inspect tenant return requests")
 public class MerchantReturnController {
     private final OrderReturnService returnService;
+    private final OrderExchangeService exchangeService;
     private final ReturnEvidenceService returnEvidenceService;
 
-    public MerchantReturnController(OrderReturnService returnService, ReturnEvidenceService returnEvidenceService) {
+    public MerchantReturnController(
+            OrderReturnService returnService,
+            OrderExchangeService exchangeService,
+            ReturnEvidenceService returnEvidenceService) {
         this.returnService = Objects.requireNonNull(returnService, "returnService must not be null");
+        this.exchangeService = Objects.requireNonNull(exchangeService, "exchangeService must not be null");
         this.returnEvidenceService =
                 Objects.requireNonNull(returnEvidenceService, "returnEvidenceService must not be null");
     }
@@ -162,5 +170,23 @@ public class MerchantReturnController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(new ReturnEvidenceDownloadResponse(url.url(), url.expiresAt()));
+    }
+
+    @PostMapping("/{requestId}/exchange")
+    @Operation(summary = "Execute an equal-price exchange for an inspected return item")
+    public ResponseEntity<ExchangeResponse> createExchange(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @RequestHeader("X-Tenant-Id") UUID tenantId,
+            @PathVariable UUID requestId,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @Valid @RequestBody CreateExchangeRequest request) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(exchangeService.createMerchantExchange(
+                        actor,
+                        TenantRequestHeaders.assertMatchingBoundTenant(tenantId),
+                        requestId,
+                        idempotencyKey,
+                        request));
     }
 }

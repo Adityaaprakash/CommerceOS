@@ -5,6 +5,8 @@ import com.commerceos.orders.domain.ReturnReason;
 import com.commerceos.orders.domain.ReturnRequest;
 import com.commerceos.orders.domain.ReturnRequestStatus;
 import com.commerceos.orders.domain.ReturnResolution;
+import com.commerceos.orders.domain.ReturnResolutionObligation;
+import com.commerceos.orders.domain.ReturnResolutionObligationStatus;
 import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import java.sql.ResultSet;
@@ -193,6 +195,31 @@ public class ReturnRequestJdbcRepository {
                 now);
     }
 
+    public void markResolved(UUID tenantId, UUID requestId, String resolutionReference, Instant now) {
+        updateRequest(
+                tenantId, requestId, ReturnRequestStatus.RESOLVED, null, null, null, null, resolutionReference, now);
+    }
+
+    public int restoreResolutionPending(UUID tenantId, UUID requestId, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.return_requests
+                        SET status = 'RESOLUTION_PENDING',
+                            resolution_reference = :resolutionReference,
+                            version = version + 1,
+                            updated_at = GREATEST(created_at, updated_at, :updatedAt)
+                        WHERE tenant_id = :tenantId
+                          AND id = :requestId
+                          AND status = 'RESOLVED'
+                        """)
+                .param("tenantId", tenantId)
+                .param("requestId", requestId)
+                .param("resolutionReference", "return:" + requestId)
+                .param("updatedAt", utc(now))
+                .update();
+    }
+
     public void withdraw(UUID tenantId, UUID requestId, Instant now) {
         updateRequest(tenantId, requestId, ReturnRequestStatus.WITHDRAWN, null, null, null, null, null, now);
     }
@@ -378,6 +405,109 @@ public class ReturnRequestJdbcRepository {
                         .param("updatedAt", utc(now))
                         .update()
                 == 1;
+    }
+
+    public Optional<ReturnResolutionObligation> lockObligationByReturnItemIdForUpdate(
+            UUID tenantId, UUID returnItemId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, return_request_id, return_item_id, order_id, order_item_id,
+                               requested_resolution, status, operation_key,
+                               resolution_snapshot::text AS resolution_snapshot_json,
+                               resolved_reference_id, resolved_at, created_at, updated_at
+                        FROM public.return_resolution_obligations
+                        WHERE tenant_id = :tenantId AND return_item_id = :returnItemId
+                        FOR UPDATE
+                        """)
+                .param("tenantId", tenantId)
+                .param("returnItemId", returnItemId)
+                .query(this::mapObligation)
+                .optional();
+    }
+
+    public Optional<ReturnResolutionObligation> lockObligationByIdForUpdate(UUID tenantId, UUID obligationId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, return_request_id, return_item_id, order_id, order_item_id,
+                               requested_resolution, status, operation_key,
+                               resolution_snapshot::text AS resolution_snapshot_json,
+                               resolved_reference_id, resolved_at, created_at, updated_at
+                        FROM public.return_resolution_obligations
+                        WHERE tenant_id = :tenantId AND id = :obligationId
+                        FOR UPDATE
+                        """)
+                .param("tenantId", tenantId)
+                .param("obligationId", obligationId)
+                .query(this::mapObligation)
+                .optional();
+    }
+
+    public List<ReturnResolutionObligation> findObligationsByRequestId(UUID tenantId, UUID requestId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, return_request_id, return_item_id, order_id, order_item_id,
+                               requested_resolution, status, operation_key,
+                               resolution_snapshot::text AS resolution_snapshot_json,
+                               resolved_reference_id, resolved_at, created_at, updated_at
+                        FROM public.return_resolution_obligations
+                        WHERE tenant_id = :tenantId AND return_request_id = :requestId
+                        ORDER BY created_at ASC, id ASC
+                        """)
+                .param("tenantId", tenantId)
+                .param("requestId", requestId)
+                .query(this::mapObligation)
+                .list();
+    }
+
+    public List<ReturnResolutionObligation> findObligationsByOrderId(UUID tenantId, UUID orderId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, return_request_id, return_item_id, order_id, order_item_id,
+                               requested_resolution, status, operation_key,
+                               resolution_snapshot::text AS resolution_snapshot_json,
+                               resolved_reference_id, resolved_at, created_at, updated_at
+                        FROM public.return_resolution_obligations
+                        WHERE tenant_id = :tenantId AND order_id = :orderId
+                        ORDER BY created_at ASC, id ASC
+                        """)
+                .param("tenantId", tenantId)
+                .param("orderId", orderId)
+                .query(this::mapObligation)
+                .list();
+    }
+
+    public int updateObligationStatus(
+            UUID tenantId,
+            UUID obligationId,
+            ReturnResolutionObligationStatus expectedFromStatus,
+            ReturnResolutionObligationStatus nextStatus,
+            UUID resolvedReferenceId,
+            Instant resolvedAt,
+            Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.return_resolution_obligations
+                        SET status = :nextStatus,
+                            resolved_reference_id = :resolvedReferenceId,
+                            resolved_at = :resolvedAt,
+                            updated_at = GREATEST(created_at, updated_at, :updatedAt)
+                        WHERE tenant_id = :tenantId
+                          AND id = :obligationId
+                          AND status = :expectedFromStatus
+                        """)
+                .param("tenantId", tenantId)
+                .param("obligationId", obligationId)
+                .param("expectedFromStatus", expectedFromStatus.name())
+                .param("nextStatus", nextStatus.name())
+                .param("resolvedReferenceId", resolvedReferenceId)
+                .param("resolvedAt", utc(resolvedAt))
+                .param("updatedAt", utc(now))
+                .update();
     }
 
     public void insertEvidence(ReturnEvidenceRecord evidence, Instant now) {
@@ -575,7 +705,7 @@ public class ReturnRequestJdbcRepository {
                             received_by = COALESCE(:receivedBy, received_by),
                             received_at = COALESCE(:receivedAt, received_at),
                             resolution_reference = COALESCE(:resolutionReference, resolution_reference),
-                            version = version + 1, updated_at = :updatedAt
+                            version = version + 1, updated_at = GREATEST(created_at, updated_at, :updatedAt)
                         WHERE tenant_id = :tenantId AND id = :requestId
                         """)
                 .param("tenantId", tenantId)
@@ -629,6 +759,24 @@ public class ReturnRequestJdbcRepository {
                 rs.getInt("restock_qty"),
                 rs.getInt("quarantine_qty"),
                 rs.getLong("version"),
+                instant(rs.getObject("created_at", OffsetDateTime.class)),
+                instant(rs.getObject("updated_at", OffsetDateTime.class)));
+    }
+
+    private ReturnResolutionObligation mapObligation(ResultSet rs, int rowNum) throws SQLException {
+        return new ReturnResolutionObligation(
+                rs.getObject("id", UUID.class),
+                rs.getObject("tenant_id", UUID.class),
+                rs.getObject("return_request_id", UUID.class),
+                rs.getObject("return_item_id", UUID.class),
+                rs.getObject("order_id", UUID.class),
+                rs.getObject("order_item_id", UUID.class),
+                ReturnResolution.valueOf(rs.getString("requested_resolution")),
+                ReturnResolutionObligationStatus.valueOf(rs.getString("status")),
+                rs.getString("operation_key"),
+                rs.getString("resolution_snapshot_json"),
+                rs.getObject("resolved_reference_id", UUID.class),
+                instant(rs.getObject("resolved_at", OffsetDateTime.class)),
                 instant(rs.getObject("created_at", OffsetDateTime.class)),
                 instant(rs.getObject("updated_at", OffsetDateTime.class)));
     }

@@ -1744,6 +1744,31 @@
         "required": ["city", "line1", "phone", "postalCode", "recipientName", "stateCode"],
         "type": "object"
       },
+      "CreateExchangeRequest": {
+        "properties": {
+          "addonSelections": {
+            "items": {
+              "$ref": "#/components/schemas/AddonSelectionInput"
+            },
+            "type": "array"
+          },
+          "quantity": {
+            "exclusiveMinimum": 0,
+            "format": "int32",
+            "type": "integer"
+          },
+          "returnItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "targetVariantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": ["returnItemId", "targetVariantId"],
+        "type": "object"
+      },
       "CreateInvitationResult": {
         "properties": {
           "emailMasked": {
@@ -2332,6 +2357,85 @@
           }
         },
         "required": ["email"],
+        "type": "object"
+      },
+      "ExchangeResponse": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fallbackReason": {
+            "type": "string"
+          },
+          "fallbackRecommended": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "originalOrderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "originalOrderItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "refundFallbackPending": {
+            "type": "boolean"
+          },
+          "replacementOrderDisplayNumber": {
+            "type": "string"
+          },
+          "replacementOrderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "returnItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "returnRequestId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "returnResolutionObligationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sourceVariantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "REQUESTED",
+              "RESERVED",
+              "REPLACEMENT_CREATED",
+              "STOCK_UNAVAILABLE_REFUND_FALLBACK",
+              "COMPLETED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "targetVariantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ExportIdentitySummary": {
@@ -6410,7 +6514,8 @@
               "RECEIVED",
               "INSPECTED",
               "RESOLUTION_PENDING",
-              "WITHDRAWN"
+              "WITHDRAWN",
+              "RESOLVED"
             ],
             "type": "string"
           },
@@ -9188,6 +9293,39 @@
         "tags": ["Shopper Returns"]
       }
     },
+    "/api/v1/account/returns/orders/{orderId}/exchanges": {
+      "get": {
+        "operationId": "listExchanges",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExchangeResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List exchanges created for an owned order",
+        "tags": ["Shopper Returns"]
+      }
+    },
     "/api/v1/account/returns/{requestId}/cancel": {
       "post": {
         "operationId": "withdraw",
@@ -9255,6 +9393,54 @@
           }
         },
         "summary": "Initiate a private, server-authorized return-evidence upload",
+        "tags": ["Shopper Returns"]
+      }
+    },
+    "/api/v1/account/returns/{requestId}/exchange": {
+      "post": {
+        "operationId": "createExchange_1",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateExchangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create an equal-price exchange and zero-total replacement order from an inspected return",
         "tags": ["Shopper Returns"]
       }
     },
@@ -11530,6 +11716,78 @@
         },
         "summary": "Inspect operational merchant summary for a single tenant customer",
         "tags": ["Merchant Customers"]
+      }
+    },
+    "/api/v1/merchant/exchanges": {
+      "get": {
+        "operationId": "list_4",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExchangeResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List exchange records in the current workspace",
+        "tags": ["Merchant Exchanges"]
+      }
+    },
+    "/api/v1/merchant/exchanges/{exchangeId}": {
+      "get": {
+        "operationId": "get_2",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "exchangeId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Read a tenant exchange record",
+        "tags": ["Merchant Exchanges"]
       }
     },
     "/api/v1/merchant/integrations/payments": {
@@ -14228,6 +14486,63 @@
         "tags": ["Merchant Returns"]
       }
     },
+    "/api/v1/merchant/returns/{requestId}/exchange": {
+      "post": {
+        "operationId": "createExchange",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateExchangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Execute an equal-price exchange for an inspected return item",
+        "tags": ["Merchant Returns"]
+      }
+    },
     "/api/v1/merchant/returns/{requestId}/inspect": {
       "post": {
         "operationId": "inspect",
@@ -16655,6 +16970,10 @@
     {
       "description": "Razorpay signature verification and redirect callback handling",
       "name": "Payment Verification"
+    },
+    {
+      "description": "Inspect equal-price return exchanges and replacement orders",
+      "name": "Merchant Exchanges"
     },
     {
       "description": "Delivery exceptions, RTO handling, manual fallback, and tracking history",

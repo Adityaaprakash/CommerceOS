@@ -149,6 +149,62 @@ public class InventoryReservationService implements InventoryReservationPort {
         return result;
     }
 
+    @Override
+    public ReserveAndAllocateOutcome reserveAndAllocateDirectIfAvailable(ReserveStockCommand command) {
+        Objects.requireNonNull(command, "command must not be null");
+        UUID tenantId = Objects.requireNonNull(command.tenantId(), "tenantId must not be null");
+        ActorType actorType = command.actorType() == null ? ActorType.SYSTEM : command.actorType();
+        List<FieldViolation> violations = new ArrayList<>();
+        String cleanOpKey = normalizeRequiredScalar(
+                command.operationKey(),
+                "/operationKey",
+                "Operation key",
+                InventoryInputPolicy.MAX_OPERATION_KEY,
+                violations);
+        String cleanActorId = normalizeRequiredScalar(
+                command.actorId() == null || command.actorId().isBlank() ? "system:inventory" : command.actorId(),
+                "/actorId",
+                "Actor ID",
+                InventoryInputPolicy.MAX_ACTOR_ID,
+                violations);
+        String cleanReason = normalizeOptionalScalar(
+                command.reason(), "/reason", "Reason", InventoryInputPolicy.MAX_REASON, violations);
+        if (!violations.isEmpty()) {
+            throw CommerceOsException.validationFailed("Invalid stock reservation request.", violations);
+        }
+
+        String commandHash = preValidateAndHashCommand(command);
+        ReserveAndAllocateOutcome outcome = tenantTxExecutor.executeInTenantTransaction(
+                tenantId,
+                () -> executeReserveAndAllocateDirectTransaction(
+                        tenantId, cleanOpKey, command, commandHash, actorType, cleanActorId, cleanReason));
+        if (outcome instanceof ReserveAndAllocateOutcome.Allocated allocated) {
+            recordOutcomeCounter("reserve_direct", allocated.reservation().idempotentReplay() ? "replay" : "allocated");
+        } else {
+            recordOutcomeCounter("reserve_direct", "insufficient_stock");
+        }
+        return outcome;
+    }
+
+    @Override
+    public void attachOrderToAllocatedGroup(
+            UUID tenantId, UUID reservationGroupId, UUID orderId, UUID orderItemId, Instant updatedAt) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(reservationGroupId, "reservationGroupId must not be null");
+        Objects.requireNonNull(orderId, "orderId must not be null");
+        Objects.requireNonNull(orderItemId, "orderItemId must not be null");
+        Instant ts = Objects.requireNonNull(updatedAt, "updatedAt must not be null");
+        tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+            if (reservationRepository.attachOrderToAllocatedGroup(
+                            tenantId, reservationGroupId, orderId, orderItemId, ts)
+                    != 1) {
+                throw CommerceOsException.conflict(
+                        "Allocated reservation group is unavailable to bind to replacement order.");
+            }
+            return null;
+        });
+    }
+
     private ReserveLookupOrPlan lookupOrPlanReserve(
             UUID tenantId, String cleanOpKey, ReserveStockCommand command, String commandHash) {
         Optional<StockReservationGroup> existing = reservationRepository.findGroupByOperationKey(tenantId, cleanOpKey);
@@ -391,6 +447,115 @@ public class InventoryReservationService implements InventoryReservationPort {
         reservationRepository.insertLines(tenantId, lines);
         verifyLocationsActiveUnderShareLock(tenantId, demands, prepared.resolvedItemsById());
         return buildResult(ownedGroup, false);
+    }
+
+    private ReserveAndAllocateOutcome executeReserveAndAllocateDirectTransaction(
+            UUID tenantId,
+            String operationKey,
+            ReserveStockCommand command,
+            String commandHash,
+            ActorType actorType,
+            String actorId,
+            String reason) {
+        Optional<StockReservationGroup> existing =
+                reservationRepository.lockGroupByOperationKey(tenantId, operationKey);
+        if (existing.isPresent()) {
+            StockReservationGroup group = existing.get();
+            if (!group.requestHash().equals(commandHash)) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.CONFLICT, "Operation key was already used with a different reservation payload.");
+            }
+            if (group.status() == ReservationStatus.ALLOCATED) {
+                return new ReserveAndAllocateOutcome.Allocated(buildResult(group, true));
+            }
+            throw CommerceOsException.of(
+                    ApiErrorCode.CONFLICT,
+                    "Operation key already exists in non-allocated status " + group.status() + ".");
+        }
+
+        DirectDemandResolution resolution = expandDemandsForDirect(tenantId, command, commandHash);
+        if (resolution.insufficientStock() != null) {
+            return resolution.insufficientStock();
+        }
+        PreparedReservationDemand prepared = resolution.prepared();
+        List<AggregatedDemandItem> demands = prepared.aggregatedDemands();
+        ReserveAndAllocateOutcome.InsufficientStock stockShortfall = lockAndVerifyDirectAvailability(tenantId, demands);
+        if (stockShortfall != null) {
+            return stockShortfall;
+        }
+
+        int ttlMinutes = resolveEffectiveTtlMinutes(tenantId, command.ttlMinutesOverride());
+        StockReservationGroup ownedGroup =
+                acquireOrReplayGroupLock(tenantId, operationKey, command.orderId(), ttlMinutes, commandHash);
+        List<StockMutationEntry> reserveMutations = new ArrayList<>(demands.size());
+        List<StockReservation> lines = new ArrayList<>(demands.size());
+        for (AggregatedDemandItem item : demands) {
+            reserveMutations.add(new StockMutationEntry(
+                    item.inventoryId(),
+                    StockMovementType.RESERVE,
+                    0,
+                    item.totalQuantity(),
+                    0,
+                    0,
+                    REFERENCE_TYPE_GROUP,
+                    ownedGroup.id(),
+                    ReservationDemand.deriveMovementOperationKey(ownedGroup.id(), item.inventoryId(), "reserve"),
+                    reason != null ? reason : "Replacement stock held for reservation " + ownedGroup.id()));
+            lines.add(new StockReservation(
+                    UUID.randomUUID(),
+                    tenantId,
+                    ownedGroup.id(),
+                    command.orderId(),
+                    item.orderItemId(),
+                    item.orderItemAddonId(),
+                    item.inventoryId(),
+                    item.totalQuantity(),
+                    ReservationStatus.ACTIVE,
+                    ownedGroup.expiresAt(),
+                    ReservationDemand.deriveLineOperationKey(ownedGroup.id(), item.inventoryId()),
+                    ownedGroup.createdAt(),
+                    ownedGroup.updatedAt()));
+        }
+        mutationService.applyMutationsAtomically(tenantId, actorType, actorId, reserveMutations);
+        reservationRepository.insertLines(tenantId, lines);
+        verifyLocationsActiveUnderShareLock(tenantId, demands, prepared.resolvedItemsById());
+        List<StockReservation> lockedLines =
+                reservationRepository.lockLinesByReservationIdAscending(tenantId, ownedGroup.id());
+        ReservationResult allocated = allocateActiveLockedGroup(
+                tenantId,
+                ownedGroup,
+                lockedLines,
+                command.orderId(),
+                actorType,
+                actorId,
+                reason != null ? reason : "Replacement stock allocated for order " + command.orderId(),
+                ownedGroup.createdAt());
+        return new ReserveAndAllocateOutcome.Allocated(allocated);
+    }
+
+    private ReserveAndAllocateOutcome.InsufficientStock lockAndVerifyDirectAvailability(
+            UUID tenantId, List<AggregatedDemandItem> demands) {
+        Map<UUID, Integer> requiredByInventoryId = new LinkedHashMap<>();
+        Map<UUID, UUID> variantByInventoryId = new LinkedHashMap<>();
+        for (AggregatedDemandItem item : demands) {
+            requiredByInventoryId.merge(item.inventoryId(), item.totalQuantity(), Math::addExact);
+            variantByInventoryId.putIfAbsent(item.inventoryId(), item.variantId());
+        }
+        List<UUID> sortedInventoryIds = List.copyOf(new TreeSet<>(requiredByInventoryId.keySet()));
+        Map<UUID, InventoryItem> lockedById = new LinkedHashMap<>();
+        for (InventoryItem locked : itemRepository.lockByIdsAscending(tenantId, sortedInventoryIds)) {
+            lockedById.put(locked.id(), locked);
+        }
+        for (UUID invId : sortedInventoryIds) {
+            InventoryItem locked = lockedById.get(invId);
+            int required = requiredByInventoryId.get(invId);
+            UUID variantId = variantByInventoryId.get(invId);
+            if (locked == null || locked.available() < required) {
+                return new ReserveAndAllocateOutcome.InsufficientStock(
+                        invId, variantId, "Insufficient available inventory for variant " + variantId + ".");
+            }
+        }
+        return null;
     }
 
     private StockReservationGroup acquireOrReplayGroupLock(
@@ -1113,8 +1278,22 @@ public class InventoryReservationService implements InventoryReservationPort {
                 canonicalSelections);
     }
 
+    private record DirectDemandResolution(
+            PreparedReservationDemand prepared, ReserveAndAllocateOutcome.InsufficientStock insufficientStock) {}
+
+    private DirectDemandResolution expandDemandsForDirect(
+            UUID tenantId, ReserveStockCommand command, String commandHash) {
+        List<VariantLocationRequest> expandedRequests = collectAndValidateVariantRequests(tenantId, command);
+        return resolveInventoryOrUnavailable(tenantId, commandHash, expandedRequests);
+    }
+
     private PreparedReservationDemand expandAndResolveDemands(
             UUID tenantId, ReserveStockCommand command, String commandHash) {
+        List<VariantLocationRequest> expandedRequests = collectAndValidateVariantRequests(tenantId, command);
+        return resolveInventoryAndHash(tenantId, commandHash, expandedRequests);
+    }
+
+    private List<VariantLocationRequest> collectAndValidateVariantRequests(UUID tenantId, ReserveStockCommand command) {
         List<ReservationLineInput> rawLines = command.lines() == null ? List.of() : command.lines();
         List<ReservationConfiguredLineInput> rawConfigured =
                 command.configuredLines() == null ? List.of() : command.configuredLines();
@@ -1148,7 +1327,54 @@ public class InventoryReservationService implements InventoryReservationPort {
         }
 
         verifyVariantsEligible(tenantId, variantIdsToVerify);
-        return resolveInventoryAndHash(tenantId, commandHash, expandedRequests);
+        return expandedRequests;
+    }
+
+    private DirectDemandResolution resolveInventoryOrUnavailable(
+            UUID tenantId, String commandHash, List<VariantLocationRequest> requests) {
+        Map<UUID, Set<UUID>> variantsByLocation = new LinkedHashMap<>();
+        for (VariantLocationRequest req : requests) {
+            variantsByLocation
+                    .computeIfAbsent(req.locationId(), ignored -> new LinkedHashSet<>())
+                    .add(req.variantId());
+        }
+
+        Map<String, InventoryItem> itemByVariantLocation = new LinkedHashMap<>();
+        Map<UUID, InventoryItem> itemById = new LinkedHashMap<>();
+        for (Map.Entry<UUID, Set<UUID>> entry : variantsByLocation.entrySet()) {
+            UUID locId = entry.getKey();
+            StockLocation location = locationRepository
+                    .findById(tenantId, locId)
+                    .orElseThrow(() -> CommerceOsException.notFound("Stock location " + locId + " was not found."));
+            if (!location.active()) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.INVALID_TRANSITION, "Stock location " + locId + " is inactive.");
+            }
+            List<InventoryItem> items =
+                    itemRepository.findByVariantIdsAndLocation(tenantId, List.copyOf(entry.getValue()), locId);
+            for (InventoryItem item : items) {
+                itemByVariantLocation.put(item.variantId() + "|" + item.locationId(), item);
+                itemById.put(item.id(), item);
+            }
+        }
+
+        List<RawInventoryDemand> rawDemands = new ArrayList<>(requests.size());
+        for (VariantLocationRequest req : requests) {
+            InventoryItem inv = itemByVariantLocation.get(req.variantId() + "|" + req.locationId());
+            if (inv == null) {
+                return new DirectDemandResolution(
+                        null,
+                        new ReserveAndAllocateOutcome.InsufficientStock(
+                                null,
+                                req.variantId(),
+                                "Insufficient available inventory for variant " + req.variantId() + "."));
+            }
+            rawDemands.add(new RawInventoryDemand(
+                    inv.id(), req.variantId(), req.quantity(), req.orderItemId(), req.orderItemAddonId()));
+        }
+
+        return new DirectDemandResolution(
+                new PreparedReservationDemand(ReservationDemand.aggregate(rawDemands), itemById, commandHash), null);
     }
 
     private void expandConfiguredLine(

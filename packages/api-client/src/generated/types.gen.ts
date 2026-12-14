@@ -707,6 +707,13 @@ export type CreateCustomerAddressRequest = {
   stateCode: string;
 };
 
+export type CreateExchangeRequest = {
+  addonSelections?: Array<AddonSelectionInput>;
+  quantity?: number;
+  returnItemId: string;
+  targetVariantId: string;
+};
+
 export type CreateInvitationResult = {
   emailMasked?: string;
   expiresAt?: string;
@@ -939,6 +946,33 @@ export type DispatchShipmentRequest = {
  */
 export type EmailActionRequest = {
   email: string;
+};
+
+export type ExchangeResponse = {
+  createdAt?: string;
+  fallbackReason?: string;
+  fallbackRecommended?: boolean;
+  id?: string;
+  idempotentReplay?: boolean;
+  originalOrderId?: string;
+  originalOrderItemId?: string;
+  quantity?: number;
+  refundFallbackPending?: boolean;
+  replacementOrderDisplayNumber?: string;
+  replacementOrderId?: string;
+  returnItemId?: string;
+  returnRequestId?: string;
+  returnResolutionObligationId?: string;
+  sourceVariantId?: string;
+  status?:
+    | "REQUESTED"
+    | "RESERVED"
+    | "REPLACEMENT_CREATED"
+    | "STOCK_UNAVAILABLE_REFUND_FALLBACK"
+    | "COMPLETED"
+    | "CANCELLED";
+  targetVariantId?: string;
+  updatedAt?: string;
 };
 
 /**
@@ -2453,7 +2487,8 @@ export type ReturnResponse = {
     | "RECEIVED"
     | "INSPECTED"
     | "RESOLUTION_PENDING"
-    | "WITHDRAWN";
+    | "WITHDRAWN"
+    | "RESOLVED";
   updatedAt?: string;
 };
 
@@ -3684,6 +3719,24 @@ export type RequestResponses = {
 
 export type RequestResponse = RequestResponses[keyof RequestResponses];
 
+export type ListExchangesData = {
+  body?: never;
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/returns/orders/{orderId}/exchanges";
+};
+
+export type ListExchangesResponses = {
+  /**
+   * OK
+   */
+  200: Array<ExchangeResponse>;
+};
+
+export type ListExchangesResponse = ListExchangesResponses[keyof ListExchangesResponses];
+
 export type WithdrawData = {
   body?: never;
   path: {
@@ -3720,6 +3773,27 @@ export type InitiateEvidence1Responses = {
 
 export type InitiateEvidence1Response =
   InitiateEvidence1Responses[keyof InitiateEvidence1Responses];
+
+export type CreateExchange1Data = {
+  body: CreateExchangeRequest;
+  headers: {
+    "Idempotency-Key": string;
+  };
+  path: {
+    requestId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/returns/{requestId}/exchange";
+};
+
+export type CreateExchange1Responses = {
+  /**
+   * OK
+   */
+  200: ExchangeResponse;
+};
+
+export type CreateExchange1Response = CreateExchange1Responses[keyof CreateExchange1Responses];
 
 export type CsrfData = {
   body?: never;
@@ -4854,6 +4928,46 @@ export type GetCustomerResponses = {
 };
 
 export type GetCustomerResponse = GetCustomerResponses[keyof GetCustomerResponses];
+
+export type List4Data = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/exchanges";
+};
+
+export type List4Responses = {
+  /**
+   * OK
+   */
+  200: Array<ExchangeResponse>;
+};
+
+export type List4Response = List4Responses[keyof List4Responses];
+
+export type Get2Data = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    exchangeId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/exchanges/{exchangeId}";
+};
+
+export type Get2Responses = {
+  /**
+   * OK
+   */
+  200: ExchangeResponse;
+};
+
+export type Get2Response = Get2Responses[keyof Get2Responses];
 
 export type ListConnections1Data = {
   body?: never;
@@ -6122,6 +6236,28 @@ export type InitiateEvidenceResponses = {
 };
 
 export type InitiateEvidenceResponse = InitiateEvidenceResponses[keyof InitiateEvidenceResponses];
+
+export type CreateExchangeData = {
+  body: CreateExchangeRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "Idempotency-Key": string;
+  };
+  path: {
+    requestId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/returns/{requestId}/exchange";
+};
+
+export type CreateExchangeResponses = {
+  /**
+   * OK
+   */
+  200: ExchangeResponse;
+};
+
+export type CreateExchangeResponse = CreateExchangeResponses[keyof CreateExchangeResponses];
 
 export type InspectData = {
   body: InspectReturnRequest;

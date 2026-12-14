@@ -232,6 +232,69 @@ public record Order(
                 createdAt);
     }
 
+    public static Order createReplacementOrder(
+            UUID id,
+            UUID tenantId,
+            OrderNumber displayNumber,
+            Order originalOrder,
+            UUID exchangeId,
+            UUID stockReservationGroupId,
+            Instant reservationExpiresAt,
+            Instant createdAt) {
+        Objects.requireNonNull(originalOrder, "originalOrder must not be null");
+        Objects.requireNonNull(exchangeId, "exchangeId must not be null");
+        Objects.requireNonNull(stockReservationGroupId, "stockReservationGroupId must not be null");
+        Objects.requireNonNull(reservationExpiresAt, "reservationExpiresAt must not be null");
+        if (originalOrder.customerId() == null && originalOrder.guestAccessHash() == null) {
+            throw new IllegalArgumentException(
+                    "Replacement order requires either customerId or guestAccessHash from original order");
+        }
+        return new Order(
+                id,
+                tenantId,
+                displayNumber,
+                originalOrder.customerId(),
+                null,
+                null,
+                null,
+                stockReservationGroupId,
+                null,
+                originalOrder.id(),
+                exchangeId,
+                OrderPaymentMethod.PREPAID,
+                originalOrder.testOrder(),
+                originalOrder.guestAccessHash(),
+                originalOrder.guestAccessExpiresAt(),
+                originalOrder.historicalCustomerExcluded(),
+                originalOrder.contactSnapshotJson(),
+                originalOrder.addressSnapshotJson(),
+                originalOrder.policySnapshotJson(),
+                originalOrder.currency(),
+                0L,
+                0L,
+                0L,
+                0L,
+                0L,
+                0L,
+                0L,
+                0L,
+                0L,
+                0L,
+                0L,
+                0L,
+                OrderStatus.CONFIRMED,
+                false,
+                originalOrder.anonymizedAt(),
+                reservationExpiresAt,
+                createdAt,
+                null,
+                null,
+                null,
+                1L,
+                createdAt,
+                createdAt);
+    }
+
     public static Order createPendingCod(
             UUID id,
             UUID tenantId,

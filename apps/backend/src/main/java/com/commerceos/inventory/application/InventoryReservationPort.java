@@ -19,6 +19,11 @@ public interface InventoryReservationPort {
 
     ReservationResult reserve(ReserveStockCommand command);
 
+    ReserveAndAllocateOutcome reserveAndAllocateDirectIfAvailable(ReserveStockCommand command);
+
+    void attachOrderToAllocatedGroup(
+            UUID tenantId, UUID reservationGroupId, UUID orderId, UUID orderItemId, Instant updatedAt);
+
     ReservationResult release(ReleaseReservationCommand command);
 
     ReservationResult allocate(AllocateReservationCommand command);
@@ -88,6 +93,13 @@ public interface InventoryReservationPort {
 
         record InsufficientStock(UUID missingInventoryId, UUID missingVariantId, String safeReason)
                 implements LateCaptureAllocationOutcome {}
+    }
+
+    sealed interface ReserveAndAllocateOutcome {
+        record Allocated(ReservationResult reservation) implements ReserveAndAllocateOutcome {}
+
+        record InsufficientStock(UUID missingInventoryId, UUID missingVariantId, String safeReason)
+                implements ReserveAndAllocateOutcome {}
     }
 
     record ReservationResult(

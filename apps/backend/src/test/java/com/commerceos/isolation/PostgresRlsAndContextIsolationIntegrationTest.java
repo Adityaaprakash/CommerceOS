@@ -177,7 +177,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         RETURN_RECEIPTS("return_receipts", true, true),
         RETURN_INSPECTIONS("return_inspections", true, true),
         RETURN_EVIDENCE("return_evidence", true, true),
-        RETURN_RESOLUTION_OBLIGATIONS("return_resolution_obligations", true, true);
+        RETURN_RESOLUTION_OBLIGATIONS("return_resolution_obligations", true, true),
+        EXCHANGES("exchanges", true, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -218,6 +219,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "coupons",
             "customer_addresses",
             "customers",
+            "exchanges",
             "idempotency_records",
             "inventory_adjustments",
             "inventory_items",
@@ -494,6 +496,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededUnusedReturnRequestIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededReturnItemIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededUnusedReturnItemIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededReturnObligationIds = new ConcurrentHashMap<>();
 
     private void seedExtraCrossTenantRows(DualTenantScenario s) {
         seedTenantExtraRows(s.kitroom().tenantId(), "kit");
@@ -1496,6 +1499,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 .param("reqId", retReqId)
                 .param("objKey", "return-evidence/approved/" + tenantId + "/" + retReqId)
                 .update();
+        UUID obligationId = UUID.randomUUID();
+        seededReturnObligationIds.put(tenantId, obligationId);
         jdbcClient
                 .sql("""
                         INSERT INTO public.return_resolution_obligations (
@@ -1503,16 +1508,41 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                             requested_resolution, status, operation_key, resolution_snapshot, created_at, updated_at
                         ) VALUES (
                             :id, :tid, :reqId, :riId, :oid, :oiId,
-                            'REFUND', 'PENDING', :opKey, '{"inspectedQuantity":1}'::jsonb, now(), now()
+                            'EXCHANGE', 'PENDING', :opKey, '{"inspectedQuantity":1}'::jsonb, now(), now()
                         )
                         """)
-                .param("id", UUID.randomUUID())
+                .param("id", obligationId)
                 .param("tid", tenantId)
                 .param("reqId", retReqId)
                 .param("riId", retItemId)
                 .param("oid", orderId)
                 .param("oiId", orderItemId)
                 .param("opKey", "rls-ret-res-" + prefix)
+                .update();
+        UUID variantId = seededVariantIds.get(tenantId);
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.exchanges (
+                            id, tenant_id, return_request_id, return_item_id, return_resolution_obligation_id,
+                            original_order_id, original_order_item_id, replacement_order_id,
+                            source_variant_id, target_variant_id, quantity, status, operation_key, request_hash,
+                            requested_by, requested_at, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, :reqId, :riId, :oblId,
+                            :oid, :oiId, NULL,
+                            :varId, :varId, 1, 'CANCELLED', :opKey, repeat('a', 64),
+                            'rls-shopper', now(), now(), now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("reqId", retReqId)
+                .param("riId", retItemId)
+                .param("oblId", obligationId)
+                .param("oid", orderId)
+                .param("oiId", orderItemId)
+                .param("varId", variantId)
+                .param("opKey", "rls-exch-" + prefix)
                 .update();
     }
 
@@ -1798,8 +1828,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     RETURN_RECEIPTS,
                     RETURN_INSPECTIONS,
                     RETURN_EVIDENCE,
-                    RETURN_RESOLUTION_OBLIGATIONS ->
-                buildReturnSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
+                    RETURN_RESOLUTION_OBLIGATIONS,
+                    EXCHANGES -> buildReturnSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case PAYMENT_CONNECTIONS,
                     PAYMENT_ATTEMPTS,
                     WEBHOOK_EVENTS,
@@ -2027,6 +2057,17 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "', '" + seededOrderIds.get(loomId) + "', '" + seededOrderItemIds.get(loomId)
                         + "', 'REFUND', 'PENDING', 'res-prb-" + rowId
                         + "', '{\"inspectedQuantity\":1}'::jsonb, now(), now())";
+            case EXCHANGES ->
+                "INSERT INTO public.exchanges (id, tenant_id, return_request_id, return_item_id, "
+                        + "return_resolution_obligation_id, original_order_id, original_order_item_id, "
+                        + "replacement_order_id, source_variant_id, target_variant_id, quantity, status, "
+                        + "operation_key, request_hash, requested_by, requested_at, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '"
+                        + seededParentReturnRequestIds.get(loomId) + "', '" + seededReturnItemIds.get(loomId)
+                        + "', '" + seededReturnObligationIds.get(loomId) + "', '"
+                        + seededOrderIds.get(loomId) + "', '" + seededOrderItemIds.get(loomId)
+                        + "', NULL, '" + seededVariantIds.get(loomId) + "', '" + seededVariantIds.get(loomId)
+                        + "', 1, 'CANCELLED', 'exch-prb-" + rowId + "', repeat('b', 64), 'probe', now(), now(), now())";
             default -> throw new IllegalStateException("Unexpected return table: " + table);
         };
     }
@@ -2306,7 +2347,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     RETURN_RECEIPTS,
                     RETURN_INSPECTIONS,
                     RETURN_EVIDENCE,
-                    RETURN_RESOLUTION_OBLIGATIONS -> buildReturnCrossTenantFkSql(table, loomId, kitId, rowId);
+                    RETURN_RESOLUTION_OBLIGATIONS,
+                    EXCHANGES -> buildReturnCrossTenantFkSql(table, loomId, kitId, rowId);
             case PAYMENT_ATTEMPTS, WEBHOOK_EVENTS, PAYMENT_TRANSACTIONS, REFUNDS, COD_COLLECTIONS ->
                 buildPaymentCrossTenantFkSql(table, loomId, kitId, rowId);
             default -> buildCatalogAndStorefrontCrossTenantFkSql(table, loomId, kitId, rowId);
@@ -2501,6 +2543,17 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "', '" + seededUnusedReturnItemIds.get(kitId) + "', '" + seededOrderIds.get(kitId)
                         + "', '" + seededOrderItemIds.get(kitId) + "', 'REFUND', 'PENDING', 'res-fk-" + rowId
                         + "', '{\"inspectedQuantity\":1}'::jsonb, now(), now())";
+            case EXCHANGES ->
+                "INSERT INTO public.exchanges (id, tenant_id, return_request_id, return_item_id, "
+                        + "return_resolution_obligation_id, original_order_id, original_order_item_id, "
+                        + "replacement_order_id, source_variant_id, target_variant_id, quantity, status, "
+                        + "operation_key, request_hash, requested_by, requested_at, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '"
+                        + seededParentReturnRequestIds.get(kitId) + "', '" + seededReturnItemIds.get(kitId)
+                        + "', '" + seededReturnObligationIds.get(kitId) + "', '"
+                        + seededOrderIds.get(kitId) + "', '" + seededOrderItemIds.get(kitId)
+                        + "', NULL, '" + seededVariantIds.get(kitId) + "', '" + seededVariantIds.get(kitId)
+                        + "', 1, 'CANCELLED', 'exch-fk-" + rowId + "', repeat('c', 64), 'fk', now(), now(), now())";
             default -> throw new IllegalStateException("Unexpected return FK table: " + table);
         };
     }

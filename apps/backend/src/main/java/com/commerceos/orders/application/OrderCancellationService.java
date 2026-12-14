@@ -65,6 +65,7 @@ public class OrderCancellationService {
     private final OrderCancellationCouponPort couponPort;
     private final OrderCancellationFinancialRecoveryPort financialRecoveryPort;
     private final OrderCancellationFulfilmentPort fulfilmentPort;
+    private final OrderExchangeService orderExchangeService;
     private final MerchantAuthorizationGuard authorizationGuard;
     private final AuditRecorder auditRecorder;
     private final OutboxPublisher outboxPublisher;
@@ -81,6 +82,7 @@ public class OrderCancellationService {
             OrderCancellationCouponPort couponPort,
             OrderCancellationFinancialRecoveryPort financialRecoveryPort,
             OrderCancellationFulfilmentPort fulfilmentPort,
+            OrderExchangeService orderExchangeService,
             MerchantAuthorizationGuard authorizationGuard,
             AuditRecorder auditRecorder,
             OutboxPublisher outboxPublisher,
@@ -97,6 +99,8 @@ public class OrderCancellationService {
         this.financialRecoveryPort =
                 Objects.requireNonNull(financialRecoveryPort, "financialRecoveryPort must not be null");
         this.fulfilmentPort = Objects.requireNonNull(fulfilmentPort, "fulfilmentPort must not be null");
+        this.orderExchangeService =
+                Objects.requireNonNull(orderExchangeService, "orderExchangeService must not be null");
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
         this.outboxPublisher = Objects.requireNonNull(outboxPublisher, "outboxPublisher must not be null");
@@ -433,7 +437,13 @@ public class OrderCancellationService {
             ActorType actorType,
             String actorId,
             Instant now) {
+        if (order.exchangeId() != null) {
+            return null;
+        }
         long recoveryAmount = cancellationAmount(order, items, lines);
+        if (recoveryAmount <= 0L) {
+            return null;
+        }
         return financialRecoveryPort
                 .commitCapturedCancellationRecovery(
                         new OrderCancellationFinancialRecoveryPort.CancellationRecoveryCommand(
@@ -475,6 +485,10 @@ public class OrderCancellationService {
                     now,
                     request.id().toString()));
             refreshed = orderRepository.findById(order.tenantId(), order.id()).orElseThrow();
+            if (order.exchangeId() != null) {
+                orderExchangeService.rollbackUndispatchedReplacementExchangeInTx(
+                        order.tenantId(), order.exchangeId(), actorType, actorId, now);
+            }
         }
         return refreshed;
     }

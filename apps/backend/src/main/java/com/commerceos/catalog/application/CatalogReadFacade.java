@@ -19,6 +19,7 @@ import com.commerceos.catalog.domain.ProductVariant;
 import com.commerceos.catalog.internal.persistence.CollectionJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductVariantJdbcRepository;
+import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -225,6 +226,79 @@ public class CatalogReadFacade {
     public ValidatedProductConfiguration validateVariantConfiguration(
             UUID tenantId, UUID variantId, List<CatalogAddonDtos.AddonSelectionInput> selections, boolean published) {
         return customizationService.validateVariantConfiguration(tenantId, variantId, selections, published);
+    }
+
+    public record ExchangeAddonLine(
+            UUID addonId,
+            String code,
+            String typeName,
+            String labelSnapshot,
+            String normalizedValue,
+            UUID componentVariantId) {}
+
+    public record ExchangeTargetVariantInfo(
+            UUID productId,
+            UUID variantId,
+            String productTitle,
+            String productSlug,
+            boolean productPublished,
+            String taxClassName,
+            String hsnCode,
+            String sku,
+            String optionSignature,
+            String currency,
+            boolean variantActive,
+            long configuredUnitPricePaise,
+            String configurationHash,
+            List<ExchangeAddonLine> addons) {}
+
+    public ExchangeTargetVariantInfo inspectAndValidateExchangeTarget(
+            UUID tenantId,
+            UUID variantId,
+            String expectedCurrency,
+            List<CatalogAddonDtos.AddonSelectionInput> selections) {
+        VariantSnapshot variant = findVariantSnapshot(tenantId, variantId)
+                .orElseThrow(() -> CommerceOsException.notFound("Target variant was not found."));
+        if (!variant.active()) {
+            throw CommerceOsException.conflict("Target replacement variant is inactive.");
+        }
+        if (expectedCurrency != null && !expectedCurrency.equals(variant.currency())) {
+            throw CommerceOsException.conflict("Target variant currency does not match original order currency.");
+        }
+        ProductSnapshot product = findProductSnapshot(tenantId, variant.productId())
+                .orElseThrow(() -> CommerceOsException.notFound("Target product was not found."));
+        boolean published = product.status() == ProductStatus.PUBLISHED;
+        if (!published) {
+            throw CommerceOsException.conflict("Target replacement product is not published.");
+        }
+        ValidatedProductConfiguration config =
+                customizationService.validateVariantConfiguration(tenantId, variantId, selections, true);
+        List<ExchangeAddonLine> addons = config.selections() == null
+                ? List.of()
+                : config.selections().stream()
+                        .map(sel -> new ExchangeAddonLine(
+                                sel.addonId(),
+                                sel.code(),
+                                sel.type().name(),
+                                sel.labelSnapshot(),
+                                sel.normalizedValue(),
+                                sel.componentVariantId()))
+                        .toList();
+        return new ExchangeTargetVariantInfo(
+                product.id(),
+                variant.id(),
+                product.title(),
+                product.slug(),
+                published,
+                product.taxClass().name(),
+                product.hsnCode(),
+                variant.sku(),
+                variant.optionSignature(),
+                variant.currency(),
+                variant.active(),
+                config.configuredUnitPrice().amountMinor(),
+                config.configurationHash(),
+                addons);
     }
 
     public record VariantConfigurationQuery(UUID variantId, List<CatalogAddonDtos.AddonSelectionInput> selections) {}

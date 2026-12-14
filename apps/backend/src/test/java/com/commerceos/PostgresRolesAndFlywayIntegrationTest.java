@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(50);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("052");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(51);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("053");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(52);
+        assertThat(fullMigrate.info().applied()).hasSize(53);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -220,7 +220,10 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[47].getScript()).isEqualTo("V048__order_cancellation_requests.sql");
         assertThat(fullMigrate.info().applied()[48].getScript()).isEqualTo("V049__return_requests_and_inspection.sql");
         assertThat(fullMigrate.info().applied()[49].getScript()).isEqualTo("V050__return_resolution_obligations.sql");
+        assertThat(fullMigrate.info().applied()[50].getScript()).isEqualTo("V051__return_evidence_upload_metadata.sql");
         assertThat(fullMigrate.info().applied()[51].getScript()).isEqualTo("V052__allow_rto_returned_quantity.sql");
+        assertThat(fullMigrate.info().applied()[52].getScript())
+                .isEqualTo("V053__exchanges_and_replacement_orders.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
