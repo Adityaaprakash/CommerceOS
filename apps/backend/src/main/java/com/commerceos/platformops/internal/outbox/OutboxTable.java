@@ -86,7 +86,8 @@ enum OutboxTable {
                 e.attempts,
                 e.max_attempts,
                 e.claim_token,
-                e.lease_until
+                e.lease_until,
+                NULL::varchar AS replay_target_consumer
             """, """
             UPDATE public.platform_outbox_events
             SET state = 'PUBLISHED',
@@ -203,7 +204,8 @@ enum OutboxTable {
                 e.attempts,
                 e.max_attempts,
                 e.claim_token,
-                e.lease_until
+                e.lease_until,
+                e.replay_target_consumer
             """, """
             UPDATE public.outbox_events
             SET state = 'PUBLISHED',

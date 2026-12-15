@@ -21,4 +21,39 @@ public record OutboxClaim(
         int attempts,
         int maxAttempts,
         UUID claimToken,
-        Instant leaseUntil) {}
+        Instant leaseUntil,
+        String replayTargetConsumer) {
+
+    public OutboxClaim(
+            UUID id,
+            OutboxScope scope,
+            UUID tenantId,
+            UUID eventId,
+            String aggregateType,
+            String aggregateId,
+            long aggregateVersion,
+            String eventType,
+            int schemaVersion,
+            String safePayloadJson,
+            int attempts,
+            int maxAttempts,
+            UUID claimToken,
+            Instant leaseUntil) {
+        this(
+                id,
+                scope,
+                tenantId,
+                eventId,
+                aggregateType,
+                aggregateId,
+                aggregateVersion,
+                eventType,
+                schemaVersion,
+                safePayloadJson,
+                attempts,
+                maxAttempts,
+                claimToken,
+                leaseUntil,
+                null);
+    }
+}

@@ -1173,6 +1173,19 @@ export type InvoiceSellerSnapshot = {
 
 export type JsonNode = unknown;
 
+export type LinkedNotificationSummary = {
+  acceptedAt?: string;
+  attemptCount?: number;
+  deadLetteredAt?: string;
+  id?: string;
+  lastErrorCode?: string;
+  maxAttempts?: number;
+  outcomeCertainty?: string;
+  status?: string;
+  templateKey?: string;
+  templateVersion?: number;
+};
+
 /**
  * Email + password login payload for the resolved audience origin.
  */
@@ -1983,6 +1996,19 @@ export type OriginalInvoiceBalanceSummary = {
   totalCreditedPaise?: number;
 };
 
+export type OutboxReplayHistoryEntry = {
+  actorId?: string;
+  createdAt?: string;
+  id?: string;
+  priorAttempts?: number;
+  priorErrorCode?: string;
+  priorState?: string;
+  reason?: string;
+  scheduledState?: string;
+  targetConsumer?: string;
+  ticketRef?: string;
+};
+
 /**
  * Physical parcel dimensions in explicit engineering units.
  */
@@ -2106,6 +2132,35 @@ export type PlaceOrderRequest = {
   contactPhone?: string;
   paymentMethod?: "PREPAID" | "COD";
   quoteId: string;
+};
+
+export type PlatformOutboxDetailResponse = {
+  lastErrorSummary?: string;
+  notification?: LinkedNotificationSummary;
+  outbox?: PlatformOutboxSummary;
+  replayHistory?: Array<OutboxReplayHistoryEntry>;
+};
+
+export type PlatformOutboxListResponse = {
+  items?: Array<PlatformOutboxSummary>;
+};
+
+export type PlatformOutboxSummary = {
+  aggregateId?: string;
+  aggregateType?: string;
+  attempts?: number;
+  createdAt?: string;
+  deadLetteredAt?: string;
+  eventId?: string;
+  eventType?: string;
+  id?: string;
+  lastErrorCode?: string;
+  lastReplayedAt?: string;
+  maxAttempts?: number;
+  replayCount?: number;
+  schemaVersion?: number;
+  state?: string;
+  tenantId?: string;
 };
 
 /**
@@ -2609,6 +2664,39 @@ export type ReplaceProductAttributesRequest = {
  */
 export type ReplaceProductCategoriesRequest = {
   categoryIds?: Array<string>;
+};
+
+export type ReplayOutboxRequest = {
+  /**
+   * Additional retry attempts granted for this replay (1-10)
+   */
+  additionalAttempts?: number;
+  /**
+   * Operational reason for scheduling DLQ replay (5-500 characters)
+   */
+  reason: string;
+  /**
+   * Target consumer group to isolate replay (NOTIFICATION or ALL)
+   */
+  targetConsumer?: string;
+  /**
+   * Optional operational ticket or incident reference (2-64 characters)
+   */
+  ticketRef?: string;
+};
+
+export type ReplayOutboxResponse = {
+  eventId?: string;
+  eventType?: string;
+  notificationLogId?: string;
+  outboxId?: string;
+  priorState?: string;
+  replayCount?: number;
+  replayHistoryId?: string;
+  replayedAt?: string;
+  scheduledState?: string;
+  targetConsumer?: string;
+  tenantId?: string;
 };
 
 /**
@@ -7452,6 +7540,65 @@ export type VerifyPaymentResponses = {
 };
 
 export type VerifyPaymentResponse = VerifyPaymentResponses[keyof VerifyPaymentResponses];
+
+export type ListOutboxOperationsData = {
+  body?: never;
+  path?: never;
+  query?: {
+    state?: string;
+    tenantId?: string;
+    limit?: number;
+  };
+  url: "/api/v1/platform/operations/outbox";
+};
+
+export type ListOutboxOperationsResponses = {
+  /**
+   * OK
+   */
+  200: PlatformOutboxListResponse;
+};
+
+export type ListOutboxOperationsResponse =
+  ListOutboxOperationsResponses[keyof ListOutboxOperationsResponses];
+
+export type InspectOutboxOperationData = {
+  body?: never;
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: "/api/v1/platform/operations/outbox/{id}";
+};
+
+export type InspectOutboxOperationResponses = {
+  /**
+   * OK
+   */
+  200: PlatformOutboxDetailResponse;
+};
+
+export type InspectOutboxOperationResponse =
+  InspectOutboxOperationResponses[keyof InspectOutboxOperationResponses];
+
+export type ReplayOutboxEventData = {
+  body: ReplayOutboxRequest;
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: "/api/v1/platform/operations/outbox/{id}/replay";
+};
+
+export type ReplayOutboxEventResponses = {
+  /**
+   * OK
+   */
+  200: ReplayOutboxResponse;
+};
+
+export type ReplayOutboxEventResponse =
+  ReplayOutboxEventResponses[keyof ReplayOutboxEventResponses];
 
 export type ListGrantsData = {
   body?: never;

@@ -285,7 +285,8 @@ public class OutboxCoordinator {
                         rs.getInt("attempts"),
                         rs.getInt("max_attempts"),
                         rs.getObject("claim_token", UUID.class),
-                        rs.getObject("lease_until", OffsetDateTime.class).toInstant()))
+                        rs.getObject("lease_until", OffsetDateTime.class).toInstant(),
+                        rs.getString("replay_target_consumer")))
                 .list();
     }
 
@@ -374,8 +375,10 @@ public class OutboxCoordinator {
 
     private void invokeHandlersOutsideTransaction(OutboxClaim claim) {
         try {
-            List<OutboxEventHandler> matchingHandlers =
-                    handlers.stream().filter(handler -> handler.supports(claim)).toList();
+            List<OutboxEventHandler> matchingHandlers = handlers.stream()
+                    .filter(handler -> handler.supports(claim))
+                    .filter(handler -> matchesReplayConsumer(claim, handler))
+                    .toList();
             if (matchingHandlers.isEmpty()) {
                 throw new OutboxHandlingException(
                         "NO_OUTBOX_HANDLER", "No handler registered for event type " + claim.eventType(), false);
@@ -389,6 +392,11 @@ public class OutboxCoordinator {
         } catch (RuntimeException ex) {
             recordFailure(claim, "OUTBOX_HANDLER_ERROR", ex.getMessage(), false);
         }
+    }
+
+    private static boolean matchesReplayConsumer(OutboxClaim claim, OutboxEventHandler handler) {
+        String target = claim.replayTargetConsumer();
+        return target == null || "ALL".equals(target) || target.equals(handler.consumerGroup());
     }
 
     private static String sanitizeErrorCode(String errorCode) {

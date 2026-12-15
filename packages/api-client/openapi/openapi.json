@@ -2982,6 +2982,47 @@
         "type": "object"
       },
       "JsonNode": {},
+      "LinkedNotificationSummary": {
+        "properties": {
+          "acceptedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "attemptCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "deadLetteredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lastErrorCode": {
+            "type": "string"
+          },
+          "maxAttempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "outcomeCertainty": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "templateKey": {
+            "type": "string"
+          },
+          "templateVersion": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "LoginRequest": {
         "description": "Email + password login payload for the resolved audience origin.",
         "properties": {
@@ -5166,6 +5207,44 @@
         },
         "type": "object"
       },
+      "OutboxReplayHistoryEntry": {
+        "properties": {
+          "actorId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "priorAttempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "priorErrorCode": {
+            "type": "string"
+          },
+          "priorState": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "scheduledState": {
+            "type": "string"
+          },
+          "targetConsumer": {
+            "type": "string"
+          },
+          "ticketRef": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PackageDimensionsDto": {
         "description": "Physical parcel dimensions in explicit engineering units.",
         "properties": {
@@ -5538,6 +5617,97 @@
           }
         },
         "required": ["quoteId"],
+        "type": "object"
+      },
+      "PlatformOutboxDetailResponse": {
+        "properties": {
+          "lastErrorSummary": {
+            "type": "string"
+          },
+          "notification": {
+            "$ref": "#/components/schemas/LinkedNotificationSummary"
+          },
+          "outbox": {
+            "$ref": "#/components/schemas/PlatformOutboxSummary"
+          },
+          "replayHistory": {
+            "items": {
+              "$ref": "#/components/schemas/OutboxReplayHistoryEntry"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PlatformOutboxListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlatformOutboxSummary"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PlatformOutboxSummary": {
+        "properties": {
+          "aggregateId": {
+            "type": "string"
+          },
+          "aggregateType": {
+            "type": "string"
+          },
+          "attempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deadLetteredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "eventId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lastErrorCode": {
+            "type": "string"
+          },
+          "lastReplayedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "maxAttempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "replayCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "PrivacyRequestPageResponse": {
@@ -6872,6 +7042,82 @@
             "maxItems": 20,
             "minItems": 0,
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ReplayOutboxRequest": {
+        "properties": {
+          "additionalAttempts": {
+            "default": 3,
+            "description": "Additional retry attempts granted for this replay (1-10)",
+            "format": "int32",
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Operational reason for scheduling DLQ replay (5-500 characters)",
+            "maxLength": 500,
+            "minLength": 5,
+            "type": "string"
+          },
+          "targetConsumer": {
+            "default": "NOTIFICATION",
+            "description": "Target consumer group to isolate replay (NOTIFICATION or ALL)",
+            "type": "string"
+          },
+          "ticketRef": {
+            "description": "Optional operational ticket or incident reference (2-64 characters)",
+            "maxLength": 64,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "type": "object"
+      },
+      "ReplayOutboxResponse": {
+        "properties": {
+          "eventId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "notificationLogId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "outboxId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "priorState": {
+            "type": "string"
+          },
+          "replayCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "replayHistoryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "replayedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "scheduledState": {
+            "type": "string"
+          },
+          "targetConsumer": {
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
           }
         },
         "type": "object"
@@ -17168,6 +17414,123 @@
         "tags": ["Payment Verification"]
       }
     },
+    "/api/v1/platform/operations/outbox": {
+      "get": {
+        "operationId": "listOutboxOperations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformOutboxListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List platform-visible outbox operations without PII payloads",
+        "tags": ["Platform Operations"]
+      }
+    },
+    "/api/v1/platform/operations/outbox/{id}": {
+      "get": {
+        "operationId": "inspectOutboxOperation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformOutboxDetailResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Inspect sanitized outbox failure state and immutable replay history",
+        "tags": ["Platform Operations"]
+      }
+    },
+    "/api/v1/platform/operations/outbox/{id}/replay": {
+      "post": {
+        "operationId": "replayOutboxEvent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplayOutboxRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayOutboxResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Schedule authorized asynchronous replay of an eligible dead-letter outbox event",
+        "tags": ["Platform Operations"]
+      }
+    },
     "/api/v1/platform/support-grants": {
       "get": {
         "operationId": "listGrants",
@@ -17817,6 +18180,10 @@
     {
       "description": "Delivery exceptions, RTO handling, manual fallback, and tracking history",
       "name": "Merchant Shipment Exceptions & Fallback"
+    },
+    {
+      "description": "Platform dead-letter outbox queue inspection and authorized replay operations",
+      "name": "Platform Operations"
     },
     {
       "description": "Atomic storefront order placement and shopper order status",

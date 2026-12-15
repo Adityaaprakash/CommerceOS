@@ -174,7 +174,7 @@ public class NotificationEventMappingPolicy {
     }
 
     public boolean supportsEventType(String eventType, int schemaVersion) {
-        if (eventType == null || schemaVersion < 1) {
+        if (eventType == null || schemaVersion != 1) {
             return false;
         }
         return SUPPRESSED_INTERNAL_EVENTS.contains(eventType)

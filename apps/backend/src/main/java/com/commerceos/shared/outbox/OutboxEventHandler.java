@@ -9,4 +9,8 @@ public interface OutboxEventHandler {
     boolean supports(OutboxClaim claim);
 
     void handle(OutboxClaim claim);
+
+    default String consumerGroup() {
+        return "DEFAULT";
+    }
 }

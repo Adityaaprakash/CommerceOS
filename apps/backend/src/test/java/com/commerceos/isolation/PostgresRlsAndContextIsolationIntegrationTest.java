@@ -181,7 +181,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         EXCHANGES("exchanges", true, true),
         REFUND_ITEMS("refund_items", false, true),
         REFUND_CREDIT_NOTE_LINKS("refund_credit_note_links", false, true),
-        NOTIFICATION_LOGS("notification_logs", true, true);
+        NOTIFICATION_LOGS("notification_logs", true, true),
+        OUTBOX_REPLAY_HISTORY("outbox_replay_history", false, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -236,6 +237,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "order_status_history",
             "orders",
             "outbox_events",
+            "outbox_replay_history",
             "page_sections",
             "pages",
             "payment_attempts",
@@ -505,6 +507,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededReturnObligationIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededRefundIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededOutboxIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededNotificationIds = new ConcurrentHashMap<>();
 
     private void seedExtraCrossTenantRows(DualTenantScenario s) {
         seedTenantExtraRows(s.kitroom().tenantId(), "kit");
@@ -1874,7 +1877,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     SHIPPING_PROVIDER_OPERATIONS,
                     SHIPPING_WEBHOOK_EVENTS,
                     SHIPPING_TRACKING_EVENTS,
-                    NOTIFICATION_LOGS ->
+                    NOTIFICATION_LOGS,
+                    OUTBOX_REPLAY_HISTORY ->
                 buildShippingSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case RETURN_REQUESTS,
                     RETURN_ITEMS,
@@ -1906,11 +1910,21 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 + "', 'email-hmac:probe', 'PENDING', 0, 5, 'NONE', now(), now())";
     }
 
+    private String buildOutboxReplayHistorySyntheticSql(UUID loomId, UUID targetTenantId, UUID rowId) {
+        return "INSERT INTO public.outbox_replay_history (id, tenant_id, outbox_event_id, notification_log_id, "
+                + "target_consumer, actor_id, reason, prior_state, prior_attempts, scheduled_state, created_at) "
+                + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededOutboxIds.get(loomId) + "', '"
+                + seededNotificationIds.get(loomId)
+                + "', 'NOTIFICATION', 'probe-actor', 'rls probe replay', 'DEAD_LETTER', 5, 'PENDING', now())";
+    }
+
     private void seedOutboxAndNotificationRow(UUID tenantId, String prefix) {
         suite.executeInTrustedTenantTx(tenantId, () -> {
             UUID outboxId = UUID.randomUUID();
             UUID outboxEventId = UUID.randomUUID();
+            UUID notificationId = UUID.randomUUID();
             seededOutboxIds.put(tenantId, outboxId);
+            seededNotificationIds.put(tenantId, notificationId);
             jdbcClient
                     .sql("""
                             INSERT INTO public.outbox_events (
@@ -1940,12 +1954,28 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                                 'PENDING', 0, 5, 'NONE', now(), now()
                             )
                             """)
-                    .param("id", UUID.randomUUID())
+                    .param("id", notificationId)
                     .param("tid", tenantId)
                     .param("eid", outboxEventId)
                     .param("outboxId", outboxId)
                     .param("dedupKey", "rls-notif-" + prefix)
                     .param("rcptRef", "email-hmac:" + prefix)
+                    .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.outbox_replay_history (
+                                id, tenant_id, outbox_event_id, notification_log_id, target_consumer,
+                                actor_id, reason, prior_state, prior_attempts, scheduled_state, created_at
+                            ) VALUES (
+                                :id, :tid, :outboxId, :notifId, 'NOTIFICATION',
+                                :actorId, 'seed rls isolation replay', 'DEAD_LETTER', 3, 'PENDING', now()
+                            )
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", tenantId)
+                    .param("outboxId", outboxId)
+                    .param("notifId", notificationId)
+                    .param("actorId", "seed-" + prefix)
                     .update();
             return null;
         });
@@ -2137,6 +2167,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededUnusedShipmentIds.get(loomId)
                         + "', 'WEBHOOK', 'SHIPPED', now(), now())";
             case NOTIFICATION_LOGS -> buildNotificationSyntheticSql(targetTenantId, rowId);
+            case OUTBOX_REPLAY_HISTORY -> buildOutboxReplayHistorySyntheticSql(loomId, targetTenantId, rowId);
             default -> throw new IllegalStateException("Unexpected shipping table: " + table);
         };
     }
@@ -2449,8 +2480,12 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         UUID kitId = s.kitroom().tenantId();
         UUID rowId = UUID.randomUUID();
         String sql = switch (table) {
-            case SHOPPER_SESSIONS, SHOPPER_VERIFICATION_TOKENS, STAFF_INVITATIONS, AUDIT_LOGS, NOTIFICATION_LOGS ->
-                buildCoreCrossTenantFkSql(table, s, loomId, kitId, rowId);
+            case SHOPPER_SESSIONS,
+                    SHOPPER_VERIFICATION_TOKENS,
+                    STAFF_INVITATIONS,
+                    AUDIT_LOGS,
+                    NOTIFICATION_LOGS,
+                    OUTBOX_REPLAY_HISTORY -> buildCoreCrossTenantFkSql(table, s, loomId, kitId, rowId);
             case CUSTOMERS, CUSTOMER_ADDRESSES, PRIVACY_REQUESTS ->
                 buildCustomerCrossTenantFkSql(table, s, loomId, kitId, rowId);
             case PROMOTION_RULES, COUPON_COUNTERS, COUPON_REDEMPTIONS ->
@@ -2792,6 +2827,11 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "VALUES ('" + rowId + "', '" + loomId + "', '" + UUID.randomUUID() + "', '"
                         + seededOutboxIds.get(kitId) + "', 'orders.confirmed.v1', 1, 'EMAIL', 'order.confirmed', 1, "
                         + "'fk-" + rowId + "', 'email-hmac:fk', 'PENDING', 0, 5, 'NONE', now(), now())";
+            case OUTBOX_REPLAY_HISTORY ->
+                "INSERT INTO public.outbox_replay_history (id, tenant_id, outbox_event_id, notification_log_id, "
+                        + "target_consumer, actor_id, reason, prior_state, prior_attempts, scheduled_state, created_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededOutboxIds.get(kitId)
+                        + "', NULL, 'NOTIFICATION', 'fk-actor', 'cross-tenant fk test', 'DEAD_LETTER', 5, 'PENDING', now())";
             default -> throw new IllegalStateException("Unexpected core FK table: " + table);
         };
     }

@@ -32,4 +32,9 @@ public class CommerceNotificationOutboxHandler implements OutboxEventHandler {
     public void handle(OutboxClaim claim) {
         deliveryService.processOutboxClaim(claim);
     }
+
+    @Override
+    public String consumerGroup() {
+        return "NOTIFICATION";
+    }
 }
