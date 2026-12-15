@@ -217,6 +217,7 @@ public final class IsolationTestSupport {
                         public.size_guides,
                         public.audit_logs,
                         public.platform_audit_logs,
+                        public.notification_logs,
                         public.outbox_events,
                         public.platform_outbox_events,
                         public.staff_invitations,

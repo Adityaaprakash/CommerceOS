@@ -180,7 +180,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         RETURN_RESOLUTION_OBLIGATIONS("return_resolution_obligations", true, true),
         EXCHANGES("exchanges", true, true),
         REFUND_ITEMS("refund_items", false, true),
-        REFUND_CREDIT_NOTE_LINKS("refund_credit_note_links", false, true);
+        REFUND_CREDIT_NOTE_LINKS("refund_credit_note_links", false, true),
+        NOTIFICATION_LOGS("notification_logs", true, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -228,6 +229,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "invoice_items",
             "invoices",
             "memberships",
+            "notification_logs",
             "onboarding_states",
             "order_item_addons",
             "order_items",
@@ -502,6 +504,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededUnusedReturnItemIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededReturnObligationIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededRefundIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededOutboxIds = new ConcurrentHashMap<>();
 
     private void seedExtraCrossTenantRows(DualTenantScenario s) {
         seedTenantExtraRows(s.kitroom().tenantId(), "kit");
@@ -526,24 +529,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         seededAttributeValueIds.put(tenantId, valId);
         seededVariantIds.put(tenantId, variantId);
 
+        seedOutboxAndNotificationRow(tenantId, prefix);
         suite.executeInTrustedTenantTx(tenantId, () -> {
-            jdbcClient
-                    .sql("""
-                            INSERT INTO public.outbox_events (
-                                id, tenant_id, event_id, aggregate_type, aggregate_id,
-                                aggregate_version, type, schema_version, safe_payload,
-                                created_at, available_at, state, attempts, max_attempts
-                            ) VALUES (
-                                :id, :tid, :eid, 'Test', :agg, 1, :evtType,
-                                1, '{}'::jsonb, now(), now(), 'PENDING', 0, 3
-                            )
-                            """)
-                    .param("id", UUID.randomUUID())
-                    .param("tid", tenantId)
-                    .param("eid", UUID.randomUUID())
-                    .param("agg", "agg-" + prefix)
-                    .param("evtType", "test." + prefix)
-                    .update();
             jdbcClient
                     .sql("""
                             INSERT INTO public.size_guides (
@@ -1886,7 +1873,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             case SHIPPING_CONNECTIONS,
                     SHIPPING_PROVIDER_OPERATIONS,
                     SHIPPING_WEBHOOK_EVENTS,
-                    SHIPPING_TRACKING_EVENTS ->
+                    SHIPPING_TRACKING_EVENTS,
+                    NOTIFICATION_LOGS ->
                 buildShippingSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case RETURN_REQUESTS,
                     RETURN_ITEMS,
@@ -1907,6 +1895,60 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             default -> buildCoreSyntheticSql(table, s, targetTenantId, rowId);
         };
         execSql(conn, sql);
+    }
+
+    private String buildNotificationSyntheticSql(UUID targetTenantId, UUID rowId) {
+        return "INSERT INTO public.notification_logs (id, tenant_id, event_id, event_type, schema_version, channel, "
+                + "template_key, template_version, dedup_key, recipient_ref, status, attempt_count, max_attempts, "
+                + "outcome_certainty, created_at, updated_at) "
+                + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + UUID.randomUUID()
+                + "', 'orders.confirmed.v1', 1, 'EMAIL', 'order.confirmed', 1, 'prb-" + rowId
+                + "', 'email-hmac:probe', 'PENDING', 0, 5, 'NONE', now(), now())";
+    }
+
+    private void seedOutboxAndNotificationRow(UUID tenantId, String prefix) {
+        suite.executeInTrustedTenantTx(tenantId, () -> {
+            UUID outboxId = UUID.randomUUID();
+            UUID outboxEventId = UUID.randomUUID();
+            seededOutboxIds.put(tenantId, outboxId);
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.outbox_events (
+                                id, tenant_id, event_id, aggregate_type, aggregate_id,
+                                aggregate_version, type, schema_version, safe_payload,
+                                created_at, available_at, state, attempts, max_attempts
+                            ) VALUES (
+                                :id, :tid, :eid, 'Test', :agg, 1, :evtType,
+                                1, '{}'::jsonb, now(), now(), 'PENDING', 0, 3
+                            )
+                            """)
+                    .param("id", outboxId)
+                    .param("tid", tenantId)
+                    .param("eid", outboxEventId)
+                    .param("agg", "agg-" + prefix)
+                    .param("evtType", "test." + prefix)
+                    .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.notification_logs (
+                                id, tenant_id, event_id, source_outbox_id, event_type, schema_version,
+                                channel, template_key, template_version, dedup_key, recipient_ref,
+                                status, attempt_count, max_attempts, outcome_certainty, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, :eid, :outboxId, 'orders.confirmed.v1', 1,
+                                'EMAIL', 'order.confirmed', 1, :dedupKey, :rcptRef,
+                                'PENDING', 0, 5, 'NONE', now(), now()
+                            )
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", tenantId)
+                    .param("eid", outboxEventId)
+                    .param("outboxId", outboxId)
+                    .param("dedupKey", "rls-notif-" + prefix)
+                    .param("rcptRef", "email-hmac:" + prefix)
+                    .update();
+            return null;
+        });
     }
 
     private String buildPaymentSyntheticSql(TenantRlsTable table, UUID loomId, UUID targetTenantId, UUID rowId) {
@@ -2094,6 +2136,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "occurred_at, created_at) "
                         + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + seededUnusedShipmentIds.get(loomId)
                         + "', 'WEBHOOK', 'SHIPPED', now(), now())";
+            case NOTIFICATION_LOGS -> buildNotificationSyntheticSql(targetTenantId, rowId);
             default -> throw new IllegalStateException("Unexpected shipping table: " + table);
         };
     }
@@ -2406,7 +2449,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         UUID kitId = s.kitroom().tenantId();
         UUID rowId = UUID.randomUUID();
         String sql = switch (table) {
-            case SHOPPER_SESSIONS, SHOPPER_VERIFICATION_TOKENS, STAFF_INVITATIONS, AUDIT_LOGS ->
+            case SHOPPER_SESSIONS, SHOPPER_VERIFICATION_TOKENS, STAFF_INVITATIONS, AUDIT_LOGS, NOTIFICATION_LOGS ->
                 buildCoreCrossTenantFkSql(table, s, loomId, kitId, rowId);
             case CUSTOMERS, CUSTOMER_ADDRESSES, PRIVACY_REQUESTS ->
                 buildCustomerCrossTenantFkSql(table, s, loomId, kitId, rowId);
@@ -2742,6 +2785,13 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + s.platformRequester().userId()
                         + "', 'PLATFORM_USER', '" + s.kitroomGrantId()
                         + "', 'CROSS_GRANT_FK', 'res', 'DENIED', '{}'::jsonb, now())";
+            case NOTIFICATION_LOGS ->
+                "INSERT INTO public.notification_logs (id, tenant_id, event_id, source_outbox_id, event_type, "
+                        + "schema_version, channel, template_key, template_version, dedup_key, recipient_ref, status, "
+                        + "attempt_count, max_attempts, outcome_certainty, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + UUID.randomUUID() + "', '"
+                        + seededOutboxIds.get(kitId) + "', 'orders.confirmed.v1', 1, 'EMAIL', 'order.confirmed', 1, "
+                        + "'fk-" + rowId + "', 'email-hmac:fk', 'PENDING', 0, 5, 'NONE', now(), now())";
             default -> throw new IllegalStateException("Unexpected core FK table: " + table);
         };
     }

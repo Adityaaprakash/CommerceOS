@@ -191,6 +191,8 @@ class CatalogMigrationUpgradeIntegrationTest {
         verifyPhase7CUpgradeV054(kitId);
         migrateV055();
         verifyPhase7CUpgradeV055(kitId);
+        migrateV056();
+        verifyPhase7DUpgradeV056(kitId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -1659,6 +1661,50 @@ class CatalogMigrationUpgradeIntegrationTest {
             assertThat(countRows(appConn, "SELECT count(*) FROM public.refund_credit_note_links"))
                     .isZero();
             assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.refund_credit_note_links"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+        }
+    }
+
+    private void migrateV056() {
+        Flyway v056Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("056")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v056Flyway.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(v056Flyway.migrate().migrationsExecuted).isZero();
+        v056Flyway.validate();
+    }
+
+    private void verifyPhase7DUpgradeV056(UUID kitId) throws SQLException {
+        try (Connection suConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
+            int forcedRls = countRows(suConn, """
+                    SELECT count(*)
+                    FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public' AND c.relname = 'notification_logs'
+                      AND c.relrowsecurity AND c.relforcerowsecurity
+                    """);
+            assertThat(forcedRls).isEqualTo(1);
+            int fkCount = countRows(suConn, """
+                    SELECT count(*)
+                    FROM information_schema.table_constraints
+                    WHERE table_schema = 'public'
+                      AND table_name = 'notification_logs'
+                      AND constraint_type = 'FOREIGN KEY'
+                    """);
+            assertThat(fkCount).isGreaterThanOrEqualTo(2);
+        }
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+            setTenant(appConn, kitId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.notification_logs"))
+                    .isZero();
+            assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.notification_logs"))
                     .isInstanceOf(SQLException.class);
             appConn.rollback();
         }

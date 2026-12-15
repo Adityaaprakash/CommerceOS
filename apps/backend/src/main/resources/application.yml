@@ -217,3 +217,15 @@ commerceos:
     port: ${COMMERCEOS_CLAMAV_PORT:3310}
     connect-timeout-ms: ${COMMERCEOS_CLAMAV_CONNECT_TIMEOUT_MS:3000}
     read-timeout-ms: ${COMMERCEOS_CLAMAV_READ_TIMEOUT_MS:15000}
+  notifications:
+    recipient-hmac-key: ${COMMERCEOS_NOTIFICATIONS_HMAC_KEY:${COMMERCEOS_AUTH_CSRF_KEY:}}
+    sender:
+      from-address: ${COMMERCEOS_NOTIFICATIONS_SENDER_FROM_ADDRESS:noreply@commerceos.example}
+      from-name: ${COMMERCEOS_NOTIFICATIONS_SENDER_FROM_NAME:CommerceOS}
+      verified: ${COMMERCEOS_NOTIFICATIONS_SENDER_VERIFIED:false}
+    worker:
+      enabled: ${COMMERCEOS_NOTIFICATIONS_WORKER_ENABLED:true}
+      base-retry-seconds: ${COMMERCEOS_NOTIFICATIONS_BASE_RETRY_SECONDS:5}
+      max-retry-seconds: ${COMMERCEOS_NOTIFICATIONS_MAX_RETRY_SECONDS:300}
+      max-attempts: ${COMMERCEOS_NOTIFICATIONS_MAX_ATTEMPTS:5}
+      lease-seconds: ${COMMERCEOS_NOTIFICATIONS_LEASE_SECONDS:30}
