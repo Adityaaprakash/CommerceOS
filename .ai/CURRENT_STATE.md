@@ -1,6 +1,6 @@
 # CommerceOS — Current State
 
-Last updated: 2026-12-15 | Baseline: Phase 7C Complete (`V055`, `55` migrations, `74` `FORCE RLS` tables) + Phase 7D.1 Notification Infrastructure Implemented (`V056`, `56` migrations, `75` `FORCE RLS` tables; persistent Compose PG remains at `V055` until `7D.6`; `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING` remain open) | Maintainer: Adityaaprakash
+Last updated: 2026-12-15 | Baseline: Phase 7C Complete (`V055`) + Phase 7D.1–7D.2 Notification Infrastructure & Delivery Workers Verified (`50c4be1`, CI `49470421241` `5/5` for `7D.1`; `V056`, `56` migrations, `75` `FORCE RLS` tables; `7D.2` pushing for CI; persistent Compose PG remains at `V055` until `7D.6`; `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING` remain open) | Maintainer: Adityaaprakash
 
 ## 1. Status Summary
 | Item | Current evidence |
@@ -92,7 +92,7 @@ The repository owner has explicitly selected direct `main` integration rather th
 | `7A` (Manual Fulfilment & Dispatch Invoicing) | **Complete & Pushed (`614e838` / `2f79500`, CI `48256962618` `5/5`)** — `V044` (`44/44` Flyway, `60/60` `FORCE RLS`), shipments, inventory allocation consumption, PDFBox invoices & signed S3 URLs; see [PHASE_7A_REPORT.md](./PHASE_7A_REPORT.md) |
 | `7B` (Shiprocket Adapter & Shipping Lifecycle) | **Complete & Pushed (`V045`–`V047`)** — `47/47` Flyway, `64/64` `FORCE RLS`, Shiprocket adapter, webhooks, reconciliation, exceptions/RTO & manual fallback; see [PHASE_7B_REPORT.md](./PHASE_7B_REPORT.md) (`REAL_SHIPROCKET_VERIFICATION_PENDING`) |
 | `7C` (Cancellations, Returns, Exchanges, Refunds & Credit Notes) | **Complete & Verified (`V048`–`V055`, CI `49284246220` `5/5` for `7C.5`; `7C.6` closing)** — `55/55` Flyway migrations, `74/74` `FORCE RLS` tables, persistent Compose upgraded `V047 -> V055`, **`624/624` backend (`108` suites) + `19/19` frontend tests**; see [PHASE_7C_REPORT.md](./PHASE_7C_REPORT.md) |
-| `7D–7E` (Notifications, DLQ Replay, Retention & Analytics/Exports) | **7D.1 Implemented & Locally Verified (`V056`, `56/56` Flyway, `75/75` `FORCE RLS`, `notification_logs`, templates, verified platform sender, merchant `Reply-To`; pushing for CI)** — `7D.2`–`7D.6` & `7E` pending; see [PHASE_7D_REPORT.md](./PHASE_7D_REPORT.md) |
+| `7D–7E` (Notifications, DLQ Replay, Retention & Analytics/Exports) | **7D.1 Pushed (`50c4be1`, CI `49470421241` `5/5`) + 7D.2 Delivery Workers Verified Locally (`NotificationDeliveryService`, `CommerceNotificationOutboxHandler`, `NotificationRetryPolicy`, `NotificationMetrics`, ambiguity/crash recovery; pushing for CI)** — `7D.3`–`7D.6` & `7E` pending; see [PHASE_7D_REPORT.md](./PHASE_7D_REPORT.md) |
 | `8A–9G` (Milestone III) | Not started |
 | `10P` (Milestone IV Assisted Pilot) | Not started |
 | `10A–10G` (Milestone V SaaS) | Not started |

@@ -175,7 +175,58 @@ public class NotificationLogJdbcRepository {
                               OR (status = 'PROCESSING' AND lease_until <= :now)
                           )
                           AND (next_attempt_at IS NULL OR next_attempt_at <= :now OR status = 'PENDING')
+                          AND attempt_count < max_attempts
                           AND outcome_certainty NOT IN ('AMBIGUOUS', 'CONFIRMED_ACCEPTED')
+                        RETURNING *
+                        """)
+                .param("tenantId", tenantId)
+                .param("id", notificationId)
+                .param("workerId", safeWorker)
+                .param("leaseUntil", leaseUntilUtc)
+                .param("now", nowUtc)
+                .query(NotificationLogJdbcRepository::mapRow)
+                .optional();
+    }
+
+    public int markDispatchInFlight(UUID tenantId, UUID notificationId, UUID claimToken, Instant now) {
+        OffsetDateTime nowUtc = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.notification_logs
+                        SET outcome_certainty = 'AMBIGUOUS',
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND id = :id
+                          AND status = 'PROCESSING'
+                          AND claim_token = :claimToken
+                        """)
+                .param("tenantId", tenantId)
+                .param("id", notificationId)
+                .param("claimToken", claimToken)
+                .param("now", nowUtc)
+                .update();
+    }
+
+    public Optional<NotificationLogRecord> reclaimAmbiguousForReconcile(
+            UUID tenantId, UUID notificationId, String workerId, Instant now, Instant leaseUntil) {
+        OffsetDateTime nowUtc = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
+        OffsetDateTime leaseUntilUtc = OffsetDateTime.ofInstant(leaseUntil, ZoneOffset.UTC);
+        String safeWorker = SafeMetadataSanitizer.sanitizeSummary(workerId, 128);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.notification_logs
+                        SET status = 'PROCESSING',
+                            claim_token = gen_random_uuid(),
+                            claimed_by = :workerId,
+                            lease_until = :leaseUntil,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND id = :id
+                          AND outcome_certainty = 'AMBIGUOUS'
+                          AND (
+                              status = 'AMBIGUOUS'
+                              OR (status = 'PROCESSING' AND lease_until <= :now)
+                          )
                         RETURNING *
                         """)
                 .param("tenantId", tenantId)

@@ -204,6 +204,11 @@ public class OutboxCoordinator {
      * or transitioning to DEAD_LETTER when terminal or max attempts are exhausted.
      */
     public boolean recordFailure(OutboxClaim claim, String errorCode, String errorSummary, boolean terminal) {
+        return recordFailure(claim, errorCode, errorSummary, terminal, null);
+    }
+
+    public boolean recordFailure(
+            OutboxClaim claim, String errorCode, String errorSummary, boolean terminal, Duration retryAfter) {
         Objects.requireNonNull(claim, "claim must not be null");
         OutboxTable table = OutboxTable.forScope(claim.scope());
         Instant now = clock.instant();
@@ -212,8 +217,8 @@ public class OutboxCoordinator {
         String safeSummary = SafeMetadataSanitizer.sanitizeSummary(errorSummary, MAX_ERROR_SUMMARY_LENGTH);
 
         boolean moveToDeadLetter = terminal || claim.attempts() >= claim.maxAttempts();
-        OffsetDateTime nextAvailableAt =
-                OffsetDateTime.ofInstant(now.plusSeconds(computeBackoffSeconds(claim.attempts())), ZoneOffset.UTC);
+        long backoffSeconds = computeEffectiveBackoffSeconds(claim.attempts(), retryAfter);
+        OffsetDateTime nextAvailableAt = OffsetDateTime.ofInstant(now.plusSeconds(backoffSeconds), ZoneOffset.UTC);
 
         Integer updated;
         if (claim.scope() == OutboxScope.TENANT) {
@@ -321,6 +326,15 @@ public class OutboxCoordinator {
                 .update();
     }
 
+    long computeEffectiveBackoffSeconds(int attemptNumber, Duration retryAfter) {
+        long baseBackoff = computeBackoffSeconds(attemptNumber);
+        if (retryAfter == null || retryAfter.isZero() || retryAfter.isNegative()) {
+            return baseBackoff;
+        }
+        long clampedRetryAfter = Math.min(maxRetrySeconds, Math.max(baseRetrySeconds, retryAfter.toSeconds()));
+        return Math.max(baseBackoff, clampedRetryAfter);
+    }
+
     long computeBackoffSeconds(int attemptNumber) {
         int exponent = Math.max(0, attemptNumber - 1);
         if (exponent >= 31) {
@@ -371,7 +385,7 @@ public class OutboxCoordinator {
             }
             completePublished(claim);
         } catch (OutboxHandlingException ex) {
-            recordFailure(claim, ex.errorCode(), ex.getMessage(), ex.terminal());
+            recordFailure(claim, ex.errorCode(), ex.getMessage(), ex.terminal(), ex.retryAfter());
         } catch (RuntimeException ex) {
             recordFailure(claim, "OUTBOX_HANDLER_ERROR", ex.getMessage(), false);
         }
