@@ -282,6 +282,87 @@ public class WebhookEventJdbcRepository {
                 .update();
     }
 
+    public int redactEligiblePayloads(UUID tenantId, Instant cutoff, String policy, Instant now, int batchSize) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        WITH candidates AS (
+                            SELECT w.id
+                            FROM public.webhook_events w
+                            WHERE w.tenant_id = :tenantId
+                              AND w.payload_redacted_at IS NULL
+                              AND w.encrypted_payload IS NOT NULL
+                              AND w.conflict_detected = false
+                              AND w.status IN ('PROCESSED', 'IGNORED')
+                              AND w.received_at < :cutoff
+                              AND COALESCE(w.processed_at, w.received_at) < :cutoff
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM public.payment_attempts pa
+                                  WHERE pa.tenant_id = w.tenant_id
+                                    AND (
+                                        (w.provider_order_id IS NOT NULL AND pa.provider_order_id = w.provider_order_id)
+                                        OR (w.provider_payment_id IS NOT NULL
+                                            AND pa.provider_payment_id = w.provider_payment_id)
+                                    )
+                                    AND (
+                                        pa.state IN ('CREATED', 'INITIATING', 'PENDING', 'AUTHORIZED')
+                                        OR pa.outcome_uncertainty <> 'NONE'
+                                    )
+                              )
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM public.payment_transactions pt
+                                  WHERE pt.tenant_id = w.tenant_id
+                                    AND (
+                                        (pt.connection_id = w.connection_id
+                                            AND pt.provider_event_id = w.provider_event_id)
+                                        OR (w.provider_payment_id IS NOT NULL
+                                            AND pt.provider_payment_id = w.provider_payment_id)
+                                    )
+                                    AND pt.commercial_status IN (
+                                        'PENDING_PROCESSING', 'REFUND_REQUIRED', 'DUPLICATE_EXCESS_CAPTURE'
+                                    )
+                                    AND pt.resolved_at IS NULL
+                              )
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM public.refunds rf
+                                  WHERE rf.tenant_id = w.tenant_id
+                                    AND w.provider_payment_id IS NOT NULL
+                                    AND rf.provider_payment_id = w.provider_payment_id
+                                    AND (
+                                        rf.status IN ('REQUESTED', 'SUBMITTED')
+                                        OR rf.execution_stage IN (
+                                            'PENDING_CLAIM', 'IN_PROGRESS', 'PROVIDER_PENDING',
+                                            'RECONCILIATION_REQUIRED', 'MANUAL_REVIEW_REQUIRED'
+                                        )
+                                        OR rf.outcome_uncertainty <> 'NONE'
+                                    )
+                              )
+                            ORDER BY w.received_at ASC, w.id ASC
+                            LIMIT :batchSize
+                            FOR UPDATE OF w SKIP LOCKED
+                        )
+                        UPDATE public.webhook_events target
+                        SET encrypted_payload = NULL,
+                            payload_redacted_at = :now,
+                            payload_redaction_policy = :policy,
+                            version = target.version + 1,
+                            updated_at = :now
+                        FROM candidates c
+                        WHERE target.tenant_id = :tenantId
+                          AND target.id = c.id
+                          AND target.payload_redacted_at IS NULL
+                          AND target.encrypted_payload IS NOT NULL
+                          AND target.conflict_detected = false
+                          AND target.status IN ('PROCESSED', 'IGNORED')
+                        """)
+                .param("tenantId", tenantId)
+                .param("cutoff", toUtcOffset(cutoff))
+                .param("policy", policy)
+                .param("now", toUtcOffset(now))
+                .param("batchSize", batchSize)
+                .update();
+    }
+
     public BacklogStats backlogStats(UUID tenantId, Instant now) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient

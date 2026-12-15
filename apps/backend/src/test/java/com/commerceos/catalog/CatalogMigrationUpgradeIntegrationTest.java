@@ -195,6 +195,8 @@ class CatalogMigrationUpgradeIntegrationTest {
         verifyPhase7DUpgradeV056(kitId);
         migrateV057();
         verifyPhase7DUpgradeV057(kitId);
+        migrateV058();
+        verifyPhase7DUpgradeV058();
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -1757,6 +1759,49 @@ class CatalogMigrationUpgradeIntegrationTest {
             assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.outbox_replay_history"))
                     .isInstanceOf(SQLException.class);
             appConn.rollback();
+        }
+    }
+
+    private void migrateV058() {
+        Flyway v058Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("058")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v058Flyway.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(v058Flyway.migrate().migrationsExecuted).isZero();
+        v058Flyway.validate();
+    }
+
+    private void verifyPhase7DUpgradeV058() throws SQLException {
+        try (Connection suConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
+            int colCount = countRows(suConn, """
+                    SELECT count(*)
+                    FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                      AND table_name IN ('webhook_events', 'shipping_webhook_events')
+                      AND column_name IN ('payload_redacted_at', 'payload_redaction_policy')
+                    """);
+            assertThat(colCount).isEqualTo(4);
+            int fnCount = countRows(suConn, """
+                    SELECT count(*)
+                    FROM pg_proc p
+                    JOIN pg_namespace n ON n.oid = p.pronamespace
+                    WHERE n.nspname = 'public'
+                      AND p.proname IN (
+                          'purge_expired_merchant_sessions',
+                          'purge_expired_platform_sessions',
+                          'purge_expired_shopper_sessions',
+                          'purge_expired_merchant_verification_tokens',
+                          'purge_expired_shopper_verification_tokens',
+                          'purge_expired_platform_idempotency_records',
+                          'purge_expired_tenant_idempotency_records'
+                      )
+                      AND p.prosecdef
+                    """);
+            assertThat(fnCount).isEqualTo(7);
         }
     }
 

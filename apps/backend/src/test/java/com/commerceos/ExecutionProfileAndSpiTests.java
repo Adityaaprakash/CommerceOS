@@ -14,6 +14,7 @@ import com.commerceos.inventory.application.WorkerReservationExpiryScheduler;
 import com.commerceos.platformops.internal.entitlement.FailClosedEntitlementChecker;
 import com.commerceos.platformops.internal.notification.LoggingEmailProviderAdapter;
 import com.commerceos.platformops.internal.outbox.WorkerOutboxScheduler;
+import com.commerceos.platformops.internal.retention.WorkerRetentionScheduler;
 import com.commerceos.shared.entitlement.EntitlementChecker;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
@@ -120,6 +121,7 @@ class ExecutionProfileAndSpiTests {
                         "--spring.flyway.password=" + MIGRATION_PW,
                         "--springdoc.api-docs.enabled=true")) {
             assertThat(ctx.getBeansOfType(WorkerOutboxScheduler.class)).isEmpty();
+            assertThat(ctx.getBeansOfType(WorkerRetentionScheduler.class)).isEmpty();
             assertThat(ctx.getBeansOfType(WorkerReservationExpiryScheduler.class))
                     .isEmpty();
             assertThat(ctx.getBeansOfType(LoggingEmailProviderAdapter.class)).isEmpty();
@@ -148,6 +150,7 @@ class ExecutionProfileAndSpiTests {
                         "--spring.flyway.password=" + MIGRATION_PW)) {
             assertThat(ctx).isNotInstanceOf(WebApplicationContext.class);
             assertThat(ctx.getBeansOfType(WorkerOutboxScheduler.class)).hasSize(1);
+            assertThat(ctx.getBeansOfType(WorkerRetentionScheduler.class)).hasSize(1);
             assertThat(ctx.getBeansOfType(WorkerReservationExpiryScheduler.class))
                     .hasSize(1);
             assertThat(ctx.getBeansOfType(SecurityFilterChain.class)).isEmpty();

@@ -108,6 +108,18 @@ public class TenancyJdbcRepository {
                 .update();
     }
 
+    public int purgeExpiredPlatformIdempotency(Instant now, Instant cutoff, int batchSize) {
+        Integer count = jdbcClient
+                .sql(
+                        "SELECT public.purge_expired_platform_idempotency_records(CAST(:now AS timestamptz), CAST(:cutoff AS timestamptz), :batchSize)")
+                .param("now", toUtcOffset(now))
+                .param("cutoff", toUtcOffset(cutoff))
+                .param("batchSize", batchSize)
+                .query(Integer.class)
+                .single();
+        return count == null ? 0 : count;
+    }
+
     public boolean isSubdomainReserved(String slug) {
         Boolean exists = jdbcClient
                 .sql("SELECT EXISTS (SELECT 1 FROM public.reserved_subdomains WHERE slug = :slug)")

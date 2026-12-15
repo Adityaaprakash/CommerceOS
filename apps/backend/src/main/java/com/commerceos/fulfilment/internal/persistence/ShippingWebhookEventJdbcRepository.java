@@ -280,6 +280,66 @@ public class ShippingWebhookEventJdbcRepository {
                 .update();
     }
 
+    public int redactEligiblePayloads(UUID tenantId, Instant cutoff, String policy, Instant now, int batchSize) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        WITH candidates AS (
+                            SELECT w.id
+                            FROM public.shipping_webhook_events w
+                            WHERE w.tenant_id = :tenantId
+                              AND w.payload_redacted_at IS NULL
+                              AND w.encrypted_payload IS NOT NULL
+                              AND w.conflict_detected = false
+                              AND w.status IN ('PROCESSED', 'IGNORED')
+                              AND w.received_at < :cutoff
+                              AND COALESCE(w.processed_at, w.received_at) < :cutoff
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM public.shipments sh
+                                  WHERE sh.tenant_id = w.tenant_id
+                                    AND (
+                                        (w.provider_shipment_id IS NOT NULL
+                                            AND sh.provider_shipment_id = w.provider_shipment_id)
+                                        OR (w.awb_code IS NOT NULL AND sh.tracking_number = w.awb_code)
+                                        OR (w.provider_order_id IS NOT NULL
+                                            AND sh.provider_order_id = w.provider_order_id)
+                                    )
+                                    AND (
+                                        sh.state NOT IN ('DELIVERED', 'RETURNED_TO_ORIGIN')
+                                        OR EXISTS (
+                                            SELECT 1 FROM public.shipping_provider_operations spo
+                                            WHERE spo.tenant_id = sh.tenant_id
+                                              AND spo.shipment_id = sh.id
+                                              AND spo.state IN ('INITIATING', 'TIMEOUT_AMBIGUOUS')
+                                        )
+                                    )
+                              )
+                            ORDER BY w.received_at ASC, w.id ASC
+                            LIMIT :batchSize
+                            FOR UPDATE OF w SKIP LOCKED
+                        )
+                        UPDATE public.shipping_webhook_events target
+                        SET encrypted_payload = NULL,
+                            payload_redacted_at = :now,
+                            payload_redaction_policy = :policy,
+                            version = target.version + 1,
+                            updated_at = :now
+                        FROM candidates c
+                        WHERE target.tenant_id = :tenantId
+                          AND target.id = c.id
+                          AND target.payload_redacted_at IS NULL
+                          AND target.encrypted_payload IS NOT NULL
+                          AND target.conflict_detected = false
+                          AND target.status IN ('PROCESSED', 'IGNORED')
+                        """)
+                .param("tenantId", tenantId)
+                .param("cutoff", utc(cutoff))
+                .param("policy", policy)
+                .param("now", utc(now))
+                .param("batchSize", batchSize)
+                .update();
+    }
+
     public BacklogStats backlogStats(UUID tenantId, Instant now) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient

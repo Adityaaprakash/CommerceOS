@@ -14,6 +14,7 @@
             "payments :: application",
             "payments :: domain",
             "fulfilment",
+            "fulfilment :: application",
             "checkout",
             "storefront",
             "shared :: *"

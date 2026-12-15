@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(55);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("057");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(56);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("058");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(57);
+        assertThat(fullMigrate.info().applied()).hasSize(58);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -230,6 +230,7 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .isEqualTo("V055__credit_notes_and_refund_reconciliation.sql");
         assertThat(fullMigrate.info().applied()[55].getScript()).isEqualTo("V056__notification_logs.sql");
         assertThat(fullMigrate.info().applied()[56].getScript()).isEqualTo("V057__outbox_replay_history.sql");
+        assertThat(fullMigrate.info().applied()[57].getScript()).isEqualTo("V058__retention_workers.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
@@ -528,28 +529,7 @@ class PostgresRolesAndFlywayIntegrationTest {
                         .isTrue();
             }
 
-            // Lookup SECURITY DEFINER functions owned by rls_lookup_owner, search_path pinned, PUBLIC denied.
-            String fnMetaQuery =
-                    "SELECT r.rolname = 'rls_lookup_owner' AND p.prosecdef AND array_to_string(p.proconfig, ',') = 'search_path=pg_catalog, public' "
-                            + "FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_roles r ON r.oid = p.proowner "
-                            + "WHERE n.nspname = 'public' AND p.proname = ?";
-            for (String[] fnSpec : new String[][] {
-                {"resolve_verified_domain", "public.resolve_verified_domain(text)"},
-                {"list_merchant_memberships", "public.list_merchant_memberships(uuid)"},
-                {"resolve_staff_invitation", "public.resolve_staff_invitation(text)"},
-                {"resolve_outbox_event_target", "public.resolve_outbox_event_target(uuid)"},
-                {
-                    "list_platform_outbox_operations",
-                    "public.list_platform_outbox_operations(character varying, uuid, integer)"
-                }
-            }) {
-                assertThat(queryBoolean(migConn, fnMetaQuery, fnSpec[0])).isTrue();
-                assertThat(queryBoolean(migConn, "SELECT has_function_privilege('public', ?, 'EXECUTE')", fnSpec[1]))
-                        .isFalse();
-                assertThat(queryBoolean(
-                                migConn, "SELECT has_function_privilege('app_runtime', ?, 'EXECUTE')", fnSpec[1]))
-                        .isTrue();
-            }
+            assertSecurityDefinerFunctions(migConn);
 
             // Phase 3A, 3B & 3C catalog and storefront tables enforce FORCE RLS + least-privilege grants.
             String[] catalogTablesNoDelete = {
@@ -611,6 +591,57 @@ class PostgresRolesAndFlywayIntegrationTest {
         }
         try (Connection appConn = connect(RUNTIME_USER, RUNTIME_PW)) {
             assertSqlDenied(appConn, "CREATE EXTENSION citext");
+        }
+    }
+
+    private void assertSecurityDefinerFunctions(Connection migConn) throws SQLException {
+        String fnMetaQuery =
+                "SELECT r.rolname = 'rls_lookup_owner' AND p.prosecdef AND array_to_string(p.proconfig, ',') = 'search_path=pg_catalog, public' "
+                        + "FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_roles r ON r.oid = p.proowner "
+                        + "WHERE n.nspname = 'public' AND p.proname = ?";
+        for (String[] fnSpec : new String[][] {
+            {"resolve_verified_domain", "public.resolve_verified_domain(text)"},
+            {"list_merchant_memberships", "public.list_merchant_memberships(uuid)"},
+            {"resolve_staff_invitation", "public.resolve_staff_invitation(text)"},
+            {"resolve_outbox_event_target", "public.resolve_outbox_event_target(uuid)"},
+            {
+                "list_platform_outbox_operations",
+                "public.list_platform_outbox_operations(character varying, uuid, integer)"
+            },
+            {
+                "purge_expired_merchant_sessions",
+                "public.purge_expired_merchant_sessions(timestamp with time zone, timestamp with time zone, integer)"
+            },
+            {
+                "purge_expired_platform_sessions",
+                "public.purge_expired_platform_sessions(timestamp with time zone, timestamp with time zone, integer)"
+            },
+            {
+                "purge_expired_shopper_sessions",
+                "public.purge_expired_shopper_sessions(uuid, timestamp with time zone, timestamp with time zone, integer)"
+            },
+            {
+                "purge_expired_merchant_verification_tokens",
+                "public.purge_expired_merchant_verification_tokens(timestamp with time zone, integer)"
+            },
+            {
+                "purge_expired_shopper_verification_tokens",
+                "public.purge_expired_shopper_verification_tokens(uuid, timestamp with time zone, integer)"
+            },
+            {
+                "purge_expired_platform_idempotency_records",
+                "public.purge_expired_platform_idempotency_records(timestamp with time zone, timestamp with time zone, integer)"
+            },
+            {
+                "purge_expired_tenant_idempotency_records",
+                "public.purge_expired_tenant_idempotency_records(uuid, timestamp with time zone, timestamp with time zone, integer)"
+            }
+        }) {
+            assertThat(queryBoolean(migConn, fnMetaQuery, fnSpec[0])).isTrue();
+            assertThat(queryBoolean(migConn, "SELECT has_function_privilege('public', ?, 'EXECUTE')", fnSpec[1]))
+                    .isFalse();
+            assertThat(queryBoolean(migConn, "SELECT has_function_privilege('app_runtime', ?, 'EXECUTE')", fnSpec[1]))
+                    .isTrue();
         }
     }
 

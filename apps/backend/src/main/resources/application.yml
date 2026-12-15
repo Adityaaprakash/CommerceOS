@@ -229,3 +229,11 @@ commerceos:
       max-retry-seconds: ${COMMERCEOS_NOTIFICATIONS_MAX_RETRY_SECONDS:300}
       max-attempts: ${COMMERCEOS_NOTIFICATIONS_MAX_ATTEMPTS:5}
       lease-seconds: ${COMMERCEOS_NOTIFICATIONS_LEASE_SECONDS:30}
+  retention:
+    enabled: ${COMMERCEOS_RETENTION_ENABLED:true}
+    poll-delay-ms: ${COMMERCEOS_RETENTION_POLL_DELAY_MS:3600000}
+    session-retention: ${COMMERCEOS_RETENTION_SESSION_AGE:30d}
+    idempotency-retention: ${COMMERCEOS_RETENTION_IDEMPOTENCY_AGE:7d}
+    webhook-redaction-retention: ${COMMERCEOS_RETENTION_WEBHOOK_AGE:30d}
+    batch-size: ${COMMERCEOS_RETENTION_BATCH_SIZE:100}
+    max-tenants-per-cycle: ${COMMERCEOS_RETENTION_MAX_TENANTS:50}

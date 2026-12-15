@@ -146,6 +146,20 @@ public class IdempotencyRecordJdbcRepository {
                 .update();
     }
 
+    public int purgeExpired(UUID tenantId, Instant now, Instant cutoff, int batchSize) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Integer count = jdbcClient
+                .sql(
+                        "SELECT public.purge_expired_tenant_idempotency_records(:tenantId, CAST(:now AS timestamptz), CAST(:cutoff AS timestamptz), :batchSize)")
+                .param("tenantId", tenantId)
+                .param("now", utc(now))
+                .param("cutoff", utc(cutoff))
+                .param("batchSize", batchSize)
+                .query(Integer.class)
+                .single();
+        return count == null ? 0 : count;
+    }
+
     private Optional<IdempotencyRecord> queryByScope(
             UUID tenantId, String actorScope, String operation, String keyHash, String lockSuffix) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
