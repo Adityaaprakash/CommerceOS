@@ -235,5 +235,7 @@ commerceos:
     session-retention: ${COMMERCEOS_RETENTION_SESSION_AGE:30d}
     idempotency-retention: ${COMMERCEOS_RETENTION_IDEMPOTENCY_AGE:7d}
     webhook-redaction-retention: ${COMMERCEOS_RETENTION_WEBHOOK_AGE:30d}
+    notification-pii-retention: ${COMMERCEOS_RETENTION_NOTIFICATION_PII_AGE:30d}
+    outbox-pii-retention: ${COMMERCEOS_RETENTION_OUTBOX_PII_AGE:30d}
     batch-size: ${COMMERCEOS_RETENTION_BATCH_SIZE:100}
     max-tenants-per-cycle: ${COMMERCEOS_RETENTION_MAX_TENANTS:50}

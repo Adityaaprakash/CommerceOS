@@ -7,6 +7,7 @@
             "catalog",
             "inventory",
             "customers",
+            "customers :: application",
             "orders",
             "orders :: application",
             "orders :: domain",

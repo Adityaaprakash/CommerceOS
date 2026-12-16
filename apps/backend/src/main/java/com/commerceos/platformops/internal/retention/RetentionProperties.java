@@ -4,8 +4,8 @@ import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Bounded operational retention worker configuration enforcing documented 30-day session/webhook
- * and 7-day idempotency defaults.
+ * Bounded operational retention worker configuration enforcing documented 30-day session/webhook/
+ * notification/outbox redaction and 7-day idempotency defaults.
  */
 @ConfigurationProperties(prefix = "commerceos.retention")
 public record RetentionProperties(
@@ -14,6 +14,8 @@ public record RetentionProperties(
         Duration sessionRetention,
         Duration idempotencyRetention,
         Duration webhookRedactionRetention,
+        Duration notificationPiiRetention,
+        Duration outboxPiiRetention,
         int batchSize,
         int maxTenantsPerCycle) {
 
@@ -22,6 +24,8 @@ public record RetentionProperties(
         sessionRetention = positiveOrDefault(sessionRetention, Duration.ofDays(30));
         idempotencyRetention = positiveOrDefault(idempotencyRetention, Duration.ofDays(7));
         webhookRedactionRetention = positiveOrDefault(webhookRedactionRetention, Duration.ofDays(30));
+        notificationPiiRetention = positiveOrDefault(notificationPiiRetention, Duration.ofDays(30));
+        outboxPiiRetention = positiveOrDefault(outboxPiiRetention, Duration.ofDays(30));
         batchSize = boundOrDefault(batchSize, 1, 500, 100);
         maxTenantsPerCycle = boundOrDefault(maxTenantsPerCycle, 1, 500, 50);
     }

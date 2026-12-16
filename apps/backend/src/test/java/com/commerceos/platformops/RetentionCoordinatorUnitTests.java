@@ -14,6 +14,7 @@ import com.commerceos.identity.application.IdentitySessionRetentionService.Globa
 import com.commerceos.identity.application.IdentitySessionRetentionService.ShopperSessionCleanupOutcome;
 import com.commerceos.orders.application.IdempotencyRetentionService;
 import com.commerceos.payments.application.PaymentWebhookRetentionService;
+import com.commerceos.platformops.internal.retention.NotificationAndOutboxRetentionService;
 import com.commerceos.platformops.internal.retention.RetentionCoordinator;
 import com.commerceos.platformops.internal.retention.RetentionCoordinator.RetentionCycleOutcome;
 import com.commerceos.platformops.internal.retention.RetentionMetrics;
@@ -40,12 +41,15 @@ class RetentionCoordinatorUnitTests {
 
     @Test
     void propertiesNormalizeInvalidValuesToDocumentedProductionDefaults() {
-        RetentionProperties props = new RetentionProperties(true, -10L, null, Duration.ZERO, null, 9999, 0);
+        RetentionProperties props =
+                new RetentionProperties(true, -10L, null, Duration.ZERO, null, null, Duration.ZERO, 9999, 0);
 
         assertThat(props.pollDelayMs()).isEqualTo(3_600_000L);
         assertThat(props.sessionRetention()).isEqualTo(Duration.ofDays(30));
         assertThat(props.idempotencyRetention()).isEqualTo(Duration.ofDays(7));
         assertThat(props.webhookRedactionRetention()).isEqualTo(Duration.ofDays(30));
+        assertThat(props.notificationPiiRetention()).isEqualTo(Duration.ofDays(30));
+        assertThat(props.outboxPiiRetention()).isEqualTo(Duration.ofDays(30));
         assertThat(props.batchSize()).isEqualTo(100);
         assertThat(props.maxTenantsPerCycle()).isEqualTo(50);
     }
@@ -58,16 +62,26 @@ class RetentionCoordinatorUnitTests {
         PlatformIdempotencyRetentionService platformIdempService = mock(PlatformIdempotencyRetentionService.class);
         PaymentWebhookRetentionService paymentService = mock(PaymentWebhookRetentionService.class);
         ShippingWebhookRetentionService shippingService = mock(ShippingWebhookRetentionService.class);
+        NotificationAndOutboxRetentionService notifOutboxService = mock(NotificationAndOutboxRetentionService.class);
 
         RetentionCoordinator coordinator = new RetentionCoordinator(
                 new RetentionProperties(
-                        false, 60_000L, Duration.ofDays(30), Duration.ofDays(7), Duration.ofDays(30), 50, 10),
+                        false,
+                        60_000L,
+                        Duration.ofDays(30),
+                        Duration.ofDays(7),
+                        Duration.ofDays(30),
+                        Duration.ofDays(30),
+                        Duration.ofDays(30),
+                        50,
+                        10),
                 tenantDirectory,
                 sessionService,
                 idempService,
                 platformIdempService,
                 paymentService,
                 shippingService,
+                notifOutboxService,
                 new RetentionMetrics(null),
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -75,7 +89,13 @@ class RetentionCoordinatorUnitTests {
         assertThat(outcome.executed()).isFalse();
         assertThat(coordinator.runForTenant(UUID.randomUUID()).executed()).isFalse();
         verifyNoInteractions(
-                tenantDirectory, sessionService, idempService, platformIdempService, paymentService, shippingService);
+                tenantDirectory,
+                sessionService,
+                idempService,
+                platformIdempService,
+                paymentService,
+                shippingService,
+                notifOutboxService);
     }
 
     @Test
@@ -88,6 +108,7 @@ class RetentionCoordinatorUnitTests {
         PlatformIdempotencyRetentionService platformIdempService = mock(PlatformIdempotencyRetentionService.class);
         PaymentWebhookRetentionService paymentService = mock(PaymentWebhookRetentionService.class);
         ShippingWebhookRetentionService shippingService = mock(ShippingWebhookRetentionService.class);
+        NotificationAndOutboxRetentionService notifOutboxService = mock(NotificationAndOutboxRetentionService.class);
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
 
         CountDownLatch entered = new CountDownLatch(1);
@@ -111,16 +132,29 @@ class RetentionCoordinatorUnitTests {
                 .thenReturn(8);
         when(shippingService.redactEligiblePayloadsForTenant(eq(tenantOk), eq(NOW), any(), anyInt()))
                 .thenReturn(9);
+        when(notifOutboxService.redactExpiredNotificationLogs(eq(tenantOk), eq(NOW), any(), anyInt()))
+                .thenReturn(10);
+        when(notifOutboxService.redactExpiredOutboxEvents(eq(tenantOk), eq(NOW), any(), anyInt()))
+                .thenReturn(11);
 
         RetentionCoordinator coordinator = new RetentionCoordinator(
                 new RetentionProperties(
-                        true, 60_000L, Duration.ofDays(30), Duration.ofDays(7), Duration.ofDays(30), 25, 10),
+                        true,
+                        60_000L,
+                        Duration.ofDays(30),
+                        Duration.ofDays(7),
+                        Duration.ofDays(30),
+                        Duration.ofDays(30),
+                        Duration.ofDays(30),
+                        25,
+                        10),
                 tenantDirectory,
                 sessionService,
                 idempService,
                 platformIdempService,
                 paymentService,
                 shippingService,
+                notifOutboxService,
                 new RetentionMetrics(new SimpleProvider<>(meterRegistry)),
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -141,6 +175,8 @@ class RetentionCoordinatorUnitTests {
             assertThat(out.idempotencyPurged()).isEqualTo(11);
             assertThat(out.paymentWebhooksRedacted()).isEqualTo(8);
             assertThat(out.shippingWebhooksRedacted()).isEqualTo(9);
+            assertThat(out.notificationsRedacted()).isEqualTo(10);
+            assertThat(out.outboxEventsRedacted()).isEqualTo(11);
             assertThat(meterRegistry
                             .get("commerceos.retention.failures")
                             .counter()

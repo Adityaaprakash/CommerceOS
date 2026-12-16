@@ -72,6 +72,15 @@ public class OrderReadService {
         return orderRepository.dbClockNow(tenantId);
     }
 
+    public List<UUID> lockOrderIdsForCustomerPrivacy(UUID tenantId, UUID customerId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(customerId, "customerId must not be null");
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return orderRepository.lockByCustomerForPrivacyErasure(tenantId, customerId).stream()
+                .map(Order::id)
+                .toList();
+    }
+
     public OrderDetailProjection getOrderDetail(UUID tenantId, UUID orderId) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(orderId, "orderId must not be null");

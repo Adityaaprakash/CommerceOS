@@ -59,6 +59,14 @@ public class RetentionMetrics {
         incrementBy("commerceos.retention.webhooks.redacted", "kind", kind, count);
     }
 
+    public void recordNotificationsRedacted(int count) {
+        incrementBy("commerceos.retention.notifications.redacted", "kind", "notification_logs", count);
+    }
+
+    public void recordOutboxEventsRedacted(int count) {
+        incrementBy("commerceos.retention.outbox.redacted", "kind", "outbox_events", count);
+    }
+
     public void recordFailure(String scope, String errorClass) {
         if (registry != null) {
             Counter.builder("commerceos.retention.failures")

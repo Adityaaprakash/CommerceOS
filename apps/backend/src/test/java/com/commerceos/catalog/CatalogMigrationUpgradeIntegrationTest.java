@@ -197,6 +197,8 @@ class CatalogMigrationUpgradeIntegrationTest {
         verifyPhase7DUpgradeV057(kitId);
         migrateV058();
         verifyPhase7DUpgradeV058();
+        migrateV059();
+        verifyPhase7DUpgradeV059();
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -1802,6 +1804,36 @@ class CatalogMigrationUpgradeIntegrationTest {
                       AND p.prosecdef
                     """);
             assertThat(fnCount).isEqualTo(7);
+        }
+    }
+
+    private void migrateV059() {
+        Flyway v059Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("059")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v059Flyway.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(v059Flyway.migrate().migrationsExecuted).isZero();
+        v059Flyway.validate();
+    }
+
+    private void verifyPhase7DUpgradeV059() throws SQLException {
+        try (Connection suConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
+            int colCount = countRows(suConn, """
+                    SELECT count(*)
+                    FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                      AND (
+                          (table_name = 'notification_logs'
+                              AND column_name IN ('pii_redacted_at', 'pii_redaction_policy'))
+                          OR (table_name = 'outbox_events'
+                              AND column_name IN ('pii_redacted_at', 'pii_redaction_policy', 'replay_blocked_reason'))
+                      )
+                    """);
+            assertThat(colCount).isEqualTo(5);
         }
     }
 

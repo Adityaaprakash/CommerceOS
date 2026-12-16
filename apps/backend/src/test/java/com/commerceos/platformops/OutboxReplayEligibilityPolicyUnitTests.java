@@ -40,6 +40,107 @@ class OutboxReplayEligibilityPolicyUnitTests {
                 .doesNotThrowAnyException();
         assertThatCode(() -> policy.validateEligible(TenantStatus.ACTIVE, outbox, failedNotif, "ALL"))
                 .doesNotThrowAnyException();
+
+        UUID validOrderId = UUID.randomUUID();
+        LockedOutboxEvent redactedAllowlisted = new LockedOutboxEvent(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "Order",
+                validOrderId.toString(),
+                "orders.confirmed.v1",
+                1,
+                "{\"orderId\":\"" + validOrderId + "\",\"grandTotalPaise\":10000}",
+                "DEAD_LETTER",
+                5,
+                5,
+                "SMTP_503",
+                "Redacted after retention (SMTP_503)",
+                NOW,
+                NOW.minusSeconds(3600),
+                0,
+                null,
+                NOW.minusSeconds(60),
+                "OUTBOX_ALLOWLIST_30D_REDACTED",
+                null);
+        assertThatCode(() ->
+                        policy.validateEligible(TenantStatus.ACTIVE, redactedAllowlisted, failedNotif, "NOTIFICATION"))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void rejectsRedactedEventsWithBlockedReasonMarkerOrInsufficientPayload() {
+        NotificationLogRecord dlqNotif =
+                notif(NotificationStatus.DEAD_LETTER, NotificationOutcomeCertainty.KNOWN_NOT_ACCEPTED, "SMTP_503");
+
+        LockedOutboxEvent blockedByPolicy = new LockedOutboxEvent(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "Order",
+                UUID.randomUUID().toString(),
+                "orders.confirmed.v1",
+                1,
+                "{\"orderId\":\"" + UUID.randomUUID() + "\"}",
+                "DEAD_LETTER",
+                5,
+                5,
+                "SMTP_503",
+                "Redacted after retention (SMTP_503)",
+                NOW,
+                NOW.minusSeconds(3600),
+                0,
+                null,
+                NOW.minusSeconds(60),
+                "OUTBOX_PRIVACY_ERASURE_REDACTED",
+                "CUSTOMER_ANONYMIZED");
+        assertConflict(TenantStatus.ACTIVE, blockedByPolicy, dlqNotif, "NOTIFICATION");
+
+        LockedOutboxEvent markerOnly = new LockedOutboxEvent(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "Custom",
+                "x1",
+                "orders.confirmed.v1",
+                1,
+                "{\"_redacted\":true,\"schemaKnown\":false}",
+                "DEAD_LETTER",
+                5,
+                5,
+                "SMTP_503",
+                "summary",
+                NOW,
+                NOW.minusSeconds(3600),
+                0,
+                null,
+                NOW.minusSeconds(60),
+                "OUTBOX_ALLOWLIST_30D_REDACTED",
+                null);
+        assertConflict(TenantStatus.ACTIVE, markerOnly, dlqNotif, "NOTIFICATION");
+
+        LockedOutboxEvent missingOrderRef = new LockedOutboxEvent(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "Order",
+                "not-a-uuid",
+                "orders.confirmed.v1",
+                1,
+                "{\"grandTotalPaise\":5000}",
+                "DEAD_LETTER",
+                5,
+                5,
+                "SMTP_503",
+                "summary",
+                NOW,
+                NOW.minusSeconds(3600),
+                0,
+                null,
+                NOW.minusSeconds(60),
+                "OUTBOX_ALLOWLIST_30D_REDACTED",
+                null);
+        assertConflict(TenantStatus.ACTIVE, missingOrderRef, dlqNotif, "NOTIFICATION");
     }
 
     @Test

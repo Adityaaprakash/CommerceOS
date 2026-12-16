@@ -53,9 +53,18 @@ public class OutboxReplayEligibilityPolicy {
             throw CommerceOsException.conflict("Tenant status " + tenantStatus.name() + " prohibits outbox replay.");
         }
         validateOutboxState(outbox);
+        validateRedactionEligibility(outbox);
         validateEventAndPayload(outbox, targetConsumer);
         validateFailureClass(outbox.lastErrorCode(), notification);
         validateNotificationState(notification);
+    }
+
+    private static void validateRedactionEligibility(LockedOutboxEvent outbox) {
+        if (outbox.replayBlockedReason() != null
+                && !outbox.replayBlockedReason().isBlank()) {
+            throw CommerceOsException.conflict(
+                    "Outbox event cannot be replayed after redaction (" + outbox.replayBlockedReason() + ").");
+        }
     }
 
     private static void validateOutboxState(LockedOutboxEvent outbox) {
@@ -93,11 +102,45 @@ public class OutboxReplayEligibilityPolicy {
             if (tree == null || !tree.isObject()) {
                 throw CommerceOsException.conflict("Outbox payload must be a valid JSON object.");
             }
+            if (tree.has("_redacted") && tree.get("_redacted").asBoolean(false)) {
+                throw CommerceOsException.conflict(
+                        "Outbox payload was redacted without sufficient operational context for replay.");
+            }
+            validateRedactedNotificationOrderRef(outbox, targetConsumer);
         } catch (RuntimeException ex) {
             if (ex instanceof CommerceOsException ce) {
                 throw ce;
             }
             throw CommerceOsException.conflict("Outbox payload JSON is malformed and cannot be replayed.");
+        }
+    }
+
+    private void validateRedactedNotificationOrderRef(LockedOutboxEvent outbox, String targetConsumer) {
+        if (outbox.piiRedactedAt() == null || !"NOTIFICATION".equals(targetConsumer)) {
+            return;
+        }
+        var claim = new com.commerceos.shared.outbox.OutboxClaim(
+                outbox.id(),
+                com.commerceos.shared.outbox.OutboxScope.TENANT,
+                outbox.tenantId(),
+                outbox.eventId(),
+                outbox.aggregateType(),
+                outbox.aggregateId(),
+                0L,
+                outbox.eventType(),
+                outbox.schemaVersion(),
+                outbox.safePayloadJson(),
+                outbox.attempts(),
+                outbox.maxAttempts(),
+                null,
+                null,
+                targetConsumer);
+        var decision = mappingPolicy.resolve(claim);
+        if (decision.isPresent()
+                && decision.get().action() == NotificationEventMappingPolicy.Action.SEND_EMAIL
+                && !isValidUuid(decision.get().orderId())) {
+            throw CommerceOsException.conflict(
+                    "Redacted notification outbox payload lacks essential order reference for safe replay.");
         }
     }
 
@@ -137,6 +180,18 @@ public class OutboxReplayEligibilityPolicy {
         }
     }
 
+    private static boolean isValidUuid(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return false;
+        }
+        try {
+            java.util.UUID.fromString(raw);
+            return true;
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
     public record LockedOutboxEvent(
             java.util.UUID id,
             java.util.UUID tenantId,
@@ -154,5 +209,50 @@ public class OutboxReplayEligibilityPolicy {
             java.time.Instant deadLetteredAt,
             java.time.Instant createdAt,
             int replayCount,
-            java.time.Instant lastReplayedAt) {}
+            java.time.Instant lastReplayedAt,
+            java.time.Instant piiRedactedAt,
+            String piiRedactionPolicy,
+            String replayBlockedReason) {
+
+        public LockedOutboxEvent(
+                java.util.UUID id,
+                java.util.UUID tenantId,
+                java.util.UUID eventId,
+                String aggregateType,
+                String aggregateId,
+                String eventType,
+                int schemaVersion,
+                String safePayloadJson,
+                String state,
+                int attempts,
+                int maxAttempts,
+                String lastErrorCode,
+                String lastErrorSummary,
+                java.time.Instant deadLetteredAt,
+                java.time.Instant createdAt,
+                int replayCount,
+                java.time.Instant lastReplayedAt) {
+            this(
+                    id,
+                    tenantId,
+                    eventId,
+                    aggregateType,
+                    aggregateId,
+                    eventType,
+                    schemaVersion,
+                    safePayloadJson,
+                    state,
+                    attempts,
+                    maxAttempts,
+                    lastErrorCode,
+                    lastErrorSummary,
+                    deadLetteredAt,
+                    createdAt,
+                    replayCount,
+                    lastReplayedAt,
+                    null,
+                    null,
+                    null);
+        }
+    }
 }

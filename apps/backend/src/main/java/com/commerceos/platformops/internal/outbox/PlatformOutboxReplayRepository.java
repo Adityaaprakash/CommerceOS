@@ -57,7 +57,8 @@ public class PlatformOutboxReplayRepository {
                         SELECT id, tenant_id, event_id, aggregate_type, aggregate_id, type AS event_type,
                                schema_version, safe_payload::text AS safe_payload_json, state, attempts,
                                max_attempts, last_error_code, last_error_summary, dead_lettered_at,
-                               created_at, replay_count, last_replayed_at
+                               created_at, replay_count, last_replayed_at,
+                               pii_redacted_at, pii_redaction_policy, replay_blocked_reason
                         FROM public.outbox_events
                         WHERE tenant_id = :tenantId AND id = :id
                         FOR UPDATE
@@ -74,7 +75,8 @@ public class PlatformOutboxReplayRepository {
                         SELECT id, tenant_id, event_id, aggregate_type, aggregate_id, type AS event_type,
                                schema_version, safe_payload::text AS safe_payload_json, state, attempts,
                                max_attempts, last_error_code, last_error_summary, dead_lettered_at,
-                               created_at, replay_count, last_replayed_at
+                               created_at, replay_count, last_replayed_at,
+                               pii_redacted_at, pii_redaction_policy, replay_blocked_reason
                         FROM public.outbox_events
                         WHERE tenant_id = :tenantId AND id = :id
                         """)
@@ -291,7 +293,10 @@ public class PlatformOutboxReplayRepository {
                 toInstant(rs.getObject("dead_lettered_at", OffsetDateTime.class)),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant(),
                 rs.getInt("replay_count"),
-                toInstant(rs.getObject("last_replayed_at", OffsetDateTime.class)));
+                toInstant(rs.getObject("last_replayed_at", OffsetDateTime.class)),
+                toInstant(rs.getObject("pii_redacted_at", OffsetDateTime.class)),
+                rs.getString("pii_redaction_policy"),
+                rs.getString("replay_blocked_reason"));
     }
 
     private static Instant toInstant(OffsetDateTime odt) {

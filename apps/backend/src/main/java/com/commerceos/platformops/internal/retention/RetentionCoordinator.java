@@ -23,8 +23,9 @@ import org.springframework.stereotype.Service;
 
 /**
  * Bounded orchestrator executing global and cursor-paginated per-tenant retention across expired
- * sessions/tokens, expired idempotency records, and >30d webhook payload redaction while isolating
- * per-tenant failures and enforcing strict {@code TenantTransactionExecutor} boundaries.
+ * sessions/tokens, expired idempotency records, >30d webhook payload redaction, and historical
+ * notification/outbox PII redaction while isolating per-tenant failures and enforcing strict
+ * {@code TenantTransactionExecutor} boundaries.
  */
 @Service
 @EnableConfigurationProperties(RetentionProperties.class)
@@ -39,6 +40,7 @@ public class RetentionCoordinator {
     private final PlatformIdempotencyRetentionService platformIdempotencyRetentionService;
     private final PaymentWebhookRetentionService paymentWebhookRetentionService;
     private final ShippingWebhookRetentionService shippingWebhookRetentionService;
+    private final NotificationAndOutboxRetentionService notificationAndOutboxRetentionService;
     private final RetentionMetrics metrics;
     private final Clock clock;
     private final AtomicReference<UUID> lastTenantCursor = new AtomicReference<>();
@@ -52,6 +54,7 @@ public class RetentionCoordinator {
             PlatformIdempotencyRetentionService platformIdempotencyRetentionService,
             PaymentWebhookRetentionService paymentWebhookRetentionService,
             ShippingWebhookRetentionService shippingWebhookRetentionService,
+            NotificationAndOutboxRetentionService notificationAndOutboxRetentionService,
             RetentionMetrics metrics,
             Clock clock) {
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
@@ -66,6 +69,8 @@ public class RetentionCoordinator {
                 paymentWebhookRetentionService, "paymentWebhookRetentionService must not be null");
         this.shippingWebhookRetentionService = Objects.requireNonNull(
                 shippingWebhookRetentionService, "shippingWebhookRetentionService must not be null");
+        this.notificationAndOutboxRetentionService = Objects.requireNonNull(
+                notificationAndOutboxRetentionService, "notificationAndOutboxRetentionService must not be null");
         this.metrics = Objects.requireNonNull(metrics, "metrics must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
@@ -78,10 +83,12 @@ public class RetentionCoordinator {
             int idempotencyPurged,
             int paymentWebhooksRedacted,
             int shippingWebhooksRedacted,
+            int notificationsRedacted,
+            int outboxEventsRedacted,
             int tenantFailures) {
 
         public static RetentionCycleOutcome skipped() {
-            return new RetentionCycleOutcome(false, 0, 0, 0, 0, 0, 0, 0);
+            return new RetentionCycleOutcome(false, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         }
     }
 
@@ -103,6 +110,8 @@ public class RetentionCoordinator {
                     global.platformIdempotencyPurged() + tenantAgg.idempotencyPurged(),
                     tenantAgg.paymentWebhooksRedacted(),
                     tenantAgg.shippingWebhooksRedacted(),
+                    tenantAgg.notificationsRedacted(),
+                    tenantAgg.outboxEventsRedacted(),
                     tenantAgg.failures());
         } finally {
             cycleInProgress.set(false);
@@ -125,6 +134,8 @@ public class RetentionCoordinator {
                 step.idempotencyPurged(),
                 step.paymentWebhooksRedacted(),
                 step.shippingWebhooksRedacted(),
+                step.notificationsRedacted(),
+                step.outboxEventsRedacted(),
                 0);
     }
 
@@ -160,7 +171,7 @@ public class RetentionCoordinator {
             batch = tenantDirectory.findContinuityTenantIds(properties.maxTenantsPerCycle(), null);
         }
         if (batch.isEmpty()) {
-            return new TenantAggregate(0, 0, 0, 0, 0, 0, 0);
+            return new TenantAggregate(0, 0, 0, 0, 0, 0, 0, 0, 0);
         }
 
         int sessions = 0;
@@ -168,6 +179,8 @@ public class RetentionCoordinator {
         int idemp = 0;
         int payWebhooks = 0;
         int shipWebhooks = 0;
+        int notifs = 0;
+        int outboxEvents = 0;
         int failures = 0;
         for (UUID tenantId : batch) {
             try {
@@ -177,6 +190,8 @@ public class RetentionCoordinator {
                 idemp += out.idempotencyPurged();
                 payWebhooks += out.paymentWebhooksRedacted();
                 shipWebhooks += out.shippingWebhooksRedacted();
+                notifs += out.notificationsRedacted();
+                outboxEvents += out.outboxEventsRedacted();
             } catch (RuntimeException ex) {
                 failures++;
                 metrics.recordFailure("tenant", ex.getClass().getSimpleName());
@@ -187,7 +202,8 @@ public class RetentionCoordinator {
             }
         }
         lastTenantCursor.set(batch.size() < properties.maxTenantsPerCycle() ? null : batch.getLast());
-        return new TenantAggregate(batch.size(), sessions, tokens, idemp, payWebhooks, shipWebhooks, failures);
+        return new TenantAggregate(
+                batch.size(), sessions, tokens, idemp, payWebhooks, shipWebhooks, notifs, outboxEvents, failures);
     }
 
     private TenantStepOutcome runSingleTenantStep(UUID tenantId, Instant now) {
@@ -201,16 +217,28 @@ public class RetentionCoordinator {
                 tenantId, now, properties.webhookRedactionRetention(), batchSize);
         int shipWebhooks = shippingWebhookRetentionService.redactEligiblePayloadsForTenant(
                 tenantId, now, properties.webhookRedactionRetention(), batchSize);
+        int notifs = notificationAndOutboxRetentionService.redactExpiredNotificationLogs(
+                tenantId, now, properties.notificationPiiRetention(), batchSize);
+        int outboxEvents = notificationAndOutboxRetentionService.redactExpiredOutboxEvents(
+                tenantId, now, properties.outboxPiiRetention(), batchSize);
 
         metrics.recordSessionsPurged("shopper", shopper.shopperSessionsPurged());
         metrics.recordTokensPurged("shopper", shopper.shopperTokensPurged());
         metrics.recordIdempotencyPurged("tenant", idemp);
         metrics.recordWebhooksRedacted("payment", payWebhooks);
         metrics.recordWebhooksRedacted("shipping", shipWebhooks);
+        metrics.recordNotificationsRedacted(notifs);
+        metrics.recordOutboxEventsRedacted(outboxEvents);
         metrics.recordExecution("tenant", Duration.between(stepStart, clock.instant()));
 
         return new TenantStepOutcome(
-                shopper.shopperSessionsPurged(), shopper.shopperTokensPurged(), idemp, payWebhooks, shipWebhooks);
+                shopper.shopperSessionsPurged(),
+                shopper.shopperTokensPurged(),
+                idemp,
+                payWebhooks,
+                shipWebhooks,
+                notifs,
+                outboxEvents);
     }
 
     private record GlobalResult(int sessionsPurged, int tokensPurged, int platformIdempotencyPurged) {}
@@ -220,7 +248,9 @@ public class RetentionCoordinator {
             int shopperTokensPurged,
             int idempotencyPurged,
             int paymentWebhooksRedacted,
-            int shippingWebhooksRedacted) {}
+            int shippingWebhooksRedacted,
+            int notificationsRedacted,
+            int outboxEventsRedacted) {}
 
     private record TenantAggregate(
             int tenantsVisited,
@@ -229,5 +259,7 @@ public class RetentionCoordinator {
             int idempotencyPurged,
             int paymentWebhooksRedacted,
             int shippingWebhooksRedacted,
+            int notificationsRedacted,
+            int outboxEventsRedacted,
             int failures) {}
 }
