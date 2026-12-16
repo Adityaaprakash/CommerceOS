@@ -239,3 +239,10 @@ commerceos:
     outbox-pii-retention: ${COMMERCEOS_RETENTION_OUTBOX_PII_AGE:30d}
     batch-size: ${COMMERCEOS_RETENTION_BATCH_SIZE:100}
     max-tenants-per-cycle: ${COMMERCEOS_RETENTION_MAX_TENANTS:50}
+  analytics:
+    aggregation-enabled: ${COMMERCEOS_ANALYTICS_AGGREGATION_ENABLED:true}
+    poll-delay-ms: ${COMMERCEOS_ANALYTICS_POLL_DELAY_MS:5000}
+    max-tenants-per-cycle: ${COMMERCEOS_ANALYTICS_MAX_TENANTS:50}
+    bucket-batch-size: ${COMMERCEOS_ANALYTICS_BUCKET_BATCH_SIZE:100}
+    default-definition-version: ${COMMERCEOS_ANALYTICS_DEFINITION_VERSION:1}
+    max-query-days: ${COMMERCEOS_ANALYTICS_MAX_QUERY_DAYS:93}

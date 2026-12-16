@@ -54,6 +54,7 @@ public class CommerceAnalyticsIngestionService {
     private final PaymentAnalyticsReadService paymentReadService;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final CommerceEventNormalizationPolicy normalizationPolicy;
+    private final AnalyticsMetrics metrics;
     private final JsonMapper jsonMapper;
     private final Clock clock;
 
@@ -62,12 +63,14 @@ public class CommerceAnalyticsIngestionService {
             OrderAnalyticsReadService orderReadService,
             PaymentAnalyticsReadService paymentReadService,
             TenantTransactionExecutor tenantTxExecutor,
+            AnalyticsMetrics metrics,
             JsonMapper jsonMapper,
             Clock clock) {
         this.eventRepository = Objects.requireNonNull(eventRepository, "eventRepository must not be null");
         this.orderReadService = Objects.requireNonNull(orderReadService, "orderReadService must not be null");
         this.paymentReadService = Objects.requireNonNull(paymentReadService, "paymentReadService must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
+        this.metrics = Objects.requireNonNull(metrics, "metrics must not be null");
         this.jsonMapper = Objects.requireNonNull(jsonMapper, "jsonMapper must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.normalizationPolicy = new CommerceEventNormalizationPolicy(jsonMapper);
@@ -109,6 +112,7 @@ public class CommerceAnalyticsIngestionService {
         int insertedCount = 0;
         for (CommerceEventRecord record : normalized) {
             if (eventRepository.insertIdempotent(record)) {
+                metrics.recordEventIngested(record.eventType(), record.eligibleForMetrics());
                 insertedCount++;
             }
         }
