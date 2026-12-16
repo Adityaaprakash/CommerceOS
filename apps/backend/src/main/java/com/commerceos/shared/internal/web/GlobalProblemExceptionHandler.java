@@ -23,8 +23,10 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
@@ -126,6 +128,23 @@ public class GlobalProblemExceptionHandler {
                     request);
         }
         return buildResponse(ApiErrorCode.BAD_REQUEST, "A required request header is missing.", List.of(), request);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ResponseEntity<ProblemDetail> handleTypeMismatch(
+            MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
+        String name = SafeMetadataSanitizer.sanitizeSummary(ex.getName() == null ? "parameter" : ex.getName(), 64);
+        return buildResponse(
+                ApiErrorCode.BAD_REQUEST, "Invalid value for request parameter '" + name + "'.", List.of(), request);
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    ResponseEntity<ProblemDetail> handleMissingParameter(
+            MissingServletRequestParameterException ex, HttpServletRequest request) {
+        String name = SafeMetadataSanitizer.sanitizeSummary(
+                ex.getParameterName() == null ? "parameter" : ex.getParameterName(), 64);
+        return buildResponse(
+                ApiErrorCode.BAD_REQUEST, "Required request parameter '" + name + "' is missing.", List.of(), request);
     }
 
     @ExceptionHandler(Exception.class)

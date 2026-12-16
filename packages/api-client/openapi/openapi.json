@@ -238,6 +238,222 @@
         },
         "type": "object"
       },
+      "AnalyticsDailyPoint": {
+        "description": "Single materialized day rollup row in integer paise without customer PII",
+        "properties": {
+          "cancelledOrderCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "cancelledUnrefundedProductPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "capturedPaymentPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codCollectedPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codFeePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codOrderCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "discountsPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "eligibleOrderCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "grossMerchandiseValuePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "grossSalesPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastAggregatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "merchandiseTaxablePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "metricDay": {
+            "format": "date",
+            "type": "string"
+          },
+          "netSalesPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "prepaidOrderCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "recognizedProductRefundPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "replacementOrderCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "shippingPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sourceEventCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "successfulRefundPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unitsSold": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "AnalyticsFreshness": {
+        "description": "Materialized rollup freshness metadata for the queried tenant and timezone",
+        "properties": {
+          "lastAggregatedAt": {
+            "description": "Timestamp of the most recent aggregated bucket watermark in UTC",
+            "format": "date-time",
+            "type": "string"
+          },
+          "pendingDirtyBuckets": {
+            "description": "Count of dirty date buckets awaiting worker aggregation in the queried timezone",
+            "format": "int32",
+            "type": "integer"
+          },
+          "upToDate": {
+            "description": "True when no dirty date buckets remain pending for the queried timezone",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "AnalyticsKpiSummary": {
+        "description": "Integer-paise financial and volume KPI summary reconciled identically from daily points",
+        "properties": {
+          "averageOrderValueGrossPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "averageOrderValueMerchandisePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cancelledOrderCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "cancelledUnrefundedProductPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "capturedPaymentPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codCollectedPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codFeePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codOrderCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "discountsPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "eligibleOrderCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "grossMerchandiseValuePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "grossSalesPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "merchandiseTaxablePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "netSalesPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "prepaidOrderCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "recognizedProductRefundPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "replacementOrderCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "shippingPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sourceEventCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "successfulRefundPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unitsSold": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "ApplyCartCouponRequest": {
         "description": "Apply or replace the single coupon code associated with the cart.",
         "properties": {
@@ -3100,6 +3316,52 @@
           }
         },
         "required": ["label", "values"],
+        "type": "object"
+      },
+      "MerchantAnalyticsResponse": {
+        "description": "Merchant analytics KPI summary and materialized daily trend response",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "dailyTrend": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsDailyPoint"
+            },
+            "type": "array"
+          },
+          "definitionVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "endDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/AnalyticsFreshness"
+          },
+          "metricFocus": {
+            "type": "string"
+          },
+          "netSalesFormula": {
+            "type": "string"
+          },
+          "startDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AnalyticsKpiSummary"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "MerchantCodCollectionPageResponse": {
@@ -11192,6 +11454,83 @@
         "tags": ["Merchant Add-Ons"]
       }
     },
+    "/api/v1/merchant/analytics": {
+      "get": {
+        "operationId": "getAnalytics",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive start date (YYYY-MM-DD) in selected timezone; defaults to endDate - 29 days",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive end date (YYYY-MM-DD) in selected timezone; defaults to today in timezone",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Reporting rollup timezone: UTC (default) or Asia/Kolkata",
+            "in": "query",
+            "name": "timezone",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Reporting currency: INR (default)",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional KPI focus filter (ALL default)",
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantAnalyticsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve merchant KPI summary and materialized daily trend over a bounded UTC or Asia/Kolkata window (FINANCE_EXPORT)",
+        "tags": ["Merchant Analytics"]
+      }
+    },
     "/api/v1/merchant/attributes": {
       "get": {
         "operationId": "listAttributes",
@@ -18280,6 +18619,10 @@
     {
       "description": "Domain-neutral SKU variant, option combination, and pricing APIs",
       "name": "Merchant Variants"
+    },
+    {
+      "description": "Tenant-scoped integer-paise financial KPI summaries and UTC/Asia-Kolkata daily trends",
+      "name": "Merchant Analytics"
     },
     {
       "description": "Audience-isolated identity, sessions, CSRF, MFA, and recovery APIs",

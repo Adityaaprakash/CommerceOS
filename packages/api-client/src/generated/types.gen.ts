@@ -140,6 +140,82 @@ export type AddonValidationSchemaDto = {
 };
 
 /**
+ * Single materialized day rollup row in integer paise without customer PII
+ */
+export type AnalyticsDailyPoint = {
+  cancelledOrderCount?: number;
+  cancelledUnrefundedProductPaise?: number;
+  capturedPaymentPaise?: number;
+  codCollectedPaise?: number;
+  codFeePaise?: number;
+  codOrderCount?: number;
+  discountsPaise?: number;
+  eligibleOrderCount?: number;
+  grossMerchandiseValuePaise?: number;
+  grossSalesPaise?: number;
+  lastAggregatedAt?: string;
+  merchandiseTaxablePaise?: number;
+  metricDay?: string;
+  netSalesPaise?: number;
+  prepaidOrderCount?: number;
+  recognizedProductRefundPaise?: number;
+  refundCount?: number;
+  replacementOrderCount?: number;
+  shippingPaise?: number;
+  sourceEventCount?: number;
+  successfulRefundPaise?: number;
+  taxPaise?: number;
+  unitsSold?: number;
+};
+
+/**
+ * Materialized rollup freshness metadata for the queried tenant and timezone
+ */
+export type AnalyticsFreshness = {
+  /**
+   * Timestamp of the most recent aggregated bucket watermark in UTC
+   */
+  lastAggregatedAt?: string;
+  /**
+   * Count of dirty date buckets awaiting worker aggregation in the queried timezone
+   */
+  pendingDirtyBuckets?: number;
+  /**
+   * True when no dirty date buckets remain pending for the queried timezone
+   */
+  upToDate?: boolean;
+};
+
+/**
+ * Integer-paise financial and volume KPI summary reconciled identically from daily points
+ */
+export type AnalyticsKpiSummary = {
+  averageOrderValueGrossPaise?: number;
+  averageOrderValueMerchandisePaise?: number;
+  cancelledOrderCount?: number;
+  cancelledUnrefundedProductPaise?: number;
+  capturedPaymentPaise?: number;
+  codCollectedPaise?: number;
+  codFeePaise?: number;
+  codOrderCount?: number;
+  discountsPaise?: number;
+  eligibleOrderCount?: number;
+  grossMerchandiseValuePaise?: number;
+  grossSalesPaise?: number;
+  merchandiseTaxablePaise?: number;
+  netSalesPaise?: number;
+  prepaidOrderCount?: number;
+  recognizedProductRefundPaise?: number;
+  refundCount?: number;
+  replacementOrderCount?: number;
+  shippingPaise?: number;
+  sourceEventCount?: number;
+  successfulRefundPaise?: number;
+  taxPaise?: number;
+  unitsSold?: number;
+};
+
+/**
  * Apply or replace the single coupon code associated with the cart.
  */
 export type ApplyCartCouponRequest = {
@@ -1220,6 +1296,23 @@ export type MeasurementRowDto = {
   values: {
     [key: string]: number;
   };
+};
+
+/**
+ * Merchant analytics KPI summary and materialized daily trend response
+ */
+export type MerchantAnalyticsResponse = {
+  currency?: string;
+  dailyTrend?: Array<AnalyticsDailyPoint>;
+  definitionVersion?: number;
+  endDate?: string;
+  freshness?: AnalyticsFreshness;
+  metricFocus?: string;
+  netSalesFormula?: string;
+  startDate?: string;
+  summary?: AnalyticsKpiSummary;
+  tenantId?: string;
+  timezone?: string;
 };
 
 /**
@@ -4648,6 +4741,46 @@ export type UpdateAddonResponses = {
 };
 
 export type UpdateAddonResponse = UpdateAddonResponses[keyof UpdateAddonResponses];
+
+export type GetAnalyticsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    /**
+     * Inclusive start date (YYYY-MM-DD) in selected timezone; defaults to endDate - 29 days
+     */
+    startDate?: string;
+    /**
+     * Inclusive end date (YYYY-MM-DD) in selected timezone; defaults to today in timezone
+     */
+    endDate?: string;
+    /**
+     * Reporting rollup timezone: UTC (default) or Asia/Kolkata
+     */
+    timezone?: string;
+    /**
+     * Reporting currency: INR (default)
+     */
+    currency?: string;
+    /**
+     * Optional KPI focus filter (ALL default)
+     */
+    metric?: string;
+  };
+  url: "/api/v1/merchant/analytics";
+};
+
+export type GetAnalyticsResponses = {
+  /**
+   * OK
+   */
+  200: MerchantAnalyticsResponse;
+};
+
+export type GetAnalyticsResponse = GetAnalyticsResponses[keyof GetAnalyticsResponses];
 
 export type ListAttributesData = {
   body?: never;
