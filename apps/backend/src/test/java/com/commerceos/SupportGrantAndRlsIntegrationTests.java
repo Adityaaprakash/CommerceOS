@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.commerceos.identity.application.PlatformAdminProvisioner;
+import com.commerceos.isolation.IsolationTestSupport;
 import com.commerceos.platformops.application.SupportGrantGuard;
 import com.commerceos.platformops.application.SupportScope;
 import com.commerceos.shared.error.ApiErrorCode;
@@ -60,39 +61,7 @@ class SupportGrantAndRlsIntegrationTests extends AbstractAuthIntegrationTest {
 
     @BeforeEach
     void resetDatabase() throws Exception {
-        try (Connection conn = DriverManager.getConnection(POSTGRES.getJdbcUrl(), "migration_owner", MIGRATION_PW);
-                Statement st = conn.createStatement()) {
-            st.execute("""
-                    TRUNCATE TABLE
-                        public.page_sections,
-                        public.pages,
-                        public.themes,
-                        public.audit_logs,
-                        public.platform_audit_logs,
-                        public.outbox_events,
-                        public.platform_outbox_events,
-                        public.staff_invitations,
-                        public.memberships,
-                        public.support_grants,
-                        public.tenant_settings,
-                        public.onboarding_states,
-                        public.tenant_domains,
-                        public.platform_idempotency_records,
-                        public.shopper_sessions,
-                        public.shopper_verification_tokens,
-                        public.shopper_identities,
-                        public.merchant_sessions,
-                        public.merchant_mfa_factors,
-                        public.merchant_verification_tokens,
-                        public.platform_sessions,
-                        public.platform_mfa_factors
-                    CASCADE
-                    """);
-            st.execute("DELETE FROM public.reserved_subdomains WHERE original_tenant_id IS NOT NULL");
-            st.execute("DELETE FROM public.tenants");
-            st.execute("DELETE FROM public.merchant_users");
-            st.execute("DELETE FROM public.platform_users");
-        }
+        IsolationTestSupport.resetAllPhase1And2Tables(POSTGRES.getJdbcUrl(), MIGRATION_PW);
     }
 
     @Test
