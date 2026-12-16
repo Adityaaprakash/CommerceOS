@@ -750,4 +750,24 @@ public class RefundRecordJdbcRepository {
     private static Instant toInstant(OffsetDateTime odt) {
         return odt == null ? null : odt.toInstant();
     }
+
+    public List<RefundRecord> listSucceededForAnalyticsBackfill(
+            UUID tenantId, Instant cursorCreatedAt, UUID cursorId, int limit) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + COLUMNS
+                        + " FROM public.refunds"
+                        + " WHERE tenant_id = :tenantId"
+                        + " AND status = 'SUCCEEDED'"
+                        + " AND (CAST(:cursorCreatedAt AS timestamptz) IS NULL"
+                        + "   OR (created_at, id) > (:cursorCreatedAt, CAST(:cursorId AS uuid)))"
+                        + " ORDER BY created_at ASC, id ASC"
+                        + " LIMIT :limit")
+                .param("tenantId", tenantId)
+                .param("cursorCreatedAt", toUtcOffset(cursorCreatedAt))
+                .param("cursorId", cursorId)
+                .param("limit", limit)
+                .query((rs, rowNum) -> mapRow(rs))
+                .list();
+    }
 }

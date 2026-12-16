@@ -1024,4 +1024,24 @@ public class OrderJdbcRepository {
     private static Instant toInstant(OffsetDateTime odt) {
         return odt == null ? null : odt.toInstant();
     }
+
+    public List<Order> listOrdersForAnalyticsBackfill(
+            UUID tenantId, Instant cursorCreatedAt, UUID cursorId, int limit) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + ORDER_COLUMNS
+                        + " FROM public.orders"
+                        + " WHERE tenant_id = :tenantId"
+                        + " AND status NOT IN ('PENDING_PAYMENT', 'EXPIRED')"
+                        + " AND (CAST(:cursorCreatedAt AS timestamptz) IS NULL"
+                        + "   OR (created_at, id) > (:cursorCreatedAt, CAST(:cursorId AS uuid)))"
+                        + " ORDER BY created_at ASC, id ASC"
+                        + " LIMIT :limit")
+                .param("tenantId", tenantId)
+                .param("cursorCreatedAt", utc(cursorCreatedAt))
+                .param("cursorId", cursorId)
+                .param("limit", limit)
+                .query(this::mapOrder)
+                .list();
+    }
 }

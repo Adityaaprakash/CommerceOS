@@ -170,4 +170,24 @@ public class CancellationRequestJdbcRepository {
     private static Instant instant(OffsetDateTime value) {
         return value == null ? null : value.toInstant();
     }
+
+    public List<CancellationRequest> listAppliedForAnalyticsBackfill(
+            UUID tenantId, Instant cursorUpdatedAt, UUID cursorId, int limit) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + COLUMNS
+                        + " FROM public.cancellation_requests"
+                        + " WHERE tenant_id = :tenantId"
+                        + " AND status IN ('APPLIED', 'RECOVERY_REQUIRED')"
+                        + " AND (CAST(:cursorUpdatedAt AS timestamptz) IS NULL"
+                        + "   OR (updated_at, id) > (:cursorUpdatedAt, CAST(:cursorId AS uuid)))"
+                        + " ORDER BY updated_at ASC, id ASC"
+                        + " LIMIT :limit")
+                .param("tenantId", tenantId)
+                .param("cursorUpdatedAt", utc(cursorUpdatedAt))
+                .param("cursorId", cursorId)
+                .param("limit", limit)
+                .query(this::map)
+                .list();
+    }
 }

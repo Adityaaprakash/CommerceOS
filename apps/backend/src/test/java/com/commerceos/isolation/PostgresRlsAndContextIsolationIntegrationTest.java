@@ -182,7 +182,10 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         REFUND_ITEMS("refund_items", false, true),
         REFUND_CREDIT_NOTE_LINKS("refund_credit_note_links", false, true),
         NOTIFICATION_LOGS("notification_logs", true, true),
-        OUTBOX_REPLAY_HISTORY("outbox_replay_history", false, true);
+        OUTBOX_REPLAY_HISTORY("outbox_replay_history", false, true),
+        COMMERCE_EVENTS("commerce_events", false, true),
+        DAILY_METRICS("daily_metrics", true, false),
+        ANALYTICS_BUCKET_WATERMARKS("analytics_bucket_watermarks", true, false);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -207,6 +210,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
 
     private static final Set<String> EXPECTED_TENANT_SCOPED_TABLES = Set.of(
             "addon_definitions",
+            "analytics_bucket_watermarks",
             "attributes",
             "attribute_values",
             "audit_logs",
@@ -218,11 +222,13 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "cod_collections",
             "collection_products",
             "collections",
+            "commerce_events",
             "coupon_counters",
             "coupon_redemptions",
             "coupons",
             "customer_addresses",
             "customers",
+            "daily_metrics",
             "exchanges",
             "idempotency_records",
             "inventory_adjustments",
@@ -1172,6 +1178,51 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 .param("scope", "customer:" + prefix + "-" + customerId)
                 .param("oid", orderId)
                 .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.commerce_events (
+                            id, tenant_id, event_id, dedup_key, event_type, source_event_type,
+                            schema_version, source_kind, aggregate_type, aggregate_id, order_id,
+                            reference_id, payment_method, is_test, eligible_for_metrics, currency,
+                            occurred_at, ingested_at, facts_payload
+                        ) VALUES (
+                            :id, :tid, :eid, :dedupKey, 'ORDER_CONFIRMED', 'orders.confirmed.v1',
+                            1, 'DIRECT', 'Order', :oid::text, :oid,
+                            :oid::text, 'PREPAID', false, true, 'INR',
+                            now(), now(), '{}'::jsonb
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .param("eid", UUID.randomUUID())
+                .param("dedupKey", "rls-ce-" + prefix + "-" + orderId)
+                .param("oid", orderId)
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.daily_metrics (
+                            id, tenant_id, metric_day, timezone, definition_version, currency,
+                            last_aggregated_at, created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, CURRENT_DATE, 'Asia/Kolkata', 1, 'INR',
+                            now(), now(), now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .update();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.analytics_bucket_watermarks (
+                            id, tenant_id, metric_day, timezone, dirty_seq, aggregated_seq,
+                            created_at, updated_at
+                        ) VALUES (
+                            :id, :tid, CURRENT_DATE, 'Asia/Kolkata', 1, 0, now(), now()
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tid", tenantId)
+                .update();
     }
 
     private void seedPhase6BPaymentRows(UUID tenantId, String prefix, UUID orderId) {
@@ -1878,7 +1929,10 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     SHIPPING_WEBHOOK_EVENTS,
                     SHIPPING_TRACKING_EVENTS,
                     NOTIFICATION_LOGS,
-                    OUTBOX_REPLAY_HISTORY ->
+                    OUTBOX_REPLAY_HISTORY,
+                    COMMERCE_EVENTS,
+                    DAILY_METRICS,
+                    ANALYTICS_BUCKET_WATERMARKS ->
                 buildShippingSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case RETURN_REQUESTS,
                     RETURN_ITEMS,
@@ -2168,6 +2222,25 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "', 'WEBHOOK', 'SHIPPED', now(), now())";
             case NOTIFICATION_LOGS -> buildNotificationSyntheticSql(targetTenantId, rowId);
             case OUTBOX_REPLAY_HISTORY -> buildOutboxReplayHistorySyntheticSql(loomId, targetTenantId, rowId);
+            case COMMERCE_EVENTS ->
+                "INSERT INTO public.commerce_events (id, tenant_id, event_id, dedup_key, event_type, "
+                        + "source_event_type, schema_version, source_kind, aggregate_type, aggregate_id, order_id, "
+                        + "reference_id, payment_method, is_test, eligible_for_metrics, currency, "
+                        + "occurred_at, ingested_at, facts_payload) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '" + UUID.randomUUID()
+                        + "', 'prb-ce-" + rowId + "', 'ORDER_CONFIRMED', 'orders.confirmed.v1', 1, 'DIRECT', "
+                        + "'Order', '" + seededOrderIds.get(loomId) + "', '" + seededOrderIds.get(loomId)
+                        + "', '" + rowId + "', 'PREPAID', false, true, 'INR', now(), now(), '{}'::jsonb)";
+            case DAILY_METRICS ->
+                "INSERT INTO public.daily_metrics (id, tenant_id, metric_day, timezone, definition_version, currency, "
+                        + "last_aggregated_at, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId
+                        + "', DATE '2026-12-16', 'UTC', 1, 'INR', now(), now(), now())";
+            case ANALYTICS_BUCKET_WATERMARKS ->
+                "INSERT INTO public.analytics_bucket_watermarks (id, tenant_id, metric_day, timezone, dirty_seq, "
+                        + "aggregated_seq, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId
+                        + "', DATE '2026-12-16', 'UTC', 1, 0, now(), now())";
             default -> throw new IllegalStateException("Unexpected shipping table: " + table);
         };
     }
@@ -2485,7 +2558,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     STAFF_INVITATIONS,
                     AUDIT_LOGS,
                     NOTIFICATION_LOGS,
-                    OUTBOX_REPLAY_HISTORY -> buildCoreCrossTenantFkSql(table, s, loomId, kitId, rowId);
+                    OUTBOX_REPLAY_HISTORY,
+                    COMMERCE_EVENTS -> buildCoreCrossTenantFkSql(table, s, loomId, kitId, rowId);
             case CUSTOMERS, CUSTOMER_ADDRESSES, PRIVACY_REQUESTS ->
                 buildCustomerCrossTenantFkSql(table, s, loomId, kitId, rowId);
             case PROMOTION_RULES, COUPON_COUNTERS, COUPON_REDEMPTIONS ->
@@ -2832,6 +2906,15 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "target_consumer, actor_id, reason, prior_state, prior_attempts, scheduled_state, created_at) "
                         + "VALUES ('" + rowId + "', '" + loomId + "', '" + seededOutboxIds.get(kitId)
                         + "', NULL, 'NOTIFICATION', 'fk-actor', 'cross-tenant fk test', 'DEAD_LETTER', 5, 'PENDING', now())";
+            case COMMERCE_EVENTS ->
+                "INSERT INTO public.commerce_events (id, tenant_id, event_id, dedup_key, event_type, "
+                        + "source_event_type, schema_version, source_kind, aggregate_type, aggregate_id, order_id, "
+                        + "reference_id, payment_method, is_test, eligible_for_metrics, currency, "
+                        + "occurred_at, ingested_at, facts_payload) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '" + UUID.randomUUID()
+                        + "', 'fk-ce-" + rowId + "', 'ORDER_CONFIRMED', 'orders.confirmed.v1', 1, 'DIRECT', "
+                        + "'Order', '" + seededOrderIds.get(kitId) + "', '" + seededOrderIds.get(kitId)
+                        + "', '" + rowId + "', 'PREPAID', false, true, 'INR', now(), now(), '{}'::jsonb)";
             default -> throw new IllegalStateException("Unexpected core FK table: " + table);
         };
     }

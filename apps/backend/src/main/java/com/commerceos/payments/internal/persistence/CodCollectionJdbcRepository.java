@@ -226,4 +226,24 @@ public class CodCollectionJdbcRepository {
         OffsetDateTime odt = rs.getObject(col, OffsetDateTime.class);
         return odt == null ? null : odt.toInstant();
     }
+
+    public List<CodCollection> listCollectedForAnalyticsBackfill(
+            UUID tenantId, Instant cursorUpdatedAt, UUID cursorId, int limit) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + COLUMNS
+                        + " FROM public.cod_collections"
+                        + " WHERE tenant_id = :tid"
+                        + " AND status IN ('COLLECTED', 'RECONCILED')"
+                        + " AND (CAST(:cursorUpdatedAt AS timestamptz) IS NULL"
+                        + "   OR (updated_at, id) > (:cursorUpdatedAt, CAST(:cursorId AS uuid)))"
+                        + " ORDER BY updated_at ASC, id ASC"
+                        + " LIMIT :limit")
+                .param("tid", tenantId)
+                .param("cursorUpdatedAt", utc(cursorUpdatedAt))
+                .param("cursorId", cursorId)
+                .param("limit", limit)
+                .query(this::mapRow)
+                .list();
+    }
 }
