@@ -294,6 +294,30 @@ public class DailyMetricsJdbcRepository {
                 .single();
     }
 
+    public long findAggregatedWatermarkSum(
+            UUID tenantId, AnalyticsTimezone timezone, LocalDate startDate, LocalDate endDate) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(timezone, "timezone must not be null");
+        Objects.requireNonNull(startDate, "startDate must not be null");
+        Objects.requireNonNull(endDate, "endDate must not be null");
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT COALESCE(SUM(aggregated_seq), 0)::bigint
+                        FROM public.analytics_bucket_watermarks
+                        WHERE tenant_id = :tenantId
+                          AND timezone = :timezone
+                          AND metric_day >= :startDate
+                          AND metric_day <= :endDate
+                        """)
+                .param("tenantId", tenantId)
+                .param("timezone", timezone.zoneName())
+                .param("startDate", startDate)
+                .param("endDate", endDate)
+                .query(Long.class)
+                .single();
+    }
+
     private DailyMetricRecord recomputeAndUpsertBucket(
             UUID tenantId,
             LocalDate metricDay,

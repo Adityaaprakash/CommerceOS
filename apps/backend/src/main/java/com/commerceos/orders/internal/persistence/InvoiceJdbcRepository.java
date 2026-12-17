@@ -240,6 +240,76 @@ public class InvoiceJdbcRepository {
                 .list();
     }
 
+    public List<InvoiceItem> findItemsByInvoiceIds(UUID tenantId, List<UUID> invoiceIds) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (invoiceIds == null || invoiceIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbcClient
+                .sql("SELECT " + INVOICE_ITEM_COLUMNS
+                        + " FROM public.invoice_items WHERE tenant_id = :tenantId AND invoice_id IN (:invoiceIds)"
+                        + " ORDER BY invoice_id ASC, order_item_id ASC, id ASC")
+                .param("tenantId", tenantId)
+                .param("invoiceIds", invoiceIds)
+                .query(this::mapInvoiceItem)
+                .list();
+    }
+
+    public record TaxExportInvoiceRow(Invoice invoice, String orderDisplayNumber, String originalInvoiceNumber) {}
+
+    public List<TaxExportInvoiceRow> listForTaxExport(
+            UUID tenantId,
+            Instant startInclusiveUtc,
+            Instant endExclusiveUtc,
+            Instant snapshotAt,
+            Instant cursorIssuedAt,
+            UUID cursorId,
+            int limit) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        StringBuilder sql = new StringBuilder("""
+                SELECT inv.id, inv.tenant_id, inv.order_id, inv.shipment_id, inv.type, inv.document_kind,
+                       inv.original_invoice_id, inv.fiscal_series, inv.invoice_number, inv.currency,
+                       inv.subtotal_paise, inv.discount_paise, inv.shipping_paise, inv.shipping_discount_paise,
+                       inv.cod_fee_paise, inv.taxable_paise, inv.cgst_paise, inv.sgst_paise, inv.utgst_paise,
+                       inv.igst_paise, inv.tax_paise, inv.grand_total_paise,
+                       inv.snapshot::text AS snapshot_json, inv.issued_by, inv.issued_at, inv.pdf_status,
+                       inv.object_key, inv.pdf_sha256, inv.pdf_size_bytes, inv.pdf_generated_at,
+                       inv.pdf_last_error, inv.version, inv.created_at, inv.updated_at,
+                       o.display_number AS order_display_number,
+                       orig.invoice_number AS original_invoice_number
+                FROM public.invoices inv
+                JOIN public.orders o ON o.tenant_id = inv.tenant_id AND o.id = inv.order_id
+                LEFT JOIN public.invoices orig
+                  ON orig.tenant_id = inv.tenant_id AND orig.id = inv.original_invoice_id
+                WHERE inv.tenant_id = :tenantId
+                  AND o.is_test = false
+                  AND inv.issued_at >= :startInclusive
+                  AND inv.issued_at < :endExclusive
+                  AND inv.issued_at <= :snapshotAt
+                """);
+        if (cursorIssuedAt != null && cursorId != null) {
+            sql.append(
+                    " AND (inv.issued_at > :cursorIssuedAt OR (inv.issued_at = :cursorIssuedAt AND inv.id > :cursorId))");
+        }
+        sql.append(" ORDER BY inv.issued_at ASC, inv.id ASC LIMIT :limit");
+
+        JdbcClient.StatementSpec spec = jdbcClient
+                .sql(sql.toString())
+                .param("tenantId", tenantId)
+                .param("startInclusive", utc(startInclusiveUtc))
+                .param("endExclusive", utc(endExclusiveUtc))
+                .param("snapshotAt", utc(snapshotAt));
+        if (cursorIssuedAt != null && cursorId != null) {
+            spec = spec.param("cursorIssuedAt", utc(cursorIssuedAt)).param("cursorId", cursorId);
+        }
+        return spec.param("limit", limit)
+                .query((rs, rowNum) -> new TaxExportInvoiceRow(
+                        mapInvoice(rs, rowNum),
+                        rs.getString("order_display_number"),
+                        rs.getString("original_invoice_number")))
+                .list();
+    }
+
     public List<InvoiceItem> findItemsByOrderId(UUID tenantId, UUID orderId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient

@@ -211,6 +211,7 @@ commerceos:
     quarantine-bucket: ${COMMERCEOS_S3_BUCKET_QUARANTINE:commerceos-quarantine}
     media-bucket: ${COMMERCEOS_S3_BUCKET_MEDIA:commerceos-media}
     documents-bucket: ${COMMERCEOS_S3_BUCKET_DOCUMENTS:${COMMERCEOS_S3_BUCKET_QUARANTINE:commerceos-quarantine}}
+    exports-bucket: ${COMMERCEOS_S3_BUCKET_EXPORTS:${COMMERCEOS_S3_BUCKET_DOCUMENTS:${COMMERCEOS_S3_BUCKET_QUARANTINE:commerceos-quarantine}}}
     path-style-access: ${COMMERCEOS_S3_PATH_STYLE:}
   clamav:
     host: ${COMMERCEOS_CLAMAV_HOST:127.0.0.1}
@@ -246,3 +247,17 @@ commerceos:
     bucket-batch-size: ${COMMERCEOS_ANALYTICS_BUCKET_BATCH_SIZE:100}
     default-definition-version: ${COMMERCEOS_ANALYTICS_DEFINITION_VERSION:1}
     max-query-days: ${COMMERCEOS_ANALYTICS_MAX_QUERY_DAYS:93}
+  exports:
+    enabled: ${COMMERCEOS_EXPORTS_WORKER_ENABLED:true}
+    poll-delay-ms: ${COMMERCEOS_EXPORTS_POLL_DELAY_MS:5000}
+    lease-duration: ${COMMERCEOS_EXPORTS_LEASE_DURATION:60s}
+    max-attempts: ${COMMERCEOS_EXPORTS_MAX_ATTEMPTS:3}
+    base-retry-delay: ${COMMERCEOS_EXPORTS_BASE_RETRY_DELAY:5s}
+    max-retry-delay: ${COMMERCEOS_EXPORTS_MAX_RETRY_DELAY:120s}
+    max-rows: ${COMMERCEOS_EXPORTS_MAX_ROWS:50000}
+    max-bytes: ${COMMERCEOS_EXPORTS_MAX_BYTES:20971520}
+    artifact-ttl: ${COMMERCEOS_EXPORTS_ARTIFACT_TTL:24h}
+    signed-url-ttl: ${COMMERCEOS_EXPORTS_SIGNED_URL_TTL:5m}
+    batch-size: ${COMMERCEOS_EXPORTS_BATCH_SIZE:10}
+    max-tenants-per-cycle: ${COMMERCEOS_EXPORTS_MAX_TENANTS:50}
+    cursor-hmac-key: ${COMMERCEOS_EXPORTS_CURSOR_HMAC_KEY:${COMMERCEOS_ORDERS_CURSOR_HMAC_KEY:${COMMERCEOS_CATALOG_CURSOR_HMAC_KEY:}}}

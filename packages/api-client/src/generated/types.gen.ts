@@ -823,6 +823,36 @@ export type CreateInvitationResult = {
 };
 
 /**
+ * Asynchronous merchant CSV export job creation request (SALES, INVENTORY, TAX)
+ */
+export type CreateMerchantExportRequest = {
+  /**
+   * Inclusive reporting end date (YYYY-MM-DD) for SALES and TAX exports
+   */
+  endDate?: string;
+  /**
+   * Optional stock location filter for INVENTORY exports
+   */
+  locationId?: string;
+  /**
+   * Optional low-stock filter for INVENTORY exports
+   */
+  lowStockOnly?: boolean;
+  /**
+   * Inclusive reporting start date (YYYY-MM-DD) for SALES and TAX exports
+   */
+  startDate?: string;
+  /**
+   * Reporting timezone: UTC (default) or Asia/Kolkata
+   */
+  timezone?: string;
+  /**
+   * Authoritative export category: SALES, INVENTORY, or TAX
+   */
+  type?: string;
+};
+
+/**
  * Request to create a new product in DRAFT status.
  */
 export type CreateProductRequest = {
@@ -1391,6 +1421,52 @@ export type MerchantCustomerSummaryResponse = {
   status?: "ACTIVE" | "DISABLED" | "ANONYMIZED";
   updatedAt?: string;
   version?: number;
+};
+
+/**
+ * Validated immutable filter snapshot captured on an export job
+ */
+export type MerchantExportFiltersView = {
+  endDate?: string;
+  locationId?: string;
+  lowStockOnly?: boolean;
+  startDate?: string;
+  timezone?: string;
+};
+
+/**
+ * Sanitized status and artifact availability representation of a merchant export job
+ */
+export type MerchantExportJobResponse = {
+  artifactAvailable?: boolean;
+  attemptCount?: number;
+  checksumSha256?: string;
+  completedAt?: string;
+  contentType?: string;
+  expiresAt?: string;
+  fileName?: string;
+  fileSizeBytes?: number;
+  filters?: MerchantExportFiltersView;
+  id?: string;
+  requestedAt?: string;
+  requesterId?: string;
+  rowCount?: number;
+  safeError?: string;
+  snapshotAt?: string;
+  startedAt?: string;
+  status?: string;
+  tenantId?: string;
+  type?: string;
+  updatedAt?: string;
+};
+
+/**
+ * Keyset cursor-paginated page of merchant export jobs
+ */
+export type MerchantExportPageResponse = {
+  hasMore?: boolean;
+  items?: Array<MerchantExportJobResponse>;
+  nextCursor?: string;
 };
 
 export type MerchantOrderAddonView = {
@@ -5415,6 +5491,83 @@ export type Get2Responses = {
 };
 
 export type Get2Response = Get2Responses[keyof Get2Responses];
+
+export type ListExportJobsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    /**
+     * Optional export category filter: SALES, INVENTORY, or TAX
+     */
+    type?: string;
+    /**
+     * Optional export status filter: PENDING, PROCESSING, RETRY_PENDING, READY, FAILED, or EXPIRED
+     */
+    status?: string;
+    /**
+     * Opaque HMAC-signed keyset pagination cursor
+     */
+    cursor?: string;
+    /**
+     * Page size (default 20, max 100)
+     */
+    limit?: number;
+  };
+  url: "/api/v1/merchant/exports";
+};
+
+export type ListExportJobsResponses = {
+  /**
+   * OK
+   */
+  200: MerchantExportPageResponse;
+};
+
+export type ListExportJobsResponse = ListExportJobsResponses[keyof ListExportJobsResponses];
+
+export type CreateExportJobData = {
+  body: CreateMerchantExportRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "Idempotency-Key": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/exports";
+};
+
+export type CreateExportJobResponses = {
+  /**
+   * OK
+   */
+  200: MerchantExportJobResponse;
+};
+
+export type CreateExportJobResponse = CreateExportJobResponses[keyof CreateExportJobResponses];
+
+export type GetExportJobData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    exportId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/exports/{exportId}";
+};
+
+export type GetExportJobResponses = {
+  /**
+   * OK
+   */
+  200: MerchantExportJobResponse;
+};
+
+export type GetExportJobResponse = GetExportJobResponses[keyof GetExportJobResponses];
 
 export type ListConnections1Data = {
   body?: never;

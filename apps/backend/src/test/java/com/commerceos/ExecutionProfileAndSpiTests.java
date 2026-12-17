@@ -13,6 +13,7 @@ import ch.qos.logback.core.read.ListAppender;
 import com.commerceos.inventory.application.WorkerReservationExpiryScheduler;
 import com.commerceos.platformops.internal.analytics.WorkerAnalyticsAggregationScheduler;
 import com.commerceos.platformops.internal.entitlement.FailClosedEntitlementChecker;
+import com.commerceos.platformops.internal.exports.WorkerExportJobScheduler;
 import com.commerceos.platformops.internal.notification.LoggingEmailProviderAdapter;
 import com.commerceos.platformops.internal.outbox.WorkerOutboxScheduler;
 import com.commerceos.platformops.internal.retention.WorkerRetentionScheduler;
@@ -127,6 +128,7 @@ class ExecutionProfileAndSpiTests {
                     .isEmpty();
             assertThat(ctx.getBeansOfType(WorkerAnalyticsAggregationScheduler.class))
                     .isEmpty();
+            assertThat(ctx.getBeansOfType(WorkerExportJobScheduler.class)).isEmpty();
             assertThat(ctx.getBeansOfType(LoggingEmailProviderAdapter.class)).isEmpty();
             assertThat(ctx.getBeansOfType(SecurityFilterChain.class)).hasSize(1);
 
@@ -158,6 +160,7 @@ class ExecutionProfileAndSpiTests {
                     .hasSize(1);
             assertThat(ctx.getBeansOfType(WorkerAnalyticsAggregationScheduler.class))
                     .hasSize(1);
+            assertThat(ctx.getBeansOfType(WorkerExportJobScheduler.class)).hasSize(1);
             assertThat(ctx.getBeansOfType(SecurityFilterChain.class)).isEmpty();
             assertThat(ctx.getBeansOfType(LoggingEmailProviderAdapter.class)).isEmpty();
         }

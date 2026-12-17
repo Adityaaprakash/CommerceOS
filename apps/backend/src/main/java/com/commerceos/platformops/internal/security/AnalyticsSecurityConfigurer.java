@@ -15,8 +15,11 @@ public class AnalyticsSecurityConfigurer {
 
     @Bean
     SecurityChainContribution merchantAnalyticsSecurityContribution() {
-        return http -> http.authorizeHttpRequests(
-                auth -> auth.requestMatchers("/api/v1/merchant/analytics", "/api/v1/merchant/analytics/**")
-                        .hasRole("MERCHANT"));
+        return http -> http.authorizeHttpRequests(auth -> auth.requestMatchers(
+                        "/api/v1/merchant/analytics",
+                        "/api/v1/merchant/analytics/**",
+                        "/api/v1/merchant/exports",
+                        "/api/v1/merchant/exports/**")
+                .hasRole("MERCHANT"));
     }
 }

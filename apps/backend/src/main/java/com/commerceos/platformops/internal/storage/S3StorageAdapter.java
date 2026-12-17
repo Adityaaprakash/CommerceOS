@@ -176,16 +176,26 @@ public class S3StorageAdapter implements StoragePort, DisposableBean {
 
     @Override
     public PresignedUrl createPresignedDownload(StoredObjectRef objectRef, Duration ttl) {
+        return createPresignedDownload(objectRef, ttl, null, null);
+    }
+
+    @Override
+    public PresignedUrl createPresignedDownload(
+            StoredObjectRef objectRef, Duration ttl, String responseContentType, String responseContentDisposition) {
         Objects.requireNonNull(objectRef, "objectRef must not be null");
         String bucket = resolveBucket(objectRef.bucketPurpose());
         Instant expiresAt = clock.instant().plus(ttl);
-        GetObjectRequest getReq = GetObjectRequest.builder()
-                .bucket(bucket)
-                .key(objectRef.objectKey())
-                .build();
+        GetObjectRequest.Builder getBuilder =
+                GetObjectRequest.builder().bucket(bucket).key(objectRef.objectKey());
+        if (responseContentType != null && !responseContentType.isBlank()) {
+            getBuilder.responseContentType(responseContentType);
+        }
+        if (responseContentDisposition != null && !responseContentDisposition.isBlank()) {
+            getBuilder.responseContentDisposition(responseContentDisposition);
+        }
         GetObjectPresignRequest presignReq = GetObjectPresignRequest.builder()
                 .signatureDuration(ttl)
-                .getObjectRequest(getReq)
+                .getObjectRequest(getBuilder.build())
                 .build();
         String url = presigner().presignGetObject(presignReq).url().toString();
         return new PresignedUrl(url, expiresAt);
@@ -382,16 +392,23 @@ public class S3StorageAdapter implements StoragePort, DisposableBean {
         String raw = switch (purpose) {
             case QUARANTINE -> properties.quarantineBucket();
             case MEDIA -> properties.mediaBucket();
-            case INVOICES ->
-                properties.documentsBucket() != null
-                                && !properties.documentsBucket().isBlank()
-                        ? properties.documentsBucket()
-                        : properties.quarantineBucket();
+            case INVOICES -> firstNonBlank(properties.documentsBucket(), properties.quarantineBucket());
+            case EXPORTS ->
+                firstNonBlank(properties.exportsBucket(), properties.documentsBucket(), properties.quarantineBucket());
         };
         if (raw == null || raw.isBlank()) {
             throw new IllegalStateException("Storage bucket not configured for " + purpose);
         }
         return raw.trim();
+    }
+
+    private static String firstNonBlank(String... candidates) {
+        for (String candidate : candidates) {
+            if (candidate != null && !candidate.isBlank()) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     private String requireRegion() {

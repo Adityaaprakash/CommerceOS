@@ -250,6 +250,52 @@ public class InventoryItemJdbcRepository {
                 .list();
     }
 
+    public List<InventoryItemWithLocation> listForExportSnapshot(
+            UUID tenantId,
+            UUID locationIdFilter,
+            Boolean lowStockFilter,
+            Instant snapshotAt,
+            Instant cursorCreatedAt,
+            UUID cursorId,
+            int limit) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        StringBuilder sql = new StringBuilder("""
+                SELECT ii.id, ii.tenant_id, ii.variant_id, ii.location_id, ii.on_hand, ii.reserved,
+                       ii.allocated, ii.quarantine, ii.threshold, ii.low_stock_alert_active,
+                       ii.version, ii.created_at, ii.updated_at,
+                       sl.code AS location_code, sl.name AS location_name, sl.active AS location_active
+                FROM public.inventory_items ii
+                JOIN public.stock_locations sl
+                  ON sl.tenant_id = ii.tenant_id AND sl.id = ii.location_id
+                WHERE ii.tenant_id = :tenantId
+                  AND ii.created_at <= :snapshotAt
+                """);
+        if (locationIdFilter != null) {
+            sql.append(" AND ii.location_id = :locationId");
+        }
+        if (Boolean.TRUE.equals(lowStockFilter)) {
+            sql.append(
+                    " AND (ii.on_hand::bigint - ii.reserved::bigint - ii.allocated::bigint) <= ii.threshold::bigint");
+        } else if (Boolean.FALSE.equals(lowStockFilter)) {
+            sql.append(" AND (ii.on_hand::bigint - ii.reserved::bigint - ii.allocated::bigint) > ii.threshold::bigint");
+        }
+        if (cursorCreatedAt != null && cursorId != null) {
+            sql.append(
+                    " AND (ii.created_at > :cursorCreatedAt OR (ii.created_at = :cursorCreatedAt AND ii.id > :cursorId))");
+        }
+        sql.append(" ORDER BY ii.created_at ASC, ii.id ASC LIMIT :limit");
+
+        JdbcClient.StatementSpec spec =
+                jdbcClient.sql(sql.toString()).param("tenantId", tenantId).param("snapshotAt", toUtcOffset(snapshotAt));
+        if (locationIdFilter != null) {
+            spec = spec.param("locationId", locationIdFilter);
+        }
+        if (cursorCreatedAt != null && cursorId != null) {
+            spec = spec.param("cursorCreatedAt", toUtcOffset(cursorCreatedAt)).param("cursorId", cursorId);
+        }
+        return spec.param("limit", limit).query(this::mapItemWithLocation).list();
+    }
+
     public int applyBalanceUpdate(
             UUID tenantId,
             UUID inventoryId,

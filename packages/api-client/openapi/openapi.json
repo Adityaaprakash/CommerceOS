@@ -2042,6 +2042,41 @@
         },
         "type": "object"
       },
+      "CreateMerchantExportRequest": {
+        "description": "Asynchronous merchant CSV export job creation request (SALES, INVENTORY, TAX)",
+        "properties": {
+          "endDate": {
+            "description": "Inclusive reporting end date (YYYY-MM-DD) for SALES and TAX exports",
+            "format": "date",
+            "type": "string"
+          },
+          "locationId": {
+            "description": "Optional stock location filter for INVENTORY exports",
+            "format": "uuid",
+            "type": "string"
+          },
+          "lowStockOnly": {
+            "description": "Optional low-stock filter for INVENTORY exports",
+            "type": "boolean"
+          },
+          "startDate": {
+            "description": "Inclusive reporting start date (YYYY-MM-DD) for SALES and TAX exports",
+            "format": "date",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "Reporting timezone: UTC (default) or Asia/Kolkata",
+            "example": "Asia/Kolkata",
+            "type": "string"
+          },
+          "type": {
+            "description": "Authoritative export category: SALES, INVENTORY, or TAX",
+            "example": "SALES",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CreateProductRequest": {
         "description": "Request to create a new product in DRAFT status.",
         "properties": {
@@ -3564,6 +3599,126 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantExportFiltersView": {
+        "description": "Validated immutable filter snapshot captured on an export job",
+        "properties": {
+          "endDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "locationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lowStockOnly": {
+            "type": "boolean"
+          },
+          "startDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantExportJobResponse": {
+        "description": "Sanitized status and artifact availability representation of a merchant export job",
+        "properties": {
+          "artifactAvailable": {
+            "type": "boolean"
+          },
+          "attemptCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "checksumSha256": {
+            "type": "string"
+          },
+          "completedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "fileSizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/MerchantExportFiltersView"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "requestedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "requesterId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "rowCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "safeError": {
+            "type": "string"
+          },
+          "snapshotAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantExportPageResponse": {
+        "description": "Keyset cursor-paginated page of merchant export jobs",
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantExportJobResponse"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -12964,6 +13119,158 @@
         "tags": ["Merchant Exchanges"]
       }
     },
+    "/api/v1/merchant/exports": {
+      "get": {
+        "operationId": "listExportJobs",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional export category filter: SALES, INVENTORY, or TAX",
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional export status filter: PENDING, PROCESSING, RETRY_PENDING, READY, FAILED, or EXPIRED",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Opaque HMAC-signed keyset pagination cursor",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size (default 20, max 100)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantExportPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List asynchronous merchant CSV export jobs with keyset cursor pagination (FINANCE_EXPORT)",
+        "tags": ["Merchant Exports"]
+      },
+      "post": {
+        "operationId": "createExportJob",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMerchantExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantExportJobResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Schedule an asynchronous formula-safe merchant CSV export job (FINANCE_EXPORT + fresh Step-Up MFA + Idempotency-Key)",
+        "tags": ["Merchant Exports"]
+      }
+    },
+    "/api/v1/merchant/exports/{exportId}": {
+      "get": {
+        "operationId": "getExportJob",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "exportId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantExportJobResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve asynchronous merchant CSV export job status and artifact metadata (FINANCE_EXPORT)",
+        "tags": ["Merchant Exports"]
+      }
+    },
     "/api/v1/merchant/integrations/payments": {
       "get": {
         "operationId": "listConnections_1",
@@ -18523,6 +18830,10 @@
     {
       "description": "Platform dead-letter outbox queue inspection and authorized replay operations",
       "name": "Platform Operations"
+    },
+    {
+      "description": "Asynchronous formula-safe merchant CSV export jobs (SALES, INVENTORY, TAX)",
+      "name": "Merchant Exports"
     },
     {
       "description": "Atomic storefront order placement and shopper order status",

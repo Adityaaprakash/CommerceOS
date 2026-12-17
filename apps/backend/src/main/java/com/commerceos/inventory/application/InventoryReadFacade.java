@@ -70,6 +70,23 @@ public class InventoryReadFacade {
             int threshold,
             long version) {}
 
+    public record InventoryExportRow(
+            UUID inventoryId,
+            UUID variantId,
+            UUID locationId,
+            String locationCode,
+            String locationName,
+            boolean locationActive,
+            int onHand,
+            int reserved,
+            int allocated,
+            int available,
+            int quarantine,
+            int threshold,
+            boolean lowStock,
+            java.time.Instant createdAt,
+            java.time.Instant updatedAt) {}
+
     public Optional<StockLocationSummary> findActiveStockLocation(UUID tenantId) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         return tenantTxExecutor.executeInTenantReadOnlyTransaction(
@@ -131,6 +148,48 @@ public class InventoryReadFacade {
 
     public ReservationReconciliationReport reconcileTenantReservations(UUID tenantId) {
         return reconciliationService.reconcileTenantReservations(tenantId);
+    }
+
+    public java.util.List<InventoryExportRow> listInventoryForExport(
+            UUID tenantId,
+            UUID locationIdFilter,
+            Boolean lowStockFilter,
+            java.time.Instant snapshotAt,
+            java.time.Instant cursorCreatedAt,
+            UUID cursorId,
+            int batchSize) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(snapshotAt, "snapshotAt must not be null");
+        int bounded = Math.max(1, Math.min(batchSize, 500));
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(
+                tenantId,
+                () -> itemRepository
+                        .listForExportSnapshot(
+                                tenantId,
+                                locationIdFilter,
+                                lowStockFilter,
+                                snapshotAt,
+                                cursorCreatedAt,
+                                cursorId,
+                                bounded)
+                        .stream()
+                        .map(r -> new InventoryExportRow(
+                                r.item().id(),
+                                r.item().variantId(),
+                                r.item().locationId(),
+                                r.locationCode(),
+                                r.locationName(),
+                                r.locationActive(),
+                                r.item().balance().onHand(),
+                                r.item().balance().reserved(),
+                                r.item().balance().allocated(),
+                                r.item().available(),
+                                r.item().balance().quarantine(),
+                                r.item().balance().threshold(),
+                                r.item().isLowStock(),
+                                r.item().createdAt(),
+                                r.item().updatedAt()))
+                        .toList());
     }
 
     private static StockLocationSummary toLocationSummary(StockLocation loc) {

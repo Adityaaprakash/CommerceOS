@@ -17,6 +17,11 @@ public interface StoragePort {
 
     PresignedUrl createPresignedDownload(StoredObjectRef objectRef, Duration ttl);
 
+    default PresignedUrl createPresignedDownload(
+            StoredObjectRef objectRef, Duration ttl, String responseContentType, String responseContentDisposition) {
+        return createPresignedDownload(objectRef, ttl);
+    }
+
     Optional<StorageObjectMetadata> headObject(StoredObjectRef objectRef);
 
     byte[] readBoundedBytes(StoredObjectRef objectRef, long maxBytes);

@@ -199,8 +199,7 @@ class CatalogMigrationUpgradeIntegrationTest {
         verifyPhase7DUpgradeV058();
         migrateV059();
         verifyPhase7DUpgradeV059();
-        migrateV060();
-        verifyPhase7EUpgradeV060(kitId);
+        migrateAndVerifyV060ToV061(kitId);
     }
 
     private void seedTenantsInV011(UUID kitId, UUID loomId) throws SQLException {
@@ -1839,6 +1838,13 @@ class CatalogMigrationUpgradeIntegrationTest {
         }
     }
 
+    private void migrateAndVerifyV060ToV061(UUID kitId) throws SQLException {
+        migrateV060();
+        verifyPhase7EUpgradeV060(kitId);
+        migrateV061();
+        verifyPhase7EUpgradeV061(kitId);
+    }
+
     private void migrateV060() {
         Flyway v060Flyway = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
@@ -1899,6 +1905,63 @@ class CatalogMigrationUpgradeIntegrationTest {
             assertThat(countRows(appConn, "SELECT count(*) FROM public.daily_metrics"))
                     .isZero();
             assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.commerce_events"))
+                    .isInstanceOf(SQLException.class);
+            appConn.rollback();
+        }
+    }
+
+    private void migrateV061() {
+        Flyway v061Flyway = Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)
+                .locations("classpath:db/migration")
+                .target("061")
+                .validateOnMigrate(true)
+                .load();
+        assertThat(v061Flyway.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(v061Flyway.migrate().migrationsExecuted).isZero();
+        v061Flyway.validate();
+    }
+
+    private void verifyPhase7EUpgradeV061(UUID kitId) throws SQLException {
+        try (Connection suConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
+            int rlsTables = countRows(suConn, """
+                    SELECT count(*)
+                    FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public'
+                      AND c.relname = 'export_jobs'
+                      AND c.relrowsecurity AND c.relforcerowsecurity
+                    """);
+            assertThat(rlsTables).isEqualTo(1);
+
+            int allowedGrants = countRows(suConn, """
+                    SELECT count(*)
+                    FROM information_schema.role_table_grants
+                    WHERE grantee = 'app_runtime'
+                      AND table_schema = 'public'
+                      AND table_name = 'export_jobs'
+                      AND privilege_type IN ('SELECT', 'INSERT', 'UPDATE')
+                    """);
+            assertThat(allowedGrants).isEqualTo(3);
+
+            int prohibitedGrants = countRows(suConn, """
+                    SELECT count(*)
+                    FROM information_schema.role_table_grants
+                    WHERE grantee = 'app_runtime'
+                      AND table_schema = 'public'
+                      AND table_name = 'export_jobs'
+                      AND privilege_type IN ('DELETE', 'TRUNCATE')
+                    """);
+            assertThat(prohibitedGrants).isZero();
+        }
+        try (Connection appConn =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.RUNTIME_USER, RUNTIME_PW)) {
+            appConn.setAutoCommit(false);
+            setTenant(appConn, kitId);
+            assertThat(countRows(appConn, "SELECT count(*) FROM public.export_jobs"))
+                    .isZero();
+            assertThatThrownBy(() -> exec(appConn, "DELETE FROM public.export_jobs"))
                     .isInstanceOf(SQLException.class);
             appConn.rollback();
         }

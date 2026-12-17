@@ -185,7 +185,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         OUTBOX_REPLAY_HISTORY("outbox_replay_history", false, true),
         COMMERCE_EVENTS("commerce_events", false, true),
         DAILY_METRICS("daily_metrics", true, false),
-        ANALYTICS_BUCKET_WATERMARKS("analytics_bucket_watermarks", true, false);
+        ANALYTICS_BUCKET_WATERMARKS("analytics_bucket_watermarks", true, false),
+        EXPORT_JOBS("export_jobs", true, true);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -230,6 +231,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "customers",
             "daily_metrics",
             "exchanges",
+            "export_jobs",
             "idempotency_records",
             "inventory_adjustments",
             "inventory_items",
@@ -514,14 +516,45 @@ class PostgresRlsAndContextIsolationIntegrationTest {
     private final Map<UUID, UUID> seededRefundIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededOutboxIds = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> seededNotificationIds = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> seededOwnerUserIds = new ConcurrentHashMap<>();
 
     private void seedExtraCrossTenantRows(DualTenantScenario s) {
+        seededOwnerUserIds.put(s.kitroom().tenantId(), s.kitroomOwner().userId());
+        seededOwnerUserIds.put(s.loomcraft().tenantId(), s.loomcraftOwner().userId());
         seedTenantExtraRows(s.kitroom().tenantId(), "kit");
         seedTenantExtraRows(s.loomcraft().tenantId(), "loom");
         seedPhase4DTenantExtraRows(
                 s.kitroom().tenantId(), "kit", s.kitroomShopper().userId());
         seedPhase4DTenantExtraRows(
                 s.loomcraft().tenantId(), "loom", s.loomcraftShopper().userId());
+        seedPhase7EExportRow(s.kitroom().tenantId(), s.kitroomOwner().userId(), "kit");
+        seedPhase7EExportRow(s.loomcraft().tenantId(), s.loomcraftOwner().userId(), "loom");
+    }
+
+    private void seedPhase7EExportRow(UUID tenantId, UUID requesterId, String prefix) {
+        suite.executeInTrustedTenantTx(tenantId, () -> {
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.export_jobs (
+                                id, tenant_id, requester_id, type, filters, timezone,
+                                range_start_date, range_end_date, status,
+                                idempotency_key_hash, request_hash, attempt_count,
+                                next_attempt_at, artifact_cleanup_status,
+                                requested_at, updated_at, version
+                            ) VALUES (
+                                :id, :tid, :requesterId, 'SALES', '{}'::jsonb, 'Asia/Kolkata',
+                                CURRENT_DATE, CURRENT_DATE, 'PENDING',
+                                md5(:seedKey) || md5(:seedKey), repeat('c', 64), 0,
+                                now(), 'NOT_APPLICABLE', now(), now(), 1
+                            )
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", tenantId)
+                    .param("requesterId", requesterId)
+                    .param("seedKey", "seed-exp-" + prefix)
+                    .update();
+            return null;
+        });
     }
 
     private void seedTenantExtraRows(UUID tenantId, String prefix) {
@@ -1932,7 +1965,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     OUTBOX_REPLAY_HISTORY,
                     COMMERCE_EVENTS,
                     DAILY_METRICS,
-                    ANALYTICS_BUCKET_WATERMARKS ->
+                    ANALYTICS_BUCKET_WATERMARKS,
+                    EXPORT_JOBS ->
                 buildShippingSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case RETURN_REQUESTS,
                     RETURN_ITEMS,
@@ -2241,6 +2275,15 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "aggregated_seq, created_at, updated_at) "
                         + "VALUES ('" + rowId + "', '" + targetTenantId
                         + "', DATE '2026-12-16', 'UTC', 1, 0, now(), now())";
+            case EXPORT_JOBS ->
+                "INSERT INTO public.export_jobs (id, tenant_id, requester_id, type, filters, timezone, "
+                        + "range_start_date, range_end_date, status, idempotency_key_hash, request_hash, "
+                        + "attempt_count, next_attempt_at, artifact_cleanup_status, requested_at, updated_at, version) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', '"
+                        + seededOwnerUserIds.get(loomId)
+                        + "', 'SALES', '{}'::jsonb, 'UTC', DATE '2026-12-16', DATE '2026-12-16', 'PENDING', "
+                        + "md5('" + rowId + "') || md5('" + rowId + "'), repeat('d', 64), 0, now(), "
+                        + "'NOT_APPLICABLE', now(), now(), 1)";
             default -> throw new IllegalStateException("Unexpected shipping table: " + table);
         };
     }
@@ -2559,7 +2602,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     AUDIT_LOGS,
                     NOTIFICATION_LOGS,
                     OUTBOX_REPLAY_HISTORY,
-                    COMMERCE_EVENTS -> buildCoreCrossTenantFkSql(table, s, loomId, kitId, rowId);
+                    COMMERCE_EVENTS,
+                    EXPORT_JOBS -> buildCoreCrossTenantFkSql(table, s, loomId, kitId, rowId);
             case CUSTOMERS, CUSTOMER_ADDRESSES, PRIVACY_REQUESTS ->
                 buildCustomerCrossTenantFkSql(table, s, loomId, kitId, rowId);
             case PROMOTION_RULES, COUPON_COUNTERS, COUPON_REDEMPTIONS ->
@@ -2915,6 +2959,15 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "', 'fk-ce-" + rowId + "', 'ORDER_CONFIRMED', 'orders.confirmed.v1', 1, 'DIRECT', "
                         + "'Order', '" + seededOrderIds.get(kitId) + "', '" + seededOrderIds.get(kitId)
                         + "', '" + rowId + "', 'PREPAID', false, true, 'INR', now(), now(), '{}'::jsonb)";
+            case EXPORT_JOBS ->
+                "INSERT INTO public.export_jobs (id, tenant_id, requester_id, type, filters, timezone, "
+                        + "range_start_date, range_end_date, status, idempotency_key_hash, request_hash, "
+                        + "attempt_count, next_attempt_at, artifact_cleanup_status, requested_at, updated_at, version) "
+                        + "VALUES ('" + rowId + "', '" + loomId + "', '"
+                        + s.kitroomOwner().userId()
+                        + "', 'SALES', '{}'::jsonb, 'UTC', DATE '2026-12-16', DATE '2026-12-16', 'PENDING', "
+                        + "md5('fk-" + rowId + "') || md5('fk-" + rowId + "'), repeat('e', 64), 0, now(), "
+                        + "'NOT_APPLICABLE', now(), now(), 1)";
             default -> throw new IllegalStateException("Unexpected core FK table: " + table);
         };
     }

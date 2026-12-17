@@ -14,6 +14,7 @@ public record StorageProperties(
         String quarantineBucket,
         String mediaBucket,
         String documentsBucket,
+        String exportsBucket,
         Boolean pathStyleAccess) {
 
     public boolean resolvedPathStyleAccess() {
