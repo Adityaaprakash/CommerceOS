@@ -1,6 +1,7 @@
 package com.commerceos.platformops.api.web;
 
 import com.commerceos.platformops.application.MerchantExportDtos.CreateMerchantExportRequest;
+import com.commerceos.platformops.application.MerchantExportDtos.MerchantExportDownloadResponse;
 import com.commerceos.platformops.application.MerchantExportDtos.MerchantExportJobResponse;
 import com.commerceos.platformops.application.MerchantExportDtos.MerchantExportPageResponse;
 import com.commerceos.platformops.application.MerchantExportService;
@@ -101,6 +102,20 @@ public class MerchantExportController {
             @PathVariable("exportId") UUID exportId) {
         UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
         MerchantExportJobResponse response = exportService.getExportJob(actor, activeTenantId, exportId);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
+    }
+
+    @GetMapping("/{exportId}/download")
+    @Operation(
+            summary =
+                    "Issue a short-lived private signed download URL for a READY non-expired CSV export (FINANCE_EXPORT + fresh Step-Up MFA)")
+    public ResponseEntity<MerchantExportDownloadResponse> downloadExport(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @Parameter(in = ParameterIn.HEADER, name = "X-Tenant-Id", required = true) @RequestHeader("X-Tenant-Id")
+                    UUID tenantId,
+            @PathVariable("exportId") UUID exportId) {
+        UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
+        MerchantExportDownloadResponse response = exportService.getExportDownload(actor, activeTenantId, exportId);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
     }
 }

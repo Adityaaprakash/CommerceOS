@@ -14,6 +14,7 @@ import com.commerceos.identity.application.IdentitySessionRetentionService.Globa
 import com.commerceos.identity.application.IdentitySessionRetentionService.ShopperSessionCleanupOutcome;
 import com.commerceos.orders.application.IdempotencyRetentionService;
 import com.commerceos.payments.application.PaymentWebhookRetentionService;
+import com.commerceos.platformops.internal.exports.ExportArtifactRetentionService;
 import com.commerceos.platformops.internal.retention.NotificationAndOutboxRetentionService;
 import com.commerceos.platformops.internal.retention.RetentionCoordinator;
 import com.commerceos.platformops.internal.retention.RetentionCoordinator.RetentionCycleOutcome;
@@ -63,6 +64,7 @@ class RetentionCoordinatorUnitTests {
         PaymentWebhookRetentionService paymentService = mock(PaymentWebhookRetentionService.class);
         ShippingWebhookRetentionService shippingService = mock(ShippingWebhookRetentionService.class);
         NotificationAndOutboxRetentionService notifOutboxService = mock(NotificationAndOutboxRetentionService.class);
+        ExportArtifactRetentionService exportRetentionService = mock(ExportArtifactRetentionService.class);
 
         RetentionCoordinator coordinator = new RetentionCoordinator(
                 new RetentionProperties(
@@ -82,6 +84,7 @@ class RetentionCoordinatorUnitTests {
                 paymentService,
                 shippingService,
                 notifOutboxService,
+                exportRetentionService,
                 new RetentionMetrics(null),
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -95,7 +98,8 @@ class RetentionCoordinatorUnitTests {
                 platformIdempService,
                 paymentService,
                 shippingService,
-                notifOutboxService);
+                notifOutboxService,
+                exportRetentionService);
     }
 
     @Test
@@ -109,6 +113,7 @@ class RetentionCoordinatorUnitTests {
         PaymentWebhookRetentionService paymentService = mock(PaymentWebhookRetentionService.class);
         ShippingWebhookRetentionService shippingService = mock(ShippingWebhookRetentionService.class);
         NotificationAndOutboxRetentionService notifOutboxService = mock(NotificationAndOutboxRetentionService.class);
+        ExportArtifactRetentionService exportRetentionService = mock(ExportArtifactRetentionService.class);
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
 
         CountDownLatch entered = new CountDownLatch(1);
@@ -136,6 +141,8 @@ class RetentionCoordinatorUnitTests {
                 .thenReturn(10);
         when(notifOutboxService.redactExpiredOutboxEvents(eq(tenantOk), eq(NOW), any(), anyInt()))
                 .thenReturn(11);
+        when(exportRetentionService.cleanupExpiredArtifactsForTenant(eq(tenantOk), eq(NOW), anyInt()))
+                .thenReturn(3);
 
         RetentionCoordinator coordinator = new RetentionCoordinator(
                 new RetentionProperties(
@@ -155,6 +162,7 @@ class RetentionCoordinatorUnitTests {
                 paymentService,
                 shippingService,
                 notifOutboxService,
+                exportRetentionService,
                 new RetentionMetrics(new SimpleProvider<>(meterRegistry)),
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -177,6 +185,7 @@ class RetentionCoordinatorUnitTests {
             assertThat(out.shippingWebhooksRedacted()).isEqualTo(9);
             assertThat(out.notificationsRedacted()).isEqualTo(10);
             assertThat(out.outboxEventsRedacted()).isEqualTo(11);
+            assertThat(out.exportArtifactsCleaned()).isEqualTo(3);
             assertThat(meterRegistry
                             .get("commerceos.retention.failures")
                             .counter()

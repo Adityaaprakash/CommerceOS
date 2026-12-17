@@ -2,6 +2,7 @@ package com.commerceos.platformops.application;
 
 import com.commerceos.inventory.application.InventoryReadFacade;
 import com.commerceos.platformops.application.MerchantExportDtos.CreateMerchantExportRequest;
+import com.commerceos.platformops.application.MerchantExportDtos.MerchantExportDownloadResponse;
 import com.commerceos.platformops.application.MerchantExportDtos.MerchantExportFiltersView;
 import com.commerceos.platformops.application.MerchantExportDtos.MerchantExportJobResponse;
 import com.commerceos.platformops.application.MerchantExportDtos.MerchantExportPageResponse;
@@ -9,11 +10,13 @@ import com.commerceos.platformops.internal.analytics.AnalyticsProperties;
 import com.commerceos.platformops.internal.analytics.AnalyticsTimezone;
 import com.commerceos.platformops.internal.exports.ExportArtifactCleanupStatus;
 import com.commerceos.platformops.internal.exports.ExportJobJdbcRepository;
+import com.commerceos.platformops.internal.exports.ExportJobProcessor;
 import com.commerceos.platformops.internal.exports.ExportJobRecord;
 import com.commerceos.platformops.internal.exports.ExportJobStatus;
 import com.commerceos.platformops.internal.exports.ExportJobType;
 import com.commerceos.platformops.internal.exports.ExportMetrics;
 import com.commerceos.platformops.internal.exports.ExportProperties;
+import com.commerceos.platformops.internal.exports.FormulaSafeCsvSerializer;
 import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.AuditResult;
@@ -22,6 +25,10 @@ import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
 import com.commerceos.shared.security.AuthenticatedActor;
+import com.commerceos.shared.storage.StorageBucketPurpose;
+import com.commerceos.shared.storage.StoragePort;
+import com.commerceos.shared.storage.StoragePort.PresignedUrl;
+import com.commerceos.shared.storage.StoredObjectRef;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import com.commerceos.shared.web.KeysetCursorCodec;
 import com.commerceos.shared.web.KeysetCursorCodec.DecodedCursor;
@@ -32,6 +39,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -68,6 +76,8 @@ public class MerchantExportService {
     private final ExportJobJdbcRepository exportJobRepository;
     private final InventoryReadFacade inventoryReadFacade;
     private final AnalyticsProperties analyticsProperties;
+    private final ExportProperties exportProperties;
+    private final StoragePort storagePort;
     private final ExportMetrics exportMetrics;
     private final AuditRecorder auditRecorder;
     private final JsonMapper jsonMapper;
@@ -81,6 +91,7 @@ public class MerchantExportService {
             InventoryReadFacade inventoryReadFacade,
             AnalyticsProperties analyticsProperties,
             ExportProperties exportProperties,
+            StoragePort storagePort,
             ExportMetrics exportMetrics,
             AuditRecorder auditRecorder,
             JsonMapper jsonMapper,
@@ -91,7 +102,8 @@ public class MerchantExportService {
         this.exportJobRepository = Objects.requireNonNull(exportJobRepository, "exportJobRepository must not be null");
         this.inventoryReadFacade = Objects.requireNonNull(inventoryReadFacade, "inventoryReadFacade must not be null");
         this.analyticsProperties = Objects.requireNonNull(analyticsProperties, "analyticsProperties must not be null");
-        Objects.requireNonNull(exportProperties, "exportProperties must not be null");
+        this.exportProperties = Objects.requireNonNull(exportProperties, "exportProperties must not be null");
+        this.storagePort = Objects.requireNonNull(storagePort, "storagePort must not be null");
         this.exportMetrics = Objects.requireNonNull(exportMetrics, "exportMetrics must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
         this.jsonMapper = Objects.requireNonNull(jsonMapper, "jsonMapper must not be null");
@@ -232,6 +244,187 @@ public class MerchantExportService {
                         .findById(tenantId, exportId)
                         .orElseThrow(() -> CommerceOsException.notFound("Export job was not found.")));
         return toJobResponse(job, now);
+    }
+
+    public MerchantExportDownloadResponse getExportDownload(AuthenticatedActor actor, UUID tenantId, UUID exportId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(exportId, "exportId must not be null");
+        AuthorizedMerchantWorkspace workspace =
+                authorizationGuard.requireStepUpPermission(actor, tenantId, WorkspacePermission.FINANCE_EXPORT);
+
+        ExportJobRecord candidate = requireDownloadCandidate(tenantId, exportId, clock.instant());
+        StoredObjectRef objectRef = new StoredObjectRef(StorageBucketPurpose.EXPORTS, candidate.objectKey());
+        if (storagePort.headObject(objectRef).isEmpty()) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.MEDIA_STORAGE_UNAVAILABLE, "Export artifact is unavailable in private storage.");
+        }
+
+        DownloadAuthorization finalized =
+                finalizeDownloadAuthorizationAndAudit(tenantId, workspace.merchantUserId(), exportId);
+        PresignedUrl signed = storagePort.createPresignedDownload(
+                new StoredObjectRef(
+                        StorageBucketPurpose.EXPORTS, finalized.job().objectKey()),
+                finalized.effectiveTtl(),
+                FormulaSafeCsvSerializer.CSV_CONTENT_TYPE,
+                buildAttachmentDisposition(finalized.job().fileName()));
+        exportMetrics.recordDownloadIssued(finalized.job().type());
+
+        return new MerchantExportDownloadResponse(
+                finalized.job().id(),
+                finalized.job().type().name(),
+                finalized.job().fileName(),
+                FormulaSafeCsvSerializer.CSV_CONTENT_TYPE,
+                finalized.job().fileSizeBytes(),
+                finalized.job().checksumSha256(),
+                signed.url(),
+                signed.expiresAt(),
+                finalized.job().expiresAt());
+    }
+
+    private ExportJobRecord requireDownloadCandidate(UUID tenantId, UUID exportId, Instant now) {
+        DownloadCheckResult result = tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+            ExportJobRecord job =
+                    exportJobRepository.lockByIdForUpdate(tenantId, exportId).orElse(null);
+            return evaluateDownloadEligibility(tenantId, job, now);
+        });
+        return unwrapDownloadCheck(result);
+    }
+
+    private DownloadAuthorization finalizeDownloadAuthorizationAndAudit(
+            UUID tenantId, UUID merchantUserId, UUID exportId) {
+        Instant now = clock.instant();
+        DownloadCheckResult result = tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+            authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
+                    tenantId, merchantUserId, WorkspacePermission.FINANCE_EXPORT);
+            ExportJobRecord locked =
+                    exportJobRepository.lockByIdForUpdate(tenantId, exportId).orElse(null);
+            DownloadCheckResult check = evaluateDownloadEligibility(tenantId, locked, now);
+            if (!check.eligible()) {
+                return check;
+            }
+            Duration effectiveTtl = boundDownloadTtl(now, locked.expiresAt(), exportProperties.signedUrlTtl());
+            recordDownloadIssuedAudit(tenantId, merchantUserId, locked, effectiveTtl, now);
+            return DownloadCheckResult.authorized(locked, effectiveTtl);
+        });
+        ExportJobRecord authorized = unwrapDownloadCheck(result);
+        return new DownloadAuthorization(authorized, result.effectiveTtl());
+    }
+
+    private DownloadCheckResult evaluateDownloadEligibility(UUID tenantId, ExportJobRecord job, Instant now) {
+        if (job == null) {
+            return DownloadCheckResult.missing();
+        }
+        if (job.status() == ExportJobStatus.EXPIRED
+                || job.artifactCleanupStatus() == ExportArtifactCleanupStatus.CLEANUP_PENDING
+                || job.artifactCleanupStatus() == ExportArtifactCleanupStatus.CLEANED) {
+            return DownloadCheckResult.conflict("Export artifact has expired and is no longer available.");
+        }
+        if (job.status() != ExportJobStatus.READY) {
+            return DownloadCheckResult.conflict("Export job is not ready for download (status: "
+                    + job.status().name() + ").");
+        }
+        if (isExpiredForDownload(job.expiresAt(), now)) {
+            if (exportJobRepository.transitionReadyToExpired(tenantId, job.id(), now)) {
+                recordExpiredAudit(tenantId, job, now);
+            }
+            return DownloadCheckResult.conflict("Export artifact has expired and is no longer available.");
+        }
+        if (!ExportJobProcessor.isOwnedTenantExportObjectKey(tenantId, job.id(), job.objectKey())
+                || isUnsafeFileName(job.fileName())) {
+            return DownloadCheckResult.conflict("Export artifact reference is invalid or unavailable.");
+        }
+        return DownloadCheckResult.authorized(job, Duration.ZERO);
+    }
+
+    private static ExportJobRecord unwrapDownloadCheck(DownloadCheckResult result) {
+        if (result.notFound()) {
+            throw CommerceOsException.notFound("Export job was not found.");
+        }
+        if (!result.eligible()) {
+            throw CommerceOsException.conflict(result.conflictMessage());
+        }
+        return result.job();
+    }
+
+    private static boolean isExpiredForDownload(Instant expiresAt, Instant now) {
+        return expiresAt == null
+                || !expiresAt.isAfter(now)
+                || Duration.between(now, expiresAt).compareTo(Duration.ofSeconds(1)) < 0;
+    }
+
+    private static boolean isUnsafeFileName(String fileName) {
+        return fileName == null
+                || fileName.isBlank()
+                || fileName.contains("\"")
+                || fileName.contains("\r")
+                || fileName.contains("\n")
+                || fileName.contains("/");
+    }
+
+    private static Duration boundDownloadTtl(Instant now, Instant artifactExpiresAt, Duration configuredTtl) {
+        Duration remaining = Duration.between(now, artifactExpiresAt);
+        return remaining.compareTo(configuredTtl) < 0 ? remaining : configuredTtl;
+    }
+
+    private static String buildAttachmentDisposition(String fileName) {
+        return "attachment; filename=\"" + fileName + "\"";
+    }
+
+    private void recordDownloadIssuedAudit(
+            UUID tenantId, UUID merchantUserId, ExportJobRecord job, Duration signedTtl, Instant now) {
+        Map<String, Object> safeMeta = new LinkedHashMap<>();
+        safeMeta.put("exportType", job.type().name());
+        safeMeta.put("fileName", job.fileName());
+        safeMeta.put("signedTtlSeconds", signedTtl.toSeconds());
+        safeMeta.put("artifactExpiresAt", job.expiresAt().toString());
+        auditRecorder.recordTenant(new TenantAuditEntry(
+                tenantId,
+                merchantUserId.toString(),
+                ActorType.MERCHANT_USER,
+                null,
+                "exports.download_issued",
+                "export_job:" + job.id(),
+                AuditResult.SUCCESS,
+                safeMeta,
+                now,
+                MDC.get("traceId")));
+    }
+
+    private void recordExpiredAudit(UUID tenantId, ExportJobRecord job, Instant now) {
+        Map<String, Object> safeMeta = new LinkedHashMap<>();
+        safeMeta.put("exportType", job.type().name());
+        if (job.expiresAt() != null) {
+            safeMeta.put("expiredAt", job.expiresAt().toString());
+        }
+        auditRecorder.recordTenant(new TenantAuditEntry(
+                tenantId,
+                "export-lifecycle",
+                ActorType.SYSTEM,
+                null,
+                "exports.artifact_expired",
+                "export_job:" + job.id(),
+                AuditResult.SUCCESS,
+                safeMeta,
+                now,
+                MDC.get("traceId")));
+    }
+
+    private record DownloadAuthorization(ExportJobRecord job, Duration effectiveTtl) {}
+
+    private record DownloadCheckResult(
+            boolean eligible, boolean notFound, String conflictMessage, ExportJobRecord job, Duration effectiveTtl) {
+
+        static DownloadCheckResult authorized(ExportJobRecord job, Duration effectiveTtl) {
+            return new DownloadCheckResult(true, false, null, job, effectiveTtl);
+        }
+
+        static DownloadCheckResult missing() {
+            return new DownloadCheckResult(false, true, null, null, null);
+        }
+
+        static DownloadCheckResult conflict(String message) {
+            return new DownloadCheckResult(false, false, message, null, null);
+        }
     }
 
     private ValidatedExportRequest validateCreateRequest(UUID tenantId, CreateMerchantExportRequest request) {

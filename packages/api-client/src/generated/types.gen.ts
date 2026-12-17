@@ -1424,6 +1424,21 @@ export type MerchantCustomerSummaryResponse = {
 };
 
 /**
+ * Short-lived private signed download authorization for a READY, non-expired CSV export artifact
+ */
+export type MerchantExportDownloadResponse = {
+  artifactExpiresAt?: string;
+  checksumSha256?: string;
+  contentType?: string;
+  downloadUrl?: string;
+  downloadUrlExpiresAt?: string;
+  exportId?: string;
+  fileName?: string;
+  fileSizeBytes?: number;
+  type?: string;
+};
+
+/**
  * Validated immutable filter snapshot captured on an export job
  */
 export type MerchantExportFiltersView = {
@@ -5568,6 +5583,27 @@ export type GetExportJobResponses = {
 };
 
 export type GetExportJobResponse = GetExportJobResponses[keyof GetExportJobResponses];
+
+export type DownloadExportData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    exportId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/exports/{exportId}/download";
+};
+
+export type DownloadExportResponses = {
+  /**
+   * OK
+   */
+  200: MerchantExportDownloadResponse;
+};
+
+export type DownloadExportResponse = DownloadExportResponses[keyof DownloadExportResponses];
 
 export type ListConnections1Data = {
   body?: never;

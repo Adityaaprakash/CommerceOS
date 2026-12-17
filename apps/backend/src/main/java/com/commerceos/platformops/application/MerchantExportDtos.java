@@ -64,4 +64,18 @@ public final class MerchantExportDtos {
     @Schema(description = "Keyset cursor-paginated page of merchant export jobs")
     public record MerchantExportPageResponse(
             List<MerchantExportJobResponse> items, String nextCursor, boolean hasMore) {}
+
+    @Schema(
+            description =
+                    "Short-lived private signed download authorization for a READY, non-expired CSV export artifact")
+    public record MerchantExportDownloadResponse(
+            UUID exportId,
+            String type,
+            String fileName,
+            String contentType,
+            Long fileSizeBytes,
+            String checksumSha256,
+            String downloadUrl,
+            Instant downloadUrlExpiresAt,
+            Instant artifactExpiresAt) {}
 }

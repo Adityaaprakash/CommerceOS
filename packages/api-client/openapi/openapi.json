@@ -3603,6 +3603,43 @@
         },
         "type": "object"
       },
+      "MerchantExportDownloadResponse": {
+        "description": "Short-lived private signed download authorization for a READY, non-expired CSV export artifact",
+        "properties": {
+          "artifactExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "checksumSha256": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "downloadUrl": {
+            "type": "string"
+          },
+          "downloadUrlExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "exportId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "fileSizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "MerchantExportFiltersView": {
         "description": "Validated immutable filter snapshot captured on an export job",
         "properties": {
@@ -13268,6 +13305,45 @@
           }
         },
         "summary": "Retrieve asynchronous merchant CSV export job status and artifact metadata (FINANCE_EXPORT)",
+        "tags": ["Merchant Exports"]
+      }
+    },
+    "/api/v1/merchant/exports/{exportId}/download": {
+      "get": {
+        "operationId": "downloadExport",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "exportId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantExportDownloadResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Issue a short-lived private signed download URL for a READY non-expired CSV export (FINANCE_EXPORT + fresh Step-Up MFA)",
         "tags": ["Merchant Exports"]
       }
     },

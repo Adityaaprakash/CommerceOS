@@ -6,6 +6,7 @@ import com.commerceos.identity.application.IdentitySessionRetentionService.Globa
 import com.commerceos.identity.application.IdentitySessionRetentionService.ShopperSessionCleanupOutcome;
 import com.commerceos.orders.application.IdempotencyRetentionService;
 import com.commerceos.payments.application.PaymentWebhookRetentionService;
+import com.commerceos.platformops.internal.exports.ExportArtifactRetentionService;
 import com.commerceos.tenancy.application.PlatformIdempotencyRetentionService;
 import com.commerceos.tenancy.application.TenantDirectory;
 import java.time.Clock;
@@ -41,6 +42,7 @@ public class RetentionCoordinator {
     private final PaymentWebhookRetentionService paymentWebhookRetentionService;
     private final ShippingWebhookRetentionService shippingWebhookRetentionService;
     private final NotificationAndOutboxRetentionService notificationAndOutboxRetentionService;
+    private final ExportArtifactRetentionService exportArtifactRetentionService;
     private final RetentionMetrics metrics;
     private final Clock clock;
     private final AtomicReference<UUID> lastTenantCursor = new AtomicReference<>();
@@ -55,6 +57,7 @@ public class RetentionCoordinator {
             PaymentWebhookRetentionService paymentWebhookRetentionService,
             ShippingWebhookRetentionService shippingWebhookRetentionService,
             NotificationAndOutboxRetentionService notificationAndOutboxRetentionService,
+            ExportArtifactRetentionService exportArtifactRetentionService,
             RetentionMetrics metrics,
             Clock clock) {
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
@@ -71,6 +74,8 @@ public class RetentionCoordinator {
                 shippingWebhookRetentionService, "shippingWebhookRetentionService must not be null");
         this.notificationAndOutboxRetentionService = Objects.requireNonNull(
                 notificationAndOutboxRetentionService, "notificationAndOutboxRetentionService must not be null");
+        this.exportArtifactRetentionService = Objects.requireNonNull(
+                exportArtifactRetentionService, "exportArtifactRetentionService must not be null");
         this.metrics = Objects.requireNonNull(metrics, "metrics must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
@@ -85,10 +90,11 @@ public class RetentionCoordinator {
             int shippingWebhooksRedacted,
             int notificationsRedacted,
             int outboxEventsRedacted,
+            int exportArtifactsCleaned,
             int tenantFailures) {
 
         public static RetentionCycleOutcome skipped() {
-            return new RetentionCycleOutcome(false, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            return new RetentionCycleOutcome(false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         }
     }
 
@@ -112,6 +118,7 @@ public class RetentionCoordinator {
                     tenantAgg.shippingWebhooksRedacted(),
                     tenantAgg.notificationsRedacted(),
                     tenantAgg.outboxEventsRedacted(),
+                    tenantAgg.exportArtifactsCleaned(),
                     tenantAgg.failures());
         } finally {
             cycleInProgress.set(false);
@@ -136,6 +143,7 @@ public class RetentionCoordinator {
                 step.shippingWebhooksRedacted(),
                 step.notificationsRedacted(),
                 step.outboxEventsRedacted(),
+                step.exportArtifactsCleaned(),
                 0);
     }
 
@@ -171,7 +179,7 @@ public class RetentionCoordinator {
             batch = tenantDirectory.findContinuityTenantIds(properties.maxTenantsPerCycle(), null);
         }
         if (batch.isEmpty()) {
-            return new TenantAggregate(0, 0, 0, 0, 0, 0, 0, 0, 0);
+            return new TenantAggregate(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         }
 
         int sessions = 0;
@@ -181,6 +189,7 @@ public class RetentionCoordinator {
         int shipWebhooks = 0;
         int notifs = 0;
         int outboxEvents = 0;
+        int exportArtifacts = 0;
         int failures = 0;
         for (UUID tenantId : batch) {
             try {
@@ -192,6 +201,7 @@ public class RetentionCoordinator {
                 shipWebhooks += out.shippingWebhooksRedacted();
                 notifs += out.notificationsRedacted();
                 outboxEvents += out.outboxEventsRedacted();
+                exportArtifacts += out.exportArtifactsCleaned();
             } catch (RuntimeException ex) {
                 failures++;
                 metrics.recordFailure("tenant", ex.getClass().getSimpleName());
@@ -203,7 +213,16 @@ public class RetentionCoordinator {
         }
         lastTenantCursor.set(batch.size() < properties.maxTenantsPerCycle() ? null : batch.getLast());
         return new TenantAggregate(
-                batch.size(), sessions, tokens, idemp, payWebhooks, shipWebhooks, notifs, outboxEvents, failures);
+                batch.size(),
+                sessions,
+                tokens,
+                idemp,
+                payWebhooks,
+                shipWebhooks,
+                notifs,
+                outboxEvents,
+                exportArtifacts,
+                failures);
     }
 
     private TenantStepOutcome runSingleTenantStep(UUID tenantId, Instant now) {
@@ -221,6 +240,7 @@ public class RetentionCoordinator {
                 tenantId, now, properties.notificationPiiRetention(), batchSize);
         int outboxEvents = notificationAndOutboxRetentionService.redactExpiredOutboxEvents(
                 tenantId, now, properties.outboxPiiRetention(), batchSize);
+        int exportArtifacts = exportArtifactRetentionService.cleanupExpiredArtifactsForTenant(tenantId, now, batchSize);
 
         metrics.recordSessionsPurged("shopper", shopper.shopperSessionsPurged());
         metrics.recordTokensPurged("shopper", shopper.shopperTokensPurged());
@@ -229,6 +249,7 @@ public class RetentionCoordinator {
         metrics.recordWebhooksRedacted("shipping", shipWebhooks);
         metrics.recordNotificationsRedacted(notifs);
         metrics.recordOutboxEventsRedacted(outboxEvents);
+        metrics.recordExportArtifactsCleaned(exportArtifacts);
         metrics.recordExecution("tenant", Duration.between(stepStart, clock.instant()));
 
         return new TenantStepOutcome(
@@ -238,7 +259,8 @@ public class RetentionCoordinator {
                 payWebhooks,
                 shipWebhooks,
                 notifs,
-                outboxEvents);
+                outboxEvents,
+                exportArtifacts);
     }
 
     private record GlobalResult(int sessionsPurged, int tokensPurged, int platformIdempotencyPurged) {}
@@ -250,7 +272,8 @@ public class RetentionCoordinator {
             int paymentWebhooksRedacted,
             int shippingWebhooksRedacted,
             int notificationsRedacted,
-            int outboxEventsRedacted) {}
+            int outboxEventsRedacted,
+            int exportArtifactsCleaned) {}
 
     private record TenantAggregate(
             int tenantsVisited,
@@ -261,5 +284,6 @@ public class RetentionCoordinator {
             int shippingWebhooksRedacted,
             int notificationsRedacted,
             int outboxEventsRedacted,
+            int exportArtifactsCleaned,
             int failures) {}
 }

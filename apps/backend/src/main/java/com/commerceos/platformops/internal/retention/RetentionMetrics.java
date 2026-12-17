@@ -67,6 +67,10 @@ public class RetentionMetrics {
         incrementBy("commerceos.retention.outbox.redacted", "kind", "outbox_events", count);
     }
 
+    public void recordExportArtifactsCleaned(int count) {
+        incrementBy("commerceos.retention.exports.cleaned", "kind", "export_jobs", count);
+    }
+
     public void recordFailure(String scope, String errorClass) {
         if (registry != null) {
             Counter.builder("commerceos.retention.failures")
