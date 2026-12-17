@@ -65,7 +65,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -399,31 +398,28 @@ class PaymentLateCaptureRecoveryIntegrationTest {
 
         String payA = "pay_late_compete_a";
         String payB = "pay_late_compete_b";
-        fakeProvider.seedProviderPayment(new ProviderPaymentSummary(
-                payA, att.providerOrderId(), att.expectedAmountPaise(), "INR", "captured", true, null, null));
+        deliverSignedWebhook(
+                connRef,
+                "evt_compete_a",
+                webhookCapturedJson(ACCOUNT_ID, att.providerOrderId(), payA, att.expectedAmountPaise()));
         deliverSignedWebhook(
                 connRef,
                 "evt_compete_b",
                 webhookCapturedJson(ACCOUNT_ID, att.providerOrderId(), payB, att.expectedAmountPaise()));
 
-        String sigA = hmacHex(keySecret, att.providerOrderId() + "|" + payA);
         CountDownLatch gate = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<PaymentVerificationResponse> f1 = pool.submit((Callable<PaymentVerificationResponse>) () -> {
+            Future<WebhookProcessingService.BatchOutcome> f1 = pool.submit(() -> {
                 gate.await(5, TimeUnit.SECONDS);
-                return verificationService.verifyCheckoutPayment(
-                        shopper,
-                        store.tenantId(),
-                        List.of(),
-                        new VerifyPaymentRequest(att.attemptId(), att.providerOrderId(), payA, sigA));
+                return webhookProcessingService.processDueEventsForTenant(store.tenantId(), "worker-compete-a", 1);
             });
             Future<WebhookProcessingService.BatchOutcome> f2 = pool.submit(() -> {
                 gate.await(5, TimeUnit.SECONDS);
-                return webhookProcessingService.processDueEventsForTenant(store.tenantId(), "worker-compete", 5);
+                return webhookProcessingService.processDueEventsForTenant(store.tenantId(), "worker-compete-b", 1);
             });
             gate.countDown();
-            f1.get(15, TimeUnit.SECONDS);
+            assertThat(f1.get(15, TimeUnit.SECONDS).processed()).isEqualTo(1);
             assertThat(f2.get(15, TimeUnit.SECONDS).processed()).isEqualTo(1);
         } finally {
             pool.shutdownNow();
