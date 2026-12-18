@@ -1,18 +1,32 @@
 @import "tailwindcss";
 
 :root {
+  /* Surfaces & Text */
   --cos-canvas: #fafaf8;
   --cos-surface: #ffffff;
   --cos-surface-subtle: #f4f4f5;
+  --cos-surface-elevated: #ffffff;
+  --cos-surface-overlay: rgba(23, 23, 23, 0.48);
   --cos-ink: #171717;
   --cos-ink-muted: #52525b;
   --cos-ink-subtle: #71717a;
+
+  /* Borders & Interactive Boundaries */
   --cos-border: #e4e4e7;
   --cos-border-strong: #85858e;
+  --cos-border-hover: #71717a;
+
+  /* Brand & Actions */
   --cos-accent: #171717;
   --cos-on-accent: #ffffff;
   --cos-accent-ink: #171717;
+  --cos-secondary-bg: #f4f4f5;
+  --cos-secondary-ink: #171717;
+  --cos-disabled-bg: #f4f4f5;
+  --cos-disabled-ink: #71717a;
   --cos-focus: #2563eb;
+
+  /* Semantic Feedback */
   --cos-success: #166534;
   --cos-success-bg: #f0fdf4;
   --cos-warning: #92400e;
@@ -21,22 +35,53 @@
   --cos-danger-bg: #fef2f2;
   --cos-info: #1d4ed8;
   --cos-info-bg: #eff6ff;
+
+  /* Typography */
   --cos-font-sans:
     "Geist", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --cos-font-display: var(--cos-font-sans);
+  --cos-font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
+    monospace;
+
+  /* Layout, Spacing, Radii, Elevation & Z-Index */
+  --cos-container-max: 1440px;
+  --cos-radius-input: 4px;
+  --cos-radius-button: 6px;
+  --cos-radius-card: 8px;
+  --cos-radius-modal: 12px;
+  --cos-shadow-popover:
+    0 4px 16px -2px rgba(23, 23, 23, 0.08), 0 2px 6px -1px rgba(23, 23, 23, 0.04);
+  --cos-shadow-modal: 0 20px 40px -12px rgba(23, 23, 23, 0.16);
+  --cos-z-base: 0;
+  --cos-z-sticky: 20;
+  --cos-z-drawer: 40;
+  --cos-z-modal: 50;
+  --cos-z-toast: 60;
+
+  /* Motion */
+  --cos-duration-fast: 120ms;
+  --cos-duration-base: 180ms;
+  --cos-duration-slow: 240ms;
+  --cos-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-@theme {
+@theme inline {
   --color-canvas: var(--cos-canvas);
   --color-surface: var(--cos-surface);
   --color-surface-subtle: var(--cos-surface-subtle);
+  --color-surface-elevated: var(--cos-surface-elevated);
   --color-ink: var(--cos-ink);
   --color-ink-muted: var(--cos-ink-muted);
   --color-ink-subtle: var(--cos-ink-subtle);
   --color-border: var(--cos-border);
   --color-border-strong: var(--cos-border-strong);
+  --color-border-hover: var(--cos-border-hover);
   --color-accent: var(--cos-accent);
   --color-on-accent: var(--cos-on-accent);
   --color-accent-ink: var(--cos-accent-ink);
+  --color-disabled-bg: var(--cos-disabled-bg);
+  --color-disabled-ink: var(--cos-disabled-ink);
   --color-focus: var(--cos-focus);
   --color-success: var(--cos-success);
   --color-success-bg: var(--cos-success-bg);
@@ -47,6 +92,8 @@
   --color-info: var(--cos-info);
   --color-info-bg: var(--cos-info-bg);
   --font-sans: var(--cos-font-sans);
+  --font-display: var(--cos-font-display);
+  --font-mono: var(--cos-font-mono);
 }
 
 @layer base {
@@ -54,6 +101,7 @@
     background-color: var(--cos-canvas);
     color: var(--cos-ink);
     font-family: var(--cos-font-sans);
+    scroll-padding-bottom: 5rem;
   }
 
   body {
@@ -78,4 +126,8 @@
       scroll-behavior: auto !important;
     }
   }
+}
+
+.cos-tabular {
+  font-variant-numeric: tabular-nums;
 }
