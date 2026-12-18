@@ -57,10 +57,29 @@ export function sanitizeStorefrontHref(rawHref: unknown): string | null {
   if (hasUnsafeHrefChars(trimmed)) {
     return null;
   }
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
     return null;
   }
-  if (/^(javascript|data|vbscript|file):/i.test(trimmed)) {
+  if (/^(javascript|data|vbscript|file):/i.test(trimmed) || trimmed.includes("://")) {
+    return null;
+  }
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.includes("..") ||
+    lower.includes("%2e") ||
+    lower.includes("%5c") ||
+    lower.startsWith("/api/") ||
+    lower === "/api" ||
+    lower.startsWith("/actuator")
+  ) {
+    return null;
+  }
+  try {
+    const decoded = decodeURIComponent(trimmed);
+    if (decoded.includes("..") || decoded.includes("\\")) {
+      return null;
+    }
+  } catch {
     return null;
   }
   return trimmed;
