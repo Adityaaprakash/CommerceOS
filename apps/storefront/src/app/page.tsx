@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { StorefrontHome } from "../components/home/StorefrontHome";
 import { PublishedStorefrontShell } from "../components/PublishedStorefrontShell";
 import { StorefrontServiceErrorView } from "../components/StorefrontServiceErrorView";
 import { loadServerStorefrontEnv } from "../lib/config/env.server";
 import { resolveRequestScheme } from "../lib/security/csrf";
+import { fetchStorefrontHomepage } from "../lib/storefront/content";
 import { resolveStorefrontBootstrap } from "../lib/tenant/bootstrap";
 import { resolveSsrShopperSession } from "../lib/tenant/session-resolver";
 
@@ -15,10 +17,15 @@ export async function generateMetadata(): Promise<Metadata> {
   const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
 
   if (bootstrap.status === "PUBLISHED") {
-    const brand = bootstrap.config.merchant?.displayName?.trim() || "Storefront";
+    const brand =
+      bootstrap.config.theme?.settings?.brandName?.trim() ||
+      bootstrap.config.merchant?.displayName?.trim() ||
+      "Storefront";
+    const description =
+      bootstrap.config.theme?.settings?.footer?.tagline?.trim() || `${brand} storefront`;
     return {
       title: brand,
-      description: `${brand} storefront`,
+      description,
       robots: {
         index: false,
         follow: false,
@@ -54,13 +61,31 @@ export default async function StorefrontHomePage() {
     requestHeaders,
     env.trustForwardedHost,
   );
-  const session = await resolveSsrShopperSession({
-    headers: requestHeaders,
-    resolvedHost: bootstrap.host,
-    resolvedPort: bootstrap.port,
-    scheme,
-    env,
-  });
+
+  const [session, homepage] = await Promise.all([
+    resolveSsrShopperSession({
+      headers: requestHeaders,
+      resolvedHost: bootstrap.host,
+      resolvedPort: bootstrap.port,
+      scheme,
+      env,
+    }),
+    fetchStorefrontHomepage(
+      {
+        headers: requestHeaders,
+        env,
+      },
+      bootstrap.config,
+    ),
+  ]);
+
+  if (homepage.status === "UNAVAILABLE") {
+    notFound();
+  }
+
+  if (homepage.status === "ERROR") {
+    return <StorefrontServiceErrorView />;
+  }
 
   const cspNonce = requestHeaders.get("x-nonce") ?? undefined;
 
@@ -70,6 +95,8 @@ export default async function StorefrontHomePage() {
       resolvedHost={bootstrap.host}
       session={session}
       cspNonce={cspNonce}
-    />
+    >
+      <StorefrontHome config={bootstrap.config} model={homepage.model} />
+    </PublishedStorefrontShell>
   );
 }

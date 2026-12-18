@@ -13,6 +13,7 @@ export interface PublishedStorefrontShellProps {
   readonly resolvedHost: string;
   readonly session?: SsrShopperSession;
   readonly cspNonce?: string;
+  readonly children?: React.ReactNode;
 }
 
 export function PublishedStorefrontShell({
@@ -20,6 +21,7 @@ export function PublishedStorefrontShell({
   resolvedHost,
   session = { status: "ANONYMOUS" },
   cspNonce,
+  children,
 }: PublishedStorefrontShellProps) {
   const brandName = resolveStorefrontBrandName(config);
   const tagline =
@@ -30,43 +32,45 @@ export function PublishedStorefrontShell({
 
   return (
     <StorefrontLayout config={config} session={session} cspNonce={cspNonce}>
-      <Section spacing="lg">
-        <Container>
-          <Stack
-            gap="lg"
-            className="max-w-2xl rounded-[8px] border border-border bg-surface p-6 md:p-10"
-          >
-            <Stack gap="sm">
-              <Text variant="caption" className="break-words">
-                {resolvedHost}
-              </Text>
-              <Heading as="h1" variant="display" className="break-words">
-                {brandName}
-              </Heading>
-              <Text variant="muted" className="max-w-prose">
-                {tagline}
-              </Text>
-            </Stack>
+      {children ?? (
+        <Section spacing="lg">
+          <Container>
+            <Stack
+              gap="lg"
+              className="max-w-2xl rounded-[8px] border border-border bg-surface p-6 md:p-10"
+            >
+              <Stack gap="sm">
+                <Text variant="caption" className="break-words">
+                  {resolvedHost}
+                </Text>
+                <Heading as="h1" variant="display" className="break-words">
+                  {brandName}
+                </Heading>
+                <Text variant="muted" className="max-w-prose">
+                  {tagline}
+                </Text>
+              </Stack>
 
-            {primaryLink ? (
-              <Inline gap="sm">
-                <Button asChild variant="primary">
-                  <Link href={primaryLink.href} prefetch={false}>
-                    {primaryLink.label}
-                  </Link>
-                </Button>
-                {navItems[1] ? (
-                  <Button asChild variant="outline">
-                    <Link href={navItems[1].href} prefetch={false}>
-                      {navItems[1].label}
+              {primaryLink ? (
+                <Inline gap="sm">
+                  <Button asChild variant="primary">
+                    <Link href={primaryLink.href} prefetch={false}>
+                      {primaryLink.label}
                     </Link>
                   </Button>
-                ) : null}
-              </Inline>
-            ) : null}
-          </Stack>
-        </Container>
-      </Section>
+                  {navItems[1] ? (
+                    <Button asChild variant="outline">
+                      <Link href={navItems[1].href} prefetch={false}>
+                        {navItems[1].label}
+                      </Link>
+                    </Button>
+                  ) : null}
+                </Inline>
+              ) : null}
+            </Stack>
+          </Container>
+        </Section>
+      )}
     </StorefrontLayout>
   );
 }

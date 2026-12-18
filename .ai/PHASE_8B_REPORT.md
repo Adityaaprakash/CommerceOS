@@ -4,8 +4,8 @@
 
 | Checkpoint | Implementation | Tests | Git | CI | Status |
 |---|---|---|---|---|---|
-| 8B.1 | Complete | Passed (`13` files / `61/61` `@commerceos/storefront` Vitest tests including MSW HTTP integration; `83/83` workspace Vitest tests across `6` projects; live Spring Boot `V061` contract smoke; `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build`) | Pending | Pending | Ready to Commit |
-| 8B.2 | Pending | | | | |
+| 8B.1 | Complete | Passed (`13` files / `61/61` `@commerceos/storefront` Vitest tests including MSW HTTP integration; `83/83` workspace Vitest tests across `6` projects; live Spring Boot `V061` contract smoke; `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build`) | Pushed (`6e46ab7`, test-clock fix `9e38b84`) | Passed (`5/5` CI `50301442897`) | Closed |
+| 8B.2 | Complete | Passed (`14` files / `66/66` `@commerceos/storefront` Vitest tests; `88/88` workspace Vitest tests across `6` projects; `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build` `6/6`; Playwright Chromium verified `0px` overflow across `320px/360px/390px/768px/1024px/1440px`, `0` CSP violations, decoded BFF media images, empty-storefront fallback, and `6` inspected screenshots under `docs/evidence/phase-8b/8b2-*.png`) | Pending | Pending | Ready to Commit |
 | 8B.3 | Pending | | | | |
 | 8B.4 | Deferred | | | | |
 | 8B.5 | Deferred | | | | |
@@ -33,4 +33,17 @@
   - `StorefrontCatalogSkeleton` (`role="status"`, `aria-busy="true"`, `4/5` aspect-ratio placeholders) and `StorefrontEmptyCatalogState` (safe CTA filtering).
 - **Fixtures & Tests (`src/__tests__/fixtures/storefront-fixtures.ts`, `storefront-content.test.ts`, `storefront-states.test.tsx`):**
   - Verified MSW `3.0.8` HTTP signing, two-tenant concurrent isolation, unsupported section omission, URL/media sanitization, fixture non-import guarantee in production modules, and live Spring Boot `V061` contract parity.
-- **Next Action:** Commit, push, and verify remote CI (`5/5`) for `8B.1`, then implement `8B.2` (editorial homepage at `/`).
+- **Commit & CI:** Committed `8B.1` (`6e46ab7`) plus date-clock test fix (`9e38b84`), verified `5/5` remote GitHub Actions jobs (`50301442897`).
+
+## 8B.2 — Premium Editorial Homepage
+
+- **Reusable Catalog Cards & Grids (`apps/storefront/src/components/catalog/`):**
+  - `ProductCard.tsx` & `ProductGrid.tsx`: `4/5` `MediaFrame` (`loading="eager"` on top row, `"lazy"` below, missing-image `ImageOff` fallback), minor-unit INR `PriceDisplay` with exact/compare-at/range (`From ₹...`) formatting, category eyebrow, responsive 2-to-4-column commerce grid, and safe `prefetch={false}` links to `/products/{slug}` without fabricating discounts, stock counts, or wishlists.
+  - `CollectionCard.tsx` & `CollectionGrid.tsx`: domain-neutral editorial collection cards with initial monogram frame, description line-clamp, and validated `/collections/{slug}` destination.
+- **Editorial Homepage Composition (`apps/storefront/src/components/home/`, `src/app/page.tsx`, `src/app/loading.tsx`, `src/lib/storefront/ssr-shell.ts`):**
+  - Composes `AnnouncementStrip`, `HeroSection` (suppressing duplicate merchant kicker when `heading` equals `merchantName`), `FeaturedCollectionsSection`, `FeaturedProductsSection`, `EditorialSection` (`TRUST_POLICY_STRIP`), and fallback hero inside `HomeSectionRenderer` in server `position` order, omitting `FOOTER` inside `<main>` so `StorefrontFooter` stays singular.
+  - `src/app/page.tsx` runs `resolveSsrShopperSession` and `fetchStorefrontHomepage` in parallel via `Promise.all` (`cache: "no-store"`), preserving CSP `x-nonce` theme scoping, `noindex, nofollow`, and neutral unknown/error states.
+- **Verification & Visual Evidence (`docs/evidence/phase-8b/8b2-*.png`):**
+  - Passed `14` files / `66/66` `@commerceos/storefront` Vitest tests (`home-editorial.test.tsx` `5/5`, `88/88` workspace Vitest across `6` projects), `pnpm peers check`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, and `pnpm build` (`6/6`).
+  - Verified in Playwright Chromium against production `next start` + Spring Boot `V061` + BFF PNG media proxy across `[320, 360, 390, 768, 1024, 1440]` with `0px` horizontal overflow, `0` CSP violations, decoded BFF media images, and inspected all `6` captures (`8b2-kitroom-home-desktop-1440.png`, `8b2-kitroom-home-mobile-360.png`, `8b2-kitroom-home-mobile-320.png`, `8b2-loomcraft-home-desktop-1440.png`, `8b2-loomcraft-home-mobile-390.png`, `8b2-empty-storefront.png`).
+- **Next Action:** Commit, push, and verify remote CI (`5/5`) for `8B.2`, then implement `8B.3` (`/collections` and `/collections/[slug]`).
