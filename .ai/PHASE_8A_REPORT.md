@@ -3,8 +3,8 @@
 | Checkpoint | Implementation | Tests | Git | CI | Status |
 |---|---|---|---|---|---|
 | 8A.1 | Complete | Passed (`3` files / `16/16` `@commerceos/storefront` Vitest tests; `34/34` workspace Vitest tests across `6` projects; `next typegen && tsc --noEmit`, `next build`, `eslint .`, `prettier --check .`, zero server-only symbols in `.next/static`) | Pushed (`a23552d`) | Passed (`5/5` CI `50255921851`) | Closed |
-| 8A.2 | Complete | Passed (`5/5` `@commerceos/ui` + `19/19` `@commerceos/storefront` = `41/41` workspace Vitest across `6` projects; `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm format:check`; Playwright Chromium verified `0` horizontal overflow at `320px`/`360px`/`768px`/`1440px`, Dialog/Drawer Escape & focus restoration, `@theme inline` per-tenant CSS variable scoping, and `/dev/ui-preview` production `404` fail-closed) | Pending | Pending | Ready to Commit |
-| 8A.3 | Pending | | | | |
+| 8A.2 | Complete | Passed (`5/5` `@commerceos/ui` + `19/19` `@commerceos/storefront` = `41/41` workspace Vitest across `6` projects; `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm format:check`; Playwright Chromium verified `0` horizontal overflow at `320px`/`360px`/`768px`/`1440px`, Dialog/Drawer Escape & focus restoration, `@theme inline` per-tenant CSS variable scoping, and `/dev/ui-preview` production `404` fail-closed) | Pushed (`c6cc883`) | Passed (`5/5` CI `50259714216`) | Closed |
+| 8A.3 | Complete | Passed (`6` files / `30/30` `@commerceos/storefront` Vitest tests; `52/52` workspace Vitest tests across `6` projects; live Spring Boot `V061` + PostgreSQL/Redis/MinIO + Next.js BFF verified `kitroom.commerceos.local` `200`, `loomcraft.commerceos.local` `200`, spoofed `X-Internal-Tenant-Host` stripped, `unknown.commerceos.local` `404`, `/api/v1/merchant/orders` `403`, `POST` `405`, forged backend signature `403`, `Cache-Control: no-store, private, max-age=0`; Playwright `8a3-*.png` verified) | Pending | Pending | Ready to Commit |
 | 8A.4 | Deferred | | | | |
 | 8A.5 | Deferred | | | | |
 | 8A.6 | Deferred | | | | |
@@ -39,3 +39,19 @@
   - Verified Playwright Chromium renders at `320px`, `360px`, `768px`, `1440px` (`0px` horizontal overflow), interactive Dialog/Drawer Escape & focus restoration, and scoped accent theme rendering (`8a2-preview-desktop-1440.png`, `8a2-preview-mobile-360.png`, `8a2-preview-dialog-theme.png`).
   - *Limitation:* Automated Vitest/Playwright checks verify component semantics, focus management, contrast math, and layout overflow, not full storefront-wide WCAG 2.2 AA audit (deferred to Phase `8G`).
 - **Next Unfinished Requirement:** Commit, push, and verify remote CI for `8A.2`, then begin `8A.3` (tenant-aware BFF proxy and signed host resolution).
+
+## 8A.3 — Tenant-Aware BFF & Signed Host Resolution
+
+- **Server-Only BFF Architecture (`apps/storefront/src/app/api/[...path]/route.ts`, `src/lib/tenant/bff-proxy.ts`, `src/lib/tenant/proxy-policy.ts`):**
+  - Single restricted public storefront proxy gateway permitting `GET` only across the exact `StorefrontController` public read families: `/api/v1/storefront/{config, pages/{slug}, products, products/{slug}, collections, collections/{slug}, search/suggestions, media/{mediaId}}`.
+  - Rejects unsupported methods (`405`), merchant/platform/internal/actuator/deferred auth-checkout-cart paths (`403`/`404`), encoded path traversal (`%2e`, `%2f`, `%5c`, `..`), `?tenantId=` overrides (`403`), arbitrary query parameters (`400`), and upstream redirects (`redirect: "manual"` -> `502`).
+  - Streams JSON or validated `image/jpeg`/`image/png` (`Content-Security-Policy: default-src 'none'`) with `Cache-Control: no-store, private, max-age=0`, `Pragma: no-cache`, `Vary: Host`, `X-Content-Type-Options: nosniff`.
+- **HMAC Signing & Host Normalization (`src/lib/security/hmac.ts`, `src/lib/tenant/host-normalization.ts`, `src/lib/security/headers.ts`, `src/lib/tenant/host-resolution.ts`):**
+  - Conforms strictly to Spring Boot `InternalHostSignatureVerifier` (`STOREFRONT_HOST\n<METHOD>\n<URI_PATH>\n<EPOCH_SECONDS>\n<NORMALIZED_HOST>` HMAC-SHA256 hex with Base64 >= 32-byte server-only `COMMERCEOS_TENANCY_INTERNAL_HMAC_SECRET`, emitting `X-Internal-Tenant-Host`, `X-Internal-Tenant-Timestamp`, `X-Internal-Tenant-Signature`) and `HostnameNormalizer` (IDNA ASCII, lowercase, port strip, IPv4/TLD/trailing-dot/multi-host rejection).
+  - Strips all browser-supplied `X-Internal-Tenant-*`, `X-Tenant-Id`, `X-Forwarded-*`, `Cookie`, `Authorization`, and `X-CSRF-Token` headers case-insensitively; ignores `X-Forwarded-Host` unless `STOREFRONT_TRUST_FORWARDED_HOST=true` from an allowed proxy host.
+- **Bootstrap, Unavailable Store & Concurrent Isolation (`src/lib/tenant/bootstrap.ts`, `src/app/page.tsx`, `src/components/`):**
+  - SSR root (`force-dynamic`) resolves tenant config per request with `cache: "no-store"` (zero module-level tenant state); maps unknown/unpublished/403-`TENANCY_NOT_RESOLVED` hosts to neutral `404` `UnavailableStoreView`, and backend `5xx`/network failures to `StorefrontServiceErrorView`.
+- **Live Backend Integration & Visual Evidence (`docs/evidence/phase-8a/8a3-*.png`):**
+  - Verified against live Spring Boot `V061` JAR + Compose PostgreSQL/Redis/MinIO: `kitroom.commerceos.local` (`200`), `loomcraft.commerceos.local` (`200`), spoofed `X-Internal-Tenant-Host` stripped, `unknown.commerceos.local` (`404`), `/api/v1/merchant/orders` (`403`), `POST` (`405`), forged backend signature (`403`), and Playwright captures (`8a3-kitroom-desktop-1440.png`, `8a3-kitroom-mobile-360.png`, `8a3-loomcraft-desktop-1440.png`, `8a3-unknown-unavailable.png`, `8a3-backend-down-error.png`).
+  - Zero backend production files modified; no database migrations or OpenAPI changes required.
+- **Deferred Work:** `8A.4` (SSR cookies, shopper auth, CSRF & error normalization), `8A.5` (responsive header, footer & navigation), `8A.6` (strict CSP closure & full 8A sign-off).

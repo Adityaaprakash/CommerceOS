@@ -1,11 +1,43 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import type { StorefrontConfigResponse } from "@commerceos/api-client";
 import RootLayout, { metadata } from "../app/layout";
 import StorefrontError from "../app/error";
 import StorefrontNotFound from "../app/not-found";
-import StorefrontFoundationPage from "../app/page";
+import { PublishedStorefrontShell } from "../components/PublishedStorefrontShell";
+import { StorefrontServiceErrorView } from "../components/StorefrontServiceErrorView";
+import { UnavailableStoreView } from "../components/UnavailableStoreView";
 
-describe("Storefront foundation shell (8A.1)", () => {
+const SAMPLE_CONFIG: StorefrontConfigResponse = {
+  merchant: {
+    slug: "demo-store",
+    displayName: "Demo Merchant",
+    legalName: "Demo Merchant Pvt Ltd",
+    supportEmail: "support@demo.example",
+  },
+  theme: {
+    id: "00000000-0000-0000-0000-000000000001",
+    presetCode: "EDITORIAL_DEFAULT",
+    revision: 1,
+    settings: {
+      brandName: "Demo Merchant",
+      accentColor: "#0F4C5C",
+      onAccentColor: "#FFFFFF",
+      fontPreset: "GEIST",
+      layoutPreset: "EDITORIAL",
+      navigation: [],
+      footer: {
+        tagline: "Demo tagline",
+        showPolicyLinks: true,
+      },
+    },
+  },
+  publishedPageSlugs: ["about"],
+  categories: [],
+  filterableAttributes: [],
+};
+
+describe("Storefront foundation shell (8A.1–8A.3)", () => {
   it("exports non-indexable base metadata for the foundation shell", () => {
     expect(metadata.title).toEqual({
       default: "CommerceOS Storefront",
@@ -25,24 +57,35 @@ describe("Storefront foundation shell (8A.1)", () => {
     expect(markup.props.lang).toBe("en");
   });
 
-  it("renders accessible heading, shared UI controls, and workspace contract wiring", () => {
-    render(<StorefrontFoundationPage />);
-    expect(
-      screen.getByRole("heading", {
-        level: 1,
-        name: "Multi-tenant storefront ready for foundation wiring",
-      }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Primary Action" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Secondary Action" })).toBeInTheDocument();
-    expect(screen.getByText(/\/api\/v1/)).toBeInTheDocument();
+  it("renders published storefront shell using resolved merchant config and scoped theme", () => {
+    render(
+      <PublishedStorefrontShell config={SAMPLE_CONFIG} resolvedHost="demo.commerceos.local" />,
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "Demo Merchant" })).toBeInTheDocument();
+    expect(screen.getAllByText(/demo\.commerceos\.local/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/₹0\.00/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Storefront Ready" })).toBeInTheDocument();
   });
 
-  it("renders safe not-found view without exposing internal configuration", () => {
-    render(<StorefrontNotFound />);
-    expect(screen.getByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
+  it("renders neutral unavailable-store view without leaking tenant details", () => {
+    render(<UnavailableStoreView showHomeLink />);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "This storefront is currently unavailable" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Return to storefront" })).toHaveAttribute("href", "/");
+  });
+
+  it("renders neutral not-found and service-error views", () => {
+    const { unmount } = render(<StorefrontNotFound />);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "This storefront is currently unavailable" }),
+    ).toBeInTheDocument();
+    unmount();
+
+    render(<StorefrontServiceErrorView />);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Storefront temporarily unavailable" }),
+    ).toBeInTheDocument();
   });
 
   it("renders accessible error boundary and invokes reset without leaking details", () => {

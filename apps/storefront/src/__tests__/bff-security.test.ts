@@ -1,0 +1,370 @@
+// @vitest-environment node
+
+import { describe, expect, it, vi } from "vitest";
+import type { ServerStorefrontEnv } from "../lib/config/env.server";
+import { stripSpoofedInternalHeaders } from "../lib/security/headers";
+import { verifyInternalTenantHostSignature } from "../lib/security/hmac";
+import { handleStorefrontBffRequest } from "../lib/tenant/bff-proxy";
+import { resolveStorefrontBootstrap } from "../lib/tenant/bootstrap";
+import { normalizeStorefrontHostHeader } from "../lib/tenant/host-normalization";
+import { resolveIncomingStorefrontHost } from "../lib/tenant/host-resolution";
+
+const TEST_SECRET = Buffer.alloc(32, 0x5a).toString("base64");
+
+function makeTestEnv(overrides: Partial<ServerStorefrontEnv> = {}): ServerStorefrontEnv {
+  return {
+    nodeEnv: "test",
+    backendOrigin: "http://127.0.0.1:8080",
+    internalHmacSecret: TEST_SECRET,
+    baseDomain: "commerceos.local",
+    trustForwardedHost: false,
+    trustedProxyHosts: [],
+    requestTimeoutMs: 2000,
+    ...overrides,
+  };
+}
+
+describe("Host normalization and trusted ingress resolution (8A.3)", () => {
+  it("normalizes uppercase, ports, and IDN punycode matching backend rules and rejects invalid hosts", () => {
+    expect(normalizeStorefrontHostHeader("KITROOM.commerceos.local:3000")).toEqual({
+      host: "kitroom.commerceos.local",
+      port: 3000,
+    });
+    expect(normalizeStorefrontHostHeader("bücher.example").host).toBe("xn--bcher-kva.example");
+
+    for (const invalid of [
+      "",
+      "localhost",
+      "127.0.0.1",
+      "kitroom.commerceos.local.",
+      ".kitroom.commerceos.local",
+      "kitroom.commerceos.local, evil.example",
+      "https://kitroom.commerceos.local",
+      "kitroom.123",
+      "bad_host.commerceos.local",
+    ]) {
+      expect(
+        () => normalizeStorefrontHostHeader(invalid),
+        `Expected ${invalid} to throw`,
+      ).toThrow();
+    }
+  });
+
+  it("ignores untrusted X-Forwarded-Host and rejects client X-Tenant-Id overrides", () => {
+    const headersUntrusted = new Headers({
+      host: "kitroom.commerceos.local:3000",
+      "x-forwarded-host": "loomcraft.commerceos.local",
+    });
+    const res = resolveIncomingStorefrontHost({
+      headers: headersUntrusted,
+      trustForwardedHost: false,
+      baseDomain: "commerceos.local",
+    });
+    expect(res).toEqual({
+      ok: true,
+      host: "kitroom.commerceos.local",
+      port: 3000,
+      source: "host",
+    });
+
+    const headersWrongProxy = new Headers({
+      host: "kitroom.commerceos.local",
+      "x-forwarded-host": "loomcraft.commerceos.local",
+      "x-real-ip": "198.51.100.99",
+    });
+    const resWrongProxy = resolveIncomingStorefrontHost({
+      headers: headersWrongProxy,
+      trustForwardedHost: true,
+      trustedProxyHosts: ["10.0.0.10"],
+      baseDomain: "commerceos.local",
+    });
+    expect(resWrongProxy).toEqual({
+      ok: true,
+      host: "kitroom.commerceos.local",
+      port: null,
+      source: "host",
+    });
+
+    const headersTenantOverride = new Headers({
+      host: "kitroom.commerceos.local",
+      "X-Tenant-Id": "00000000-0000-0000-0000-000000000999",
+    });
+    expect(
+      resolveIncomingStorefrontHost({
+        headers: headersTenantOverride,
+        trustForwardedHost: false,
+      }),
+    ).toEqual({ ok: false, reason: "TENANT_OVERRIDE_REJECTED" });
+  });
+
+  it("strips spoofed internal and auth headers regardless of casing", () => {
+    const incoming = new Headers({
+      "X-Internal-Tenant-Host": "evil.example",
+      "x-internal-TENANT-signature": "deadbeef",
+      "X-INTERNAL-TENANT-TIMESTAMP": "1700000000",
+      "x-Tenant-Id": "spoof",
+      "X-Forwarded-Host": "evil.example",
+      Cookie: "cos_shopper=secret",
+      Authorization: "Bearer token",
+      Accept: "application/json",
+      "Accept-Language": "en-IN",
+    });
+    const cleaned = stripSpoofedInternalHeaders(incoming);
+    expect(cleaned.get("x-internal-tenant-host")).toBeNull();
+    expect(cleaned.get("x-internal-tenant-signature")).toBeNull();
+    expect(cleaned.get("x-internal-tenant-timestamp")).toBeNull();
+    expect(cleaned.get("x-tenant-id")).toBeNull();
+    expect(cleaned.get("x-forwarded-host")).toBeNull();
+    expect(cleaned.get("cookie")).toBeNull();
+    expect(cleaned.get("authorization")).toBeNull();
+    expect(cleaned.get("accept")).toBe("application/json");
+    expect(cleaned.get("accept-language")).toBe("en-IN");
+  });
+});
+
+describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
+  it("strips browser internal headers, signs fresh HMAC headers, and enforces no-store", async () => {
+    const nowMs = 1700000000_000;
+    const fakeFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      expect(url).toBe("http://127.0.0.1:8080/api/v1/storefront/products?q=matchday&sort=NEWEST");
+      expect(init?.cache).toBe("no-store");
+      expect(init?.redirect).toBe("manual");
+
+      const h = new Headers(init?.headers);
+      expect(h.get("x-internal-tenant-host")).toBe("kitroom.commerceos.local");
+      expect(h.get("x-internal-tenant-signature")).not.toBe("spoofed-sig");
+      expect(h.get("cookie")).toBeNull();
+      expect(h.get("authorization")).toBeNull();
+
+      const valid = verifyInternalTenantHostSignature({
+        base64Secret: TEST_SECRET,
+        method: "GET",
+        requestUriPath: "/api/v1/storefront/products",
+        rawHost: h.get("x-internal-tenant-host")!,
+        rawTimestamp: h.get("x-internal-tenant-timestamp")!,
+        rawSignature: h.get("x-internal-tenant-signature")!,
+        nowMs,
+      });
+      expect(valid).toBe(true);
+
+      return new Response(JSON.stringify({ items: [], nextCursor: null, hasNext: false }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    const req = new Request(
+      "http://kitroom.commerceos.local:3000/api/v1/storefront/products?q=matchday&sort=NEWEST",
+      {
+        method: "GET",
+        headers: {
+          host: "kitroom.commerceos.local:3000",
+          "X-Internal-Tenant-Host": "attacker.example",
+          "X-Internal-Tenant-Signature": "spoofed-sig",
+          Cookie: "session=hijack",
+          Authorization: "Bearer evil",
+        },
+      },
+    );
+
+    const res = await handleStorefrontBffRequest(req, ["v1", "storefront", "products"], {
+      env: makeTestEnv(),
+      fetchImpl: fakeFetch as unknown as typeof fetch,
+      nowMs,
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store, private, max-age=0");
+    expect(res.headers.get("vary")).toBe("Host");
+  });
+
+  it("rejects disallowed routes, methods, encoded traversal, tenant overrides, and redirects", async () => {
+    const fetchSpy = vi.fn();
+    const deps = { env: makeTestEnv(), fetchImpl: fetchSpy as unknown as typeof fetch };
+
+    // Unsupported methods
+    const postRes = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local/api/v1/storefront/config", {
+        method: "POST",
+        headers: { host: "kitroom.commerceos.local" },
+      }),
+      ["v1", "storefront", "config"],
+      deps,
+    );
+    expect(postRes.status).toBe(405);
+
+    // Merchant, platform, internal, actuator, deferred auth/checkout paths rejected
+    for (const segments of [
+      ["v1", "merchant", "orders"],
+      ["v1", "platform", "tenants"],
+      ["v1", "internal", "domains"],
+      ["actuator", "health"],
+      ["v1", "auth", "login"],
+      ["v1", "checkout", "quote"],
+      ["v1", "cart"],
+    ]) {
+      const r = await handleStorefrontBffRequest(
+        new Request(`http://kitroom.commerceos.local/api/${segments.join("/")}`, {
+          method: "GET",
+          headers: { host: "kitroom.commerceos.local" },
+        }),
+        segments,
+        deps,
+      );
+      expect(r.status).toBe(403);
+    }
+
+    // Encoded traversal / arbitrary destination rejected
+    const travRes = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local/api/v1/storefront/pages/%2e%2e", {
+        method: "GET",
+        headers: { host: "kitroom.commerceos.local" },
+      }),
+      ["v1", "storefront", "pages", "%2e%2e"],
+      deps,
+    );
+    expect(travRes.status).toBe(400);
+
+    // Query tenantId override rejected
+    const tenantQueryRes = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local/api/v1/storefront/products?tenantId=abc", {
+        method: "GET",
+        headers: { host: "kitroom.commerceos.local" },
+      }),
+      ["v1", "storefront", "products"],
+      deps,
+    );
+    expect(tenantQueryRes.status).toBe(403);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Unsafe upstream 302 redirect rejected without following
+    const redirectFetch = vi.fn(async () => {
+      return new Response(null, {
+        status: 302,
+        headers: { location: "https://evil.example/phish" },
+      });
+    });
+    const redirectRes = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local/api/v1/storefront/config", {
+        method: "GET",
+        headers: { host: "kitroom.commerceos.local" },
+      }),
+      ["v1", "storefront", "config"],
+      { env: makeTestEnv(), fetchImpl: redirectFetch as unknown as typeof fetch },
+    );
+    expect(redirectRes.status).toBe(502);
+    expect(await redirectRes.text()).not.toContain(TEST_SECRET);
+  });
+
+  it("isolates concurrent two-tenant, unknown-domain, and unpublished-storefront requests", async () => {
+    const fakeFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = new Headers(init?.headers);
+      const tenantHost = h.get("x-internal-tenant-host");
+      // Simulate variable latency so Loomcraft finishes before Kitroom
+      const delayMs = tenantHost === "kitroom.commerceos.local" ? 25 : 5;
+      await new Promise((r) => setTimeout(r, delayMs));
+
+      if (tenantHost === "kitroom.commerceos.local") {
+        return new Response(
+          JSON.stringify({
+            merchant: { slug: "kitroom", displayName: "Kitroom" },
+            theme: {
+              id: "1",
+              presetCode: "EDITORIAL_DEFAULT",
+              revision: 1,
+              settings: {
+                brandName: "Kitroom",
+                accentColor: "#171717",
+                onAccentColor: "#FFFFFF",
+                fontPreset: "GEIST",
+                layoutPreset: "EDITORIAL",
+                navigation: [],
+                footer: { tagline: "", showPolicyLinks: true },
+              },
+            },
+            publishedPageSlugs: [],
+            categories: [],
+            filterableAttributes: [],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      if (tenantHost === "loomcraft.commerceos.local") {
+        return new Response(
+          JSON.stringify({
+            merchant: { slug: "loomcraft", displayName: "Loomcraft Goods" },
+            theme: {
+              id: "2",
+              presetCode: "WARM_CRAFT",
+              revision: 1,
+              settings: {
+                brandName: "Loomcraft Goods",
+                accentColor: "#0F4C5C",
+                onAccentColor: "#FFFFFF",
+                fontPreset: "INTER",
+                layoutPreset: "SHOWCASE",
+                navigation: [],
+                footer: { tagline: "", showPolicyLinks: true },
+              },
+            },
+            publishedPageSlugs: [],
+            categories: [],
+            filterableAttributes: [],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          status: 403,
+          code: "TENANCY_NOT_RESOLVED",
+          title: "Not resolved",
+          detail: "Storefront has not been published for live access.",
+        }),
+        { status: 403, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const env = makeTestEnv();
+    const [kitroomRes, loomcraftRes, unknownRes, unpublishedRes] = await Promise.all([
+      resolveStorefrontBootstrap({
+        headers: new Headers({ host: "kitroom.commerceos.local" }),
+        env,
+        fetchImpl: fakeFetch as unknown as typeof fetch,
+      }),
+      resolveStorefrontBootstrap({
+        headers: new Headers({ host: "loomcraft.commerceos.local" }),
+        env,
+        fetchImpl: fakeFetch as unknown as typeof fetch,
+      }),
+      resolveStorefrontBootstrap({
+        headers: new Headers({ host: "unknown.commerceos.local" }),
+        env,
+        fetchImpl: fakeFetch as unknown as typeof fetch,
+      }),
+      resolveStorefrontBootstrap({
+        headers: new Headers({ host: "draft-store.commerceos.local" }),
+        env,
+        fetchImpl: fakeFetch as unknown as typeof fetch,
+      }),
+    ]);
+
+    expect(kitroomRes.status).toBe("PUBLISHED");
+    if (kitroomRes.status === "PUBLISHED") {
+      expect(kitroomRes.config.merchant?.displayName).toBe("Kitroom");
+      expect(kitroomRes.host).toBe("kitroom.commerceos.local");
+    }
+
+    expect(loomcraftRes.status).toBe("PUBLISHED");
+    if (loomcraftRes.status === "PUBLISHED") {
+      expect(loomcraftRes.config.merchant?.displayName).toBe("Loomcraft Goods");
+      expect(loomcraftRes.host).toBe("loomcraft.commerceos.local");
+    }
+
+    expect(unknownRes).toEqual({ status: "UNAVAILABLE", reason: "UNKNOWN_OR_UNPUBLISHED" });
+    expect(unpublishedRes).toEqual({ status: "UNAVAILABLE", reason: "UNKNOWN_OR_UNPUBLISHED" });
+  });
+});

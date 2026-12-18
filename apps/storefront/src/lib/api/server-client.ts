@@ -17,6 +17,7 @@ export interface ServerRequestContext {
 export interface ServerRequestOptions {
   readonly method?: ServerHttpMethod;
   readonly headers?: Readonly<Record<string, string>>;
+  readonly trustedInternalHeaders?: Readonly<Record<string, string>>;
   readonly body?: string | Uint8Array;
 }
 
@@ -87,6 +88,12 @@ function validateRelativeBackendPath(rawPath: string, expectedOrigin: string): U
   return resolved;
 }
 
+const TRUSTED_INTERNAL_HEADER_NAMES = new Set([
+  "x-internal-tenant-host",
+  "x-internal-tenant-timestamp",
+  "x-internal-tenant-signature",
+]);
+
 function copySafeHeaders(
   target: Headers,
   source: Readonly<Record<string, string>> | undefined,
@@ -100,6 +107,21 @@ function copySafeHeaders(
       continue;
     }
     target.set(rawKey, rawValue);
+  }
+}
+
+function copyTrustedInternalHeaders(
+  target: Headers,
+  source: Readonly<Record<string, string>> | undefined,
+): void {
+  if (!source) {
+    return;
+  }
+  for (const [rawKey, rawValue] of Object.entries(source)) {
+    const lower = rawKey.trim().toLowerCase();
+    if (TRUSTED_INTERNAL_HEADER_NAMES.has(lower)) {
+      target.set(rawKey, rawValue);
+    }
   }
 }
 
@@ -135,6 +157,7 @@ export function createServerBackendClient(context: ServerRequestContext = {}): S
     headers.set("accept", "application/json");
     copySafeHeaders(headers, baseHeadersSnapshot);
     copySafeHeaders(headers, options.headers);
+    copyTrustedInternalHeaders(headers, options.trustedInternalHeaders);
     if (requestId) {
       headers.set("x-request-id", requestId);
     }
