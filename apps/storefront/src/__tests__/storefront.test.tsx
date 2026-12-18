@@ -25,7 +25,10 @@ const SAMPLE_CONFIG: StorefrontConfigResponse = {
       onAccentColor: "#FFFFFF",
       fontPreset: "GEIST",
       layoutPreset: "EDITORIAL",
-      navigation: [],
+      navigation: [
+        { label: "Shop", href: "/products" },
+        { label: "Collections", href: "/collections" },
+      ],
       footer: {
         tagline: "Demo tagline",
         showPolicyLinks: true,
@@ -37,7 +40,7 @@ const SAMPLE_CONFIG: StorefrontConfigResponse = {
   filterableAttributes: [],
 };
 
-describe("Storefront foundation shell (8A.1–8A.3)", () => {
+describe("Storefront foundation shell (8A.1–8A.5)", () => {
   it("exports non-indexable base metadata for the foundation shell", () => {
     expect(metadata.title).toEqual({
       default: "CommerceOS Storefront",
@@ -57,14 +60,14 @@ describe("Storefront foundation shell (8A.1–8A.3)", () => {
     expect(markup.props.lang).toBe("en");
   });
 
-  it("renders published storefront shell using resolved merchant config and scoped theme", () => {
+  it("renders published storefront shell with header, footer, navigation, and scoped theme", () => {
     render(
       <PublishedStorefrontShell config={SAMPLE_CONFIG} resolvedHost="demo.commerceos.local" />,
     );
     expect(screen.getByRole("heading", { level: 1, name: "Demo Merchant" })).toBeInTheDocument();
-    expect(screen.getAllByText(/demo\.commerceos\.local/).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/₹0\.00/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Storefront Ready" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Primary navigation" })).toBeInTheDocument();
+    expect(screen.getByRole("contentinfo")).toBeInTheDocument();
+    expect(screen.getByText("support@demo.example")).toBeInTheDocument();
   });
 
   it("renders neutral unavailable-store view without leaking tenant details", () => {

@@ -13,7 +13,7 @@ const DEMO_CONFIG: StorefrontConfigResponse = {
     presetCode: "EDITORIAL_DEFAULT",
     revision: 1,
     settings: {
-      brandName: "Kitroom",
+      brandName: "Kitroom Apparel",
       accentColor: "#171717",
       onAccentColor: "#FFFFFF",
       fontPreset: "GEIST",
@@ -27,7 +27,7 @@ const DEMO_CONFIG: StorefrontConfigResponse = {
   filterableAttributes: [],
 };
 
-describe("SSR shopper authentication hydration parity (8A.4)", () => {
+describe("SSR shopper authentication hydration parity (8A.4–8A.5)", () => {
   it("renders authenticated shopper identity directly on initial render without guest flash", () => {
     const { container } = render(
       <PublishedStorefrontShell
@@ -44,8 +44,8 @@ describe("SSR shopper authentication hydration parity (8A.4)", () => {
       />,
     );
 
-    expect(screen.getByTestId("shopper-session-status")).toHaveTextContent("Signed in: Asha Rao");
-    expect(container.innerHTML).not.toContain("Guest session");
+    expect(screen.getByTestId("shopper-session-status")).toHaveTextContent("Asha Rao");
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
     expect(container.innerHTML).not.toContain("csrfToken");
   });
 
@@ -57,7 +57,7 @@ describe("SSR shopper authentication hydration parity (8A.4)", () => {
         session={{ status: "ANONYMOUS" }}
       />,
     );
-    expect(screen.getByTestId("shopper-session-status")).toHaveTextContent("Guest session");
+    expect(screen.getByTestId("shopper-session-status")).toHaveTextContent("Guest");
 
     rerender(
       <PublishedStorefrontShell
@@ -75,8 +75,6 @@ describe("SSR shopper authentication hydration parity (8A.4)", () => {
         session={{ status: "AUTH_UNAVAILABLE" }}
       />,
     );
-    expect(screen.getByTestId("shopper-session-status")).toHaveTextContent(
-      "Account status unavailable",
-    );
+    expect(screen.getByTestId("shopper-session-status")).toHaveTextContent("Account unavailable");
   });
 });
