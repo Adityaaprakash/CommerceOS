@@ -3,7 +3,10 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "CommerceOS Storefront",
+  title: {
+    default: "CommerceOS Storefront",
+    template: "%s | CommerceOS Storefront",
+  },
   description: "Multi-tenant storefront foundation shell",
   robots: {
     index: false,
@@ -14,7 +17,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body className="min-h-screen bg-canvas text-ink antialiased">{children}</body>
     </html>
   );
 }
