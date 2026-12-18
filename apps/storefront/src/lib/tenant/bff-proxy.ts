@@ -1,9 +1,22 @@
 import crypto from "node:crypto";
+import { isJsonMediaType, normalizeProblemDetails, normalizeTransportFailure } from "../api/errors";
 import {
   assertServerRuntime,
   loadServerStorefrontEnv,
   type ServerStorefrontEnv,
 } from "../config/env.server";
+import {
+  buildApprovedShopperCookieHeader,
+  buildClearShopperSessionSetCookies,
+  extractSanitizedSetCookies,
+  hasShopperSessionCookie,
+} from "../security/cookies";
+import {
+  buildExpectedStorefrontOrigin,
+  extractCsrfHeaderToken,
+  resolveRequestScheme,
+  validateStorefrontMutationOrigin,
+} from "../security/csrf";
 import { stripSpoofedInternalHeaders } from "../security/headers";
 import { signInternalTenantHost } from "../security/hmac";
 import { resolveIncomingStorefrontHost } from "./host-resolution";
@@ -23,14 +36,27 @@ function baseNoStoreHeaders(): Headers {
   const headers = new Headers();
   headers.set("Cache-Control", "no-store, private, max-age=0");
   headers.set("Pragma", "no-cache");
-  headers.set("Vary", "Host");
+  headers.set("Vary", "Host, Cookie");
   headers.set("X-Content-Type-Options", "nosniff");
   return headers;
 }
 
-function jsonErrorResponse(status: number, code: string, detail: string): Response {
+function jsonErrorResponse(
+  status: number,
+  code: string,
+  detail: string,
+  extraHeaders?: { readonly setCookies?: readonly string[]; readonly retryAfter?: number },
+): Response {
   const headers = baseNoStoreHeaders();
   headers.set("Content-Type", "application/json");
+  if (extraHeaders?.retryAfter !== undefined) {
+    headers.set("Retry-After", String(extraHeaders.retryAfter));
+  }
+  if (extraHeaders?.setCookies) {
+    for (const cookie of extraHeaders.setCookies) {
+      headers.append("Set-Cookie", cookie);
+    }
+  }
   return new Response(
     JSON.stringify({
       status,
@@ -41,10 +67,38 @@ function jsonErrorResponse(status: number, code: string, detail: string): Respon
   );
 }
 
+async function readBoundedTextBody(
+  request: Request,
+  maxBytes: number,
+): Promise<
+  { readonly ok: true; readonly body: string } | { readonly ok: false; readonly response: Response }
+> {
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader && /^[0-9]+$/.test(contentLengthHeader.trim())) {
+    const declared = Number.parseInt(contentLengthHeader.trim(), 10);
+    if (declared > maxBytes) {
+      return {
+        ok: false,
+        response: jsonErrorResponse(413, "PAYLOAD_TOO_LARGE", "Request body exceeds maximum size."),
+      };
+    }
+  }
+
+  const buffer = await request.arrayBuffer();
+  if (buffer.byteLength > maxBytes) {
+    return {
+      ok: false,
+      response: jsonErrorResponse(413, "PAYLOAD_TOO_LARGE", "Request body exceeds maximum size."),
+    };
+  }
+
+  return { ok: true, body: new TextDecoder("utf-8").decode(buffer) };
+}
+
 /**
- * Handles a browser-facing BFF request by validating the route allowlist, resolving the trusted
- * storefront hostname, stripping spoofed headers, signing `X-Internal-Tenant-Host`, and
- * forwarding safely with `cache: "no-store"` and `redirect: "manual"`.
+ * Handles browser-facing storefront & shopper-auth BFF requests with strict route/method
+ * allowlisting, CSRF & Origin enforcement, approved shopper cookie forwarding, HMAC-signed
+ * `X-Internal-Tenant-Host`, `cache: "no-store"`, and sanitized response/cookie propagation.
  */
 export async function handleStorefrontBffRequest(
   request: Request,
@@ -90,6 +144,48 @@ export async function handleStorefrontBffRequest(
     );
   }
 
+  const scheme = resolveRequestScheme(request.url, request.headers, env.trustForwardedHost);
+  const expectedOrigin = buildExpectedStorefrontOrigin(
+    scheme,
+    hostResolution.host,
+    hostResolution.port,
+  );
+  const hostWithPort = hostResolution.port
+    ? `${hostResolution.host}:${hostResolution.port}`
+    : hostResolution.host;
+
+  let csrfHeaderToken: string | null = null;
+  let bodyText: string | undefined;
+
+  if (routeCheck.category === "authMutation") {
+    const originCheck = validateStorefrontMutationOrigin(request.headers, expectedOrigin);
+    if (!originCheck.ok) {
+      return jsonErrorResponse(403, originCheck.code, originCheck.detail);
+    }
+    csrfHeaderToken = extractCsrfHeaderToken(request.headers);
+    if (!csrfHeaderToken) {
+      return jsonErrorResponse(403, "CSRF_INVALID", "Missing or invalid CSRF token.");
+    }
+
+    const bodyRead = await readBoundedTextBody(request, routeCheck.maxBodyBytes);
+    if (!bodyRead.ok) {
+      return bodyRead.response;
+    }
+    if (bodyRead.body.length > 0) {
+      const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+      if (!contentType.includes("application/json")) {
+        return jsonErrorResponse(415, "UNSUPPORTED_MEDIA_TYPE", "JSON content type is required.");
+      }
+      bodyText = bodyRead.body;
+    } else if (routeCheck.backendPath === "/api/v1/auth/login") {
+      return jsonErrorResponse(
+        400,
+        "INVALID_REQUEST_BODY",
+        "Login credentials payload is required.",
+      );
+    }
+  }
+
   const signed = signInternalTenantHost({
     base64Secret: env.internalHmacSecret,
     method: routeCheck.method,
@@ -105,6 +201,29 @@ export async function handleStorefrontBffRequest(
   for (const [key, value] of Object.entries(signed.headers)) {
     outboundHeaders.set(key, value);
   }
+  // Preserve incoming port on X-Internal-Tenant-Host + scheme for backend Origin parity
+  outboundHeaders.set("X-Internal-Tenant-Host", hostWithPort);
+  outboundHeaders.set("X-Forwarded-Proto", scheme);
+
+  const isAuthRoute = routeCheck.category === "authRead" || routeCheck.category === "authMutation";
+  const rawIncomingCookie = request.headers.get("cookie");
+  const hadSessionCookie = hasShopperSessionCookie(rawIncomingCookie);
+
+  if (isAuthRoute) {
+    const approvedCookieHeader = buildApprovedShopperCookieHeader(rawIncomingCookie);
+    if (approvedCookieHeader) {
+      outboundHeaders.set("Cookie", approvedCookieHeader);
+    }
+    if (routeCheck.category === "authMutation") {
+      outboundHeaders.set("Origin", expectedOrigin);
+      if (csrfHeaderToken) {
+        outboundHeaders.set("X-CSRF-Token", csrfHeaderToken);
+      }
+      if (bodyText !== undefined) {
+        outboundHeaders.set("Content-Type", "application/json");
+      }
+    }
+  }
 
   const fetchFn = deps.fetchImpl ?? fetch;
   const controller = new AbortController();
@@ -114,10 +233,15 @@ export async function handleStorefrontBffRequest(
     const upstream = await fetchFn(routeCheck.targetUrl, {
       method: routeCheck.method,
       headers: outboundHeaders,
+      body: bodyText,
       cache: "no-store",
       redirect: "manual",
       signal: controller.signal,
     });
+
+    const sanitizedSetCookies = isAuthRoute
+      ? extractSanitizedSetCookies(upstream.headers, { forceSecure: scheme === "https" })
+      : [];
 
     if (upstream.status >= 300 && upstream.status < 400) {
       return jsonErrorResponse(
@@ -127,51 +251,100 @@ export async function handleStorefrontBffRequest(
       );
     }
 
-    if (upstream.status === 403 || upstream.status === 404 || upstream.status === 422) {
-      return jsonErrorResponse(
-        404,
-        "STOREFRONT_UNAVAILABLE",
-        "Requested storefront resource is unavailable.",
-      );
+    if (upstream.status === 204) {
+      const resHeaders = baseNoStoreHeaders();
+      for (const cookie of sanitizedSetCookies) {
+        resHeaders.append("Set-Cookie", cookie);
+      }
+      return new Response(null, { status: 204, headers: resHeaders });
     }
 
-    if (upstream.status >= 500) {
-      return jsonErrorResponse(
-        502,
-        "UPSTREAM_ERROR",
-        "Storefront service is temporarily unavailable.",
-      );
+    if (routeCheck.category === "storefrontRead") {
+      if (upstream.status === 403 || upstream.status === 404 || upstream.status === 422) {
+        return jsonErrorResponse(
+          404,
+          "STOREFRONT_UNAVAILABLE",
+          "Requested storefront resource is unavailable.",
+        );
+      }
+      if (upstream.status >= 500) {
+        return jsonErrorResponse(
+          502,
+          "UPSTREAM_ERROR",
+          "Storefront service is temporarily unavailable.",
+        );
+      }
+      if (!upstream.ok) {
+        return jsonErrorResponse(
+          upstream.status,
+          "STOREFRONT_REQUEST_FAILED",
+          "Unable to fulfill storefront request.",
+        );
+      }
+
+      const resHeaders = baseNoStoreHeaders();
+      if (routeCheck.responseMode === "media") {
+        const upstreamType = (upstream.headers.get("content-type") ?? "")
+          .split(";")[0]!
+          .trim()
+          .toLowerCase();
+        if (!ALLOWED_MEDIA_CONTENT_TYPES.has(upstreamType)) {
+          return jsonErrorResponse(
+            502,
+            "UNSAFE_MEDIA_CONTENT_TYPE",
+            "Unsupported media content type.",
+          );
+        }
+        resHeaders.set("Content-Type", upstreamType);
+        resHeaders.set("Content-Security-Policy", "default-src 'none'");
+        const bodyBytes = await upstream.arrayBuffer();
+        return new Response(bodyBytes, { status: 200, headers: resHeaders });
+      }
+
+      const upstreamType = upstream.headers.get("content-type");
+      if (!isJsonMediaType(upstreamType)) {
+        return jsonErrorResponse(
+          502,
+          "UNEXPECTED_UPSTREAM_RESPONSE",
+          "Unexpected upstream response format.",
+        );
+      }
+
+      const text = await upstream.text();
+      resHeaders.set("Content-Type", "application/json");
+      return new Response(text, { status: 200, headers: resHeaders });
+    }
+
+    // Shopper Auth read/mutation response handling
+    const upstreamType = upstream.headers.get("content-type");
+    const rawBodyText = await upstream.text();
+    let parsedJson: unknown = null;
+    if (isJsonMediaType(upstreamType) && rawBodyText.length > 0) {
+      try {
+        parsedJson = JSON.parse(rawBodyText) as unknown;
+      } catch {
+        parsedJson = null;
+      }
     }
 
     if (!upstream.ok) {
-      return jsonErrorResponse(
-        upstream.status,
-        "STOREFRONT_REQUEST_FAILED",
-        "Unable to fulfill storefront request.",
-      );
-    }
-
-    const resHeaders = baseNoStoreHeaders();
-    if (routeCheck.responseMode === "media") {
-      const upstreamType = (upstream.headers.get("content-type") ?? "")
-        .split(";")[0]!
-        .trim()
-        .toLowerCase();
-      if (!ALLOWED_MEDIA_CONTENT_TYPES.has(upstreamType)) {
-        return jsonErrorResponse(
-          502,
-          "UNSAFE_MEDIA_CONTENT_TYPE",
-          "Unsupported media content type.",
-        );
+      const normalized = normalizeProblemDetails(upstream.status, parsedJson, upstream.headers);
+      const resHeaders = baseNoStoreHeaders();
+      resHeaders.set("Content-Type", "application/json");
+      if (normalized.retryAfterSeconds !== undefined) {
+        resHeaders.set("Retry-After", String(normalized.retryAfterSeconds));
       }
-      resHeaders.set("Content-Type", upstreamType);
-      resHeaders.set("Content-Security-Policy", "default-src 'none'");
-      const bodyBytes = await upstream.arrayBuffer();
-      return new Response(bodyBytes, { status: 200, headers: resHeaders });
+      for (const cookie of sanitizedSetCookies) {
+        resHeaders.append("Set-Cookie", cookie);
+      }
+      const statusOut = upstream.status >= 500 ? 502 : normalized.status;
+      return new Response(JSON.stringify(normalized.toSafeSummary()), {
+        status: statusOut,
+        headers: resHeaders,
+      });
     }
 
-    const upstreamType = (upstream.headers.get("content-type") ?? "").toLowerCase();
-    if (!upstreamType.includes("application/json")) {
+    if (!isJsonMediaType(upstreamType) || parsedJson === null) {
       return jsonErrorResponse(
         502,
         "UNEXPECTED_UPSTREAM_RESPONSE",
@@ -179,18 +352,30 @@ export async function handleStorefrontBffRequest(
       );
     }
 
-    const text = await upstream.text();
+    const resHeaders = baseNoStoreHeaders();
     resHeaders.set("Content-Type", "application/json");
-    return new Response(text, { status: 200, headers: resHeaders });
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      return jsonErrorResponse(504, "UPSTREAM_TIMEOUT", "Storefront service timed out.");
+    for (const cookie of sanitizedSetCookies) {
+      resHeaders.append("Set-Cookie", cookie);
     }
-    return jsonErrorResponse(
-      502,
-      "UPSTREAM_UNAVAILABLE",
-      "Storefront service is temporarily unavailable.",
-    );
+
+    // If GET /api/v1/auth/session received a stale/invalid session cookie and backend confirmed unauthenticated,
+    // clear stale cookies on the browser response.
+    if (
+      routeCheck.backendPath === "/api/v1/auth/session" &&
+      hadSessionCookie &&
+      typeof (parsedJson as { authenticated?: unknown }).authenticated === "boolean" &&
+      (parsedJson as { authenticated: boolean }).authenticated === false &&
+      sanitizedSetCookies.length === 0
+    ) {
+      for (const clearCookie of buildClearShopperSessionSetCookies(scheme === "https")) {
+        resHeaders.append("Set-Cookie", clearCookie);
+      }
+    }
+
+    return new Response(rawBodyText, { status: 200, headers: resHeaders });
+  } catch (error) {
+    const normalized = normalizeTransportFailure(error);
+    return jsonErrorResponse(normalized.status, normalized.code, normalized.detail);
   } finally {
     clearTimeout(timer);
   }

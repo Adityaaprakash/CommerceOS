@@ -132,7 +132,7 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
       expect(init?.redirect).toBe("manual");
 
       const h = new Headers(init?.headers);
-      expect(h.get("x-internal-tenant-host")).toBe("kitroom.commerceos.local");
+      expect(h.get("x-internal-tenant-host")).toBe("kitroom.commerceos.local:3000");
       expect(h.get("x-internal-tenant-signature")).not.toBe("spoofed-sig");
       expect(h.get("cookie")).toBeNull();
       expect(h.get("authorization")).toBeNull();
@@ -176,7 +176,7 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store, private, max-age=0");
-    expect(res.headers.get("vary")).toBe("Host");
+    expect(res.headers.get("vary")).toBe("Host, Cookie");
   });
 
   it("rejects disallowed routes, methods, encoded traversal, tenant overrides, and redirects", async () => {
@@ -194,13 +194,14 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
     );
     expect(postRes.status).toBe(405);
 
-    // Merchant, platform, internal, actuator, deferred auth/checkout paths rejected
+    // Merchant, platform, internal, actuator, unapproved auth, and deferred checkout/cart paths rejected
     for (const segments of [
       ["v1", "merchant", "orders"],
       ["v1", "platform", "tenants"],
       ["v1", "internal", "domains"],
       ["actuator", "health"],
-      ["v1", "auth", "login"],
+      ["v1", "auth", "register"],
+      ["v1", "auth", "mfa", "enroll"],
       ["v1", "checkout", "quote"],
       ["v1", "cart"],
     ]) {
@@ -214,6 +215,17 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
       );
       expect(r.status).toBe(403);
     }
+
+    // Wrong method on approved auth route -> 405
+    const getLoginRes = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local/api/v1/auth/login", {
+        method: "GET",
+        headers: { host: "kitroom.commerceos.local" },
+      }),
+      ["v1", "auth", "login"],
+      deps,
+    );
+    expect(getLoginRes.status).toBe(405);
 
     // Encoded traversal / arbitrary destination rejected
     const travRes = await handleStorefrontBffRequest(

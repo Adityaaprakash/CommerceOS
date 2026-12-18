@@ -11,14 +11,18 @@ export type ProxyRouteRejection = {
   readonly detail: string;
 };
 
+export type ProxyRouteCategory = "storefrontRead" | "authRead" | "authMutation";
+
 export type ProxyRouteValidationResult =
   | {
       readonly ok: true;
-      readonly method: "GET";
+      readonly method: "GET" | "POST";
+      readonly category: ProxyRouteCategory;
       readonly backendPath: string;
       readonly backendQuery: string;
       readonly targetUrl: string;
       readonly responseMode: "json" | "media";
+      readonly maxBodyBytes: number;
     }
   | ProxyRouteRejection;
 
@@ -46,10 +50,10 @@ const FORBIDDEN_PREFIXES = [
   "v1/merchant",
   "v1/platform",
   "v1/internal",
-  "v1/auth",
   "v1/account",
   "v1/checkout",
   "v1/cart",
+  "v1/payments",
   "v1/webhooks",
   "actuator",
   "internal",
@@ -121,7 +125,9 @@ function validateAllowedQuery(
 
 /**
  * Validates incoming `/api/...` route segments, HTTP method, query parameters, and backend
- * destination URL strictly against the Stage 8A.3 public storefront allowlist.
+ * destination URL strictly against the Stage 8A.4 allowlist:
+ * - Public anonymous storefront GET routes
+ * - Narrowly scoped shopper auth routes: GET /api/v1/auth/{csrf,session}, POST /api/v1/auth/{login,logout}
  */
 export function validatePublicBffRoute(
   method: string,
@@ -132,10 +138,6 @@ export function validatePublicBffRoute(
   assertServerRuntime("validatePublicBffRoute");
 
   const normalizedMethod = method.trim().toUpperCase();
-  if (normalizedMethod !== "GET") {
-    return reject(405, "METHOD_NOT_ALLOWED", "Only GET requests are permitted on this endpoint.");
-  }
-
   for (const segment of pathSegments) {
     if (hasUnsafeSegmentCharacters(segment)) {
       return reject(400, "INVALID_PROXY_PATH", "Invalid request path segment.");
@@ -150,54 +152,91 @@ export function validatePublicBffRoute(
     }
   }
 
-  if (pathSegments.length < 3 || pathSegments[0] !== "v1" || pathSegments[1] !== "storefront") {
+  if (pathSegments.length < 3 || pathSegments[0] !== "v1") {
     return reject(404, "PROXY_ROUTE_NOT_FOUND", "Unknown storefront API route.");
   }
 
+  const namespace = pathSegments[1];
   const sub = pathSegments.slice(2);
+
+  let expectedMethod: "GET" | "POST";
+  let category: ProxyRouteCategory;
   let backendPath: string;
   let allowedQueryKeys = EMPTY_QUERY_KEYS;
   let responseMode: "json" | "media" = "json";
+  let maxBodyBytes = 0;
 
-  if (sub.length === 1 && sub[0] === "config") {
-    backendPath = "/api/v1/storefront/config";
-  } else if (sub.length === 2 && sub[0] === "pages") {
-    const slug = sub[1]!.toLowerCase();
-    if (slug.length < 2 || slug.length > 160 || !SLUG_RE.test(slug)) {
-      return reject(400, "INVALID_PAGE_SLUG", "Invalid storefront page slug.");
+  if (namespace === "auth") {
+    if (sub.length === 1 && sub[0] === "csrf") {
+      expectedMethod = "GET";
+      category = "authRead";
+      backendPath = "/api/v1/auth/csrf";
+    } else if (sub.length === 1 && sub[0] === "session") {
+      expectedMethod = "GET";
+      category = "authRead";
+      backendPath = "/api/v1/auth/session";
+    } else if (sub.length === 1 && sub[0] === "login") {
+      expectedMethod = "POST";
+      category = "authMutation";
+      backendPath = "/api/v1/auth/login";
+      maxBodyBytes = 16_384;
+    } else if (sub.length === 1 && sub[0] === "logout") {
+      expectedMethod = "POST";
+      category = "authMutation";
+      backendPath = "/api/v1/auth/logout";
+      maxBodyBytes = 1024;
+    } else {
+      return reject(403, "PROXY_ROUTE_FORBIDDEN", "Requested auth route is not permitted.");
     }
-    backendPath = `/api/v1/storefront/pages/${slug}`;
-  } else if (sub.length === 1 && sub[0] === "products") {
-    backendPath = "/api/v1/storefront/products";
-    allowedQueryKeys = PRODUCTS_QUERY_KEYS;
-  } else if (sub.length === 2 && sub[0] === "products") {
-    const slug = sub[1]!.toLowerCase();
-    if (slug.length < 2 || slug.length > 160 || !SLUG_RE.test(slug)) {
-      return reject(400, "INVALID_PRODUCT_SLUG", "Invalid product slug.");
+  } else if (namespace === "storefront") {
+    expectedMethod = "GET";
+    category = "storefrontRead";
+    if (sub.length === 1 && sub[0] === "config") {
+      backendPath = "/api/v1/storefront/config";
+    } else if (sub.length === 2 && sub[0] === "pages") {
+      const slug = sub[1]!.toLowerCase();
+      if (slug.length < 2 || slug.length > 160 || !SLUG_RE.test(slug)) {
+        return reject(400, "INVALID_PAGE_SLUG", "Invalid storefront page slug.");
+      }
+      backendPath = `/api/v1/storefront/pages/${slug}`;
+    } else if (sub.length === 1 && sub[0] === "products") {
+      backendPath = "/api/v1/storefront/products";
+      allowedQueryKeys = PRODUCTS_QUERY_KEYS;
+    } else if (sub.length === 2 && sub[0] === "products") {
+      const slug = sub[1]!.toLowerCase();
+      if (slug.length < 2 || slug.length > 160 || !SLUG_RE.test(slug)) {
+        return reject(400, "INVALID_PRODUCT_SLUG", "Invalid product slug.");
+      }
+      backendPath = `/api/v1/storefront/products/${slug}`;
+    } else if (sub.length === 1 && sub[0] === "collections") {
+      backendPath = "/api/v1/storefront/collections";
+      allowedQueryKeys = PAGINATED_QUERY_KEYS;
+    } else if (sub.length === 2 && sub[0] === "collections") {
+      const slug = sub[1]!.toLowerCase();
+      if (slug.length < 2 || slug.length > 160 || !SLUG_RE.test(slug)) {
+        return reject(400, "INVALID_COLLECTION_SLUG", "Invalid collection slug.");
+      }
+      backendPath = `/api/v1/storefront/collections/${slug}`;
+      allowedQueryKeys = PAGINATED_QUERY_KEYS;
+    } else if (sub.length === 2 && sub[0] === "search" && sub[1] === "suggestions") {
+      backendPath = "/api/v1/storefront/search/suggestions";
+      allowedQueryKeys = SUGGEST_QUERY_KEYS;
+    } else if (sub.length === 2 && sub[0] === "media") {
+      const mediaId = sub[1]!;
+      if (!UUID_RE.test(mediaId)) {
+        return reject(400, "INVALID_MEDIA_ID", "Invalid media identifier.");
+      }
+      backendPath = `/api/v1/storefront/media/${mediaId.toLowerCase()}`;
+      responseMode = "media";
+    } else {
+      return reject(404, "PROXY_ROUTE_NOT_FOUND", "Unknown storefront API route.");
     }
-    backendPath = `/api/v1/storefront/products/${slug}`;
-  } else if (sub.length === 1 && sub[0] === "collections") {
-    backendPath = "/api/v1/storefront/collections";
-    allowedQueryKeys = PAGINATED_QUERY_KEYS;
-  } else if (sub.length === 2 && sub[0] === "collections") {
-    const slug = sub[1]!.toLowerCase();
-    if (slug.length < 2 || slug.length > 160 || !SLUG_RE.test(slug)) {
-      return reject(400, "INVALID_COLLECTION_SLUG", "Invalid collection slug.");
-    }
-    backendPath = `/api/v1/storefront/collections/${slug}`;
-    allowedQueryKeys = PAGINATED_QUERY_KEYS;
-  } else if (sub.length === 2 && sub[0] === "search" && sub[1] === "suggestions") {
-    backendPath = "/api/v1/storefront/search/suggestions";
-    allowedQueryKeys = SUGGEST_QUERY_KEYS;
-  } else if (sub.length === 2 && sub[0] === "media") {
-    const mediaId = sub[1]!;
-    if (!UUID_RE.test(mediaId)) {
-      return reject(400, "INVALID_MEDIA_ID", "Invalid media identifier.");
-    }
-    backendPath = `/api/v1/storefront/media/${mediaId.toLowerCase()}`;
-    responseMode = "media";
   } else {
     return reject(404, "PROXY_ROUTE_NOT_FOUND", "Unknown storefront API route.");
+  }
+
+  if (normalizedMethod !== expectedMethod) {
+    return reject(405, "METHOD_NOT_ALLOWED", `${normalizedMethod} is not permitted on this route.`);
   }
 
   const queryCheck = validateAllowedQuery(searchParams, allowedQueryKeys);
@@ -214,10 +253,12 @@ export function validatePublicBffRoute(
 
   return {
     ok: true,
-    method: "GET",
+    method: expectedMethod,
+    category,
     backendPath,
     backendQuery: queryCheck.queryString,
     targetUrl: resolved.toString(),
     responseMode,
+    maxBodyBytes,
   };
 }

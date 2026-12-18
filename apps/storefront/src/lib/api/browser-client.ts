@@ -1,13 +1,22 @@
 import {
   buildStorefrontProductsQuery,
   createApiClientConfig,
+  createCredentialedRequestInit,
   createPublicStorefrontRequestInit,
+  type CsrfTokenResponse,
+  type LoginRequest,
   type PublicProductPage,
+  type SessionResponse,
   type StorefrontConfigResponse,
   type StorefrontProductSearchParams,
 } from "@commerceos/api-client";
 import { getPublicStorefrontEnv } from "../config/env.public";
-import { normalizeProblemDetails, StorefrontApiError } from "./errors";
+import {
+  createMalformedResponseError,
+  isJsonMediaType,
+  normalizeProblemDetails,
+  normalizeTransportFailure,
+} from "./errors";
 
 export interface BrowserStorefrontClientOptions {
   readonly basePath?: string;
@@ -19,6 +28,10 @@ export interface BrowserStorefrontClient {
   readonly basePath: string;
   getPublicConfig(): Promise<StorefrontConfigResponse>;
   searchPublicProducts(params?: StorefrontProductSearchParams): Promise<PublicProductPage>;
+  getCsrfToken(): Promise<CsrfTokenResponse>;
+  getSession(): Promise<SessionResponse>;
+  login(payload: LoginRequest, csrfToken: string): Promise<SessionResponse>;
+  logout(csrfToken: string): Promise<void>;
 }
 
 const DEFAULT_BROWSER_TIMEOUT_MS = 8000;
@@ -37,8 +50,8 @@ function normalizeSameOriginPath(path: string): string {
 }
 
 /**
- * Browser-safe same-origin BFF client for anonymous public storefront reads.
- * Never holds tenant overrides, secrets, or automatic mutation retries.
+ * Browser-safe same-origin BFF client for public reads and credentialed shopper session endpoints.
+ * Never attaches `X-Tenant-Id`, never stores tokens in Web Storage, and never auto-retries mutations.
  */
 export function createBrowserStorefrontClient(
   options: BrowserStorefrontClientOptions = {},
@@ -52,7 +65,7 @@ export function createBrowserStorefrontClient(
   );
   const fetchFn = options.fetchImpl ?? fetch;
 
-  async function requestPublicGet<T>(relativePath: string): Promise<T> {
+  async function executeRequest<T>(relativePath: string, init: RequestInit): Promise<T> {
     const safePath = normalizeSameOriginPath(relativePath);
     const url = `${config.baseUrl}${safePath}`;
     const controller = new AbortController();
@@ -60,41 +73,38 @@ export function createBrowserStorefrontClient(
 
     try {
       const response = await fetchFn(url, {
-        ...createPublicStorefrontRequestInit(),
+        ...init,
         signal: controller.signal,
       });
 
-      const contentType = response.headers.get("content-type") ?? "";
-      const payload = contentType.includes("application/json")
-        ? ((await response.json().catch(() => null)) as unknown)
-        : null;
+      if (response.status === 204) {
+        return undefined as T;
+      }
+
+      const contentType = response.headers.get("content-type");
+      let payload: unknown = null;
+      if (isJsonMediaType(contentType)) {
+        const text = await response.text();
+        if (text.length > 0) {
+          try {
+            payload = JSON.parse(text) as unknown;
+          } catch {
+            if (response.ok) {
+              throw createMalformedResponseError();
+            }
+          }
+        }
+      } else if (response.ok) {
+        throw createMalformedResponseError();
+      }
 
       if (!response.ok) {
-        throw normalizeProblemDetails(response.status, payload);
+        throw normalizeProblemDetails(response.status, payload, response.headers);
       }
+
       return payload as T;
     } catch (error) {
-      if (error instanceof StorefrontApiError) {
-        throw error;
-      }
-      if (error instanceof DOMException && error.name === "AbortError") {
-        throw new StorefrontApiError({
-          status: 504,
-          code: "REQUEST_TIMEOUT",
-          title: "Request timed out",
-          detail: "The storefront request timed out. Please try again.",
-          violations: [],
-          retryable: true,
-        });
-      }
-      throw new StorefrontApiError({
-        status: 503,
-        code: "NETWORK_UNAVAILABLE",
-        title: "Network unavailable",
-        detail: "Unable to reach the storefront service.",
-        violations: [],
-        retryable: true,
-      });
+      throw normalizeTransportFailure(error);
     } finally {
       clearTimeout(timer);
     }
@@ -103,12 +113,46 @@ export function createBrowserStorefrontClient(
   return {
     basePath: config.baseUrl,
     getPublicConfig(): Promise<StorefrontConfigResponse> {
-      return requestPublicGet<StorefrontConfigResponse>("/storefront/config");
+      return executeRequest<StorefrontConfigResponse>(
+        "/storefront/config",
+        createPublicStorefrontRequestInit(),
+      );
     },
     searchPublicProducts(params: StorefrontProductSearchParams = {}): Promise<PublicProductPage> {
       const query = buildStorefrontProductsQuery(params);
       const suffix = query ? `/storefront/products?${query}` : "/storefront/products";
-      return requestPublicGet<PublicProductPage>(suffix);
+      return executeRequest<PublicProductPage>(suffix, createPublicStorefrontRequestInit());
+    },
+    getCsrfToken(): Promise<CsrfTokenResponse> {
+      return executeRequest<CsrfTokenResponse>(
+        "/auth/csrf",
+        createCredentialedRequestInit({ method: "GET" }),
+      );
+    },
+    getSession(): Promise<SessionResponse> {
+      return executeRequest<SessionResponse>(
+        "/auth/session",
+        createCredentialedRequestInit({ method: "GET" }),
+      );
+    },
+    login(payload: LoginRequest, csrfToken: string): Promise<SessionResponse> {
+      return executeRequest<SessionResponse>(
+        "/auth/login",
+        createCredentialedRequestInit({
+          method: "POST",
+          csrfToken,
+          body: payload,
+        }),
+      );
+    },
+    logout(csrfToken: string): Promise<void> {
+      return executeRequest<void>(
+        "/auth/logout",
+        createCredentialedRequestInit({
+          method: "POST",
+          csrfToken,
+        }),
+      );
     },
   };
 }

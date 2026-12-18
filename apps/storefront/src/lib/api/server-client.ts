@@ -1,6 +1,12 @@
 import { createApiClientConfig } from "@commerceos/api-client";
 import { assertServerRuntime, loadServerStorefrontEnv } from "../config/env.server";
-import { normalizeProblemDetails, StorefrontApiError } from "./errors";
+import {
+  createMalformedResponseError,
+  isJsonMediaType,
+  normalizeProblemDetails,
+  normalizeTransportFailure,
+  StorefrontApiError,
+} from "./errors";
 
 assertServerRuntime("apps/storefront/src/lib/api/server-client");
 
@@ -18,6 +24,10 @@ export interface ServerRequestOptions {
   readonly method?: ServerHttpMethod;
   readonly headers?: Readonly<Record<string, string>>;
   readonly trustedInternalHeaders?: Readonly<Record<string, string>>;
+  readonly trustedShopperCookie?: string | null;
+  readonly trustedOrigin?: string | null;
+  readonly trustedForwardedProto?: "http" | "https" | null;
+  readonly trustedCsrfToken?: string | null;
   readonly body?: string | Uint8Array;
 }
 
@@ -41,11 +51,20 @@ const RESERVED_SPOOFABLE_HEADERS = new Set([
   "transfer-encoding",
   "x-tenant-id",
   "x-forwarded-host",
+  "x-forwarded-proto",
   "x-internal-tenant-host",
   "x-internal-tenant-timestamp",
   "x-internal-tenant-signature",
+  "x-csrf-token",
+  "origin",
   "authorization",
   "cookie",
+]);
+
+const TRUSTED_INTERNAL_HEADER_NAMES = new Set([
+  "x-internal-tenant-host",
+  "x-internal-tenant-timestamp",
+  "x-internal-tenant-signature",
 ]);
 
 function validateBackendOrigin(rawOrigin: string): string {
@@ -87,12 +106,6 @@ function validateRelativeBackendPath(rawPath: string, expectedOrigin: string): U
   }
   return resolved;
 }
-
-const TRUSTED_INTERNAL_HEADER_NAMES = new Set([
-  "x-internal-tenant-host",
-  "x-internal-tenant-timestamp",
-  "x-internal-tenant-signature",
-]);
 
 function copySafeHeaders(
   target: Headers,
@@ -158,6 +171,18 @@ export function createServerBackendClient(context: ServerRequestContext = {}): S
     copySafeHeaders(headers, baseHeadersSnapshot);
     copySafeHeaders(headers, options.headers);
     copyTrustedInternalHeaders(headers, options.trustedInternalHeaders);
+    if (options.trustedShopperCookie) {
+      headers.set("cookie", options.trustedShopperCookie);
+    }
+    if (options.trustedOrigin) {
+      headers.set("origin", options.trustedOrigin);
+    }
+    if (options.trustedForwardedProto) {
+      headers.set("x-forwarded-proto", options.trustedForwardedProto);
+    }
+    if (options.trustedCsrfToken) {
+      headers.set("x-csrf-token", options.trustedCsrfToken);
+    }
     if (requestId) {
       headers.set("x-request-id", requestId);
     }
@@ -175,13 +200,37 @@ export function createServerBackendClient(context: ServerRequestContext = {}): S
         signal: controller.signal,
       });
 
-      const contentType = response.headers.get("content-type") ?? "";
-      const parsedBody = contentType.includes("application/json")
-        ? ((await response.json().catch(() => null)) as unknown)
-        : null;
+      if (response.status >= 300 && response.status < 400) {
+        throw createMalformedResponseError();
+      }
+
+      if (response.status === 204) {
+        return {
+          status: 204,
+          headers: response.headers,
+          data: undefined as T,
+        };
+      }
+
+      const contentType = response.headers.get("content-type");
+      let parsedBody: unknown = null;
+      if (isJsonMediaType(contentType)) {
+        const text = await response.text();
+        if (text.length > 0) {
+          try {
+            parsedBody = JSON.parse(text) as unknown;
+          } catch {
+            if (response.ok) {
+              throw createMalformedResponseError();
+            }
+          }
+        }
+      } else if (response.ok) {
+        throw createMalformedResponseError();
+      }
 
       if (!response.ok) {
-        throw normalizeProblemDetails(response.status, parsedBody);
+        throw normalizeProblemDetails(response.status, parsedBody, response.headers);
       }
 
       return {
@@ -190,27 +239,7 @@ export function createServerBackendClient(context: ServerRequestContext = {}): S
         data: parsedBody as T,
       };
     } catch (error) {
-      if (error instanceof StorefrontApiError) {
-        throw error;
-      }
-      if (error instanceof DOMException && error.name === "AbortError") {
-        throw new StorefrontApiError({
-          status: 504,
-          code: "UPSTREAM_TIMEOUT",
-          title: "Upstream timeout",
-          detail: "The upstream service did not respond in time.",
-          violations: [],
-          retryable: true,
-        });
-      }
-      throw new StorefrontApiError({
-        status: 502,
-        code: "UPSTREAM_UNAVAILABLE",
-        title: "Upstream unavailable",
-        detail: "The upstream service is currently unreachable.",
-        violations: [],
-        retryable: true,
-      });
+      throw normalizeTransportFailure(error);
     } finally {
       clearTimeout(timer);
     }

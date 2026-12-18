@@ -4,8 +4,8 @@
 |---|---|---|---|---|---|
 | 8A.1 | Complete | Passed (`3` files / `16/16` `@commerceos/storefront` Vitest tests; `34/34` workspace Vitest tests across `6` projects; `next typegen && tsc --noEmit`, `next build`, `eslint .`, `prettier --check .`, zero server-only symbols in `.next/static`) | Pushed (`a23552d`) | Passed (`5/5` CI `50255921851`) | Closed |
 | 8A.2 | Complete | Passed (`5/5` `@commerceos/ui` + `19/19` `@commerceos/storefront` = `41/41` workspace Vitest across `6` projects; `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm format:check`; Playwright Chromium verified `0` horizontal overflow at `320px`/`360px`/`768px`/`1440px`, Dialog/Drawer Escape & focus restoration, `@theme inline` per-tenant CSS variable scoping, and `/dev/ui-preview` production `404` fail-closed) | Pushed (`c6cc883`) | Passed (`5/5` CI `50259714216`) | Closed |
-| 8A.3 | Complete | Passed (`6` files / `30/30` `@commerceos/storefront` Vitest tests; `52/52` workspace Vitest tests across `6` projects; live Spring Boot `V061` + PostgreSQL/Redis/MinIO + Next.js BFF verified `kitroom.commerceos.local` `200`, `loomcraft.commerceos.local` `200`, spoofed `X-Internal-Tenant-Host` stripped, `unknown.commerceos.local` `404`, `/api/v1/merchant/orders` `403`, `POST` `405`, forged backend signature `403`, `Cache-Control: no-store, private, max-age=0`; Playwright `8a3-*.png` verified) | Pending | Pending | Ready to Commit |
-| 8A.4 | Deferred | | | | |
+| 8A.3 | Complete | Passed (`6` files / `30/30` `@commerceos/storefront` Vitest tests; `52/52` workspace Vitest tests across `6` projects; live Spring Boot `V061` + PostgreSQL/Redis/MinIO + Next.js BFF verified `kitroom.commerceos.local` `200`, `loomcraft.commerceos.local` `200`, spoofed `X-Internal-Tenant-Host` stripped, `unknown.commerceos.local` `404`, `/api/v1/merchant/orders` `403`, `POST` `405`, forged backend signature `403`, `Cache-Control: no-store, private, max-age=0`; Playwright `8a3-*.png` verified) | Pushed (`6db93c9`) | Passed (`5/5` CI `50265010465`) | Closed |
+| 8A.4 | Complete | Passed (`9` files / `43/43` `@commerceos/storefront` Vitest tests; `65/65` workspace Vitest tests across `6` projects; `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm format:check`; live Spring Boot `V061` + PostgreSQL + Next.js verified `GET /api/v1/auth/csrf` `200`, invalid/cross-origin CSRF `403`, `POST /api/v1/auth/login` `200` with `Path=/; HttpOnly; SameSite=Lax`, authenticated SSR HTML zero-flash & zero-token-leakage, Playwright hydration parity, Kitroom-on-Loomcraft cross-tenant session isolation `authenticated=false`, and `POST /api/v1/auth/logout` `204` revocation) | Pending | Pending | Ready to Commit |
 | 8A.5 | Deferred | | | | |
 | 8A.6 | Deferred | | | | |
 
@@ -55,3 +55,18 @@
   - Verified against live Spring Boot `V061` JAR + Compose PostgreSQL/Redis/MinIO: `kitroom.commerceos.local` (`200`), `loomcraft.commerceos.local` (`200`), spoofed `X-Internal-Tenant-Host` stripped, `unknown.commerceos.local` (`404`), `/api/v1/merchant/orders` (`403`), `POST` (`405`), forged backend signature (`403`), and Playwright captures (`8a3-kitroom-desktop-1440.png`, `8a3-kitroom-mobile-360.png`, `8a3-loomcraft-desktop-1440.png`, `8a3-unknown-unavailable.png`, `8a3-backend-down-error.png`).
   - Zero backend production files modified; no database migrations or OpenAPI changes required.
 - **Deferred Work:** `8A.4` (SSR cookies, shopper auth, CSRF & error normalization), `8A.5` (responsive header, footer & navigation), `8A.6` (strict CSP closure & full 8A sign-off).
+
+## 8A.4 — SSR Cookies, Shopper Authentication & API Error Handling
+
+- **Approved Shopper Auth BFF Policy (`src/lib/tenant/proxy-policy.ts`, `src/lib/tenant/bff-proxy.ts`):**
+  - Narrowly permitted `GET /api/v1/auth/csrf`, `GET /api/v1/auth/session`, `POST /api/v1/auth/login` (16 KB JSON limit), and `POST /api/v1/auth/logout` (1 KB limit) while keeping `/api/v1/auth/{register,mfa,workspaces}`, `/api/v1/account/*`, `/api/v1/cart/*`, `/api/v1/checkout/*`, `/api/v1/merchant/*`, `/api/v1/platform/*`, and `/actuator/*` blocked (`403`).
+- **SSR Cookie & CSRF Security (`src/lib/security/cookies.ts`, `src/lib/security/csrf.ts`):**
+  - Forwards strictly allowlisted shopper cookies (`__Host-cos_shopper`, `cos_shopper`, `__Host-cos_shopper_csrf`, `cos_shopper_csrf`) and discards unrelated/merchant/platform cookies.
+  - Parses multiple `Set-Cookie` headers via `getSetCookie()`, strips `Domain=`, enforces `Path=/`, `HttpOnly`, `SameSite=Lax`, and preserves `Secure` (`__Host-` prefix).
+  - Enforces exact same-origin `Origin`/`Referer` validation and `X-CSRF-Token` presence on BFF mutations before forwarding to Spring Boot (`TenantHostResolver` + `AudienceResolver` + `CsrfTokenService`).
+- **Zero-Flash SSR Session Resolution (`src/lib/tenant/session-resolver.ts`, `src/lib/auth/session-types.ts`, `src/components/auth/`):**
+  - Resolves `ANONYMOUS`, `AUTHENTICATED`, `SESSION_EXPIRED`, and `AUTH_UNAVAILABLE` states on SSR with `cache: "no-store"` (zero backend call when no shopper cookie exists; never misrepresents backend outage as logout; never serializes `userId`, `csrfToken`, or raw session tokens into SSR HTML props).
+  - `ShopperSessionProvider` initializes client state directly from SSR props with zero hydration flash.
+- **Unified API Error Normalization (`src/lib/api/errors.ts`, `browser-client.ts`, `server-client.ts`):**
+  - Handles `application/problem+json` and JSON errors across `400/401/403/404/409/422/429/5xx`, `Retry-After`, network/timeout/abort/malformed failures, and redacts stack traces/SQL/JDBC/internal URLs/secrets.
+- **Next Unfinished Requirement:** Commit, push, and verify remote CI for `8A.4`, then begin `8A.5` (responsive storefront header, footer, and navigation).

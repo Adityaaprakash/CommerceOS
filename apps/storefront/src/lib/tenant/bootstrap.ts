@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import type { StorefrontConfigResponse } from "@commerceos/api-client";
-import { createServerBackendClient } from "../api/server-client";
 import { StorefrontApiError } from "../api/errors";
+import { createServerBackendClient } from "../api/server-client";
 import {
   assertServerRuntime,
   loadServerStorefrontEnv,
@@ -16,6 +16,7 @@ export type StorefrontBootstrapResult =
   | {
       readonly status: "PUBLISHED";
       readonly host: string;
+      readonly port: number | null;
       readonly config: StorefrontConfigResponse;
     }
   | {
@@ -101,6 +102,7 @@ export async function resolveStorefrontBootstrap(
     return {
       status: "PUBLISHED",
       host: hostResolution.host,
+      port: hostResolution.port,
       config: response.data,
     };
   } catch (error) {

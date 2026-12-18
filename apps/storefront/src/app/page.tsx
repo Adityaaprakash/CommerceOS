@@ -3,7 +3,10 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { PublishedStorefrontShell } from "../components/PublishedStorefrontShell";
 import { StorefrontServiceErrorView } from "../components/StorefrontServiceErrorView";
+import { loadServerStorefrontEnv } from "../lib/config/env.server";
+import { resolveRequestScheme } from "../lib/security/csrf";
 import { resolveStorefrontBootstrap } from "../lib/tenant/bootstrap";
+import { resolveSsrShopperSession } from "../lib/tenant/session-resolver";
 
 export const dynamic = "force-dynamic";
 
@@ -44,5 +47,26 @@ export default async function StorefrontHomePage() {
     return <StorefrontServiceErrorView />;
   }
 
-  return <PublishedStorefrontShell config={bootstrap.config} resolvedHost={bootstrap.host} />;
+  const env = loadServerStorefrontEnv();
+  const defaultScheme = env.nodeEnv === "production" && !bootstrap.port ? "https" : "http";
+  const scheme = resolveRequestScheme(
+    `${defaultScheme}://${bootstrap.host}`,
+    requestHeaders,
+    env.trustForwardedHost,
+  );
+  const session = await resolveSsrShopperSession({
+    headers: requestHeaders,
+    resolvedHost: bootstrap.host,
+    resolvedPort: bootstrap.port,
+    scheme,
+    env,
+  });
+
+  return (
+    <PublishedStorefrontShell
+      config={bootstrap.config}
+      resolvedHost={bootstrap.host}
+      session={session}
+    />
+  );
 }
