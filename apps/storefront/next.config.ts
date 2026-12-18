@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
   poweredByHeader: false,
+  htmlLimitedBots: /.*/,
   transpilePackages: ["@commerceos/ui", "@commerceos/api-client", "@commerceos/validation"],
 };
 

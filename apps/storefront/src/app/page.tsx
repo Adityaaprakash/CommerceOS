@@ -16,6 +16,10 @@ export async function generateMetadata(): Promise<Metadata> {
   const requestHeaders = await headers();
   const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
 
+  if (bootstrap.status === "UNAVAILABLE") {
+    notFound();
+  }
+
   if (bootstrap.status === "PUBLISHED") {
     const brand =
       bootstrap.config.theme?.settings?.brandName?.trim() ||
@@ -34,7 +38,7 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 
   return {
-    title: "Storefront Unavailable",
+    title: "Storefront Temporarily Unavailable",
     robots: {
       index: false,
       follow: false,
