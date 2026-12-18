@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+// Disable Zod v4 eval/Function JIT compilation so strict production CSP (`script-src` without `unsafe-eval`) runs with zero violations.
+z.config({ jitless: true });
+
 export const currencyCodeSchema = z.literal("INR");
 
 export const minorAmountSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);

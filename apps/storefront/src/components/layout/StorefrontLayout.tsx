@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { StorefrontConfigResponse } from "@commerceos/api-client";
-import { resolveSafeStorefrontTheme } from "@commerceos/ui";
+import { resolveSafeStorefrontTheme, type ResolvedStorefrontTheme } from "@commerceos/ui";
 import type { SsrShopperSession } from "../../lib/auth/session-types";
 import {
   buildStorefrontFooterData,
@@ -14,23 +14,48 @@ import { StorefrontHeader } from "./StorefrontHeader";
 export interface StorefrontLayoutProps {
   readonly config: StorefrontConfigResponse;
   readonly session?: SsrShopperSession;
+  readonly cspNonce?: string;
   readonly children: React.ReactNode;
+}
+
+const SAFE_HEX_COLOR_RE = /^#[0-9A-F]{6}$/;
+
+function sanitizeCssFontFamily(value: string): string {
+  if (/[{};<>\\]|url\s*\(/i.test(value)) {
+    return 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  }
+  return value;
+}
+
+function buildSafeThemeCssSheet(theme: ResolvedStorefrontTheme): string {
+  const accent = SAFE_HEX_COLOR_RE.test(theme.accentColor) ? theme.accentColor : "#171717";
+  const onAccent = SAFE_HEX_COLOR_RE.test(theme.onAccentColor) ? theme.onAccentColor : "#FFFFFF";
+  const accentInk = SAFE_HEX_COLOR_RE.test(theme.accentInkColor) ? theme.accentInkColor : "#171717";
+  const fontSans = sanitizeCssFontFamily(theme.fontFamily);
+
+  return `[data-cos-theme-scope="storefront"]{--cos-accent:${accent};--cos-on-accent:${onAccent};--cos-accent-ink:${accentInk};--cos-font-sans:${fontSans};}`;
 }
 
 export function StorefrontLayout({
   config,
   session = { status: "ANONYMOUS" },
+  cspNonce,
   children,
 }: StorefrontLayoutProps) {
   const brandName = resolveStorefrontBrandName(config);
   const navigationItems = buildStorefrontNavigation(config);
   const footerData = buildStorefrontFooterData(config);
   const resolvedTheme = resolveSafeStorefrontTheme(config.theme?.settings);
+  const useNoncedStyleTag = Boolean(cspNonce && cspNonce.trim().length > 0);
 
   return (
     <ShopperSessionProvider initialSession={session}>
+      {useNoncedStyleTag ? (
+        <style nonce={cspNonce}>{buildSafeThemeCssSheet(resolvedTheme)}</style>
+      ) : null}
       <div
-        style={resolvedTheme.cssVariables}
+        data-cos-theme-scope="storefront"
+        style={useNoncedStyleTag ? undefined : resolvedTheme.cssVariables}
         data-layout-preset={resolvedTheme.layoutPreset}
         className="flex min-h-screen flex-col bg-canvas text-ink"
       >

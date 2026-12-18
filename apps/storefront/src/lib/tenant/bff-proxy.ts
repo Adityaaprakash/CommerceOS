@@ -34,10 +34,15 @@ const ALLOWED_MEDIA_CONTENT_TYPES = new Set(["image/jpeg", "image/png"]);
 
 function baseNoStoreHeaders(): Headers {
   const headers = new Headers();
+  headers.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
   headers.set("Cache-Control", "no-store, private, max-age=0");
   headers.set("Pragma", "no-cache");
   headers.set("Vary", "Host, Cookie");
   headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Cross-Origin-Resource-Policy", "same-origin");
   return headers;
 }
 
@@ -296,7 +301,7 @@ export async function handleStorefrontBffRequest(
           );
         }
         resHeaders.set("Content-Type", upstreamType);
-        resHeaders.set("Content-Security-Policy", "default-src 'none'");
+        resHeaders.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
         const bodyBytes = await upstream.arrayBuffer();
         return new Response(bodyBytes, { status: 200, headers: resHeaders });
       }

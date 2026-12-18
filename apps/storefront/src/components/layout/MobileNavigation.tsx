@@ -51,6 +51,7 @@ export function MobileNavigation({
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={false}
                     onClick={() => setOpen(false)}
                     className="flex min-h-11 items-center rounded-[6px] px-3 py-2 text-base font-medium text-ink hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                   >
@@ -75,6 +76,7 @@ export function MobileNavigation({
                     <Link
                       key={page.href}
                       href={page.href}
+                      prefetch={false}
                       onClick={() => setOpen(false)}
                       className="flex min-h-11 items-center rounded-[6px] px-3 py-2 text-sm text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                     >

@@ -12,12 +12,14 @@ export interface PublishedStorefrontShellProps {
   readonly config: StorefrontConfigResponse;
   readonly resolvedHost: string;
   readonly session?: SsrShopperSession;
+  readonly cspNonce?: string;
 }
 
 export function PublishedStorefrontShell({
   config,
   resolvedHost,
   session = { status: "ANONYMOUS" },
+  cspNonce,
 }: PublishedStorefrontShellProps) {
   const brandName = resolveStorefrontBrandName(config);
   const tagline =
@@ -27,7 +29,7 @@ export function PublishedStorefrontShell({
   const primaryLink = navItems[0];
 
   return (
-    <StorefrontLayout config={config} session={session}>
+    <StorefrontLayout config={config} session={session} cspNonce={cspNonce}>
       <Section spacing="lg">
         <Container>
           <Stack
@@ -49,11 +51,15 @@ export function PublishedStorefrontShell({
             {primaryLink ? (
               <Inline gap="sm">
                 <Button asChild variant="primary">
-                  <Link href={primaryLink.href}>{primaryLink.label}</Link>
+                  <Link href={primaryLink.href} prefetch={false}>
+                    {primaryLink.label}
+                  </Link>
                 </Button>
                 {navItems[1] ? (
                   <Button asChild variant="outline">
-                    <Link href={navItems[1].href}>{navItems[1].label}</Link>
+                    <Link href={navItems[1].href} prefetch={false}>
+                      {navItems[1].label}
+                    </Link>
                   </Button>
                 ) : null}
               </Inline>

@@ -23,7 +23,9 @@ export function PrimaryNavigation({ items }: PrimaryNavigationProps) {
           variant="nav"
           className="whitespace-nowrap text-sm font-medium"
         >
-          <Link href={item.href}>{item.label}</Link>
+          <Link href={item.href} prefetch={false}>
+            {item.label}
+          </Link>
         </TextLink>
       ))}
     </nav>

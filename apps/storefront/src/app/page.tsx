@@ -62,11 +62,14 @@ export default async function StorefrontHomePage() {
     env,
   });
 
+  const cspNonce = requestHeaders.get("x-nonce") ?? undefined;
+
   return (
     <PublishedStorefrontShell
       config={bootstrap.config}
       resolvedHost={bootstrap.host}
       session={session}
+      cspNonce={cspNonce}
     />
   );
 }

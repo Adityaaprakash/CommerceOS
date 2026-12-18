@@ -1,0 +1,98 @@
+export interface StorefrontCspOptions {
+  readonly nonce: string;
+  readonly isDev: boolean;
+  readonly isHttps: boolean;
+}
+
+export interface StorefrontSecurityHeaderOptions extends StorefrontCspOptions {
+  readonly isNoIndex?: boolean;
+}
+
+const VALID_NONCE_RE = /^[A-Za-z0-9+/=_-]{16,128}$/;
+
+export function generateCspNonce(): string {
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  if (typeof Buffer !== "undefined") {
+    return Buffer.from(bytes).toString("base64");
+  }
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary);
+}
+
+export function buildStorefrontCsp(options: StorefrontCspOptions): string {
+  if (!VALID_NONCE_RE.test(options.nonce)) {
+    throw new Error("Invalid CSP nonce format.");
+  }
+
+  const scriptSources = ["'self'", `'nonce-${options.nonce}'`, "'strict-dynamic'"];
+  if (options.isDev) {
+    scriptSources.push("'unsafe-eval'");
+  }
+
+  const styleSources = ["'self'", `'nonce-${options.nonce}'`];
+
+  const directives = [
+    "default-src 'self'",
+    `script-src ${scriptSources.join(" ")}`,
+    `style-src ${styleSources.join(" ")}`,
+    "img-src 'self' blob: data:",
+    "media-src 'self'",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ];
+
+  if (!options.isDev && options.isHttps) {
+    directives.push("upgrade-insecure-requests");
+  }
+
+  return directives.join("; ");
+}
+
+export function applyStorefrontPageSecurityHeaders(
+  headers: Headers,
+  options: StorefrontSecurityHeaderOptions,
+): string {
+  const csp = buildStorefrontCsp(options);
+  headers.set("Content-Security-Policy", csp);
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Cross-Origin-Resource-Policy", "same-origin");
+  headers.set("Cache-Control", "no-store, private, max-age=0");
+  headers.set("Pragma", "no-cache");
+  headers.set("Vary", "Host, Cookie");
+
+  if (options.isHttps) {
+    headers.set("Cross-Origin-Opener-Policy", "same-origin");
+  }
+
+  if (!options.isDev && options.isHttps) {
+    headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+
+  if (options.isNoIndex) {
+    headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+
+  return csp;
+}
+
+export function isHttpsRequest(headers: Headers, requestProtocol?: string): boolean {
+  const forwardedProto = headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  if (forwardedProto === "https") {
+    return true;
+  }
+  if (forwardedProto === "http") {
+    return false;
+  }
+  return requestProtocol === "https:";
+}

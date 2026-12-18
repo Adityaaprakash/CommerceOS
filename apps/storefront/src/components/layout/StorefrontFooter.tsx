@@ -43,14 +43,18 @@ export function StorefrontFooter({ data }: StorefrontFooterProps) {
                   {data.navigationLinks.map((item) => (
                     <li key={item.href}>
                       <TextLink asChild variant="subtle" className="text-sm">
-                        <Link href={item.href}>{item.label}</Link>
+                        <Link href={item.href} prefetch={false}>
+                          {item.label}
+                        </Link>
                       </TextLink>
                     </li>
                   ))}
                   {data.publishedPages.map((page) => (
                     <li key={page.href}>
                       <TextLink asChild variant="subtle" className="text-sm">
-                        <Link href={page.href}>{page.label}</Link>
+                        <Link href={page.href} prefetch={false}>
+                          {page.label}
+                        </Link>
                       </TextLink>
                     </li>
                   ))}
