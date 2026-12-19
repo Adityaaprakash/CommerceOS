@@ -25,12 +25,44 @@ const POLICY_SLUGS = new Set([
   "privacy-policy",
   "terms",
   "terms-of-service",
+  "terms-and-conditions",
   "refunds",
   "refund-policy",
+  "returns",
+  "returns-and-refunds",
   "shipping",
   "shipping-policy",
+  "shipping-and-delivery",
+  "cancellation",
+  "cancellation-policy",
+  "seller",
+  "seller-information",
   "grievance",
+  "grievance-redressal",
 ]);
+
+const KNOWN_PAGE_LABELS: Readonly<Record<string, string>> = {
+  about: "About",
+  contact: "Contact",
+  privacy: "Privacy Policy",
+  "privacy-policy": "Privacy Policy",
+  terms: "Terms & Conditions",
+  "terms-of-service": "Terms of Service",
+  "terms-and-conditions": "Terms & Conditions",
+  refunds: "Returns & Refunds",
+  "refund-policy": "Refund Policy",
+  returns: "Returns & Refunds",
+  "returns-and-refunds": "Returns & Refunds",
+  shipping: "Shipping & Delivery",
+  "shipping-policy": "Shipping Policy",
+  "shipping-and-delivery": "Shipping & Delivery",
+  cancellation: "Cancellation Policy",
+  "cancellation-policy": "Cancellation Policy",
+  seller: "Seller Information",
+  "seller-information": "Seller Information",
+  grievance: "Grievance Redressal",
+  "grievance-redressal": "Grievance Redressal",
+};
 
 function hasUnsafeHrefChars(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
@@ -97,6 +129,10 @@ function cleanText(raw: unknown, maxLen: number): string | null {
 }
 
 function formatPageSlugLabel(slug: string): string {
+  const known = KNOWN_PAGE_LABELS[slug];
+  if (known) {
+    return known;
+  }
   return slug
     .split("-")
     .filter(Boolean)

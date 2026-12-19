@@ -1,15 +1,15 @@
 # Phase 8B Report — Home, Collections & Policy Pages (`8B.1`–`8B.3`)
 
-- **Current Status:** Phase `8B.1`–`8B.3` implemented (`8B.1` CI-verified `5/5`; `8B.2` CI-verified `5/5`; `8B.3` Complete Locally & Ready to Commit/Push; `8B.4`–`8B.6` Explicitly Deferred).
+- **Current Status:** Phase `8B.1`–`8B.4` implemented (`8B.1`–`8B.3` CI-verified `5/5`; `8B.4` Complete Locally & Ready to Commit/Push; `8B.5`–`8B.6` Pending).
 
 | Checkpoint | Implementation | Tests | Git | CI | Status |
 |---|---|---|---|---|---|
 | 8B.1 | Complete | Passed (`13` files / `61/61` `@commerceos/storefront` Vitest tests including MSW HTTP integration; `83/83` workspace Vitest tests across `6` projects; live Spring Boot `V061` contract smoke; `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build`) | Pushed (`6e46ab7`, clock fix `9e38b84`) | Passed (`5/5` CI `50301442897`) | Closed |
 | 8B.2 | Complete | Passed (`14` files / `66/66` `@commerceos/storefront` Vitest tests; `88/88` workspace Vitest tests across `6` projects; `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build` `6/6`; Playwright Chromium verified `0px` overflow across `320px/360px/390px/768px/1024px/1440px`, `0` CSP violations, decoded BFF media images, empty-storefront fallback, and `6` inspected screenshots under `docs/evidence/phase-8b/8b2-*.png`) | Pushed (`4c9fe27`) | Passed (`5/5` CI `50306479624`) | Closed |
-| 8B.3 | Complete | Passed (`15` files / `71/71` `@commerceos/storefront` Vitest tests; `93/93` workspace Vitest tests across `6` projects; `pnpm openapi:check`, `pnpm peers check`, `pnpm typecheck`, `pnpm lint`, `pnpm build` `6/6`, `pnpm audit --audit-level=high`; live Spring Boot `V061` + `next start` + Playwright `LIVE_8B3_ACCEPTANCE_OK` with true HTTP `404` on cross-tenant/missing/invalid slugs & tampered cursors, concurrent multi-tenant burst, outage recovery, authenticated navigation, `0px` overflow at `320px`/`360px`/`1440px`, `0` CSP violations, and `7` visually inspected screenshots under `docs/evidence/phase-8b/8b3-*.png`) | Pending | Pending | Ready to Commit |
-| 8B.4 | Deferred | | | | |
-| 8B.5 | Deferred | | | | |
-| 8B.6 | Deferred | | | | |
+| 8B.3 | Complete | Passed (`15` files / `71/71` `@commerceos/storefront` Vitest tests; `93/93` workspace Vitest tests across `6` projects; `pnpm openapi:check`, `pnpm peers check`, `pnpm typecheck`, `pnpm lint`, `pnpm build` `6/6`, `pnpm audit --audit-level=high`; live Spring Boot `V061` + `next start` + Playwright `LIVE_8B3_ACCEPTANCE_OK` with true HTTP `404` on cross-tenant/missing/invalid slugs & tampered cursors, concurrent multi-tenant burst, outage recovery, authenticated navigation, `0px` overflow at `320px`/`360px`/`1440px`, `0` CSP violations, and `7` visually inspected screenshots under `docs/evidence/phase-8b/8b3-*.png`) | Pushed (`b036746`) | Passed (`5/5` CI `50316158669`) | Closed |
+| 8B.4 | Complete | Passed (`17` files / `78/78` `@commerceos/storefront` Vitest tests; `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build`; live Spring Boot `V061` + Playwright `LIVE_8B4_ACCEPTANCE_OK` verifying `/pages/[slug]` SSR, `parse5@8.1.1` HTML/Markdown sanitization with XSS/DOM-clobbering inert in Chromium, configured vs missing seller/grievance disclosures, footer-to-policy nav, HTTP `404` on invalid/missing/reserved/cross-tenant slugs, `0` CSP violations, `0px` overflow at `360px`/`1440px`, and `5` inspected screenshots under `docs/evidence/phase-8b/8b4-*.png`) | Pending | Pending | Ready to Commit |
+| 8B.5 | Pending | | | | |
+| 8B.6 | Pending | | | | |
 
 ## 8B.1 — Storefront Content Infrastructure
 
@@ -74,4 +74,20 @@
 | Database & Backups Integrity | PostgreSQL verified read-only at `61` migrations (`061` / `V061`) and `80` `FORCE RLS` tables; backups `commerceos-pre-7d6-v055-20261216.sql` (`1001642` B) and `commerceos-pre-7e6-v059-20261217.sql` (`537525` B) preserved untouched | Passed |
 | Deferred Boundaries Respected | `8B.4`–`8B.6` (policy pages, rich-text sanitization, full demo asset library), `8C` (filters/sorting/search), `8D` (PDP), `8E` (cart/checkout), `8F` (account), `8G` (WCAG/perf closure) remain unimplemented | Deferred |
 
-- **Next Action:** Run final formatting check, commit and push `8B.3`, verify remote CI (`5/5`), and stop prior to `8B.4`.
+- **Commit & CI:** Committed `8B.3` (`b036746`), verified `5/5` remote GitHub Actions jobs (`50316158669`).
+- **Next.js `htmlLimitedBots: /.*/` Performance Note (Deferred to Phase `8G`):** Blocking streaming metadata for all User-Agents ensures `generateMetadata()` + `notFound()` reliably returns true HTTP `404` (rather than soft-`200` shells) on dynamic `/collections/[slug]` and `/pages/[slug]` routes, at the cost of waiting for `generateMetadata()` completion before flushing HTML `<head>` bytes; revisit selective route pre-validation vs streaming HTML TTFP tuning during Phase `8G`.
+
+## 8B.4 — Policy Pages, Secure Rich-Text Rendering & Seller Disclosures
+
+- **Dynamic Route & Presentation Layer (`src/app/pages/[slug]/page.tsx`, `src/lib/storefront/pages.ts`, `page-presentation.ts`):**
+  - SSR-renders published merchant pages (`export const dynamic = "force-dynamic"`, `cache: "no-store"`) over HMAC-signed `fetchStorefrontContentPage`, returning true HTTP `404` (`notFound()`) for reserved `home` slugs, malformed slugs, missing/unpublished pages, unknown storefronts, or cross-tenant slugs, and `StorefrontServiceErrorView` on backend outages.
+  - Updated `buildStorefrontFooterData` / `formatPageSlugLabel` in `storefront-navigation.ts` for friendly policy page labels (`Privacy Policy`, `Terms & Conditions`, `Shipping & Delivery`, `Returns & Refunds`, `Cancellation Policy`, `Seller Information`, `Grievance Redressal`) while respecting `footer.showPolicyLinks === false` and omitting unconfigured legal links.
+- **WHATWG `parse5@8.1.1` Rich-Text Sanitizer & Pure React Renderer (`src/lib/storefront/rich-text.ts`, `src/components/content/RichTextRenderer.tsx`):**
+  - Uses WHATWG HTML5 spec-compliant `parse5@8.1.1` (`parseFragment`) plus structured Markdown-lite block parsing (`#`/`##` headings, `-`/`*`/`1.` lists, `[text](href)`, `**bold**`) into frozen AST nodes rendered purely via React components (zero `dangerouslySetInnerHTML`, zero regex HTML sanitizer).
+  - Completely drops foreign/executable/interactive subtrees (`script`, `style`, `svg`, `math`, `iframe`, `object`, `embed`, `template`, `form`, `input`, etc.), strips `id`/`name`/`style`/`class`/`on*` attributes against DOM clobbering and inline XSS, downgrades `<h1>` to `<h2>` for WCAG hierarchy, validates relative storefront/BFF media/mailto/tel/`https:` links strictly (`rel="noopener noreferrer"` + sr-only new-tab hint), and wraps tables cleanly for zero mobile overflow.
+- **Truthful Disclosures (`SellerDisclosure.tsx`, `GrievanceInformation.tsx`, `PolicyPageView.tsx`):**
+  - Displays configured `displayName`, `legalName`, `supportEmail`, `supportPhone`, `grievanceOfficerName`, and `grievanceOfficerContact` from `StorefrontConfigResponse.merchant` without fabricating addresses, GSTINs, or officer details when omitted. Does not close open `R-05` India CA/GST/DPDP statutory reviews.
+- **Verification & Visual Evidence (`docs/evidence/phase-8b/8b4-*.png`):**
+  - Passed `17` files / `78/78` `@commerceos/storefront` Vitest tests (`policy-pages.test.tsx` `6/6`, `policy-pages-server.test.ts` `1/1`), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm --filter @commerceos/storefront build`.
+  - Live `verify-8b4-live.mjs` (`LIVE_8B4_ACCEPTANCE_OK`) verified real DB `/pages/about`, cross-tenant/missing/reserved/invalid `404`s, footer-to-policy nav with `Asha QA` SSR continuity, `window.__xssExecuted !== true` & DOM inertness in Chromium, `0` CSP violations, `0px` overflow (`360px`/`1440px`), and 5 inspected screenshots (`8b4-kitroom-policy-desktop.png`, `8b4-kitroom-policy-mobile-360.png`, `8b4-loomcraft-policy-desktop.png`, `8b4-seller-disclosures.png`, `8b4-missing-policy.png`).
+- **Next Action:** Commit, push, and verify remote CI (`5/5`) for `8B.4`, then execute `8B.5` (persisted demo merchant content, real media pipeline & visual polish).

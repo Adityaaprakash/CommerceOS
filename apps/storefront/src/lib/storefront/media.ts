@@ -9,6 +9,26 @@ export function isValidMediaId(raw: unknown): raw is string {
   return typeof raw === "string" && UUID_RE.test(raw.trim());
 }
 
+/**
+ * Extracts a strictly validated tenant-scoped BFF media path (`/api/v1/storefront/media/{uuid}`)
+ * from raw HTML/markdown attributes, rejecting external URLs, data URIs, and traversal paths.
+ */
+export function extractSafeBffMediaPath(rawUrl: unknown): string | null {
+  if (typeof rawUrl !== "string") {
+    return null;
+  }
+  const trimmed = rawUrl.trim();
+  const prefix = "/api/v1/storefront/media/";
+  if (!trimmed.toLowerCase().startsWith(prefix)) {
+    return null;
+  }
+  const mediaId = trimmed.slice(prefix.length);
+  if (!isValidMediaId(mediaId)) {
+    return null;
+  }
+  return `${prefix}${mediaId.trim().toLowerCase()}`;
+}
+
 function normalizePositiveDimension(raw: unknown): number | null {
   if (typeof raw !== "number" || !Number.isInteger(raw)) {
     return null;
