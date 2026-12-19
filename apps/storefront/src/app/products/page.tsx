@@ -1,0 +1,144 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
+import { ProductsCatalogView } from "../../components/catalog/ProductsCatalogView";
+import { PublishedStorefrontShell } from "../../components/PublishedStorefrontShell";
+import { StorefrontServiceErrorView } from "../../components/StorefrontServiceErrorView";
+import { loadServerStorefrontEnv } from "../../lib/config/env.server";
+import { resolveStorefrontBrandName } from "../../lib/navigation/storefront-navigation";
+import { resolvePageStyleDelivery } from "../../lib/security/csp";
+import { resolveRequestScheme } from "../../lib/security/csrf";
+import { fetchCatalogProducts } from "../../lib/storefront/catalog-products";
+import { parseCatalogSearchParams } from "../../lib/storefront/catalog-url";
+import { resolveStorefrontBootstrap } from "../../lib/tenant/bootstrap";
+import { resolveSsrShopperSession } from "../../lib/tenant/session-resolver";
+
+export const dynamic = "force-dynamic";
+
+export interface ProductsPageProps {
+  readonly searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const requestHeaders = await headers();
+  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+
+  if (bootstrap.status === "UNAVAILABLE") {
+    notFound();
+  }
+
+  if (bootstrap.status === "PUBLISHED") {
+    const brand = resolveStorefrontBrandName(bootstrap.config);
+    const description =
+      bootstrap.config.theme?.settings?.footer?.tagline?.trim() ||
+      `Browse published products from ${brand}.`;
+    return {
+      title: `Catalog — ${brand}`,
+      description,
+      robots: {
+        index: false,
+        follow: false,
+      },
+    };
+  }
+
+  return {
+    title: "Catalog",
+    robots: {
+      index: false,
+      follow: false,
+    },
+  };
+}
+
+export default async function StorefrontProductsPage({ searchParams }: ProductsPageProps) {
+  const [resolvedSearchParams, requestHeaders] = await Promise.all([
+    searchParams ? searchParams : Promise.resolve({}),
+    headers(),
+  ]);
+
+  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+
+  if (bootstrap.status === "UNAVAILABLE") {
+    notFound();
+  }
+  if (bootstrap.status === "UPSTREAM_ERROR") {
+    return <StorefrontServiceErrorView />;
+  }
+
+  const parsedUrl = parseCatalogSearchParams(resolvedSearchParams);
+  const env = loadServerStorefrontEnv();
+  const defaultScheme = env.nodeEnv === "production" && !bootstrap.port ? "https" : "http";
+  const scheme = resolveRequestScheme(
+    `${defaultScheme}://${bootstrap.host}`,
+    requestHeaders,
+    env.trustForwardedHost,
+  );
+
+  const [session, productsResult] = await Promise.all([
+    resolveSsrShopperSession({
+      headers: requestHeaders,
+      resolvedHost: bootstrap.host,
+      resolvedPort: bootstrap.port,
+      scheme,
+      env,
+    }),
+    fetchCatalogProducts({ headers: requestHeaders, env }, parsedUrl.state),
+  ]);
+
+  if (productsResult.status === "UNAVAILABLE") {
+    notFound();
+  }
+  if (productsResult.status === "ERROR") {
+    return <StorefrontServiceErrorView />;
+  }
+
+  const { cspNonce, themeStylesheetHref } = resolvePageStyleDelivery(requestHeaders);
+  const brandName = resolveStorefrontBrandName(bootstrap.config);
+  const tagline = bootstrap.config.theme?.settings?.footer?.tagline?.trim() || null;
+
+  return (
+    <PublishedStorefrontShell
+      config={bootstrap.config}
+      resolvedHost={bootstrap.host}
+      session={session}
+      cspNonce={cspNonce}
+      themeStylesheetHref={themeStylesheetHref}
+    >
+      {productsResult.status === "OK" ? (
+        <ProductsCatalogView
+          brandName={brandName}
+          tagline={tagline}
+          state={parsedUrl.state}
+          products={productsResult.products}
+          status="OK"
+          invalidParams={parsedUrl.invalidParams}
+          hasMore={productsResult.hasMore}
+          nextCursor={productsResult.nextCursor}
+        />
+      ) : productsResult.status === "RATE_LIMITED" ? (
+        <ProductsCatalogView
+          brandName={brandName}
+          tagline={tagline}
+          state={parsedUrl.state}
+          products={[]}
+          status="RATE_LIMITED"
+          errorMessage={productsResult.message}
+          retryAfterSeconds={productsResult.retryAfterSeconds}
+          invalidParams={parsedUrl.invalidParams}
+        />
+      ) : (
+        <ProductsCatalogView
+          brandName={brandName}
+          tagline={tagline}
+          state={parsedUrl.state}
+          products={[]}
+          status="INVALID_QUERY"
+          errorReason={productsResult.reason}
+          errorMessage={productsResult.message}
+          invalidParams={parsedUrl.invalidParams}
+        />
+      )}
+    </PublishedStorefrontShell>
+  );
+}

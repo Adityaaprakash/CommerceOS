@@ -1,14 +1,14 @@
 # Phase 8C Report — Catalog, Search & URL Filters (`8C.1`–`8C.3`)
 
-- **Current Status:** Phase **8C.1 Complete Locally (Ready for Commit & CI Gate)**; `8C.2`–`8C.3` Next; `8C.4`–`8C.6` Deferred.
+- **Current Status:** Phase **8C.1 CI-Verified (`0184a3f`, `50474967698` `5/5`) & 8C.2 Complete Locally (Ready to Commit/Push)**; `8C.3` Next; `8C.4`–`8C.6` Deferred.
 - **Scope Boundary:** Checkpoints `8C.1`–`8C.3` deliver the typed catalog discovery infrastructure, `/products` server-rendered catalog route with cursor pagination, and backend-supported faceted filters/sorting/mobile drawer. Global header search/autocomplete (`8C.4`), final UX refinement (`8C.5`), and full Phase `8C` closure (`8C.6`) remain deferred.
 
 ## 1. Checkpoint Progress Matrix (`8C.1`–`8C.6`)
 
 | Checkpoint | Implementation | Tests & Verification | Git Commit | Remote CI Run | Status |
 |---|---|---|---|---|---|
-| 8C.1 | Complete | Passed (`19` files / `89/89` `@commerceos/storefront` Vitest tests including `catalog-url-state.test.ts` `7/7` & MSW `catalog-products-server.test.ts` `3/3`; `typecheck`, `eslint`, `prettier --check .`, `next build`, and live Spring Boot `LIVE_8C1_BACKEND_CONTRACT_OK`) | Pending | Pending | Ready to Commit |
-| 8C.2 | Pending | | | | |
+| 8C.1 | Complete | Passed (`19` files / `89/89` `@commerceos/storefront` Vitest tests including `catalog-url-state.test.ts` `7/7` & MSW `catalog-products-server.test.ts` `3/3`; `typecheck`, `eslint`, `prettier --check .`, `next build`, and live Spring Boot `LIVE_8C1_BACKEND_CONTRACT_OK`) | `0184a3f` | `50474967698` (`5/5` Passed) | Closed |
+| 8C.2 | Complete | Passed (`20` files / `92/92` `@commerceos/storefront` Vitest tests including `products-catalog-route.test.tsx` `3/3`; `typecheck`, `eslint`, `prettier --check .`, `next build` `/products`, and zero-overlay live `LIVE_8C2_ACCEPTANCE_OK` verifying 3-page keyset cursor pagination, browser history/reload, `Asha QA` SSR continuity, `404` unknown host, tampered-cursor recovery, `503` outage view, `0` CSP violations, `0px` overflow at `320px`..`1440px`, and `6` inspected screenshots `docs/evidence/phase-8c/8c2-*.png`) | Pending | Pending | Ready to Commit |
 | 8C.3 | Pending | | | | |
 | 8C.4 | Deferred | | | | |
 | 8C.5 | Deferred | | | | |
@@ -40,3 +40,16 @@
   - `apps/storefront` Vitest: `19` files / `89/89` passed (`catalog-url-state.test.ts` `7/7`, `catalog-products-server.test.ts` `3/3` MSW signed integration).
   - Live Spring Boot contract verification (`verify-8c1-backend-live.mjs`, `LIVE_8C1_BACKEND_CONTRACT_OK`): verified `PRICE_ASC` / `PRICE_DESC` ordering (`5` Kitroom, `4` Loomcraft, draft jersey excluded), `minPrice`/`maxPrice` paise bounds (`150000`–`300000` matched `2` products), 2-page keyset cursor continuation, HTTP `400` on cross-tenant and sort-mismatch cursor replay, HTTP `422` on `inStock=true` (`UNSUPPORTED_FILTER`) and `sort=RELEVANCE` without `q` (`SORT_REQUIRES_QUERY`).
 - **Remaining Scope:** `8C.2` (`/products` route + cursor pagination UI), `8C.3` (filter sidebar, mobile filter drawer, sort select, active chips, empty-results recovery), and deferred `8C.4`–`8C.6`.
+
+## 4. Checkpoint 8C.2 — Responsive `/products` Listing & Cursor Pagination
+
+- **Dynamic SSR Route (`apps/storefront/src/app/products/page.tsx`):** `export const dynamic = "force-dynamic"`, `cache: "no-store"`, HMAC-signed `resolveStorefrontBootstrap` + `fetchCatalogProducts` + `resolveSsrShopperSession` via `Promise.all`, same-origin `/storefront-theme.css` (`resolvePageStyleDelivery`), safe merchant metadata (`noindex, nofollow`), true HTTP `404` for unknown/unpublished stores, and `StorefrontServiceErrorView` for backend outages.
+- **Catalog Listing View (`apps/storefront/src/components/catalog/ProductsCatalogView.tsx`):**
+  - Reuses `ProductGrid` (`2` cols at `320px`/`360px`/`390px`, `3` at `768px`, `4` at `1024px`/`1440px`), `ProductCard`, `MediaFrame` (`4/5`), and minor-unit INR `PriceDisplay` without duplicating card components or adding 8D/8E quick-add/wishlist controls.
+  - Explicitly differentiates empty merchant catalogs (`No published products yet`), filtered empty results (`No matching products`), tampered/expired cursors (`Catalog page link expired or invalid` + filter-preserving `Return to first page`), rate-limited (`429`), and adjusted invalid URL param notices.
+  - URL-driven forward keyset cursor pagination (`Load more products` preserving filters/sorts + `First page` recovery + end-of-results marker; zero fabricated page numbers or product totals). Note: backend keyset pagination reflects live catalog updates across cursor hops cleanly by design without snapshot locks.
+- **Navigation Integration:** Existing homepage `Browse catalog` CTA (`FeaturedProductsSection.tsx`), category fallback links, `CollectionsIndexView.tsx` (`Browse all products`), and `StorefrontFooter.tsx` (`Catalog -> /products`) connect directly to `/products`.
+- **Verification & Visual Evidence (`docs/evidence/phase-8c/8c2-*.png`):**
+  - `@commerceos/storefront`: `20` files / `92/92` Vitest tests (`products-catalog-route.test.tsx` `3/3`), `typecheck`, `eslint`, `prettier --check .`, and `next build` (`/products` dynamic route compiled) passed.
+  - Live Spring Boot + MinIO + `next start` + Playwright Chromium (`LIVE_8C2_ACCEPTANCE_OK`): verified 3-page keyset cursor pagination (`?limit=2` across 5 Kitroom products), browser back & reload `Asha QA` continuity, draft product exclusion, Loomcraft 4-item isolation, unknown-host HTTP `404`, tampered-cursor recovery, closed-port `503` outage handling, `0` CSP violations, `0px` overflow across `[320, 360, 390, 768, 1024, 1440]`, and visually inspected all 6 screenshots (`8c2-kitroom-catalog-desktop-1440.png`, `8c2-kitroom-catalog-mobile-360.png`, `8c2-kitroom-catalog-mobile-320.png`, `8c2-loomcraft-catalog-desktop.png`, `8c2-catalog-pagination.png`, `8c2-empty-catalog.png`).
+- **Next Action:** Commit, push, and verify remote CI (`5/5`) for `8C.2`, then execute `8C.3` (filter sidebar, mobile filter drawer, dynamic attributes, price filter, sort control, active chips, and collection filter integration).

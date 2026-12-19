@@ -9,7 +9,11 @@ export interface StorefrontFooterProps {
 export function StorefrontFooter({ data }: StorefrontFooterProps) {
   const publishedHrefs = new Set(data.publishedPages.map((page) => page.href));
   const uniqueBrowseLinks = data.navigationLinks.filter((item) => !publishedHrefs.has(item.href));
-  const browseLinks = uniqueBrowseLinks.length > 0 ? uniqueBrowseLinks : data.navigationLinks;
+  const baseBrowseLinks = uniqueBrowseLinks.length > 0 ? uniqueBrowseLinks : data.navigationLinks;
+  const browseLinks =
+    baseBrowseLinks.length > 0 && !baseBrowseLinks.some((item) => item.href === "/products")
+      ? [...baseBrowseLinks, { label: "Catalog", href: "/products" }]
+      : baseBrowseLinks;
   const hasNavLinks = browseLinks.length > 0;
   const hasPages = data.publishedPages.length > 0;
   const hasSupport = Boolean(

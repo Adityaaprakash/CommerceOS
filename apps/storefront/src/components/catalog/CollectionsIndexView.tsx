@@ -8,6 +8,7 @@ import {
   Section,
   Stack,
   Text,
+  TextLink,
 } from "@commerceos/ui";
 import type { StorefrontCollectionCardModel } from "../../lib/storefront/content-types";
 import { CollectionGrid } from "./CollectionGrid";
@@ -35,23 +36,30 @@ export function CollectionsIndexView({
         <Stack gap="lg">
           <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Collections" }]} />
 
-          <Stack gap="sm" className="max-w-2xl border-b border-border pb-6">
-            <Text variant="caption" className="break-words text-accent-ink">
-              {brandName}
-            </Text>
-            <Heading as="h1" variant="page" className="break-words">
-              Collections
-            </Heading>
-            {tagline ? (
-              <Text variant="muted" className="max-w-prose">
-                {tagline}
+          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
+            <Stack gap="sm" className="max-w-2xl">
+              <Text variant="caption" className="break-words text-accent-ink">
+                {brandName}
               </Text>
-            ) : (
-              <Text variant="muted" className="max-w-prose">
-                Browse curated collections currently published by this merchant.
-              </Text>
-            )}
-          </Stack>
+              <Heading as="h1" variant="page" className="break-words">
+                Collections
+              </Heading>
+              {tagline ? (
+                <Text variant="muted" className="max-w-prose">
+                  {tagline}
+                </Text>
+              ) : (
+                <Text variant="muted" className="max-w-prose">
+                  Browse curated collections currently published by this merchant.
+                </Text>
+              )}
+            </Stack>
+            <TextLink asChild variant="subtle" className="text-sm font-medium">
+              <Link href="/products" prefetch={false}>
+                Browse all products
+              </Link>
+            </TextLink>
+          </div>
 
           <CollectionGrid
             collections={collections}

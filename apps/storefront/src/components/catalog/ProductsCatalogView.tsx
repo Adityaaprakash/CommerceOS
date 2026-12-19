@@ -1,0 +1,200 @@
+import Link from "next/link";
+import {
+  Alert,
+  Breadcrumb,
+  Button,
+  Container,
+  EmptyState,
+  ErrorState,
+  Heading,
+  Inline,
+  Section,
+  Stack,
+  Text,
+} from "@commerceos/ui";
+import {
+  applyCatalogFilterPatch,
+  clearAllCatalogFilters,
+  withCatalogCursor,
+} from "../../lib/storefront/catalog-filters";
+import type {
+  CatalogDiscoveryState,
+  CatalogInvalidParamNotice,
+} from "../../lib/storefront/catalog-state";
+import { buildCatalogHref } from "../../lib/storefront/catalog-url";
+import type { StorefrontProductCardModel } from "../../lib/storefront/content-types";
+import { ProductGrid } from "./ProductGrid";
+
+export interface ProductsCatalogViewProps {
+  readonly brandName: string;
+  readonly tagline?: string | null;
+  readonly state: CatalogDiscoveryState;
+  readonly products: readonly StorefrontProductCardModel[];
+  readonly status: "OK" | "INVALID_QUERY" | "RATE_LIMITED";
+  readonly errorReason?: "INVALID_CURSOR" | "INVALID_FILTERS";
+  readonly errorMessage?: string;
+  readonly retryAfterSeconds?: number;
+  readonly invalidParams?: readonly CatalogInvalidParamNotice[];
+  readonly hasMore?: boolean;
+  readonly nextCursor?: string | null;
+}
+
+function hasActiveCriteria(state: CatalogDiscoveryState): boolean {
+  return Boolean(
+    state.q ||
+    state.category ||
+    state.collection ||
+    state.attrs.length > 0 ||
+    state.minPricePaise !== null ||
+    state.maxPricePaise !== null,
+  );
+}
+
+export function ProductsCatalogView({
+  brandName,
+  tagline,
+  state,
+  products,
+  status,
+  errorReason,
+  errorMessage,
+  retryAfterSeconds,
+  invalidParams = [],
+  hasMore = false,
+  nextCursor = null,
+}: ProductsCatalogViewProps) {
+  const firstPageHref = buildCatalogHref("/products", applyCatalogFilterPatch(state, {}));
+  const clearedHref = buildCatalogHref("/products", clearAllCatalogFilters(state));
+  const hasActiveCursor = Boolean(state.cursor);
+  const filtered = hasActiveCriteria(state);
+
+  return (
+    <Section spacing="md" data-slot="products-catalog-view">
+      <Container>
+        <Stack gap="lg">
+          <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Products" }]} />
+
+          <Stack gap="sm" className="max-w-2xl border-b border-border pb-6">
+            <Text variant="caption" className="break-words text-accent-ink">
+              {brandName}
+            </Text>
+            <Heading as="h1" variant="page" className="break-words">
+              Catalog
+            </Heading>
+            <Text variant="muted" className="max-w-prose">
+              {tagline || "Browse published products currently available from this merchant."}
+            </Text>
+          </Stack>
+
+          {invalidParams.length > 0 ? (
+            <Alert tone="warning" title="Some catalog URL parameters were adjusted">
+              {invalidParams[0]?.message ??
+                "Unsupported or invalid parameters were ignored to preserve safe catalog results."}
+            </Alert>
+          ) : null}
+
+          {status === "RATE_LIMITED" ? (
+            <ErrorState
+              title="Too many catalog requests"
+              description={
+                retryAfterSeconds !== undefined
+                  ? `Please wait about ${retryAfterSeconds} seconds before loading another catalog view.`
+                  : (errorMessage ?? "Please wait a moment and try loading this page again.")
+              }
+              action={
+                <Button asChild variant="outline">
+                  <Link href={firstPageHref} prefetch={false}>
+                    Try again
+                  </Link>
+                </Button>
+              }
+            />
+          ) : status === "INVALID_QUERY" ? (
+            <EmptyState
+              title={
+                errorReason === "INVALID_CURSOR"
+                  ? "Catalog page link expired or invalid"
+                  : "Invalid catalog filters"
+              }
+              description={
+                errorMessage ??
+                (errorReason === "INVALID_CURSOR"
+                  ? "This pagination token no longer matches the current catalog criteria."
+                  : "One or more filter criteria are not supported for this storefront.")
+              }
+              action={
+                <Inline gap="sm">
+                  <Button asChild variant="primary">
+                    <Link
+                      href={errorReason === "INVALID_CURSOR" ? firstPageHref : clearedHref}
+                      prefetch={false}
+                    >
+                      {errorReason === "INVALID_CURSOR" ? "Return to first page" : "Reset filters"}
+                    </Link>
+                  </Button>
+                </Inline>
+              }
+            />
+          ) : products.length === 0 ? (
+            <ProductGrid
+              products={[]}
+              emptyTitle={filtered ? "No matching products" : "No published products yet"}
+              emptyDescription={
+                filtered
+                  ? "No published products matched the active catalog parameters."
+                  : "Published products from this merchant will appear here once active."
+              }
+              emptyActionLabel={filtered ? "View full catalog" : "Browse collections"}
+              emptyActionHref={filtered ? clearedHref : "/collections"}
+            />
+          ) : (
+            <>
+              <ProductGrid products={products} prioritizeFirstRow />
+
+              {hasActiveCursor || (hasMore && nextCursor) ? (
+                <Inline
+                  gap="sm"
+                  justify="between"
+                  align="center"
+                  className="border-t border-border pt-6"
+                  data-slot="catalog-pagination"
+                >
+                  <div>
+                    {hasActiveCursor ? (
+                      <Button asChild variant="outline">
+                        <Link href={firstPageHref} prefetch={false}>
+                          First page
+                        </Link>
+                      </Button>
+                    ) : null}
+                  </div>
+
+                  <Text variant="subtle">
+                    {hasMore
+                      ? "More products available"
+                      : hasActiveCursor
+                        ? "End of catalog results"
+                        : null}
+                  </Text>
+
+                  <div>
+                    {hasMore && nextCursor ? (
+                      <Button asChild variant="outline">
+                        <Link
+                          href={buildCatalogHref("/products", withCatalogCursor(state, nextCursor))}
+                          prefetch={false}
+                        >
+                          Load more products
+                        </Link>
+                      </Button>
+                    ) : null}
+                  </div>
+                </Inline>
+              ) : null}
+            </>
+          )}
+        </Stack>
+      </Container>
+    </Section>
+  );
+}
