@@ -95,7 +95,7 @@ export function CatalogDiscoveryShell({
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[260px_minmax(0,1fr)] lg:items-start">
         <aside
           aria-label="Catalog filters"
-          className="hidden rounded-[4px] border border-border bg-surface p-5 lg:block"
+          className="hidden rounded-[4px] border border-border bg-surface p-5 lg:sticky lg:top-20 lg:block"
           data-slot="catalog-desktop-sidebar"
         >
           <CatalogFilterPanel
@@ -110,7 +110,7 @@ export function CatalogDiscoveryShell({
 
         <div
           aria-busy={isPending}
-          className={isPending ? "min-w-0 opacity-70 transition-opacity" : "min-w-0"}
+          className={isPending ? "min-w-0 opacity-70 motion-safe:transition-opacity" : "min-w-0"}
           data-slot="catalog-results-region"
         >
           {children}

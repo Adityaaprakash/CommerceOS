@@ -62,7 +62,7 @@ export function CatalogFilterPanel(props: CatalogFilterPanelProps) {
             onClick={() => onStateChange(clearAllCatalogFilters(state, { lockedCollectionSlug }))}
             className="text-xs font-medium text-ink underline underline-offset-4 hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50"
           >
-            Clear all
+            Reset
           </button>
         </div>
       ) : null}
