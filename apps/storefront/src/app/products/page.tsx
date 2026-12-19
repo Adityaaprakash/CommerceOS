@@ -8,8 +8,10 @@ import { loadServerStorefrontEnv } from "../../lib/config/env.server";
 import { resolveStorefrontBrandName } from "../../lib/navigation/storefront-navigation";
 import { resolvePageStyleDelivery } from "../../lib/security/csp";
 import { resolveRequestScheme } from "../../lib/security/csrf";
+import { buildCatalogFacetModel } from "../../lib/storefront/catalog-filters";
 import { fetchCatalogProducts } from "../../lib/storefront/catalog-products";
 import { parseCatalogSearchParams } from "../../lib/storefront/catalog-url";
+import { fetchPublishedCollections } from "../../lib/storefront/collections";
 import { resolveStorefrontBootstrap } from "../../lib/tenant/bootstrap";
 import { resolveSsrShopperSession } from "../../lib/tenant/session-resolver";
 
@@ -75,7 +77,7 @@ export default async function StorefrontProductsPage({ searchParams }: ProductsP
     env.trustForwardedHost,
   );
 
-  const [session, productsResult] = await Promise.all([
+  const [session, productsResult, collectionsResult] = await Promise.all([
     resolveSsrShopperSession({
       headers: requestHeaders,
       resolvedHost: bootstrap.host,
@@ -84,6 +86,7 @@ export default async function StorefrontProductsPage({ searchParams }: ProductsP
       env,
     }),
     fetchCatalogProducts({ headers: requestHeaders, env }, parsedUrl.state),
+    fetchPublishedCollections({ headers: requestHeaders, env }, { limit: 24 }),
   ]);
 
   if (productsResult.status === "UNAVAILABLE") {
@@ -93,6 +96,10 @@ export default async function StorefrontProductsPage({ searchParams }: ProductsP
     return <StorefrontServiceErrorView />;
   }
 
+  const facets = buildCatalogFacetModel(
+    bootstrap.config,
+    collectionsResult.status === "OK" ? collectionsResult.collections : [],
+  );
   const { cspNonce, themeStylesheetHref } = resolvePageStyleDelivery(requestHeaders);
   const brandName = resolveStorefrontBrandName(bootstrap.config);
   const tagline = bootstrap.config.theme?.settings?.footer?.tagline?.trim() || null;
@@ -110,6 +117,7 @@ export default async function StorefrontProductsPage({ searchParams }: ProductsP
           brandName={brandName}
           tagline={tagline}
           state={parsedUrl.state}
+          facets={facets}
           products={productsResult.products}
           status="OK"
           invalidParams={parsedUrl.invalidParams}
@@ -121,6 +129,7 @@ export default async function StorefrontProductsPage({ searchParams }: ProductsP
           brandName={brandName}
           tagline={tagline}
           state={parsedUrl.state}
+          facets={facets}
           products={[]}
           status="RATE_LIMITED"
           errorMessage={productsResult.message}
@@ -132,6 +141,7 @@ export default async function StorefrontProductsPage({ searchParams }: ProductsP
           brandName={brandName}
           tagline={tagline}
           state={parsedUrl.state}
+          facets={facets}
           products={[]}
           status="INVALID_QUERY"
           errorReason={productsResult.reason}

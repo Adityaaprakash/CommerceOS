@@ -1,6 +1,17 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ProductsCatalogView } from "../components/catalog/ProductsCatalogView";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    prefetch: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+  }),
+}));
 import { EMPTY_CATALOG_STATE } from "../lib/storefront/catalog-state";
 import { adaptProductCard } from "../lib/storefront/presentation";
 import {
@@ -91,7 +102,7 @@ describe("Phase 8C.2 ProductsCatalogView, pagination & empty/error states", () =
       />,
     );
     expect(screen.getByText("No matching products")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "View full catalog" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Clear all filters" })).toHaveAttribute(
       "href",
       "/products",
     );

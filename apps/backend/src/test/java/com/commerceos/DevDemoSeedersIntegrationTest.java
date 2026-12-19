@@ -8,10 +8,12 @@ import com.commerceos.catalog.domain.ProductPublicationReadiness.ReadinessEviden
 import com.commerceos.catalog.domain.ProductStatus;
 import com.commerceos.catalog.internal.media.SafeImageProcessor;
 import com.commerceos.catalog.internal.persistence.AddonJdbcRepository;
+import com.commerceos.catalog.internal.persistence.AttributeJdbcRepository;
 import com.commerceos.catalog.internal.persistence.CategoryJdbcRepository;
 import com.commerceos.catalog.internal.persistence.CollectionJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductImageJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductJdbcRepository;
+import com.commerceos.catalog.internal.persistence.ProductSearchRepository;
 import com.commerceos.catalog.internal.persistence.ProductVariantJdbcRepository;
 import com.commerceos.catalog.internal.persistence.SizeGuideJdbcRepository;
 import com.commerceos.catalog.internal.readiness.RealProductPublicationReadiness;
@@ -129,6 +131,12 @@ class DevDemoSeedersIntegrationTest {
     private AddonJdbcRepository addonRepository;
 
     @Autowired
+    private AttributeJdbcRepository attributeRepository;
+
+    @Autowired
+    private ProductSearchRepository productSearchRepository;
+
+    @Autowired
     private SafeImageProcessor safeImageProcessor;
 
     @Autowired
@@ -179,6 +187,8 @@ class DevDemoSeedersIntegrationTest {
                 variantRepository,
                 imageRepository,
                 addonRepository,
+                attributeRepository,
+                productSearchRepository,
                 safeImageProcessor,
                 storagePort,
                 prodEnv,
@@ -225,6 +235,8 @@ class DevDemoSeedersIntegrationTest {
                 variantRepository,
                 imageRepository,
                 addonRepository,
+                attributeRepository,
+                productSearchRepository,
                 safeImageProcessor,
                 storagePort,
                 localEnv,
@@ -255,6 +267,9 @@ class DevDemoSeedersIntegrationTest {
             assertThat(collectionRepository.listPublishedKeyset(kitroomId, null, null, 20))
                     .extracting(c -> c.slug())
                     .containsExactlyInAnyOrder("field-essentials", "sideline-seasonal-archive");
+            assertThat(attributeRepository.findFilterableAttributesWithValues(kitroomId))
+                    .extracting(a -> a.code())
+                    .containsExactly("fit", "material");
             assertThat(storefrontRepository.listPublishedPageSlugsExcluding(kitroomId, "home"))
                     .containsExactlyInAnyOrder(
                             "about",
@@ -294,6 +309,9 @@ class DevDemoSeedersIntegrationTest {
                     .containsExactly("natural-canvas");
             assertThat(collectionRepository.findPublishedBySlug(loomcraftId, "field-essentials"))
                     .isEmpty();
+            assertThat(attributeRepository.findFilterableAttributesWithValues(loomcraftId))
+                    .extracting(a -> a.code())
+                    .containsExactly("craft", "finish");
             for (var p : productRepository.listKeyset(loomcraftId, ProductStatus.PUBLISHED, null, null, 20)) {
                 ReadinessEvidence readiness = publicationReadiness.evaluate(loomcraftId, p.id());
                 assertThat(readiness.hasActiveVariant()).isTrue();

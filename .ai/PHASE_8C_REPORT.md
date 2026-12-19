@@ -1,18 +1,18 @@
 # Phase 8C Report — Catalog, Search & URL Filters (`8C.1`–`8C.3`)
 
-- **Current Status:** Phase **8C.1 CI-Verified (`0184a3f`, `50474967698` `5/5`) & 8C.2 Complete Locally (Ready to Commit/Push)**; `8C.3` Next; `8C.4`–`8C.6` Deferred.
-- **Scope Boundary:** Checkpoints `8C.1`–`8C.3` deliver the typed catalog discovery infrastructure, `/products` server-rendered catalog route with cursor pagination, and backend-supported faceted filters/sorting/mobile drawer. Global header search/autocomplete (`8C.4`), final UX refinement (`8C.5`), and full Phase `8C` closure (`8C.6`) remain deferred.
+- **Current Status:** Phase **8C.1–8C.3 Complete (`8C.1` `0184a3f` / `50474967698` `5/5`; `8C.2` `25f67af` / `50479034437` `5/5`; `8C.3` Complete Locally — Ready to Commit/Push)**; whole Phase `8C` remains open with **`8C.4`–`8C.6` Deferred**.
+- **Scope Boundary:** Checkpoints `8C.1`–`8C.3` deliver the typed catalog discovery infrastructure, `/products` server-rendered catalog route with cursor pagination, and backend-supported faceted filters/sorting/mobile drawer (plus `/collections/[slug]` collection-locked filtering/sorting). Global header search/autocomplete (`8C.4`), full discovery UX refinement (`8C.5`), and final Phase `8C` closure (`8C.6`) remain deferred.
 
 ## 1. Checkpoint Progress Matrix (`8C.1`–`8C.6`)
 
 | Checkpoint | Implementation | Tests & Verification | Git Commit | Remote CI Run | Status |
 |---|---|---|---|---|---|
 | 8C.1 | Complete | Passed (`19` files / `89/89` `@commerceos/storefront` Vitest tests including `catalog-url-state.test.ts` `7/7` & MSW `catalog-products-server.test.ts` `3/3`; `typecheck`, `eslint`, `prettier --check .`, `next build`, and live Spring Boot `LIVE_8C1_BACKEND_CONTRACT_OK`) | `0184a3f` | `50474967698` (`5/5` Passed) | Closed |
-| 8C.2 | Complete | Passed (`20` files / `92/92` `@commerceos/storefront` Vitest tests including `products-catalog-route.test.tsx` `3/3`; `typecheck`, `eslint`, `prettier --check .`, `next build` `/products`, and zero-overlay live `LIVE_8C2_ACCEPTANCE_OK` verifying 3-page keyset cursor pagination, browser history/reload, `Asha QA` SSR continuity, `404` unknown host, tampered-cursor recovery, `503` outage view, `0` CSP violations, `0px` overflow at `320px`..`1440px`, and `6` inspected screenshots `docs/evidence/phase-8c/8c2-*.png`) | Pending | Pending | Ready to Commit |
-| 8C.3 | Pending | | | | |
-| 8C.4 | Deferred | | | | |
-| 8C.5 | Deferred | | | | |
-| 8C.6 | Deferred | | | | |
+| 8C.2 | Complete | Passed (`20` files / `92/92` `@commerceos/storefront` Vitest tests including `products-catalog-route.test.tsx` `3/3`; `typecheck`, `eslint`, `prettier --check .`, `next build` `/products`, and zero-overlay live `LIVE_8C2_ACCEPTANCE_OK` across `6` inspected screenshots `docs/evidence/phase-8c/8c2-*.png`) | `25f67af` | `50479034437` (`5/5` Passed) | Closed |
+| 8C.3 | Complete | Passed (`26` workspace files / `121/121` Vitest tests including `99/99` `@commerceos/storefront` across `21` files & `catalog-filters-ui.test.tsx` `7/7`; `DevDemoSeedersIntegrationTest` & `CatalogAndStorefrontSearchIntegrationTest` `4/4`, `OpenApiContractSyncTest` `1/1`, Spotless `876` Java/`7` format, Checkstyle `0`, `pnpm openapi:check`, `pnpm format:check`, `pnpm typecheck` `6/6`, `pnpm lint`, `pnpm build` `6/6`, `pnpm audit --audit-level=high` exit `0`, live Spring Boot + MinIO + Chromium `LIVE_8C3_ACCEPTANCE_OK` across Golden Journeys `A–P` & `8` inspected `8c3-*.png` screenshots) | Pending | Pending | Ready to Commit |
+| 8C.4 | Deferred | Deferred to `8C.4` | — | — | Deferred |
+| 8C.5 | Deferred | Deferred to `8C.5` | — | — | Deferred |
+| 8C.6 | Deferred | Deferred to `8C.6` | — | — | Deferred |
 
 ## 2. Backend Catalog Contract Audit (`StorefrontController` / `PublicCatalogService` / `@commerceos/api-client`)
 
@@ -53,3 +53,47 @@
   - `@commerceos/storefront`: `20` files / `92/92` Vitest tests (`products-catalog-route.test.tsx` `3/3`), `typecheck`, `eslint`, `prettier --check .`, and `next build` (`/products` dynamic route compiled) passed.
   - Live Spring Boot + MinIO + `next start` + Playwright Chromium (`LIVE_8C2_ACCEPTANCE_OK`): verified 3-page keyset cursor pagination (`?limit=2` across 5 Kitroom products), browser back & reload `Asha QA` continuity, draft product exclusion, Loomcraft 4-item isolation, unknown-host HTTP `404`, tampered-cursor recovery, closed-port `503` outage handling, `0` CSP violations, `0px` overflow across `[320, 360, 390, 768, 1024, 1440]`, and visually inspected all 6 screenshots (`8c2-kitroom-catalog-desktop-1440.png`, `8c2-kitroom-catalog-mobile-360.png`, `8c2-kitroom-catalog-mobile-320.png`, `8c2-loomcraft-catalog-desktop.png`, `8c2-catalog-pagination.png`, `8c2-empty-catalog.png`).
 - **Next Action:** Commit, push, and verify remote CI (`5/5`) for `8C.2`, then execute `8C.3` (filter sidebar, mobile filter drawer, dynamic attributes, price filter, sort control, active chips, and collection filter integration).
+
+## 5. Checkpoint 8C.3 — Faceted Filters, Sorting & Mobile Discovery Controls
+
+- **Backend Demo Attribute Extension (`DevDemoCatalogSeeder`, local-only `@Profile("local & !prod & !worker")`, zero schema/migration changes):** Added idempotent domain-neutral descriptive filterable attributes (`fit` [`Regular`, `Athletic`, `Structured`] and `material` [`Technical Knit`, `Ripstop Woven`, `Merino Blend`] on `kitroom`; `craft` [`Hand Loomed`, `Stonewashed`, `Yarn Dyed`] and `finish` [`Raw Canvas`, `Slub Weave`, `Textured Linen`] on `loomcraft`), bound via `product_attribute_values` and `ProductSearchRepository.refreshProductSearchVector` without altering published product, collection, variant, or media counts, verified idempotent and production-profile excluded in `DevDemoSeedersIntegrationTest` (`4/4` with `CatalogAndStorefrontSearchIntegrationTest`).
+- **Interactive Discovery UI (`apps/storefront/src/components/catalog/`):**
+  - `CatalogDiscoveryShell.tsx`: Coordinates toolbar (`Filters [count]` mobile trigger, result summary, `CatalogSortControl`), `ActiveFilterChips`, responsive `260px` desktop filter sidebar (`hidden lg:block`), and React `useTransition()` pending feedback (`router.push(nextHref, { scroll: false })`) around server-rendered `ProductGrid` (`lg:grid-cols-3 xl:grid-cols-4`).
+  - `CatalogFilterPanel.tsx`: Shared accessible filter form supporting immediate desktop URL updates and isolated mobile draft mode (`RadioGroup` collections/categories, domain-neutral dynamic attribute `Checkbox` groups rendered directly from tenant `StorefrontConfigResponse.filterableAttributes`, and `CatalogPriceFilter` INR bounds). Explicitly omits availability checkboxes (`availabilitySupported: false`) and fabricated facet counts.
+  - `CatalogPriceFilter.tsx`: INR major-unit validation via `parseMajorInrToPaise` (supports `"0"`, decimals up to 2 places, empty optional bounds; inline `FieldError` rejecting negatives, invalid formats, and `min > max` without issuing network requests).
+  - `CatalogSortControl.tsx`: Renders `NEWEST`, `PRICE_ASC`, `PRICE_DESC`, and exposes `RELEVANCE` only when `state.q` is non-empty, resetting `cursor: null` on every sort change.
+  - `ActiveFilterChips.tsx`: Wraps removable filter chips (`Remove filter: ...`) preserving unrelated filters + `"Clear all"` control.
+  - `MobileFilterDrawer.tsx`: Reuses `@commerceos/ui` `Drawer` (focus trap, `Escape`, scroll lock, focus restoration) with isolated local draft state on open; `Cancel` / `Escape` / backdrop discard unapplied edits without URL mutation, and `Apply filters` validates INR price inputs before committing a single canonical URL and resetting pagination cursor.
+- **Route & Collection Integration (`apps/storefront/src/app/products/page.tsx`, `apps/storefront/src/app/collections/[slug]/page.tsx`, `CollectionDetailView.tsx`):**
+  - `/products` loads published collections alongside `fetchCatalogProducts` and `resolveStorefrontBootstrap` to populate collection, category, dynamic attribute, and price facets.
+  - `/collections/[slug]` preserves collection-locked URL parsing (`collection` immutable to `[slug]`, collection switcher omitted, `404` preserved for draft/missing collections even with filter/sort params), delegating filtered/sorted queries to `/api/v1/storefront/products?collection=[slug]` while keeping unfiltered `/collections/[slug]` on `/api/v1/storefront/collections/[slug]`.
+- **Visual & Live Verification (`LIVE_8C3_ACCEPTANCE_OK`, `docs/evidence/phase-8c/8c3-*.png`):**
+  - Captured and inspected all `8` screenshots: `8c3-kitroom-filters-desktop-1440.png`, `8c3-kitroom-active-filters.png`, `8c3-kitroom-sort-options.png`, `8c3-kitroom-mobile-filter-drawer-360.png`, `8c3-kitroom-filtered-mobile-results.png`, `8c3-loomcraft-dynamic-filters.png`, `8c3-empty-filtered-results.png`, `8c3-mobile-catalog-320.png`.
+  - Verified live Kitroom (`5` -> `fit:athletic` `2` -> `+1600..2500 INR` `1` product) and Loomcraft (`4` -> `craft:hand_loomed` `2` products, independent `#0F4C5C` radio tokens and `Craft`/`Finish` labels), `?limit=2` cursor pagination & cursor reset on sort/filter change, `PRICE_ASC` / `PRICE_DESC` DB ordering, empty filtered recovery, `/collections/field-essentials` collection lock, `Asha QA` SSR session continuity, shareable URL parity across clean `BrowserContext`, `0` CSP violations, `0` JS errors, and `0px` horizontal overflow across `[320, 360, 390, 768, 1024, 1440]`.
+
+## 6. Consolidated Workspace Verification Summary (`8C.3`)
+
+- **OpenAPI & Codegen Sync:** `pnpm openapi:check` passed (`OpenApiContractSyncTest` + `@hey-api/openapi-ts` clean).
+- **Formatting, Lint, Typecheck & Build:** `pnpm format:check`, `pnpm lint` (`eslint .`), `pnpm typecheck` (`6` of `7` workspace projects), `pnpm build` (`6` projects: `Next.js 16.4.6` + `Vite 8.4.0`), and `git diff --check` all exited `0`.
+- **Workspace Vitest (`26` files / `121/121` passed, `0` skipped):** `@commerceos/storefront` `21` files / `99` tests (including `catalog-filters-ui.test.tsx` `7/7`), `@commerceos/api-client` `7/7`, `@commerceos/validation` `7/7`, `@commerceos/ui` `5/5`, `@commerceos/merchant-dashboard` `2/2`, `@commerceos/platform-admin` `1/1`.
+- **Targeted Backend Checks:** `.\mvnw.cmd spotless:apply checkstyle:check test -Dtest=DevDemoSeedersIntegrationTest,CatalogAndStorefrontSearchIntegrationTest` passed (`4/4` tests, `0` Checkstyle violations, `876` Java + `7` format files clean, `commerceos-backend-0.1.0-SNAPSHOT.jar` packaged, CycloneDX BOM `184` components).
+- **Security Audit & Database Integrity:** `pnpm audit --audit-level=high` exited `0` (`1` low + `1` moderate pre-existing transitive advisories retained); persistent PostgreSQL verified at `61` migrations through `V061` and `80` `FORCE RLS` tables; backups `commerceos-pre-7d6-v055-20261216.sql` (`1,001,642` B) and `commerceos-pre-7e6-v059-20261217.sql` (`537,525` B) preserved untouched.
+
+## 7. Requirement-to-Evidence Matrix (`8C.1`–`8C.3`)
+
+| Requirement | Implementation & Proof |
+|---|---|
+| Typed discovery state & 3-boundary URL parsing | `catalog-{state,price,url,filters,products}.ts`; `catalog-url-state.test.ts` (`7/7`), `catalog-products-server.test.ts` (`3/3`) |
+| Responsive `/products` SSR catalog & keyset pagination | `apps/storefront/src/app/products/page.tsx`, `ProductsCatalogView.tsx`; `products-catalog-route.test.tsx` (`3/3`), `8c2-*.png` (`6` captures) |
+| Faceted sidebar, dynamic attributes & INR minor-unit filter | `CatalogFilterPanel.tsx`, `CatalogPriceFilter.tsx`, `DevDemoCatalogSeeder.java`; `catalog-filters-ui.test.tsx` (`7/7`), `LIVE_8C3_ACCEPTANCE_OK` |
+| Backend-supported sorting & `RELEVANCE` query guard | `CatalogSortControl.tsx` + `getAvailableSortOptions`; `catalog-filters-ui.test.tsx`, `PRICE_ASC`/`PRICE_DESC` verified live |
+| Mobile draft drawer (Cancel discard / Apply atomic URL) & focus trap | `MobileFilterDrawer.tsx` reusing `@commerceos/ui` `Drawer`; tested in Vitest & `360px` live Chromium (`8c3-kitroom-mobile-filter-drawer-360.png`) |
+| Removable active chips, clear-all & zero-match recovery | `ActiveFilterChips.tsx`, `ProductsCatalogView.tsx`; `8c3-kitroom-active-filters.png`, `8c3-empty-filtered-results.png` |
+| Collection-locked discovery on `/collections/[slug]` | `apps/storefront/src/app/collections/[slug]/page.tsx`, `CollectionDetailView.tsx`; `LIVE_8C3_ACCEPTANCE_OK` `/collections/field-essentials` |
+| Honest backend capability boundaries (no fake availability/counts) | Unsupported `availability` omitted (`availabilitySupported: false`); `RELEVANCE` gated on `q`; zero fabricated counts/total pages |
+| Security, strict CSP, session & multi-tenant isolation | HMAC-signed SSR fetches, `cache: "no-store"`, `Asha QA` continuity, `404` unknown host, `0` CSP violations across routes & transitions |
+
+## 8. Deferred Scope & Open Gates
+
+- **Deferred (`8C.4`–`8C.6` & Phases `8D+`):** Global header search input & debounced `/api/v1/storefront/search/suggestions` autocomplete (`8C.4`), search-state refinement (`8C.5`), final Phase `8C` closure (`8C.6`), PDP (`8D`), Cart/Checkout (`8E`), Account (`8F`), SEO/WCAG closure (`8G`).
+- **Open External & Statutory Gates:** `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, and CA/GST & DPDP statutory review remain open.

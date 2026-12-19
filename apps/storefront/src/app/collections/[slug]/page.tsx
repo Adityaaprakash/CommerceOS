@@ -8,6 +8,10 @@ import { loadServerStorefrontEnv } from "../../../lib/config/env.server";
 import { resolveStorefrontBrandName } from "../../../lib/navigation/storefront-navigation";
 import { resolvePageStyleDelivery } from "../../../lib/security/csp";
 import { resolveRequestScheme } from "../../../lib/security/csrf";
+import { buildCatalogFacetModel } from "../../../lib/storefront/catalog-filters";
+import { fetchCatalogProducts } from "../../../lib/storefront/catalog-products";
+import { DEFAULT_CATALOG_SORT } from "../../../lib/storefront/catalog-state";
+import { parseCatalogSearchParams } from "../../../lib/storefront/catalog-url";
 import { fetchPublishedCollectionDetail } from "../../../lib/storefront/collections";
 import { normalizeContentSlug } from "../../../lib/storefront/presentation";
 import { resolveStorefrontBootstrap } from "../../../lib/tenant/bootstrap";
@@ -17,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 export interface CollectionDetailPageProps {
   readonly params: Promise<{ readonly slug: string }>;
-  readonly searchParams?: Promise<{ readonly cursor?: string | string[] }>;
+  readonly searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export async function generateMetadata({ params }: CollectionDetailPageProps): Promise<Metadata> {
@@ -89,9 +93,23 @@ export default async function CollectionDetailPage({
     return <StorefrontServiceErrorView />;
   }
 
-  const rawCursor = Array.isArray(resolvedParams?.cursor)
-    ? resolvedParams.cursor[0]
-    : resolvedParams?.cursor;
+  const parsedUrl = parseCatalogSearchParams(resolvedParams ?? {});
+  const discoveryState = {
+    ...parsedUrl.state,
+    collection: safeSlug,
+    cursor:
+      parsedUrl.state.collection && parsedUrl.state.collection !== safeSlug
+        ? null
+        : parsedUrl.state.cursor,
+  };
+  const hasDiscoveryFiltersOrSort = Boolean(
+    discoveryState.q ||
+    discoveryState.category ||
+    discoveryState.attrs.length > 0 ||
+    discoveryState.minPricePaise !== null ||
+    discoveryState.maxPricePaise !== null ||
+    discoveryState.sort !== DEFAULT_CATALOG_SORT,
+  );
 
   const env = loadServerStorefrontEnv();
   const defaultScheme = env.nodeEnv === "production" && !bootstrap.port ? "https" : "http";
@@ -101,28 +119,76 @@ export default async function CollectionDetailPage({
     env.trustForwardedHost,
   );
 
-  const [session, detailResult] = await Promise.all([
-    resolveSsrShopperSession({
-      headers: requestHeaders,
-      resolvedHost: bootstrap.host,
-      resolvedPort: bootstrap.port,
-      scheme,
-      env,
-    }),
+  const sessionPromise = resolveSsrShopperSession({
+    headers: requestHeaders,
+    resolvedHost: bootstrap.host,
+    resolvedPort: bootstrap.port,
+    scheme,
+    env,
+  });
+
+  const facets = buildCatalogFacetModel(bootstrap.config, [], {
+    hideCollectionFilter: true,
+  });
+  const { cspNonce, themeStylesheetHref } = resolvePageStyleDelivery(requestHeaders);
+
+  if (!hasDiscoveryFiltersOrSort) {
+    const [session, detailResult] = await Promise.all([
+      sessionPromise,
+      fetchPublishedCollectionDetail({ headers: requestHeaders, env }, safeSlug, {
+        cursor: discoveryState.cursor,
+        limit: 12,
+      }),
+    ]);
+
+    if (detailResult.status === "UNAVAILABLE" || detailResult.status === "NOT_FOUND") {
+      notFound();
+    }
+    if (detailResult.status === "ERROR") {
+      return <StorefrontServiceErrorView />;
+    }
+
+    return (
+      <PublishedStorefrontShell
+        config={bootstrap.config}
+        resolvedHost={bootstrap.host}
+        session={session}
+        cspNonce={cspNonce}
+        themeStylesheetHref={themeStylesheetHref}
+      >
+        <CollectionDetailView
+          collection={detailResult.collection}
+          products={detailResult.products}
+          state={discoveryState}
+          facets={facets}
+          status="OK"
+          invalidParams={parsedUrl.invalidParams}
+          hasActiveCursor={Boolean(discoveryState.cursor)}
+          nextCursor={detailResult.nextCursor}
+          hasMore={detailResult.hasMore}
+        />
+      </PublishedStorefrontShell>
+    );
+  }
+
+  const [session, detailResult, productsResult] = await Promise.all([
+    sessionPromise,
     fetchPublishedCollectionDetail({ headers: requestHeaders, env }, safeSlug, {
-      cursor: rawCursor ?? null,
-      limit: 12,
+      limit: 1,
     }),
+    fetchCatalogProducts({ headers: requestHeaders, env }, discoveryState),
   ]);
 
-  if (detailResult.status === "UNAVAILABLE" || detailResult.status === "NOT_FOUND") {
+  if (
+    detailResult.status === "UNAVAILABLE" ||
+    detailResult.status === "NOT_FOUND" ||
+    productsResult.status === "UNAVAILABLE"
+  ) {
     notFound();
   }
-  if (detailResult.status === "ERROR") {
+  if (detailResult.status === "ERROR" || productsResult.status === "ERROR") {
     return <StorefrontServiceErrorView />;
   }
-
-  const { cspNonce, themeStylesheetHref } = resolvePageStyleDelivery(requestHeaders);
 
   return (
     <PublishedStorefrontShell
@@ -132,13 +198,41 @@ export default async function CollectionDetailPage({
       cspNonce={cspNonce}
       themeStylesheetHref={themeStylesheetHref}
     >
-      <CollectionDetailView
-        collection={detailResult.collection}
-        products={detailResult.products}
-        hasActiveCursor={Boolean(rawCursor && rawCursor.trim().length > 0)}
-        nextCursor={detailResult.nextCursor}
-        hasMore={detailResult.hasMore}
-      />
+      {productsResult.status === "OK" ? (
+        <CollectionDetailView
+          collection={detailResult.collection}
+          products={productsResult.products}
+          state={discoveryState}
+          facets={facets}
+          status="OK"
+          invalidParams={parsedUrl.invalidParams}
+          hasActiveCursor={Boolean(discoveryState.cursor)}
+          nextCursor={productsResult.nextCursor}
+          hasMore={productsResult.hasMore}
+        />
+      ) : productsResult.status === "RATE_LIMITED" ? (
+        <CollectionDetailView
+          collection={detailResult.collection}
+          products={[]}
+          state={discoveryState}
+          facets={facets}
+          status="RATE_LIMITED"
+          errorMessage={productsResult.message}
+          retryAfterSeconds={productsResult.retryAfterSeconds}
+          invalidParams={parsedUrl.invalidParams}
+        />
+      ) : (
+        <CollectionDetailView
+          collection={detailResult.collection}
+          products={[]}
+          state={discoveryState}
+          facets={facets}
+          status="INVALID_QUERY"
+          errorReason={productsResult.reason}
+          errorMessage={productsResult.message}
+          invalidParams={parsedUrl.invalidParams}
+        />
+      )}
     </PublishedStorefrontShell>
   );
 }

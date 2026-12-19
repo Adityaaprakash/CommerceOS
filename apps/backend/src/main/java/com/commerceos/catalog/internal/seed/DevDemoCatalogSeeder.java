@@ -4,6 +4,9 @@ import com.commerceos.catalog.domain.AddonDefinition;
 import com.commerceos.catalog.domain.AddonType;
 import com.commerceos.catalog.domain.AddonValidationSchema.NumberAddonSchema;
 import com.commerceos.catalog.domain.AddonValidationSchema.TextAddonSchema;
+import com.commerceos.catalog.domain.AttributeDefinition;
+import com.commerceos.catalog.domain.AttributeType;
+import com.commerceos.catalog.domain.AttributeValue;
 import com.commerceos.catalog.domain.CatalogCollection;
 import com.commerceos.catalog.domain.Category;
 import com.commerceos.catalog.domain.CollectionStatus;
@@ -23,10 +26,13 @@ import com.commerceos.catalog.domain.SizeGuideOverride;
 import com.commerceos.catalog.internal.media.SafeImageProcessor;
 import com.commerceos.catalog.internal.media.SafeImageProcessor.SanitizedDerivative;
 import com.commerceos.catalog.internal.persistence.AddonJdbcRepository;
+import com.commerceos.catalog.internal.persistence.AttributeJdbcRepository;
+import com.commerceos.catalog.internal.persistence.AttributeJdbcRepository.ProductAttributeValueLink;
 import com.commerceos.catalog.internal.persistence.CategoryJdbcRepository;
 import com.commerceos.catalog.internal.persistence.CollectionJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductImageJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductJdbcRepository;
+import com.commerceos.catalog.internal.persistence.ProductSearchRepository;
 import com.commerceos.catalog.internal.persistence.ProductVariantJdbcRepository;
 import com.commerceos.catalog.internal.persistence.SizeGuideJdbcRepository;
 import com.commerceos.catalog.internal.seed.DemoStudioImageRenderer.Motif;
@@ -47,6 +53,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -85,6 +92,8 @@ public class DevDemoCatalogSeeder {
     private final ProductVariantJdbcRepository variantRepository;
     private final ProductImageJdbcRepository imageRepository;
     private final AddonJdbcRepository addonRepository;
+    private final AttributeJdbcRepository attributeRepository;
+    private final ProductSearchRepository productSearchRepository;
     private final SafeImageProcessor safeImageProcessor;
     private final StoragePort storagePort;
     private final Environment environment;
@@ -101,6 +110,8 @@ public class DevDemoCatalogSeeder {
             ProductVariantJdbcRepository variantRepository,
             ProductImageJdbcRepository imageRepository,
             AddonJdbcRepository addonRepository,
+            AttributeJdbcRepository attributeRepository,
+            ProductSearchRepository productSearchRepository,
             SafeImageProcessor safeImageProcessor,
             StoragePort storagePort,
             Environment environment,
@@ -115,6 +126,8 @@ public class DevDemoCatalogSeeder {
         this.variantRepository = variantRepository;
         this.imageRepository = imageRepository;
         this.addonRepository = addonRepository;
+        this.attributeRepository = attributeRepository;
+        this.productSearchRepository = productSearchRepository;
         this.safeImageProcessor = safeImageProcessor;
         this.storagePort = storagePort;
         this.environment = environment;
@@ -206,10 +219,14 @@ public class DevDemoCatalogSeeder {
         Category outerwearCat = ensureCategory(tenantId, "outerwear", "Outerwear", 2, now);
         Category accessoriesCat = ensureCategory(tenantId, "accessories", "Accessories", 3, now);
 
+        Map<String, AttributeSeedGroup> attrs = seedKitroomFilterableAttributes(tenantId, now);
+        AttributeSeedGroup fitAttr = attrs.get("fit");
+        AttributeSeedGroup materialAttr = attrs.get("material");
+
         Color kitBackdrop = new Color(0xF3, 0xF2, 0xEE);
         List<UUID> fieldCollectionProductIds = new ArrayList<>();
 
-        fieldCollectionProductIds.add(ensurePublishedProduct(
+        UUID aeroId = ensurePublishedProduct(
                 tenantId,
                 "aero-training-knit-top",
                 "Aero Training Knit Top",
@@ -225,9 +242,12 @@ public class DevDemoCatalogSeeder {
                         new Color(0xD4, 0xAF, 0x37),
                         kitBackdrop,
                         "Aero Training Knit Top flat studio preview"),
-                now));
+                now);
+        ensureProductAttributeLinks(
+                tenantId, aeroId, List.of(fitAttr.link("athletic"), materialAttr.link("technical_knit")), now);
+        fieldCollectionProductIds.add(aeroId);
 
-        fieldCollectionProductIds.add(ensurePublishedProduct(
+        UUID shellId = ensurePublishedProduct(
                 tenantId,
                 "meridian-track-shell-jacket",
                 "Meridian Track Shell Jacket",
@@ -245,9 +265,12 @@ public class DevDemoCatalogSeeder {
                         new Color(0xE8, 0xE6, 0xE1),
                         kitBackdrop,
                         "Meridian Track Shell Jacket studio view"),
-                now));
+                now);
+        ensureProductAttributeLinks(
+                tenantId, shellId, List.of(fitAttr.link("regular"), materialAttr.link("ripstop_woven")), now);
+        fieldCollectionProductIds.add(shellId);
 
-        fieldCollectionProductIds.add(ensurePublishedProduct(
+        UUID shortsId = ensurePublishedProduct(
                 tenantId,
                 "tempo-woven-movement-shorts",
                 "Tempo Woven Movement Shorts",
@@ -263,9 +286,12 @@ public class DevDemoCatalogSeeder {
                         new Color(0xB8, 0x9F, 0x7A),
                         kitBackdrop,
                         "Tempo Woven Movement Shorts studio preview"),
-                now));
+                now);
+        ensureProductAttributeLinks(
+                tenantId, shortsId, List.of(fitAttr.link("athletic"), materialAttr.link("ripstop_woven")), now);
+        fieldCollectionProductIds.add(shortsId);
 
-        fieldCollectionProductIds.add(ensurePublishedProduct(
+        UUID socksId = ensurePublishedProduct(
                 tenantId,
                 "endurance-merino-crew-pair",
                 "Endurance Merino Crew Pair",
@@ -281,9 +307,12 @@ public class DevDemoCatalogSeeder {
                         new Color(0xC2, 0x5B, 0x3F),
                         kitBackdrop,
                         "Endurance Merino Crew Pair studio view"),
-                now));
+                now);
+        ensureProductAttributeLinks(
+                tenantId, socksId, List.of(fitAttr.link("regular"), materialAttr.link("merino_blend")), now);
+        fieldCollectionProductIds.add(socksId);
 
-        fieldCollectionProductIds.add(ensurePublishedProduct(
+        UUID duffelId = ensurePublishedProduct(
                 tenantId,
                 "pitch-transit-kit-duffel",
                 "Pitch Transit Kit Duffel",
@@ -299,7 +328,10 @@ public class DevDemoCatalogSeeder {
                         new Color(0x9E, 0x8A, 0x67),
                         kitBackdrop,
                         "Pitch Transit Kit Duffel studio preview"),
-                now));
+                now);
+        ensureProductAttributeLinks(
+                tenantId, duffelId, List.of(fitAttr.link("structured"), materialAttr.link("ripstop_woven")), now);
+        fieldCollectionProductIds.add(duffelId);
 
         ensureCollection(
                 tenantId,
@@ -402,10 +434,29 @@ public class DevDemoCatalogSeeder {
         Category carryCat = ensureCategory(tenantId, "carry-goods", "Carry Goods", 1, now);
         Category textilesCat = ensureCategory(tenantId, "home-textiles", "Home Textiles", 2, now);
 
+        AttributeSeedGroup craftAttr = ensureSelectAttribute(
+                tenantId,
+                "craft",
+                "Craft",
+                List.of(
+                        new AttributeValueSeed("hand_loomed", "Hand Loomed", 1),
+                        new AttributeValueSeed("stonewashed", "Stonewashed", 2),
+                        new AttributeValueSeed("yarn_dyed", "Yarn Dyed", 3)),
+                now);
+        AttributeSeedGroup finishAttr = ensureSelectAttribute(
+                tenantId,
+                "finish",
+                "Finish",
+                List.of(
+                        new AttributeValueSeed("raw_canvas", "Raw Canvas", 1),
+                        new AttributeValueSeed("slub_weave", "Slub Weave", 2),
+                        new AttributeValueSeed("textured_linen", "Textured Linen", 3)),
+                now);
+
         Color loomBackdrop = new Color(0xF5, 0xF1, 0xEA);
         List<UUID> naturalCanvasIds = new ArrayList<>();
 
-        naturalCanvasIds.add(ensurePublishedProduct(
+        UUID toteId = ensurePublishedProduct(
                 tenantId,
                 "natural-loom-tote",
                 "18oz Natural Loom Tote",
@@ -421,9 +472,12 @@ public class DevDemoCatalogSeeder {
                         new Color(0x0F, 0x4C, 0x5C),
                         loomBackdrop,
                         "18oz Natural Loom Tote studio view"),
-                now));
+                now);
+        ensureProductAttributeLinks(
+                tenantId, toteId, List.of(craftAttr.link("hand_loomed"), finishAttr.link("raw_canvas")), now);
+        naturalCanvasIds.add(toteId);
 
-        naturalCanvasIds.add(ensurePublishedProduct(
+        UUID runnerId = ensurePublishedProduct(
                 tenantId,
                 "terracotta-slub-table-runner",
                 "Terracotta Slub Woven Table Runner",
@@ -441,9 +495,12 @@ public class DevDemoCatalogSeeder {
                         new Color(0xE9, 0xDF, 0xCE),
                         loomBackdrop,
                         "Terracotta Slub Woven Table Runner folded view"),
-                now));
+                now);
+        ensureProductAttributeLinks(
+                tenantId, runnerId, List.of(craftAttr.link("hand_loomed"), finishAttr.link("slub_weave")), now);
+        naturalCanvasIds.add(runnerId);
 
-        naturalCanvasIds.add(ensurePublishedProduct(
+        UUID apronId = ensurePublishedProduct(
                 tenantId,
                 "indigo-workshop-apron",
                 "Indigo Stonewashed Utility Apron",
@@ -459,9 +516,12 @@ public class DevDemoCatalogSeeder {
                         new Color(0xC8, 0xB8, 0x9E),
                         loomBackdrop,
                         "Indigo Stonewashed Utility Apron studio view"),
-                now));
+                now);
+        ensureProductAttributeLinks(
+                tenantId, apronId, List.of(craftAttr.link("stonewashed"), finishAttr.link("raw_canvas")), now);
+        naturalCanvasIds.add(apronId);
 
-        naturalCanvasIds.add(ensurePublishedProduct(
+        UUID cushionId = ensurePublishedProduct(
                 tenantId,
                 "raw-linen-cushion-cover",
                 "Raw Linen Textured Cushion Cover",
@@ -477,7 +537,10 @@ public class DevDemoCatalogSeeder {
                         new Color(0x5B, 0x6D, 0x67),
                         loomBackdrop,
                         "Raw Linen Textured Cushion Cover preview"),
-                now));
+                now);
+        ensureProductAttributeLinks(
+                tenantId, cushionId, List.of(craftAttr.link("yarn_dyed"), finishAttr.link("textured_linen")), now);
+        naturalCanvasIds.add(cushionId);
 
         ensureCollection(
                 tenantId,
@@ -692,6 +755,91 @@ public class DevDemoCatalogSeeder {
         }
     }
 
+    private Map<String, AttributeSeedGroup> seedKitroomFilterableAttributes(UUID tenantId, Instant now) {
+        Map<String, AttributeSeedGroup> groups = new LinkedHashMap<>();
+        groups.put(
+                "fit",
+                ensureSelectAttribute(
+                        tenantId,
+                        "fit",
+                        "Fit",
+                        List.of(
+                                new AttributeValueSeed("regular", "Regular", 1),
+                                new AttributeValueSeed("athletic", "Athletic", 2),
+                                new AttributeValueSeed("structured", "Structured", 3)),
+                        now));
+        groups.put(
+                "material",
+                ensureSelectAttribute(
+                        tenantId,
+                        "material",
+                        "Material",
+                        List.of(
+                                new AttributeValueSeed("technical_knit", "Technical Knit", 1),
+                                new AttributeValueSeed("ripstop_woven", "Ripstop Woven", 2),
+                                new AttributeValueSeed("merino_blend", "Merino Blend", 3)),
+                        now));
+        return groups;
+    }
+
+    private AttributeSeedGroup ensureSelectAttribute(
+            UUID tenantId, String code, String label, List<AttributeValueSeed> values, Instant now) {
+        AttributeDefinition def = attributeRepository
+                .findAttributeByCode(tenantId, code)
+                .orElseGet(() -> {
+                    AttributeDefinition created = new AttributeDefinition(
+                            deterministicId(tenantId, "attr:" + code),
+                            tenantId,
+                            code,
+                            label,
+                            AttributeType.SELECT,
+                            true,
+                            false,
+                            1L,
+                            now,
+                            now);
+                    attributeRepository.insertAttribute(created);
+                    return created;
+                });
+
+        Map<String, AttributeValue> existingByCode = new LinkedHashMap<>();
+        for (AttributeValue existing : attributeRepository.findValuesByAttributeId(tenantId, def.id())) {
+            existingByCode.put(existing.code(), existing);
+        }
+        Map<String, UUID> valueIdsByCode = new LinkedHashMap<>();
+        for (AttributeValueSeed seed : values) {
+            AttributeValue existing = existingByCode.get(seed.code());
+            if (existing == null) {
+                AttributeValue created = new AttributeValue(
+                        deterministicId(tenantId, "attrval:" + code + ":" + seed.code()),
+                        tenantId,
+                        def.id(),
+                        seed.code(),
+                        seed.label(),
+                        seed.sortOrder(),
+                        1L,
+                        now,
+                        now);
+                attributeRepository.insertAttributeValue(created);
+                valueIdsByCode.put(seed.code(), created.id());
+            } else {
+                valueIdsByCode.put(seed.code(), existing.id());
+            }
+        }
+        return new AttributeSeedGroup(def.id(), valueIdsByCode);
+    }
+
+    private void ensureProductAttributeLinks(
+            UUID tenantId, UUID productId, List<ProductAttributeValueLink> links, Instant now) {
+        if (links.isEmpty()) {
+            return;
+        }
+        if (attributeRepository.findProductAttributes(tenantId, productId).isEmpty()) {
+            attributeRepository.replaceProductAttributeValues(tenantId, productId, links, now);
+            productSearchRepository.refreshProductSearchVector(tenantId, productId);
+        }
+    }
+
     private void seedDemoAddon(UUID tenantId, String code, AddonType type, String label, long pricePaise, Instant now) {
         if (addonRepository.findByCode(tenantId, code).isPresent()) {
             return;
@@ -721,6 +869,18 @@ public class DevDemoCatalogSeeder {
             return HEX.formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
+    }
+
+    private record AttributeValueSeed(String code, String label, int sortOrder) {}
+
+    private record AttributeSeedGroup(UUID attributeId, Map<String, UUID> valueIdsByCode) {
+        ProductAttributeValueLink link(String valueCode) {
+            UUID valueId = valueIdsByCode.get(valueCode);
+            if (valueId == null) {
+                throw new IllegalStateException("Missing seeded attribute value code: " + valueCode);
+            }
+            return new ProductAttributeValueLink(attributeId, valueId);
         }
     }
 

@@ -19,6 +19,14 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
+  useRouter: () => ({
+    push: () => {},
+    replace: () => {},
+    refresh: () => {},
+    prefetch: () => {},
+    back: () => {},
+    forward: () => {},
+  }),
 }));
 
 describe("Storefront 8B.3 collections index and detail views", () => {

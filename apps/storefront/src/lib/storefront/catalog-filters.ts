@@ -28,6 +28,14 @@ export interface CatalogFacetModel {
   readonly availabilitySupported: false;
 }
 
+export const EMPTY_CATALOG_FACETS: CatalogFacetModel = {
+  collections: [],
+  categories: [],
+  attributes: [],
+  currency: "INR",
+  availabilitySupported: false,
+};
+
 export type CatalogActiveFilterChip =
   | { readonly kind: "collection"; readonly key: string; readonly label: string }
   | { readonly kind: "category"; readonly key: string; readonly label: string }

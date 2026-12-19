@@ -10,6 +10,7 @@ export interface ProductGridProps {
   readonly emptyActionLabel?: string;
   readonly emptyActionHref?: string;
   readonly prioritizeFirstRow?: boolean;
+  readonly className?: string;
 }
 
 export function ProductGrid({
@@ -19,6 +20,7 @@ export function ProductGrid({
   emptyActionLabel,
   emptyActionHref,
   prioritizeFirstRow = false,
+  className,
 }: ProductGridProps) {
   if (products.length === 0) {
     return (
@@ -32,7 +34,7 @@ export function ProductGrid({
   }
 
   return (
-    <Grid columns="commerce" gap="md" data-slot="product-grid">
+    <Grid columns="commerce" gap="md" className={className} data-slot="product-grid">
       {products.map((product, index) => (
         <ProductCard
           key={product.id}
