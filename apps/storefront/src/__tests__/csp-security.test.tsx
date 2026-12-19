@@ -7,6 +7,7 @@ import {
   buildStorefrontCsp,
   generateCspNonce,
   isHttpsRequest,
+  resolvePageStyleDelivery,
 } from "../lib/security/csp";
 
 const TEST_CONFIG: StorefrontConfigResponse = {
@@ -109,6 +110,41 @@ describe("Storefront CSP, security headers, and nonced theme styling (8A.6)", ()
 
     const scopeEl = container.querySelector("[data-cos-theme-scope='storefront']");
     expect(scopeEl).not.toBeNull();
+    expect(scopeEl?.getAttribute("style")).toBeNull();
+  });
+
+  it("uses external self-origin theme stylesheet for runtime page delivery to avoid CSP nonce mismatches", () => {
+    const documentDelivery = resolvePageStyleDelivery(
+      new Headers({ "x-nonce": "docNonce123456==" }),
+    );
+    expect(documentDelivery).toEqual({
+      cspNonce: undefined,
+      themeStylesheetHref: "/storefront-theme.css",
+    });
+
+    const rscDelivery = resolvePageStyleDelivery(
+      new Headers({ "x-nonce": "rscNonce999999==", "x-cos-navigation": "rsc" }),
+    );
+    expect(rscDelivery).toEqual({
+      cspNonce: undefined,
+      themeStylesheetHref: "/storefront-theme.css",
+    });
+
+    const { container } = render(
+      <StorefrontLayout
+        config={TEST_CONFIG}
+        cspNonce={rscDelivery.cspNonce}
+        themeStylesheetHref={rscDelivery.themeStylesheetHref}
+      >
+        <div>Content</div>
+      </StorefrontLayout>,
+    );
+
+    expect(container.querySelector("style")).toBeNull();
+    const linkEl = container.querySelector("link[rel='stylesheet']");
+    expect(linkEl).not.toBeNull();
+    expect(linkEl?.getAttribute("href")).toBe("/storefront-theme.css");
+    const scopeEl = container.querySelector("[data-cos-theme-scope='storefront']");
     expect(scopeEl?.getAttribute("style")).toBeNull();
   });
 });

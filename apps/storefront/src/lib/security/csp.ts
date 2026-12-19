@@ -96,3 +96,21 @@ export function isHttpsRequest(headers: Headers, requestProtocol?: string): bool
   }
   return requestProtocol === "https:";
 }
+
+export interface PageStyleDelivery {
+  readonly cspNonce: string | undefined;
+  readonly themeStylesheetHref: string | undefined;
+}
+
+/**
+ * Deliver per-tenant CSS custom properties via a same-origin `'self'` stylesheet
+ * (`/storefront-theme.css`) at runtime so strict `style-src 'self' 'nonce-...'` holds
+ * cleanly across initial SSR loads and Next.js RSC soft navigations without inline style
+ * violations when per-request nonces rotate.
+ */
+export function resolvePageStyleDelivery(_requestHeaders?: Headers): PageStyleDelivery {
+  return {
+    cspNonce: undefined,
+    themeStylesheetHref: "/storefront-theme.css",
+  };
+}

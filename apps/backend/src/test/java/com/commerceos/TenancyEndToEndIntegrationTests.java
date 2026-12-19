@@ -376,6 +376,8 @@ class TenancyEndToEndIntegrationTests {
         // Exercise DevDemoTenantSeeder explicitly in non-prod context and confirm idempotency + honest onboarding.
         DevDemoTenantSeeder demoSeeder = new DevDemoTenantSeeder(
                 provisioningService,
+                tenancyRepository,
+                tenantTxExecutor,
                 new TenancyProperties(
                         "commerceos.test",
                         INTERNAL_HMAC_B64,
@@ -389,7 +391,8 @@ class TenancyEndToEndIntegrationTests {
                         false,
                         true,
                         List.of()),
-                environment);
+                environment,
+                testClock);
         demoSeeder.seedLocalDemoTenants();
         demoSeeder.seedLocalDemoTenants();
 

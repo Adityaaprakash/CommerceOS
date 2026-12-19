@@ -13,6 +13,7 @@ export interface PublishedStorefrontShellProps {
   readonly resolvedHost: string;
   readonly session?: SsrShopperSession;
   readonly cspNonce?: string;
+  readonly themeStylesheetHref?: string;
   readonly children?: React.ReactNode;
 }
 
@@ -21,6 +22,7 @@ export function PublishedStorefrontShell({
   resolvedHost,
   session = { status: "ANONYMOUS" },
   cspNonce,
+  themeStylesheetHref,
   children,
 }: PublishedStorefrontShellProps) {
   const brandName = resolveStorefrontBrandName(config);
@@ -31,7 +33,12 @@ export function PublishedStorefrontShell({
   const primaryLink = navItems[0];
 
   return (
-    <StorefrontLayout config={config} session={session} cspNonce={cspNonce}>
+    <StorefrontLayout
+      config={config}
+      session={session}
+      cspNonce={cspNonce}
+      themeStylesheetHref={themeStylesheetHref}
+    >
       {children ?? (
         <Section spacing="lg">
           <Container>

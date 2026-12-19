@@ -4,24 +4,49 @@ import com.commerceos.catalog.domain.AddonDefinition;
 import com.commerceos.catalog.domain.AddonType;
 import com.commerceos.catalog.domain.AddonValidationSchema.NumberAddonSchema;
 import com.commerceos.catalog.domain.AddonValidationSchema.TextAddonSchema;
+import com.commerceos.catalog.domain.CatalogCollection;
+import com.commerceos.catalog.domain.Category;
+import com.commerceos.catalog.domain.CollectionStatus;
 import com.commerceos.catalog.domain.MeasurementUnit;
+import com.commerceos.catalog.domain.MediaInputPolicy;
 import com.commerceos.catalog.domain.Product;
+import com.commerceos.catalog.domain.ProductImage;
+import com.commerceos.catalog.domain.ProductImageStatus;
 import com.commerceos.catalog.domain.ProductStatus;
 import com.commerceos.catalog.domain.ProductTaxClass;
+import com.commerceos.catalog.domain.ProductVariant;
 import com.commerceos.catalog.domain.SizeGuide;
 import com.commerceos.catalog.domain.SizeGuideMeasurements;
 import com.commerceos.catalog.domain.SizeGuideMeasurements.MeasurementColumn;
 import com.commerceos.catalog.domain.SizeGuideMeasurements.MeasurementRow;
 import com.commerceos.catalog.domain.SizeGuideOverride;
+import com.commerceos.catalog.internal.media.SafeImageProcessor;
+import com.commerceos.catalog.internal.media.SafeImageProcessor.SanitizedDerivative;
 import com.commerceos.catalog.internal.persistence.AddonJdbcRepository;
+import com.commerceos.catalog.internal.persistence.CategoryJdbcRepository;
+import com.commerceos.catalog.internal.persistence.CollectionJdbcRepository;
+import com.commerceos.catalog.internal.persistence.ProductImageJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductJdbcRepository;
+import com.commerceos.catalog.internal.persistence.ProductVariantJdbcRepository;
 import com.commerceos.catalog.internal.persistence.SizeGuideJdbcRepository;
+import com.commerceos.catalog.internal.seed.DemoStudioImageRenderer.Motif;
+import com.commerceos.shared.money.Money;
+import com.commerceos.shared.storage.StorageBucketPurpose;
+import com.commerceos.shared.storage.StoragePort;
+import com.commerceos.shared.storage.StoragePort.StorageUnavailableException;
+import com.commerceos.shared.storage.StoredObjectRef;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import com.commerceos.tenancy.application.TenantDirectory;
+import java.awt.Color;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -38,10 +63,10 @@ import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 
 /**
- * Local-only idempotent seeder populating synthetic {@code DRAFT} catalog and size-guide fixtures
- * for the fictional {@code kitroom} and {@code loomcraft} reference tenants.
- * Never active in {@code prod} or {@code worker} profiles and never seeds {@code PUBLISHED} products
- * without Phase 3B variants/media.
+ * Local-only idempotent seeder populating representative catalog records (DRAFT fixtures plus
+ * published categories, collections, products, variants, and SafeImageProcessor-sanitized MinIO
+ * derivatives) for the fictional {@code kitroom} and {@code loomcraft} reference tenants.
+ * Strictly forbidden in {@code prod} or {@code worker} profiles.
  */
 @Configuration(proxyBeanMethods = false)
 @Profile("local & !prod & !worker")
@@ -49,12 +74,19 @@ import org.springframework.core.env.Environment;
 public class DevDemoCatalogSeeder {
 
     private static final Logger log = LoggerFactory.getLogger(DevDemoCatalogSeeder.class);
+    private static final HexFormat HEX = HexFormat.of();
 
     private final TenantDirectory tenantDirectory;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final SizeGuideJdbcRepository sizeGuideRepository;
+    private final CategoryJdbcRepository categoryRepository;
+    private final CollectionJdbcRepository collectionRepository;
     private final ProductJdbcRepository productRepository;
+    private final ProductVariantJdbcRepository variantRepository;
+    private final ProductImageJdbcRepository imageRepository;
     private final AddonJdbcRepository addonRepository;
+    private final SafeImageProcessor safeImageProcessor;
+    private final StoragePort storagePort;
     private final Environment environment;
     private final Clock clock;
     private final boolean seedEnabled;
@@ -63,16 +95,28 @@ public class DevDemoCatalogSeeder {
             TenantDirectory tenantDirectory,
             TenantTransactionExecutor tenantTxExecutor,
             SizeGuideJdbcRepository sizeGuideRepository,
+            CategoryJdbcRepository categoryRepository,
+            CollectionJdbcRepository collectionRepository,
             ProductJdbcRepository productRepository,
+            ProductVariantJdbcRepository variantRepository,
+            ProductImageJdbcRepository imageRepository,
             AddonJdbcRepository addonRepository,
+            SafeImageProcessor safeImageProcessor,
+            StoragePort storagePort,
             Environment environment,
             Clock clock,
             @Value("${commerceos.catalog.seed-demo-catalog:false}") boolean seedEnabled) {
         this.tenantDirectory = tenantDirectory;
         this.tenantTxExecutor = tenantTxExecutor;
         this.sizeGuideRepository = sizeGuideRepository;
+        this.categoryRepository = categoryRepository;
+        this.collectionRepository = collectionRepository;
         this.productRepository = productRepository;
+        this.variantRepository = variantRepository;
+        this.imageRepository = imageRepository;
         this.addonRepository = addonRepository;
+        this.safeImageProcessor = safeImageProcessor;
+        this.storagePort = storagePort;
         this.environment = environment;
         this.clock = clock;
         this.seedEnabled = seedEnabled;
@@ -124,31 +168,163 @@ public class DevDemoCatalogSeeder {
                         return guide;
                     });
 
-            if (productRepository
+            Product draftJersey = productRepository
                     .findBySlug(tenantId, "kitroom-home-match-jersey")
-                    .isEmpty()) {
-                productRepository.insert(new Product(
-                        UUID.randomUUID(),
-                        tenantId,
-                        "Kitroom Home Matchday Jersey (Draft)",
-                        "kitroom-home-match-jersey",
-                        "Breathable matchday knit fabric with woven crest.",
-                        ProductStatus.DRAFT,
-                        ProductTaxClass.STANDARD,
-                        "61091000",
-                        "IN",
-                        true,
-                        apparelGuide.id(),
-                        new SizeGuideOverride(null, null, "Slim player-issue silhouette. Consider one size larger."),
-                        null,
-                        1L,
-                        now,
-                        now));
-            }
+                    .orElseGet(() -> {
+                        Product created = new Product(
+                                UUID.randomUUID(),
+                                tenantId,
+                                "Kitroom Home Matchday Jersey (Draft)",
+                                "kitroom-home-match-jersey",
+                                "Breathable matchday knit fabric with woven crest.",
+                                ProductStatus.DRAFT,
+                                ProductTaxClass.STANDARD,
+                                "61091000",
+                                "IN",
+                                true,
+                                apparelGuide.id(),
+                                new SizeGuideOverride(
+                                        null, null, "Slim player-issue silhouette. Consider one size larger."),
+                                null,
+                                1L,
+                                now,
+                                now);
+                        productRepository.insert(created);
+                        return created;
+                    });
+
             seedDemoAddon(tenantId, "print_name", AddonType.TEXT, "Player Name Print", 15_000L, now);
             seedDemoAddon(tenantId, "print_number", AddonType.NUMBER, "Squad Number Print", 5_000L, now);
+
+            seedKitroomPublishedCatalog(tenantId, apparelGuide.id(), draftJersey.id(), now);
         });
-        log.info("Verified local demo catalog DRAFT fixtures for kitroom [tenantId={}]", tenantId);
+        log.info("Verified local demo catalog fixtures and MinIO derivatives for kitroom [tenantId={}]", tenantId);
+    }
+
+    private void seedKitroomPublishedCatalog(UUID tenantId, UUID apparelGuideId, UUID draftJerseyId, Instant now) {
+        Category apparelCat = ensureCategory(tenantId, "training-apparel", "Apparel", 1, now);
+        Category outerwearCat = ensureCategory(tenantId, "outerwear", "Outerwear", 2, now);
+        Category accessoriesCat = ensureCategory(tenantId, "accessories", "Accessories", 3, now);
+
+        Color kitBackdrop = new Color(0xF3, 0xF2, 0xEE);
+        List<UUID> fieldCollectionProductIds = new ArrayList<>();
+
+        fieldCollectionProductIds.add(ensurePublishedProduct(
+                tenantId,
+                "aero-training-knit-top",
+                "Aero Training Knit Top",
+                "Lightweight breathable jersey-knit training layer engineered for field sessions.",
+                "61091000",
+                true,
+                apparelGuideId,
+                apparelCat.id(),
+                List.of(new DemoVariantSeed("KR-ATKT-M", "SIZE:M", 199_900L, 249_900L, 240)),
+                new DemoImageSeed(
+                        Motif.KNIT_TOP,
+                        new Color(0x1E, 0x24, 0x2B),
+                        new Color(0xD4, 0xAF, 0x37),
+                        kitBackdrop,
+                        "Aero Training Knit Top flat studio preview"),
+                now));
+
+        fieldCollectionProductIds.add(ensurePublishedProduct(
+                tenantId,
+                "meridian-track-shell-jacket",
+                "Meridian Track Shell Jacket",
+                "Wind-resistant woven outer layer with storm-zip front and articulated cuffs.",
+                "62019300",
+                false,
+                apparelGuideId,
+                outerwearCat.id(),
+                List.of(
+                        new DemoVariantSeed("KR-MTSJ-M", "SIZE:M", 329_900L, null, 480),
+                        new DemoVariantSeed("KR-MTSJ-L", "SIZE:L", 369_900L, null, 510)),
+                new DemoImageSeed(
+                        Motif.TRACK_SHELL,
+                        new Color(0x3D, 0x4A, 0x59),
+                        new Color(0xE8, 0xE6, 0xE1),
+                        kitBackdrop,
+                        "Meridian Track Shell Jacket studio view"),
+                now));
+
+        fieldCollectionProductIds.add(ensurePublishedProduct(
+                tenantId,
+                "tempo-woven-movement-shorts",
+                "Tempo Woven Movement Shorts",
+                "Four-way stretch woven training shorts with reinforced pocket seams.",
+                "62034300",
+                true,
+                apparelGuideId,
+                apparelCat.id(),
+                List.of(new DemoVariantSeed("KR-TWMS-M", "SIZE:M", 149_900L, null, 210)),
+                new DemoImageSeed(
+                        Motif.MOVEMENT_SHORTS,
+                        new Color(0x28, 0x31, 0x3B),
+                        new Color(0xB8, 0x9F, 0x7A),
+                        kitBackdrop,
+                        "Tempo Woven Movement Shorts studio preview"),
+                now));
+
+        fieldCollectionProductIds.add(ensurePublishedProduct(
+                tenantId,
+                "endurance-merino-crew-pair",
+                "Endurance Merino Crew Pair",
+                "Cushioned merino-blend training crew socks built for repeat field wear.",
+                "61159600",
+                true,
+                null,
+                accessoriesCat.id(),
+                List.of(new DemoVariantSeed("KR-EMCP-ONE", "SIZE:REGULAR", 69_900L, null, 110)),
+                new DemoImageSeed(
+                        Motif.CREW_SOCKS,
+                        new Color(0x4A, 0x52, 0x5A),
+                        new Color(0xC2, 0x5B, 0x3F),
+                        kitBackdrop,
+                        "Endurance Merino Crew Pair studio view"),
+                now));
+
+        fieldCollectionProductIds.add(ensurePublishedProduct(
+                tenantId,
+                "pitch-transit-kit-duffel",
+                "Pitch Transit Kit Duffel",
+                "Structured ripstop kit bag with separated boot compartment and webbing handles.",
+                "42029200",
+                true,
+                null,
+                accessoriesCat.id(),
+                List.of(new DemoVariantSeed("KR-PTKD-40L", "CAPACITY:40L", 289_900L, 329_900L, 680)),
+                new DemoImageSeed(
+                        Motif.KIT_DUFFEL,
+                        new Color(0x22, 0x26, 0x2B),
+                        new Color(0x9E, 0x8A, 0x67),
+                        kitBackdrop,
+                        "Pitch Transit Kit Duffel studio preview"),
+                now));
+
+        ensureCollection(
+                tenantId,
+                "field-essentials",
+                "Field Essentials",
+                "Technical outerwear, knitwear, and matchday accessories engineered for outdoor training.",
+                CollectionStatus.PUBLISHED,
+                fieldCollectionProductIds,
+                now);
+        ensureCollection(
+                tenantId,
+                "sideline-seasonal-archive",
+                "Sideline Seasonal Archive",
+                "Published seasonal archive awaiting restock allocation.",
+                CollectionStatus.PUBLISHED,
+                List.of(),
+                now);
+        ensureCollection(
+                tenantId,
+                "unreleased-tunnel-pack",
+                "Unreleased Tunnel Pack (Draft)",
+                "Unpublished internal collection fixture.",
+                CollectionStatus.DRAFT,
+                List.of(draftJerseyId),
+                now);
     }
 
     private void seedLoomcraftFixtures(UUID tenantId) {
@@ -190,31 +366,330 @@ public class DevDemoCatalogSeeder {
                         return guide;
                     });
 
-            if (productRepository
+            Product draftTote = productRepository
                     .findBySlug(tenantId, "loomcraft-heavyweight-canvas-tote")
-                    .isEmpty()) {
-                productRepository.insert(new Product(
-                        UUID.randomUUID(),
+                    .orElseGet(() -> {
+                        Product created = new Product(
+                                UUID.randomUUID(),
+                                tenantId,
+                                "Loomcraft Heavyweight Canvas Tote (Draft)",
+                                "loomcraft-heavyweight-canvas-tote",
+                                "Unbleached 480gsm organic cotton canvas tote with reinforced handles.",
+                                ProductStatus.DRAFT,
+                                ProductTaxClass.STANDARD,
+                                "42022220",
+                                "IN",
+                                false,
+                                canvasGuide.id(),
+                                null,
+                                null,
+                                1L,
+                                now,
+                                now);
+                        productRepository.insert(created);
+                        return created;
+                    });
+
+            seedDemoAddon(tenantId, "personal_message", AddonType.TEXT, "Personal Woven Note", 9_900L, now);
+            seedDemoAddon(tenantId, "custom_label_number", AddonType.NUMBER, "Woven Tag Number", 0L, now);
+
+            seedLoomcraftPublishedCatalog(tenantId, canvasGuide.id(), draftTote.id(), now);
+        });
+        log.info("Verified local demo catalog fixtures and MinIO derivatives for loomcraft [tenantId={}]", tenantId);
+    }
+
+    private void seedLoomcraftPublishedCatalog(UUID tenantId, UUID canvasGuideId, UUID draftToteId, Instant now) {
+        Category carryCat = ensureCategory(tenantId, "carry-goods", "Carry Goods", 1, now);
+        Category textilesCat = ensureCategory(tenantId, "home-textiles", "Home Textiles", 2, now);
+
+        Color loomBackdrop = new Color(0xF5, 0xF1, 0xEA);
+        List<UUID> naturalCanvasIds = new ArrayList<>();
+
+        naturalCanvasIds.add(ensurePublishedProduct(
+                tenantId,
+                "natural-loom-tote",
+                "18oz Natural Loom Tote",
+                "Unbleached heavyweight organic cotton canvas carryall with reinforced webbing base.",
+                "42022220",
+                true,
+                canvasGuideId,
+                carryCat.id(),
+                List.of(new DemoVariantSeed("LC-NLT-18OZ", "SIZE:STANDARD", 165_000L, 195_000L, 520)),
+                new DemoImageSeed(
+                        Motif.CANVAS_TOTE,
+                        new Color(0xD8, 0xCE, 0xBE),
+                        new Color(0x0F, 0x4C, 0x5C),
+                        loomBackdrop,
+                        "18oz Natural Loom Tote studio view"),
+                now));
+
+        naturalCanvasIds.add(ensurePublishedProduct(
+                tenantId,
+                "terracotta-slub-table-runner",
+                "Terracotta Slub Woven Table Runner",
+                "Hand-loomed slub cotton dining table runner finished with raw selvedge ends.",
+                "63025100",
+                true,
+                null,
+                textilesCat.id(),
+                List.of(
+                        new DemoVariantSeed("LC-TSTR-180", "LENGTH:180CM", 129_900L, null, 410),
+                        new DemoVariantSeed("LC-TSTR-240", "LENGTH:240CM", 159_900L, null, 520)),
+                new DemoImageSeed(
+                        Motif.TABLE_RUNNER,
+                        new Color(0xA4, 0x5D, 0x46),
+                        new Color(0xE9, 0xDF, 0xCE),
+                        loomBackdrop,
+                        "Terracotta Slub Woven Table Runner folded view"),
+                now));
+
+        naturalCanvasIds.add(ensurePublishedProduct(
+                tenantId,
+                "indigo-workshop-apron",
+                "Indigo Stonewashed Utility Apron",
+                "Cross-back washed canvas studio apron with twin chest pockets and brass rivets.",
+                "62114290",
+                true,
+                null,
+                carryCat.id(),
+                List.of(new DemoVariantSeed("LC-IWUA-ONE", "FIT:UNIVERSAL", 185_000L, null, 390)),
+                new DemoImageSeed(
+                        Motif.UTILITY_APRON,
+                        new Color(0x28, 0x46, 0x5A),
+                        new Color(0xC8, 0xB8, 0x9E),
+                        loomBackdrop,
+                        "Indigo Stonewashed Utility Apron studio view"),
+                now));
+
+        naturalCanvasIds.add(ensurePublishedProduct(
+                tenantId,
+                "raw-linen-cushion-cover",
+                "Raw Linen Textured Cushion Cover",
+                "Heavy yarn-dyed linen cushion cover with concealed wood-button closure.",
+                "63049299",
+                true,
+                null,
+                textilesCat.id(),
+                List.of(new DemoVariantSeed("LC-RLCC-45", "SIZE:45X45", 95_000L, null, 260)),
+                new DemoImageSeed(
+                        Motif.LINEN_CUSHION,
+                        new Color(0xC7, 0xBA, 0xA6),
+                        new Color(0x5B, 0x6D, 0x67),
+                        loomBackdrop,
+                        "Raw Linen Textured Cushion Cover preview"),
+                now));
+
+        ensureCollection(
+                tenantId,
+                "natural-canvas",
+                "Natural Canvas Carry",
+                "Heavyweight loom-woven utility bags, table linens, and studio textiles.",
+                CollectionStatus.PUBLISHED,
+                naturalCanvasIds,
+                now);
+        ensureCollection(
+                tenantId,
+                "atelier-seasonal-draft",
+                "Atelier Seasonal Draft",
+                "Unpublished textile draft collection.",
+                CollectionStatus.DRAFT,
+                List.of(draftToteId),
+                now);
+    }
+
+    private Category ensureCategory(UUID tenantId, String slug, String title, int sortOrder, Instant now) {
+        return categoryRepository.findBySlug(tenantId, slug).orElseGet(() -> {
+            UUID id = deterministicId(tenantId, "category:" + slug);
+            Category category = new Category(id, tenantId, null, slug, title, sortOrder, true, 1L, now, now);
+            categoryRepository.insert(category);
+            return category;
+        });
+    }
+
+    private UUID ensurePublishedProduct(
+            UUID tenantId,
+            String slug,
+            String title,
+            String description,
+            String hsnCode,
+            boolean codAllowed,
+            UUID sizeGuideId,
+            UUID categoryId,
+            List<DemoVariantSeed> variantSeeds,
+            DemoImageSeed imageSeed,
+            Instant now) {
+        Product product = productRepository.findBySlug(tenantId, slug).orElseGet(() -> {
+            UUID productId = deterministicId(tenantId, "product:" + slug);
+            Product created = new Product(
+                    productId,
+                    tenantId,
+                    title,
+                    slug,
+                    description,
+                    ProductStatus.PUBLISHED,
+                    ProductTaxClass.STANDARD,
+                    hsnCode,
+                    "IN",
+                    codAllowed,
+                    sizeGuideId,
+                    null,
+                    now,
+                    1L,
+                    now,
+                    now);
+            productRepository.insert(created);
+            return created;
+        });
+
+        if (variantRepository.listByProductId(tenantId, product.id()).isEmpty()) {
+            for (DemoVariantSeed vs : variantSeeds) {
+                variantRepository.insertVariant(new ProductVariant(
+                        deterministicId(tenantId, "variant:" + slug + ":" + vs.sku()),
                         tenantId,
-                        "Loomcraft Heavyweight Canvas Tote (Draft)",
-                        "loomcraft-heavyweight-canvas-tote",
-                        "Unbleached 480gsm organic cotton canvas tote with reinforced handles.",
-                        ProductStatus.DRAFT,
-                        ProductTaxClass.STANDARD,
-                        "42022220",
-                        "IN",
-                        false,
-                        canvasGuide.id(),
+                        product.id(),
+                        vs.sku(),
+                        vs.optionSignature(),
+                        vs.pricePaise(),
+                        vs.compareAtPaise(),
+                        Money.INR,
+                        true,
+                        vs.weightG(),
                         null,
-                        null,
+                        List.of(),
                         1L,
                         now,
                         now));
             }
-            seedDemoAddon(tenantId, "personal_message", AddonType.TEXT, "Personal Woven Note", 9_900L, now);
-            seedDemoAddon(tenantId, "custom_label_number", AddonType.NUMBER, "Woven Tag Number", 0L, now);
-        });
-        log.info("Verified local demo catalog DRAFT fixtures for loomcraft [tenantId={}]", tenantId);
+        }
+
+        if (categoryRepository.findProductCategories(tenantId, product.id()).isEmpty()) {
+            categoryRepository.replaceProductCategories(tenantId, product.id(), List.of(categoryId), now);
+        }
+
+        ensureVerifiedStudioImage(tenantId, product.id(), slug, imageSeed, now);
+        return product.id();
+    }
+
+    private void ensureVerifiedStudioImage(
+            UUID tenantId, UUID productId, String productSlug, DemoImageSeed imageSeed, Instant now) {
+        List<ProductImage> existing = imageRepository.listByProductId(tenantId, productId);
+        if (!existing.isEmpty()) {
+            ProductImage first = existing.getFirst();
+            if (first.objectKey() != null) {
+                ensureStorageObjectPresent(tenantId, productId, first.id(), first.objectKey(), imageSeed);
+            }
+            return;
+        }
+
+        byte[] rawJpeg = DemoStudioImageRenderer.renderStudioJpeg(
+                imageSeed.motif(), imageSeed.primaryTone(), imageSeed.secondaryTone(), imageSeed.backdropTop());
+        SanitizedDerivative derivative = safeImageProcessor.validateAndSanitize(rawJpeg, "image/jpeg");
+
+        UUID mediaId = deterministicId(tenantId, "media:" + productSlug);
+        UUID uploadId = deterministicId(tenantId, "upload:" + productSlug);
+        UUID derivativeId = deterministicId(tenantId, "derivative:" + productSlug);
+        String objectKey =
+                MediaInputPolicy.derivativeKey(tenantId, productId, mediaId, derivativeId, derivative.fileExtension());
+        String quarantineKey = MediaInputPolicy.quarantineKey(tenantId, mediaId, uploadId);
+
+        putDerivativeToStorageIfPossible(
+                new StoredObjectRef(StorageBucketPurpose.MEDIA, objectKey),
+                derivative.contentType(),
+                derivative.bytes());
+
+        imageRepository.insert(new ProductImage(
+                mediaId,
+                tenantId,
+                productId,
+                null,
+                uploadId,
+                objectKey,
+                quarantineKey,
+                null,
+                imageSeed.altText(),
+                0,
+                ProductImageStatus.PUBLISHED,
+                true,
+                "image/jpeg",
+                (long) rawJpeg.length,
+                now,
+                now,
+                derivative.contentType(),
+                (long) derivative.bytes().length,
+                derivative.sha256Hex(),
+                sha256Hex(rawJpeg),
+                derivative.width(),
+                derivative.height(),
+                null,
+                null,
+                null,
+                1L,
+                now,
+                now));
+    }
+
+    private void ensureStorageObjectPresent(
+            UUID tenantId, UUID productId, UUID mediaId, String objectKey, DemoImageSeed imageSeed) {
+        StoredObjectRef ref = new StoredObjectRef(StorageBucketPurpose.MEDIA, objectKey);
+        try {
+            if (storagePort.headObject(ref).isEmpty()) {
+                byte[] rawJpeg = DemoStudioImageRenderer.renderStudioJpeg(
+                        imageSeed.motif(), imageSeed.primaryTone(), imageSeed.secondaryTone(), imageSeed.backdropTop());
+                SanitizedDerivative derivative = safeImageProcessor.validateAndSanitize(rawJpeg, "image/jpeg");
+                storagePort.putTrustedBytes(ref, derivative.contentType(), derivative.bytes());
+                log.info(
+                        "Restored demo derivative in object storage [tenantId={}, productId={}, mediaId={}]",
+                        tenantId,
+                        productId,
+                        mediaId);
+            }
+        } catch (StorageUnavailableException ex) {
+            log.warn("Object storage unavailable while verifying demo derivative {}: {}", objectKey, ex.getMessage());
+        }
+    }
+
+    private void putDerivativeToStorageIfPossible(StoredObjectRef ref, String contentType, byte[] bytes) {
+        try {
+            storagePort.putTrustedBytes(ref, contentType, bytes);
+        } catch (StorageUnavailableException ex) {
+            log.warn("Unable to upload demo derivative {} to object storage: {}", ref.objectKey(), ex.getMessage());
+        }
+    }
+
+    private void ensureCollection(
+            UUID tenantId,
+            String slug,
+            String title,
+            String description,
+            CollectionStatus status,
+            List<UUID> productIds,
+            Instant now) {
+        CatalogCollection collection = collectionRepository
+                .findBySlug(tenantId, slug)
+                .orElseGet(() -> {
+                    UUID collectionId = deterministicId(tenantId, "collection:" + slug);
+                    CatalogCollection created = new CatalogCollection(
+                            collectionId,
+                            tenantId,
+                            slug,
+                            title,
+                            description,
+                            status,
+                            1L,
+                            status == CollectionStatus.PUBLISHED ? now : null,
+                            1L,
+                            now,
+                            now);
+                    collectionRepository.insert(created);
+                    return created;
+                });
+
+        if (collectionRepository
+                        .listCollectionProducts(tenantId, collection.id())
+                        .isEmpty()
+                && !productIds.isEmpty()) {
+            collectionRepository.replaceCollectionProducts(tenantId, collection.id(), productIds, now);
+        }
     }
 
     private void seedDemoAddon(UUID tenantId, String code, AddonType type, String label, long pricePaise, Instant now) {
@@ -228,7 +703,7 @@ public class DevDemoCatalogSeeder {
                 type,
                 label,
                 pricePaise,
-                "INR",
+                Money.INR,
                 type == AddonType.TEXT ? TextAddonSchema.defaults() : NumberAddonSchema.defaults(),
                 null,
                 true,
@@ -236,4 +711,22 @@ public class DevDemoCatalogSeeder {
                 now,
                 now));
     }
+
+    private static UUID deterministicId(UUID tenantId, String salt) {
+        return UUID.nameUUIDFromBytes((tenantId + ":" + salt).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String sha256Hex(byte[] bytes) {
+        try {
+            return HEX.formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
+    }
+
+    private record DemoVariantSeed(
+            String sku, String optionSignature, long pricePaise, Long compareAtPaise, int weightG) {}
+
+    private record DemoImageSeed(
+            Motif motif, Color primaryTone, Color secondaryTone, Color backdropTop, String altText) {}
 }

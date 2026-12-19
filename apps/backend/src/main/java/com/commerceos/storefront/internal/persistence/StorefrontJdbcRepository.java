@@ -205,6 +205,56 @@ public class StorefrontJdbcRepository {
                 .update();
     }
 
+    public boolean updateBaselineThemeIfUnmodified(
+            UUID tenantId, String presetCode, ThemeSettings settings, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        String settingsJson = writeJson(settings);
+        int updated = jdbcClient
+                .sql("""
+                        UPDATE public.themes
+                        SET preset_code = :presetCode,
+                            settings = CAST(:settings AS jsonb),
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND status = 'PUBLISHED'
+                          AND version = 1
+                          AND revision = 1
+                        """)
+                .param("presetCode", presetCode)
+                .param("settings", settingsJson)
+                .param("updatedAt", toUtcOffset(now))
+                .param("tenantId", tenantId)
+                .update();
+        return updated == 1;
+    }
+
+    public void updateBaselinePageSectionProps(
+            UUID tenantId, UUID pageId, int position, PageSectionType type, Map<String, Object> props, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        String propsJson = writeJson(props);
+        jdbcClient
+                .sql("""
+                        UPDATE public.page_sections ps
+                        SET props = CAST(:props AS jsonb),
+                            updated_at = :updatedAt
+                        FROM public.pages p
+                        WHERE ps.tenant_id = :tenantId
+                          AND ps.page_id = :pageId
+                          AND ps.position = :position
+                          AND ps.type = :type
+                          AND p.id = ps.page_id
+                          AND p.tenant_id = ps.tenant_id
+                          AND p.version = 1
+                        """)
+                .param("props", propsJson)
+                .param("updatedAt", toUtcOffset(now))
+                .param("tenantId", tenantId)
+                .param("pageId", pageId)
+                .param("position", position)
+                .param("type", type.name())
+                .update();
+    }
+
     /**
      * Ensures newly provisioned or uninitialized tenants receive safe domain-neutral defaults
      * without overwriting any existing storefront configuration and without publishing fabricated
@@ -229,7 +279,7 @@ public class StorefrontJdbcRepository {
                 "#FFFFFF",
                 "GEIST",
                 "EDITORIAL",
-                List.of(new ThemeNavItem("Shop", "/products"), new ThemeNavItem("Collections", "/collections")),
+                List.of(new ThemeNavItem("Collections", "/collections"), new ThemeNavItem("About", "/pages/about")),
                 new ThemeFooterConfig(safeTagline, true)));
         insertTheme(new StorefrontTheme(
                 themeId, tenantId, "EDITORIAL_DEFAULT", 1L, ThemeStatus.PUBLISHED, settings, now, 1L, now, now));
@@ -258,7 +308,7 @@ public class StorefrontJdbcRepository {
                             tenantId,
                             PageSectionType.ANNOUNCEMENT,
                             0,
-                            Map.of("text", "Welcome to " + safeBrandName, "href", "/products"),
+                            Map.of("text", "Welcome to " + safeBrandName, "href", "/collections"),
                             now),
                     section(
                             homeId,
@@ -271,9 +321,9 @@ public class StorefrontJdbcRepository {
                                     "subheading",
                                     safeTagline,
                                     "ctaLabel",
-                                    "Browse Catalog",
+                                    "Explore Collections",
                                     "ctaHref",
-                                    "/products"),
+                                    "/collections"),
                             now),
                     section(
                             homeId,

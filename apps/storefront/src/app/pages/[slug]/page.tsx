@@ -9,6 +9,7 @@ import {
   buildStorefrontFooterData,
   resolveStorefrontBrandName,
 } from "../../../lib/navigation/storefront-navigation";
+import { resolvePageStyleDelivery } from "../../../lib/security/csp";
 import { resolveRequestScheme } from "../../../lib/security/csrf";
 import { fetchStorefrontContentPage } from "../../../lib/storefront/pages";
 import { normalizeContentSlug } from "../../../lib/storefront/presentation";
@@ -110,7 +111,7 @@ export default async function StorefrontContentPage({ params }: ContentPageProps
     return <StorefrontServiceErrorView />;
   }
 
-  const cspNonce = requestHeaders.get("x-nonce") ?? undefined;
+  const { cspNonce, themeStylesheetHref } = resolvePageStyleDelivery(requestHeaders);
   const footerData = buildStorefrontFooterData(bootstrap.config);
 
   return (
@@ -119,6 +120,7 @@ export default async function StorefrontContentPage({ params }: ContentPageProps
       resolvedHost={bootstrap.host}
       session={session}
       cspNonce={cspNonce}
+      themeStylesheetHref={themeStylesheetHref}
     >
       <PolicyPageView page={pageResult.page} publishedPages={footerData.publishedPages} />
     </PublishedStorefrontShell>

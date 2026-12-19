@@ -6,6 +6,7 @@ import { PublishedStorefrontShell } from "../../../components/PublishedStorefron
 import { StorefrontServiceErrorView } from "../../../components/StorefrontServiceErrorView";
 import { loadServerStorefrontEnv } from "../../../lib/config/env.server";
 import { resolveStorefrontBrandName } from "../../../lib/navigation/storefront-navigation";
+import { resolvePageStyleDelivery } from "../../../lib/security/csp";
 import { resolveRequestScheme } from "../../../lib/security/csrf";
 import { fetchPublishedCollectionDetail } from "../../../lib/storefront/collections";
 import { normalizeContentSlug } from "../../../lib/storefront/presentation";
@@ -121,7 +122,7 @@ export default async function CollectionDetailPage({
     return <StorefrontServiceErrorView />;
   }
 
-  const cspNonce = requestHeaders.get("x-nonce") ?? undefined;
+  const { cspNonce, themeStylesheetHref } = resolvePageStyleDelivery(requestHeaders);
 
   return (
     <PublishedStorefrontShell
@@ -129,6 +130,7 @@ export default async function CollectionDetailPage({
       resolvedHost={bootstrap.host}
       session={session}
       cspNonce={cspNonce}
+      themeStylesheetHref={themeStylesheetHref}
     >
       <CollectionDetailView
         collection={detailResult.collection}

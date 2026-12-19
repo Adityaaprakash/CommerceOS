@@ -403,6 +403,37 @@ public class TenancyJdbcRepository {
                 .update();
     }
 
+    public void fillMissingDemoDisclosuresIfBlank(
+            UUID tenantId,
+            String supportPhone,
+            String grievanceOfficerName,
+            String grievanceOfficerContact,
+            Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        jdbcClient
+                .sql("""
+                        UPDATE public.tenant_settings
+                        SET support_phone = COALESCE(NULLIF(btrim(support_phone), ''), :supportPhone),
+                            grievance_officer_name = COALESCE(
+                                NULLIF(btrim(grievance_officer_name), ''), :grievanceOfficerName),
+                            grievance_officer_contact = COALESCE(
+                                NULLIF(btrim(grievance_officer_contact), ''), :grievanceOfficerContact),
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND (
+                              NULLIF(btrim(support_phone), '') IS NULL
+                              OR NULLIF(btrim(grievance_officer_name), '') IS NULL
+                              OR NULLIF(btrim(grievance_officer_contact), '') IS NULL
+                          )
+                        """)
+                .param("tenantId", tenantId)
+                .param("supportPhone", supportPhone)
+                .param("grievanceOfficerName", grievanceOfficerName)
+                .param("grievanceOfficerContact", grievanceOfficerContact)
+                .param("updatedAt", toUtcOffset(now))
+                .update();
+    }
+
     public Optional<Integer> findReservationTtlMinutes(UUID tenantId) {
         return tenantTxExecutor.executeInTenantReadOnlyTransaction(
                 tenantId,

@@ -5,6 +5,7 @@ import { StorefrontHome } from "../components/home/StorefrontHome";
 import { PublishedStorefrontShell } from "../components/PublishedStorefrontShell";
 import { StorefrontServiceErrorView } from "../components/StorefrontServiceErrorView";
 import { loadServerStorefrontEnv } from "../lib/config/env.server";
+import { resolvePageStyleDelivery } from "../lib/security/csp";
 import { resolveRequestScheme } from "../lib/security/csrf";
 import { fetchStorefrontHomepage } from "../lib/storefront/content";
 import { resolveStorefrontBootstrap } from "../lib/tenant/bootstrap";
@@ -91,7 +92,7 @@ export default async function StorefrontHomePage() {
     return <StorefrontServiceErrorView />;
   }
 
-  const cspNonce = requestHeaders.get("x-nonce") ?? undefined;
+  const { cspNonce, themeStylesheetHref } = resolvePageStyleDelivery(requestHeaders);
 
   return (
     <PublishedStorefrontShell
@@ -99,6 +100,7 @@ export default async function StorefrontHomePage() {
       resolvedHost={bootstrap.host}
       session={session}
       cspNonce={cspNonce}
+      themeStylesheetHref={themeStylesheetHref}
     >
       <StorefrontHome config={bootstrap.config} model={homepage.model} />
     </PublishedStorefrontShell>

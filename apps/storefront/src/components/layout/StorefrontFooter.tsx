@@ -7,7 +7,11 @@ export interface StorefrontFooterProps {
 }
 
 export function StorefrontFooter({ data }: StorefrontFooterProps) {
-  const hasLinks = data.navigationLinks.length > 0 || data.publishedPages.length > 0;
+  const publishedHrefs = new Set(data.publishedPages.map((page) => page.href));
+  const uniqueBrowseLinks = data.navigationLinks.filter((item) => !publishedHrefs.has(item.href));
+  const browseLinks = uniqueBrowseLinks.length > 0 ? uniqueBrowseLinks : data.navigationLinks;
+  const hasNavLinks = browseLinks.length > 0;
+  const hasPages = data.publishedPages.length > 0;
   const hasSupport = Boolean(
     data.supportEmail ||
     data.supportPhone ||
@@ -18,8 +22,8 @@ export function StorefrontFooter({ data }: StorefrontFooterProps) {
   return (
     <footer className="border-t border-border bg-surface">
       <Container className="py-10 md:py-12">
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
-          <div className="min-w-0 space-y-2">
+        <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="min-w-0 space-y-2 sm:col-span-2 lg:col-span-1">
             <p className="break-words text-base font-semibold tracking-tight text-ink">
               {data.brandName}
             </p>
@@ -35,12 +39,15 @@ export function StorefrontFooter({ data }: StorefrontFooterProps) {
             ) : null}
           </div>
 
-          <div className="min-w-0 space-y-3">
-            <Text variant="caption">Browse &amp; Information</Text>
-            {hasLinks ? (
-              <nav aria-label="Footer navigation">
+          <nav
+            aria-label="Footer navigation"
+            className="grid grid-cols-1 gap-8 sm:col-span-2 sm:grid-cols-2 lg:col-span-2"
+          >
+            <div className="min-w-0 space-y-3">
+              <Text variant="caption">Browse</Text>
+              {hasNavLinks ? (
                 <ul className="flex flex-col gap-2">
-                  {data.navigationLinks.map((item) => (
+                  {browseLinks.map((item) => (
                     <li key={item.href}>
                       <TextLink asChild variant="subtle" className="text-sm">
                         <Link href={item.href} prefetch={false}>
@@ -49,6 +56,16 @@ export function StorefrontFooter({ data }: StorefrontFooterProps) {
                       </TextLink>
                     </li>
                   ))}
+                </ul>
+              ) : (
+                <Text variant="muted">Navigation links will appear once configured.</Text>
+              )}
+            </div>
+
+            <div className="min-w-0 space-y-3">
+              <Text variant="caption">Policies &amp; Info</Text>
+              {hasPages ? (
+                <ul className="flex flex-col gap-2">
                   {data.publishedPages.map((page) => (
                     <li key={page.href}>
                       <TextLink asChild variant="subtle" className="text-sm">
@@ -59,13 +76,13 @@ export function StorefrontFooter({ data }: StorefrontFooterProps) {
                     </li>
                   ))}
                 </ul>
-              </nav>
-            ) : (
-              <Text variant="muted">Storefront pages will appear here once published.</Text>
-            )}
-          </div>
+              ) : (
+                <Text variant="muted">Storefront pages will appear here once published.</Text>
+              )}
+            </div>
+          </nav>
 
-          <div className="min-w-0 space-y-3">
+          <div className="min-w-0 space-y-3 sm:col-span-2 lg:col-span-1">
             <Text variant="caption">Customer Support</Text>
             {hasSupport ? (
               <dl className="space-y-1.5 text-sm text-ink-muted">

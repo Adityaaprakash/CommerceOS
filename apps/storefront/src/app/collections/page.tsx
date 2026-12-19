@@ -6,6 +6,7 @@ import { PublishedStorefrontShell } from "../../components/PublishedStorefrontSh
 import { StorefrontServiceErrorView } from "../../components/StorefrontServiceErrorView";
 import { loadServerStorefrontEnv } from "../../lib/config/env.server";
 import { resolveStorefrontBrandName } from "../../lib/navigation/storefront-navigation";
+import { resolvePageStyleDelivery } from "../../lib/security/csp";
 import { resolveRequestScheme } from "../../lib/security/csrf";
 import { fetchPublishedCollections } from "../../lib/storefront/collections";
 import { resolveStorefrontBootstrap } from "../../lib/tenant/bootstrap";
@@ -93,7 +94,7 @@ export default async function CollectionsIndexPage({ searchParams }: Collections
     return <StorefrontServiceErrorView />;
   }
 
-  const cspNonce = requestHeaders.get("x-nonce") ?? undefined;
+  const { cspNonce, themeStylesheetHref } = resolvePageStyleDelivery(requestHeaders);
   const brandName = resolveStorefrontBrandName(bootstrap.config);
   const tagline = bootstrap.config.theme?.settings?.footer?.tagline?.trim() || null;
 
@@ -103,6 +104,7 @@ export default async function CollectionsIndexPage({ searchParams }: Collections
       resolvedHost={bootstrap.host}
       session={session}
       cspNonce={cspNonce}
+      themeStylesheetHref={themeStylesheetHref}
     >
       <CollectionsIndexView
         brandName={brandName}
