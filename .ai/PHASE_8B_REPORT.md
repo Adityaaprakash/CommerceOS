@@ -1,6 +1,6 @@
 # Phase 8B Report — Home, Collections & Policy Pages (`8B.1`–`8B.6`)
 
-- **Current Status:** Phase **8B Complete & Closed Locally (`8B.1`–`8B.5` Committed, Pushed & CI-Verified `5/5`; `8B.6` Final Consolidated Verification & Zero-Overlay Acceptance Complete — Ready for Closure Push/CI Gate)**.
+- **Current Status:** Phase **8B Complete & Closed (`8B.1`–`8B.6` Committed, Pushed & CI-Verified `5/5` through `20dbc21` / `50467952205`)**.
 - **Scope Boundary:** Phase `8B` implements the public storefront content infrastructure, editorial homepage (`/`), collection discovery routes (`/collections`, `/collections/[slug]`), policy/informational pages (`/pages/[slug]`), seller & grievance disclosures, reproducible non-prod demo seeding with MinIO-backed derivatives, and `/storefront-theme.css` CSP navigation closure. Phases `8C` (`/products`, catalog search/filtering), `8D` (PDP), `8E` (cart/checkout), `8F` (shopper account), and `8G` (WCAG/SEO/performance optimization) remain deferred.
 
 ## 1. Checkpoint Progress Matrix (`8B.1`–`8B.6`)
@@ -12,7 +12,7 @@
 | 8B.3 | Complete | `71/71` storefront Vitest (`15` files), `93/93` workspace Vitest, `openapi:check`, `peers check`, `6/6` build, `LIVE_8B3_ACCEPTANCE_OK` true HTTP `404`s, `7` `8b3-*.png` captures | `b036746` | `50316158669` (`5/5` Passed) | Closed |
 | 8B.4 | Complete | `78/78` storefront Vitest (`17` files), `LIVE_8B4_ACCEPTANCE_OK` Chromium XSS inertness & `parse5@8.1.1` AST sanitization, `0` CSP violations, `5` `8b4-*.png` captures | `be2304f` | `50457333520` (`5/5` Passed) | Closed |
 | 8B.5 | Complete | `DevDemoSeedersIntegrationTest` (`2/2`), `TenancyEndToEndIntegrationTests` (`5/5`), `CatalogAndStorefrontSearchIntegrationTest` passed, Spotless/Checkstyle clean, `79/79` storefront Vitest (`17` files), zero-overlay `LIVE_8B5_8B6_ZERO_OVERLAY_OK`, `6` `8b5-*.png` captures | `f191076` | `50465153162` (`5/5` Passed) | Closed |
-| 8B.6 | Complete | Consolidated `openapi:check` (`OpenApiContractSyncTest` `1/1` + `@hey-api/openapi-ts`), `format:check`, `peers check`, `typecheck` (`6/6`), `lint`, `test` (`101/101` workspace Vitest across `22` files / `6` projects), `build` (`6/6`), `audit --audit-level=high`, `git diff --check`, read-only PG `V061` (`61` migrations / `80` `FORCE RLS`), SQL backups intact | Pending Closure Push | Pending Closure CI | Ready to Push |
+| 8B.6 | Complete | Consolidated `openapi:check` (`OpenApiContractSyncTest` `1/1` + `@hey-api/openapi-ts`), `format:check`, `peers check`, `typecheck` (`6/6`), `lint`, `test` (`101/101` workspace Vitest across `22` files / `6` projects), `build` (`6/6`), `audit --audit-level=high`, `git diff --check`, read-only PG `V061` (`61` migrations / `80` `FORCE RLS`), SQL backups intact | `20dbc21` | `50467952205` (`5/5` Passed) | Closed |
 
 ## 2. Authoritative Backend Contracts & Data-Access Matrix (`StorefrontController` / `@commerceos/api-client`)
 
@@ -139,7 +139,7 @@ Executed post-`f191076` across the complete workspace:
 | `8B.3` | `b036746` | `50316158669` | `5/5` Passed |
 | `8B.4` | `be2304f` | `50457333520` | `5/5` Passed |
 | `8B.5` | `f191076` | `50465153162` | `5/5` Passed |
-| `8B.6` | Pending Push | Pending Push | Closure docs pending commit & CI |
+| `8B.6` | `20dbc21` | `50467952205` | `5/5` Passed |
 
 ## 15. Known Limitations & Performance Notes
 
@@ -163,4 +163,4 @@ Phase `8B` provides a clean, CI-verified foundation for **Phase 8C — Product S
 
 ## 18. Next Step Authorization
 
-Phase `8B` closes upon pushing `.ai/PHASE_8B_REPORT.md` and `.ai/CURRENT_STATE.md` and confirming `5/5` remote GitHub Actions CI jobs succeed. **Stop here before Phase `8C`.**
+Phase `8B` is closed at commit `20dbc21` (CI Run `50467952205` `5/5` passed). Phase `8C` proceeds sequentially.
