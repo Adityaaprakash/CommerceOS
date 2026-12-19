@@ -246,6 +246,7 @@ export function StorefrontSearch({
       return;
     }
 
+    const wrapperEl = wrapperRef.current;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
@@ -289,7 +290,7 @@ export function StorefrontSearch({
       if (previousFocusRef.current?.isConnected) {
         previousFocusRef.current.focus();
       } else {
-        wrapperRef.current?.querySelector<HTMLElement>('[data-slot="search-trigger"]')?.focus();
+        wrapperEl?.querySelector<HTMLElement>('[data-slot="search-trigger"]')?.focus();
       }
     };
   }, [open, closeDialog, focusSearchInput]);
