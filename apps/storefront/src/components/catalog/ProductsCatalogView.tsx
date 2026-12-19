@@ -43,9 +43,8 @@ export interface ProductsCatalogViewProps {
   readonly nextCursor?: string | null;
 }
 
-function hasActiveCriteria(state: CatalogDiscoveryState): boolean {
+function hasActiveFacetFilters(state: CatalogDiscoveryState): boolean {
   return Boolean(
-    state.q ||
     state.category ||
     state.collection ||
     state.attrs.length > 0 ||
@@ -70,25 +69,53 @@ export function ProductsCatalogView({
 }: ProductsCatalogViewProps) {
   const firstPageHref = buildCatalogHref("/products", applyCatalogFilterPatch(state, {}));
   const clearedHref = buildCatalogHref("/products", clearAllCatalogFilters(state));
+  const clearSearchHref = buildCatalogHref(
+    "/products",
+    applyCatalogFilterPatch(state, { q: null }),
+  );
+  const activeQuery = state.q;
   const hasActiveCursor = Boolean(state.cursor);
-  const filtered = hasActiveCriteria(state);
+  const hasFacetFilters = hasActiveFacetFilters(state);
 
   return (
     <Section spacing="md" data-slot="products-catalog-view">
       <Container>
         <Stack gap="lg">
-          <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Products" }]} />
+          <Breadcrumb
+            items={
+              activeQuery
+                ? [
+                    { label: "Home", href: "/" },
+                    { label: "Products", href: "/products" },
+                    { label: `Search: ${activeQuery}` },
+                  ]
+                : [{ label: "Home", href: "/" }, { label: "Products" }]
+            }
+          />
 
           <Stack gap="sm" className="max-w-2xl border-b border-border pb-6">
             <Text variant="caption" className="break-words text-accent-ink">
               {brandName}
             </Text>
             <Heading as="h1" variant="page" className="break-words">
-              Catalog
+              {activeQuery ? `Search results for “${activeQuery}”` : "Catalog"}
             </Heading>
-            <Text variant="muted" className="max-w-prose">
-              {tagline || "Browse published products currently available from this merchant."}
-            </Text>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <Text variant="muted" className="max-w-prose">
+                {activeQuery
+                  ? "Showing published products matching your search query across active filters."
+                  : tagline || "Browse published products currently available from this merchant."}
+              </Text>
+              {activeQuery ? (
+                <Link
+                  href={clearSearchHref}
+                  prefetch={false}
+                  className="text-xs font-medium text-ink underline underline-offset-4 hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                >
+                  Clear search
+                </Link>
+              ) : null}
+            </div>
           </Stack>
 
           {invalidParams.length > 0 ? (
@@ -158,17 +185,51 @@ export function ProductsCatalogView({
                   }
                 />
               ) : products.length === 0 ? (
-                <ProductGrid
-                  products={[]}
-                  emptyTitle={filtered ? "No matching products" : "No published products yet"}
-                  emptyDescription={
-                    filtered
-                      ? "No published products matched the active catalog filters. Remove one or clear filters to browse again."
-                      : "Published products from this merchant will appear here once active."
-                  }
-                  emptyActionLabel={filtered ? "Clear all filters" : "Browse collections"}
-                  emptyActionHref={filtered ? clearedHref : "/collections"}
-                />
+                activeQuery ? (
+                  <EmptyState
+                    title={`No matching products for “${activeQuery}”`}
+                    description={
+                      hasFacetFilters
+                        ? "No published products matched both your search query and active filters. Clear filters or reset your search to continue browsing."
+                        : "No published products matched your search terms. Try another query, return to the full catalog, or browse collections."
+                    }
+                    action={
+                      <Inline gap="sm">
+                        {hasFacetFilters ? (
+                          <Button asChild variant="primary">
+                            <Link href={clearedHref} prefetch={false}>
+                              Clear all filters
+                            </Link>
+                          </Button>
+                        ) : null}
+                        <Button asChild variant={hasFacetFilters ? "outline" : "primary"}>
+                          <Link href="/products" prefetch={false}>
+                            View full catalog
+                          </Link>
+                        </Button>
+                        <Button asChild variant="outline">
+                          <Link href="/collections" prefetch={false}>
+                            Browse collections
+                          </Link>
+                        </Button>
+                      </Inline>
+                    }
+                  />
+                ) : (
+                  <ProductGrid
+                    products={[]}
+                    emptyTitle={
+                      hasFacetFilters ? "No matching products" : "No published products yet"
+                    }
+                    emptyDescription={
+                      hasFacetFilters
+                        ? "No published products matched the active catalog filters. Remove one or clear filters to browse again."
+                        : "Published products from this merchant will appear here once active."
+                    }
+                    emptyActionLabel={hasFacetFilters ? "Clear all filters" : "Browse collections"}
+                    emptyActionHref={hasFacetFilters ? clearedHref : "/collections"}
+                  />
+                )
               ) : (
                 <>
                   <ProductGrid

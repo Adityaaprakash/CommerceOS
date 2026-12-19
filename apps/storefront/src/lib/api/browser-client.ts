@@ -6,6 +6,7 @@ import {
   type CsrfTokenResponse,
   type LoginRequest,
   type PublicProductPage,
+  type PublicSearchSuggestion,
   type SessionResponse,
   type StorefrontConfigResponse,
   type StorefrontProductSearchParams,
@@ -24,10 +25,19 @@ export interface BrowserStorefrontClientOptions {
   readonly fetchImpl?: typeof fetch;
 }
 
+export interface StorefrontSearchSuggestParams {
+  readonly q: string;
+  readonly limit?: number;
+  readonly signal?: AbortSignal;
+}
+
 export interface BrowserStorefrontClient {
   readonly basePath: string;
   getPublicConfig(): Promise<StorefrontConfigResponse>;
   searchPublicProducts(params?: StorefrontProductSearchParams): Promise<PublicProductPage>;
+  suggestPublicProducts(
+    params: StorefrontSearchSuggestParams,
+  ): Promise<readonly PublicSearchSuggestion[]>;
   getCsrfToken(): Promise<CsrfTokenResponse>;
   getSession(): Promise<SessionResponse>;
   login(payload: LoginRequest, csrfToken: string): Promise<SessionResponse>;
@@ -65,11 +75,25 @@ export function createBrowserStorefrontClient(
   );
   const fetchFn = options.fetchImpl ?? fetch;
 
-  async function executeRequest<T>(relativePath: string, init: RequestInit): Promise<T> {
+  async function executeRequest<T>(
+    relativePath: string,
+    init: RequestInit,
+    externalSignal?: AbortSignal,
+  ): Promise<T> {
     const safePath = normalizeSameOriginPath(relativePath);
     const url = `${config.baseUrl}${safePath}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const onExternalAbort = () => controller.abort();
+
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        clearTimeout(timer);
+        controller.abort();
+      } else {
+        externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+    }
 
     try {
       const response = await fetchFn(url, {
@@ -107,6 +131,7 @@ export function createBrowserStorefrontClient(
       throw normalizeTransportFailure(error);
     } finally {
       clearTimeout(timer);
+      externalSignal?.removeEventListener("abort", onExternalAbort);
     }
   }
 
@@ -122,6 +147,20 @@ export function createBrowserStorefrontClient(
       const query = buildStorefrontProductsQuery(params);
       const suffix = query ? `/storefront/products?${query}` : "/storefront/products";
       return executeRequest<PublicProductPage>(suffix, createPublicStorefrontRequestInit());
+    },
+    suggestPublicProducts(
+      params: StorefrontSearchSuggestParams,
+    ): Promise<readonly PublicSearchSuggestion[]> {
+      const qs = new URLSearchParams();
+      qs.set("q", params.q.trim());
+      if (params.limit !== undefined) {
+        qs.set("limit", String(params.limit));
+      }
+      return executeRequest<readonly PublicSearchSuggestion[]>(
+        `/storefront/search/suggestions?${qs.toString()}`,
+        createPublicStorefrontRequestInit(),
+        params.signal,
+      );
     },
     getCsrfToken(): Promise<CsrfTokenResponse> {
       return executeRequest<CsrfTokenResponse>(

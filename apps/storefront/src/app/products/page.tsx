@@ -21,13 +21,19 @@ export interface ProductsPageProps {
   readonly searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export async function generateMetadata(): Promise<Metadata> {
-  const requestHeaders = await headers();
+export async function generateMetadata({ searchParams }: ProductsPageProps): Promise<Metadata> {
+  const [resolvedSearchParams, requestHeaders] = await Promise.all([
+    searchParams ? searchParams : Promise.resolve({}),
+    headers(),
+  ]);
   const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
 
   if (bootstrap.status === "UNAVAILABLE") {
     notFound();
   }
+
+  const parsedUrl = parseCatalogSearchParams(resolvedSearchParams);
+  const query = parsedUrl.state.q;
 
   if (bootstrap.status === "PUBLISHED") {
     const brand = resolveStorefrontBrandName(bootstrap.config);
@@ -35,7 +41,7 @@ export async function generateMetadata(): Promise<Metadata> {
       bootstrap.config.theme?.settings?.footer?.tagline?.trim() ||
       `Browse published products from ${brand}.`;
     return {
-      title: `Catalog — ${brand}`,
+      title: query ? `Search: ${query} — ${brand}` : `Catalog — ${brand}`,
       description,
       robots: {
         index: false,
@@ -45,7 +51,7 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 
   return {
-    title: "Catalog",
+    title: query ? `Search: ${query}` : "Catalog",
     robots: {
       index: false,
       follow: false,

@@ -1,7 +1,7 @@
-# Phase 8C Report — Catalog, Search & URL Filters (`8C.1`–`8C.3`)
+# Phase 8C Report — Catalog, Search & URL Filters (`8C.1`–`8C.4`)
 
-- **Current Status:** Phase **8C.1–8C.3 Complete (`8C.1` `0184a3f` / `50474967698` `5/5`; `8C.2` `25f67af` / `50479034437` `5/5`; `8C.3` Complete Locally — Ready to Commit/Push)**; whole Phase `8C` remains open with **`8C.4`–`8C.6` Deferred**.
-- **Scope Boundary:** Checkpoints `8C.1`–`8C.3` deliver the typed catalog discovery infrastructure, `/products` server-rendered catalog route with cursor pagination, and backend-supported faceted filters/sorting/mobile drawer (plus `/collections/[slug]` collection-locked filtering/sorting). Global header search/autocomplete (`8C.4`), full discovery UX refinement (`8C.5`), and final Phase `8C` closure (`8C.6`) remain deferred.
+- **Current Status:** Phase **8C.1–8C.4 Complete (`8C.1` `0184a3f`/`50474967698` `5/5`; `8C.2` `25f67af`/`50479034437` `5/5`; `8C.3` `3461858`/`50482435410` `5/5`; `8C.4` Complete Locally — Ready to Commit/Push)**; whole Phase `8C` remains open with **`8C.5`–`8C.6` Pending**.
+- **Scope Boundary:** Checkpoints `8C.1`–`8C.4` deliver typed catalog discovery state, `/products` server-rendered catalog route with cursor pagination, backend-supported faceted filters/sorting/mobile drawer, `/collections/[slug]` collection-locked filtering/sorting, and global header search + debounced autocomplete + SSR search results. Discovery UX refinement (`8C.5`) and final Phase `8C` security/regression closure (`8C.6`) remain next.
 
 ## 1. Checkpoint Progress Matrix (`8C.1`–`8C.6`)
 
@@ -9,10 +9,10 @@
 |---|---|---|---|---|---|
 | 8C.1 | Complete | Passed (`19` files / `89/89` `@commerceos/storefront` Vitest tests including `catalog-url-state.test.ts` `7/7` & MSW `catalog-products-server.test.ts` `3/3`; `typecheck`, `eslint`, `prettier --check .`, `next build`, and live Spring Boot `LIVE_8C1_BACKEND_CONTRACT_OK`) | `0184a3f` | `50474967698` (`5/5` Passed) | Closed |
 | 8C.2 | Complete | Passed (`20` files / `92/92` `@commerceos/storefront` Vitest tests including `products-catalog-route.test.tsx` `3/3`; `typecheck`, `eslint`, `prettier --check .`, `next build` `/products`, and zero-overlay live `LIVE_8C2_ACCEPTANCE_OK` across `6` inspected screenshots `docs/evidence/phase-8c/8c2-*.png`) | `25f67af` | `50479034437` (`5/5` Passed) | Closed |
-| 8C.3 | Complete | Passed (`26` workspace files / `121/121` Vitest tests including `99/99` `@commerceos/storefront` across `21` files & `catalog-filters-ui.test.tsx` `7/7`; `DevDemoSeedersIntegrationTest` & `CatalogAndStorefrontSearchIntegrationTest` `4/4`, `OpenApiContractSyncTest` `1/1`, Spotless `876` Java/`7` format, Checkstyle `0`, `pnpm openapi:check`, `pnpm format:check`, `pnpm typecheck` `6/6`, `pnpm lint`, `pnpm build` `6/6`, `pnpm audit --audit-level=high` exit `0`, live Spring Boot + MinIO + Chromium `LIVE_8C3_ACCEPTANCE_OK` across Golden Journeys `A–P` & `8` inspected `8c3-*.png` screenshots) | Pending | Pending | Ready to Commit |
-| 8C.4 | Deferred | Deferred to `8C.4` | — | — | Deferred |
-| 8C.5 | Deferred | Deferred to `8C.5` | — | — | Deferred |
-| 8C.6 | Deferred | Deferred to `8C.6` | — | — | Deferred |
+| 8C.3 | Complete | Passed (`26` workspace files / `121/121` Vitest tests including `99/99` `@commerceos/storefront` across `21` files & `catalog-filters-ui.test.tsx` `7/7`; `DevDemoSeedersIntegrationTest` & `CatalogAndStorefrontSearchIntegrationTest` `4/4`, `OpenApiContractSyncTest` `1/1`, Spotless `876` Java/`7` format, Checkstyle `0`, `pnpm openapi:check`, `pnpm format:check`, `pnpm typecheck` `6/6`, `pnpm lint`, `pnpm build` `6/6`, `pnpm audit --audit-level=high` exit `0`, live Spring Boot + MinIO + Chromium `LIVE_8C3_ACCEPTANCE_OK` across Golden Journeys `A–P` & `8` inspected `8c3-*.png` screenshots) | `3461858` | `50482435410` (`5/5` Passed) | Closed |
+| 8C.4 | Complete | Passed (`22` `@commerceos/storefront` files / `105/105` Vitest tests including `storefront-search.test.tsx` `6/6`; `typecheck`, `eslint .`, `prettier --check .`, `next build`, and live Spring Boot + Redis + MinIO + Chromium `LIVE_8C4_ACCEPTANCE_OK` across Kitroom & Loomcraft autocomplete, search results, `429` rate limit, draft exclusion, reload/back-forward, `0` CSP violations, `0px` overflow at `320px/360px/1440px`, and `7` inspected `8c4-*.png` screenshots) | Pending | Pending | Ready to Commit |
+| 8C.5 | Pending | | | | |
+| 8C.6 | Pending | | | | |
 
 ## 2. Backend Catalog Contract Audit (`StorefrontController` / `PublicCatalogService` / `@commerceos/api-client`)
 
@@ -93,7 +93,22 @@
 | Honest backend capability boundaries (no fake availability/counts) | Unsupported `availability` omitted (`availabilitySupported: false`); `RELEVANCE` gated on `q`; zero fabricated counts/total pages |
 | Security, strict CSP, session & multi-tenant isolation | HMAC-signed SSR fetches, `cache: "no-store"`, `Asha QA` continuity, `404` unknown host, `0` CSP violations across routes & transitions |
 
-## 8. Deferred Scope & Open Gates
+## 8. Checkpoint 8C.4 — Global Search, Autocomplete & SSR Search Results
 
-- **Deferred (`8C.4`–`8C.6` & Phases `8D+`):** Global header search input & debounced `/api/v1/storefront/search/suggestions` autocomplete (`8C.4`), search-state refinement (`8C.5`), final Phase `8C` closure (`8C.6`), PDP (`8D`), Cart/Checkout (`8E`), Account (`8F`), SEO/WCAG closure (`8G`).
+- **Search & Autocomplete Contract Integration (`apps/storefront/src/lib/storefront/search.ts`, `apps/storefront/src/lib/api/browser-client.ts`):**
+  - Integrated `GET /api/v1/storefront/search/suggestions` via same-origin `BrowserStorefrontClient.suggestPublicProducts` (using existing `/api/v1/storefront/search/suggestions` BFF allowlist, `credentials: "omit"`, `cache: "no-store"`, HMAC host resolution, `30 req/min/IP` fail-closed rate limiting).
+  - Enforced backend bounds (`MIN_SUGGESTION_QUERY_LENGTH = 2`, `MAX_SUGGESTION_QUERY_LENGTH = 80`, `MAX_SEARCH_QUERY_LENGTH = 120`, `DEFAULT_SUGGESTION_LIMIT = 8`, `280ms` debounce), NFC + prohibited control/bidi character stripping, validated BFF thumbnail URLs (`adaptStorefrontMedia`), and deferred-route discipline (product suggestions route to `/products?q=<title>` cleanly until Phase `8D` implements `/products/[slug]`).
+- **Accessible Header Search & Mobile Support (`StorefrontSearch.tsx`, `SearchSuggestionItem.tsx`, `StorefrontHeader.tsx`):**
+  - Connected responsive `<StorefrontSearch />` inside `<Suspense>` in `StorefrontHeader.tsx` across desktop (`1440px`) and mobile (`360px`/`320px`) with a top-anchored modal combobox (`role="combobox"`, `aria-expanded`, `aria-controls`, `aria-activedescendant`, `aria-live="polite"`, `ArrowUp`/`ArrowDown`/`Enter`/`Escape`, IME composition awareness, focus trap, scroll lock, and trigger focus restoration).
+  - Enforced stale-response fencing (`requestSeqRef` + `AbortController`), timer/abort cleanup on close/clear/unmount, and bounded `429` cooldown honoring `Retry-After` without retry storms while allowing direct `Enter` search submission.
+  - Note on global vs contextual search: header search opens a fresh `/products?q=...` discovery context (defaulting to backend `RELEVANCE`); clearing search preserves active catalog filters and normalizes `RELEVANCE` back to `NEWEST`.
+- **SSR Search Results (`/products`, `ProductsCatalogView.tsx`):**
+  - Dynamically sets metadata title (`Search: <query> — <brand>`, `noindex, nofollow`), safely reflects query text via React text rendering (`Search results for “<query>”`), preserves `RELEVANCE` + sorting + sidebar/mobile filters + keyset pagination, and presents explicit empty-search recovery (`Clear all filters`, `View full catalog`, `Browse collections`).
+- **8C.4 Verification & Visual Evidence (`LIVE_8C4_ACCEPTANCE_OK`, `docs/evidence/phase-8c/8c4-*.png`):**
+  - Vitest: `22` files / `105/105` `@commerceos/storefront` tests passed (including `storefront-search.test.tsx` `6/6` covering query sanitization, fake-timer debounce, `AbortController`, out-of-order response suppression, IME composition, `429` rate limit cooldown, keyboard navigation, and XSS reflection safety).
+  - Live Spring Boot + Redis + MinIO + Chromium (`LIVE_8C4_ACCEPTANCE_OK`) verified Kitroom/Loomcraft tenant isolation, draft product exclusion, search from homepage/policy routes, combined `q` + attributes + sorting + reload + back-forward + cursor pagination, real `429` suggestion cooldown, backend outage fallback, `0` CSP violations, `0px` horizontal overflow (`320px/360px/1440px`), and all `7` inspected captures (`8c4-kitroom-search-desktop.png`, `8c4-kitroom-search-suggestions.png`, `8c4-kitroom-search-results.png`, `8c4-kitroom-search-mobile-360.png`, `8c4-loomcraft-search-results.png`, `8c4-empty-search-results.png`, `8c4-search-rate-limited.png`). Noticeable duplicate browser-native `type="search"` clear glyph spotted during visual review was fixed (`type="text"` + `"Clear"` button) and verified in fresh captures.
+
+## 9. Deferred Scope & Open Gates
+
+- **Next & Deferred:** `8C.5` (discovery UX refinement & responsive pass) and `8C.6` (final security, regression & Phase 8C closure) follow immediately; Phases `8D–11E` remain untouched.
 - **Open External & Statutory Gates:** `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, and CA/GST & DPDP statutory review remain open.
