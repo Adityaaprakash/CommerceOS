@@ -116,7 +116,11 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
       cspNonce={cspNonce}
       themeStylesheetHref={themeStylesheetHref}
     >
-      <ProductDetailView product={productResult.product} brandName={brandName} />
+      <ProductDetailView
+        product={productResult.product}
+        brandName={brandName}
+        publishedPageSlugs={bootstrap.config.publishedPageSlugs ?? []}
+      />
     </PublishedStorefrontShell>
   );
 }

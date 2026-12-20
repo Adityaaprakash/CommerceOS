@@ -106,6 +106,15 @@ describe("Phase 8D.1 /products/[slug] SSR route, metadata, availability & 404/ou
         href: "/products/meridian-track-shell-jacket",
         title: "Meridian Track Shell Jacket",
         description: "Wind-resistant woven outer layer.",
+        descriptionDocument: {
+          blocks: [
+            {
+              type: "paragraph",
+              children: [{ type: "text", value: "Wind-resistant woven outer layer." }],
+            },
+          ],
+          truncated: false,
+        },
         countryOfOriginCode: "IN",
         countryOfOriginLabel: "India",
         codAllowed: false,
@@ -216,6 +225,7 @@ describe("Phase 8D.1 /products/[slug] SSR route, metadata, availability & 404/ou
         href: "/products/natural-loom-tote",
         title: "18oz Natural Loom Tote",
         description: null,
+        descriptionDocument: { blocks: [], truncated: false },
         countryOfOriginCode: null,
         countryOfOriginLabel: null,
         codAllowed: true,

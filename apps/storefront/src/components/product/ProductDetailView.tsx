@@ -6,21 +6,27 @@ import {
   Container,
   Divider,
   Heading,
-  MediaFrame,
   PriceDisplay,
   Section,
   Stack,
   Text,
 } from "@commerceos/ui";
 import type { ProductDetailModel } from "../../lib/storefront/product-detail-types";
+import { RichTextRenderer } from "../content/RichTextRenderer";
+import { ProductGallery } from "./ProductGallery";
+import { ProductInformationSection } from "./ProductInformationSection";
 
 export interface ProductDetailViewProps {
   readonly product: ProductDetailModel;
   readonly brandName: string;
+  readonly publishedPageSlugs?: readonly string[];
 }
 
-export function ProductDetailView({ product, brandName }: ProductDetailViewProps) {
-  const primaryImage = product.images[0] ?? null;
+export function ProductDetailView({
+  product,
+  brandName,
+  publishedPageSlugs = [],
+}: ProductDetailViewProps) {
   const primaryCategory = product.categories[0] ?? null;
   const isSingleVariant = product.variants.length === 1;
   const singleVariant = isSingleVariant ? product.variants[0]! : null;
@@ -46,17 +52,12 @@ export function ProductDetailView({ product, brandName }: ProductDetailViewProps
               ]}
             />
 
-            <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-12">
-              <div className="lg:col-span-6">
-                <MediaFrame
-                  src={primaryImage?.src ?? null}
-                  alt={primaryImage?.alt ?? product.title}
-                  ratio="4/5"
-                  loading="eager"
-                />
+            <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12">
+              <div className="min-w-0 lg:sticky lg:top-20 lg:col-span-5">
+                <ProductGallery productTitle={product.title} images={product.images} />
               </div>
 
-              <div className="lg:col-span-6">
+              <div className="min-w-0 lg:col-span-7">
                 <Stack gap="md">
                   <div className="space-y-2">
                     <Text variant="caption" className="break-words text-accent-ink">
@@ -89,7 +90,7 @@ export function ProductDetailView({ product, brandName }: ProductDetailViewProps
                       state={product.anyVariantInStock ? "IN_STOCK" : "OUT_OF_STOCK"}
                     />
                     {product.codAllowed ? (
-                      <Badge tone="neutral">Cash on delivery available</Badge>
+                      <Badge tone="neutral">Cash on delivery eligible</Badge>
                     ) : null}
                   </div>
 
@@ -99,15 +100,15 @@ export function ProductDetailView({ product, brandName }: ProductDetailViewProps
                     </Text>
                   ) : null}
 
-                  {product.description ? (
-                    <Text variant="body" className="whitespace-pre-line break-words text-ink-muted">
-                      {product.description}
-                    </Text>
+                  {product.descriptionDocument.blocks.length > 0 ? (
+                    <div data-slot="product-description" className="pt-1">
+                      <RichTextRenderer document={product.descriptionDocument} />
+                    </div>
                   ) : null}
 
                   <Divider />
 
-                  <div className="space-y-2" data-slot="pdp-variant-summary">
+                  <div className="space-y-2.5" data-slot="pdp-variant-summary">
                     <Heading as="h2" variant="card">
                       Available configurations
                     </Heading>
@@ -115,10 +116,10 @@ export function ProductDetailView({ product, brandName }: ProductDetailViewProps
                       {product.variants.map((variant) => (
                         <li
                           key={variant.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-border bg-surface px-3 py-2 text-sm"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-border bg-surface px-3 py-2.5 text-sm"
                         >
                           <div className="min-w-0">
-                            <span className="font-medium text-ink">
+                            <span className="break-words font-medium text-ink">
                               {variant.options.length > 0
                                 ? variant.options.map((opt) => opt.valueLabel).join(" / ")
                                 : variant.optionSignature}
@@ -138,26 +139,10 @@ export function ProductDetailView({ product, brandName }: ProductDetailViewProps
                     </ul>
                   </div>
 
-                  {product.attributes.length > 0 || product.countryOfOriginLabel ? (
-                    <dl className="grid grid-cols-1 gap-x-6 gap-y-2 border-t border-border pt-4 text-sm sm:grid-cols-2">
-                      {product.attributes.map((attr) => (
-                        <div key={attr.code} className="min-w-0">
-                          <dt className="text-xs font-medium uppercase tracking-[0.06em] text-ink-subtle">
-                            {attr.label}
-                          </dt>
-                          <dd className="break-words text-ink">{attr.values.join(", ")}</dd>
-                        </div>
-                      ))}
-                      {product.countryOfOriginLabel ? (
-                        <div className="min-w-0">
-                          <dt className="text-xs font-medium uppercase tracking-[0.06em] text-ink-subtle">
-                            Country of origin
-                          </dt>
-                          <dd className="break-words text-ink">{product.countryOfOriginLabel}</dd>
-                        </div>
-                      ) : null}
-                    </dl>
-                  ) : null}
+                  <ProductInformationSection
+                    product={product}
+                    publishedPageSlugs={publishedPageSlugs}
+                  />
 
                   <div className="pt-2 text-xs text-ink-muted">
                     <Link

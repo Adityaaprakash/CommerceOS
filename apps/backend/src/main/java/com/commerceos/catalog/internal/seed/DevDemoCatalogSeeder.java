@@ -236,12 +236,19 @@ public class DevDemoCatalogSeeder {
                 apparelGuideId,
                 apparelCat.id(),
                 List.of(new DemoVariantSeed("KR-ATKT-M", "SIZE:M", 199_900L, 249_900L, 240)),
-                new DemoImageSeed(
-                        Motif.KNIT_TOP,
-                        new Color(0x1E, 0x24, 0x2B),
-                        new Color(0xD4, 0xAF, 0x37),
-                        kitBackdrop,
-                        "Aero Training Knit Top flat studio preview"),
+                List.of(
+                        new DemoImageSeed(
+                                Motif.KNIT_TOP,
+                                new Color(0x1E, 0x24, 0x2B),
+                                new Color(0xD4, 0xAF, 0x37),
+                                kitBackdrop,
+                                "Aero Training Knit Top flat studio preview"),
+                        new DemoImageSeed(
+                                Motif.KNIT_TOP,
+                                new Color(0x2B, 0x33, 0x3C),
+                                new Color(0xE8, 0xC8, 0x5A),
+                                new Color(0xEB, 0xE9, 0xE2),
+                                "Aero Training Knit Top neckline and trim detail")),
                 now);
         ensureProductAttributeLinks(
                 tenantId, aeroId, List.of(fitAttr.link("athletic"), materialAttr.link("technical_knit")), now);
@@ -259,12 +266,19 @@ public class DevDemoCatalogSeeder {
                 List.of(
                         new DemoVariantSeed("KR-MTSJ-M", "SIZE:M", 329_900L, null, 480),
                         new DemoVariantSeed("KR-MTSJ-L", "SIZE:L", 369_900L, null, 510)),
-                new DemoImageSeed(
-                        Motif.TRACK_SHELL,
-                        new Color(0x3D, 0x4A, 0x59),
-                        new Color(0xE8, 0xE6, 0xE1),
-                        kitBackdrop,
-                        "Meridian Track Shell Jacket studio view"),
+                List.of(
+                        new DemoImageSeed(
+                                Motif.TRACK_SHELL,
+                                new Color(0x3D, 0x4A, 0x59),
+                                new Color(0xE8, 0xE6, 0xE1),
+                                kitBackdrop,
+                                "Meridian Track Shell Jacket studio view"),
+                        new DemoImageSeed(
+                                Motif.TRACK_SHELL,
+                                new Color(0x2E, 0x39, 0x46),
+                                new Color(0xD4, 0xAF, 0x37),
+                                new Color(0xEC, 0xEA, 0xE4),
+                                "Meridian Track Shell Jacket collar and storm-zip detail")),
                 now);
         ensureProductAttributeLinks(
                 tenantId, shellId, List.of(fitAttr.link("regular"), materialAttr.link("ripstop_woven")), now);
@@ -333,6 +347,11 @@ public class DevDemoCatalogSeeder {
                 tenantId, duffelId, List.of(fitAttr.link("structured"), materialAttr.link("ripstop_woven")), now);
         fieldCollectionProductIds.add(duffelId);
 
+        seedKitroomCollections(tenantId, fieldCollectionProductIds, draftJerseyId, now);
+    }
+
+    private void seedKitroomCollections(
+            UUID tenantId, List<UUID> fieldCollectionProductIds, UUID draftJerseyId, Instant now) {
         ensureCollection(
                 tenantId,
                 "field-essentials",
@@ -466,12 +485,19 @@ public class DevDemoCatalogSeeder {
                 canvasGuideId,
                 carryCat.id(),
                 List.of(new DemoVariantSeed("LC-NLT-18OZ", "SIZE:STANDARD", 165_000L, 195_000L, 520)),
-                new DemoImageSeed(
-                        Motif.CANVAS_TOTE,
-                        new Color(0xD8, 0xCE, 0xBE),
-                        new Color(0x0F, 0x4C, 0x5C),
-                        loomBackdrop,
-                        "18oz Natural Loom Tote studio view"),
+                List.of(
+                        new DemoImageSeed(
+                                Motif.CANVAS_TOTE,
+                                new Color(0xD8, 0xCE, 0xBE),
+                                new Color(0x0F, 0x4C, 0x5C),
+                                loomBackdrop,
+                                "18oz Natural Loom Tote studio view"),
+                        new DemoImageSeed(
+                                Motif.CANVAS_TOTE,
+                                new Color(0xC9, 0xBE, 0xAB),
+                                new Color(0x16, 0x5E, 0x70),
+                                new Color(0xEC, 0xE6, 0xDC),
+                                "18oz Natural Loom Tote webbing handle and base detail")),
                 now);
         ensureProductAttributeLinks(
                 tenantId, toteId, List.of(craftAttr.link("hand_loomed"), finishAttr.link("raw_canvas")), now);
@@ -581,6 +607,32 @@ public class DevDemoCatalogSeeder {
             List<DemoVariantSeed> variantSeeds,
             DemoImageSeed imageSeed,
             Instant now) {
+        return ensurePublishedProduct(
+                tenantId,
+                slug,
+                title,
+                description,
+                hsnCode,
+                codAllowed,
+                sizeGuideId,
+                categoryId,
+                variantSeeds,
+                List.of(imageSeed),
+                now);
+    }
+
+    private UUID ensurePublishedProduct(
+            UUID tenantId,
+            String slug,
+            String title,
+            String description,
+            String hsnCode,
+            boolean codAllowed,
+            UUID sizeGuideId,
+            UUID categoryId,
+            List<DemoVariantSeed> variantSeeds,
+            List<DemoImageSeed> imageSeeds,
+            Instant now) {
         Product product = productRepository.findBySlug(tenantId, slug).orElseGet(() -> {
             UUID productId = deterministicId(tenantId, "product:" + slug);
             Product created = new Product(
@@ -629,66 +681,79 @@ public class DevDemoCatalogSeeder {
             categoryRepository.replaceProductCategories(tenantId, product.id(), List.of(categoryId), now);
         }
 
-        ensureVerifiedStudioImage(tenantId, product.id(), slug, imageSeed, now);
+        ensureVerifiedStudioImages(tenantId, product.id(), slug, imageSeeds, now);
         return product.id();
     }
 
-    private void ensureVerifiedStudioImage(
-            UUID tenantId, UUID productId, String productSlug, DemoImageSeed imageSeed, Instant now) {
+    private void ensureVerifiedStudioImages(
+            UUID tenantId, UUID productId, String productSlug, List<DemoImageSeed> imageSeeds, Instant now) {
         List<ProductImage> existing = imageRepository.listByProductId(tenantId, productId);
-        if (!existing.isEmpty()) {
-            ProductImage first = existing.getFirst();
-            if (first.objectKey() != null) {
-                ensureStorageObjectPresent(tenantId, productId, first.id(), first.objectKey(), imageSeed);
-            }
-            return;
+        Map<UUID, ProductImage> existingById = new LinkedHashMap<>();
+        for (ProductImage img : existing) {
+            existingById.put(img.id(), img);
         }
 
-        byte[] rawJpeg = DemoStudioImageRenderer.renderStudioJpeg(
-                imageSeed.motif(), imageSeed.primaryTone(), imageSeed.secondaryTone(), imageSeed.backdropTop());
-        SanitizedDerivative derivative = safeImageProcessor.validateAndSanitize(rawJpeg, "image/jpeg");
+        for (int sortOrder = 0; sortOrder < imageSeeds.size(); sortOrder++) {
+            DemoImageSeed imageSeed = imageSeeds.get(sortOrder);
+            String saltSuffix = sortOrder == 0 ? "" : ":angle:" + sortOrder;
+            UUID mediaId = deterministicId(tenantId, "media:" + productSlug + saltSuffix);
 
-        UUID mediaId = deterministicId(tenantId, "media:" + productSlug);
-        UUID uploadId = deterministicId(tenantId, "upload:" + productSlug);
-        UUID derivativeId = deterministicId(tenantId, "derivative:" + productSlug);
-        String objectKey =
-                MediaInputPolicy.derivativeKey(tenantId, productId, mediaId, derivativeId, derivative.fileExtension());
-        String quarantineKey = MediaInputPolicy.quarantineKey(tenantId, mediaId, uploadId);
+            ProductImage matched = existingById.get(mediaId);
+            if (matched == null && sortOrder == 0 && !existing.isEmpty()) {
+                matched = existing.getFirst();
+            }
+            if (matched != null) {
+                if (matched.objectKey() != null) {
+                    ensureStorageObjectPresent(tenantId, productId, matched.id(), matched.objectKey(), imageSeed);
+                }
+                continue;
+            }
 
-        putDerivativeToStorageIfPossible(
-                new StoredObjectRef(StorageBucketPurpose.MEDIA, objectKey),
-                derivative.contentType(),
-                derivative.bytes());
+            byte[] rawJpeg = DemoStudioImageRenderer.renderStudioJpeg(
+                    imageSeed.motif(), imageSeed.primaryTone(), imageSeed.secondaryTone(), imageSeed.backdropTop());
+            SanitizedDerivative derivative = safeImageProcessor.validateAndSanitize(rawJpeg, "image/jpeg");
 
-        imageRepository.insert(new ProductImage(
-                mediaId,
-                tenantId,
-                productId,
-                null,
-                uploadId,
-                objectKey,
-                quarantineKey,
-                null,
-                imageSeed.altText(),
-                0,
-                ProductImageStatus.PUBLISHED,
-                true,
-                "image/jpeg",
-                (long) rawJpeg.length,
-                now,
-                now,
-                derivative.contentType(),
-                (long) derivative.bytes().length,
-                derivative.sha256Hex(),
-                sha256Hex(rawJpeg),
-                derivative.width(),
-                derivative.height(),
-                null,
-                null,
-                null,
-                1L,
-                now,
-                now));
+            UUID uploadId = deterministicId(tenantId, "upload:" + productSlug + saltSuffix);
+            UUID derivativeId = deterministicId(tenantId, "derivative:" + productSlug + saltSuffix);
+            String objectKey = MediaInputPolicy.derivativeKey(
+                    tenantId, productId, mediaId, derivativeId, derivative.fileExtension());
+            String quarantineKey = MediaInputPolicy.quarantineKey(tenantId, mediaId, uploadId);
+
+            putDerivativeToStorageIfPossible(
+                    new StoredObjectRef(StorageBucketPurpose.MEDIA, objectKey),
+                    derivative.contentType(),
+                    derivative.bytes());
+
+            imageRepository.insert(new ProductImage(
+                    mediaId,
+                    tenantId,
+                    productId,
+                    null,
+                    uploadId,
+                    objectKey,
+                    quarantineKey,
+                    null,
+                    imageSeed.altText(),
+                    sortOrder,
+                    ProductImageStatus.PUBLISHED,
+                    true,
+                    "image/jpeg",
+                    (long) rawJpeg.length,
+                    now,
+                    now,
+                    derivative.contentType(),
+                    (long) derivative.bytes().length,
+                    derivative.sha256Hex(),
+                    sha256Hex(rawJpeg),
+                    derivative.width(),
+                    derivative.height(),
+                    null,
+                    null,
+                    null,
+                    1L,
+                    now,
+                    now));
+        }
     }
 
     private void ensureStorageObjectPresent(

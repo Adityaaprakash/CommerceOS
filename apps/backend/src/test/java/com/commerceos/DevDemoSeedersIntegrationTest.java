@@ -337,13 +337,14 @@ class DevDemoSeedersIntegrationTest {
                 assertThat(readiness.allActiveVariantsHavePositiveWeight()).isTrue();
                 assertThat(readiness.hasApprovedSafeImageWithAltText()).isTrue();
                 var images = imageRepository.listByProductId(kitroomId, p.id());
-                assertThat(images).hasSize(1);
-                assertThat(images.getFirst().status()).isEqualTo(ProductImageStatus.PUBLISHED);
-                byte[] stored = storagePort.readBoundedBytes(
-                        new StoredObjectRef(
-                                StorageBucketPurpose.MEDIA, images.getFirst().objectKey()),
-                        1024 * 1024);
-                assertThat(stored.length).isGreaterThan(1000);
+                assertThat(images).hasSizeGreaterThanOrEqualTo(1);
+                for (var img : images) {
+                    assertThat(img.status()).isEqualTo(ProductImageStatus.PUBLISHED);
+                    assertThat(img.active()).isTrue();
+                    byte[] stored = storagePort.readBoundedBytes(
+                            new StoredObjectRef(StorageBucketPurpose.MEDIA, img.objectKey()), 1024 * 1024);
+                    assertThat(stored.length).isGreaterThan(1000);
+                }
             }
 
             assertTenantInventorySeeded(kitroomId, "kr-blr-01", "meridian-track-shell-jacket");
@@ -370,13 +371,13 @@ class DevDemoSeedersIntegrationTest {
                 assertThat(readiness.allActiveVariantsHavePositiveWeight()).isTrue();
                 assertThat(readiness.hasApprovedSafeImageWithAltText()).isTrue();
                 var images = imageRepository.listByProductId(loomcraftId, p.id());
-                assertThat(images).hasSize(1);
-                assertThat(images.getFirst().status()).isEqualTo(ProductImageStatus.PUBLISHED);
-                byte[] stored = storagePort.readBoundedBytes(
-                        new StoredObjectRef(
-                                StorageBucketPurpose.MEDIA, images.getFirst().objectKey()),
-                        1024 * 1024);
-                assertThat(stored.length).isGreaterThan(1000);
+                assertThat(images).hasSizeGreaterThanOrEqualTo(1);
+                for (var img : images) {
+                    assertThat(img.status()).isEqualTo(ProductImageStatus.PUBLISHED);
+                    byte[] stored = storagePort.readBoundedBytes(
+                            new StoredObjectRef(StorageBucketPurpose.MEDIA, img.objectKey()), 1024 * 1024);
+                    assertThat(stored.length).isGreaterThan(1000);
+                }
             }
 
             assertTenantInventorySeeded(loomcraftId, "lc-jai-01", "terracotta-slub-table-runner");

@@ -7,6 +7,7 @@ import type {
 import type { ProductPriceSummaryModel } from "./content-types";
 import { adaptStorefrontMedia, isValidMediaId } from "./media";
 import { normalizeContentSlug } from "./presentation";
+import { parseSafeRichText, type RichTextBlockNode, type RichTextInlineNode } from "./rich-text";
 import type {
   ProductCategoryLinkModel,
   ProductDetailModel,
@@ -43,15 +44,45 @@ function sanitizePlainText(raw: unknown, maxLen: number): string | null {
   return cleaned.length > maxLen ? cleaned.slice(0, maxLen) : cleaned;
 }
 
-function sanitizeMultilineText(raw: unknown, maxLen: number): string | null {
-  if (typeof raw !== "string") {
-    return null;
-  }
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) {
-    return null;
-  }
-  return trimmed.length > maxLen ? trimmed.slice(0, maxLen) : trimmed;
+function collectInlineText(nodes: readonly RichTextInlineNode[]): string {
+  return nodes
+    .map((node) => {
+      switch (node.type) {
+        case "text":
+        case "code":
+          return node.value;
+        case "br":
+          return " ";
+        case "strong":
+        case "em":
+        case "link":
+          return collectInlineText(node.children);
+      }
+    })
+    .join("");
+}
+
+function collectBlockText(blocks: readonly RichTextBlockNode[]): string {
+  return blocks
+    .map((block) => {
+      switch (block.type) {
+        case "heading":
+        case "paragraph":
+          return collectInlineText(block.children);
+        case "blockquote":
+          return collectBlockText(block.children);
+        case "list":
+          return block.items.map(collectBlockText).join(" ");
+        case "pre":
+          return block.value;
+        case "table":
+        case "image":
+        case "hr":
+          return "";
+      }
+    })
+    .filter((segment) => segment.trim().length > 0)
+    .join(" ");
 }
 
 function resolveCountryLabel(rawCode: unknown): {
@@ -385,13 +416,18 @@ export function adaptProductDetail(
   );
 
   const country = resolveCountryLabel(dto.countryOfOrigin);
+  const descriptionDocument = parseSafeRichText(
+    typeof dto.description === "string" ? dto.description : null,
+  );
+  const plainDescription = collectBlockText(descriptionDocument.blocks).replace(/\s+/g, " ").trim();
 
   return {
     id: dto.id.trim().toLowerCase(),
     slug,
     href: buildProductDetailHref(slug),
     title,
-    description: sanitizeMultilineText(dto.description, 8000),
+    description: plainDescription.length > 0 ? plainDescription.slice(0, 8000) : null,
+    descriptionDocument,
     countryOfOriginCode: country.code,
     countryOfOriginLabel: country.label,
     codAllowed: Boolean(dto.codAllowed),

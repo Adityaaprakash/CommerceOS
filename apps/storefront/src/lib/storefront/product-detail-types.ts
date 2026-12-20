@@ -1,5 +1,6 @@
 import type { PublicProductAddon, ResolvedSizeGuideDto } from "@commerceos/api-client";
 import type { ProductPriceSummaryModel, StorefrontMediaModel } from "./content-types";
+import type { RichTextDocument } from "./rich-text";
 
 export type {
   PublicProductAddon,
@@ -72,6 +73,7 @@ export interface ProductDetailModel {
   readonly href: string;
   readonly title: string;
   readonly description: string | null;
+  readonly descriptionDocument: RichTextDocument;
   readonly countryOfOriginCode: string | null;
   readonly countryOfOriginLabel: string | null;
   readonly codAllowed: boolean;
