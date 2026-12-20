@@ -177,7 +177,8 @@ public class CartJdbcRepository {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient
                 .sql("UPDATE public.carts "
-                        + "SET status = 'EXPIRED', applied_coupon_code = NULL, version = version + 1, updated_at = :now "
+                        + "SET status = 'EXPIRED', applied_coupon_code = NULL, version = version + 1, "
+                        + "updated_at = GREATEST(created_at, updated_at, :now) "
                         + "WHERE tenant_id = :tenantId AND id = :id AND status = 'ACTIVE' "
                         + "RETURNING " + CART_COLUMNS)
                 .param("tenantId", tenantId)
@@ -192,7 +193,8 @@ public class CartJdbcRepository {
         return jdbcClient
                 .sql("UPDATE public.carts "
                         + "SET status = 'MERGED', merged_into_cart_id = :targetCartId, merged_at = :now, "
-                        + "applied_coupon_code = NULL, version = version + 1, updated_at = :now "
+                        + "applied_coupon_code = NULL, version = version + 1, "
+                        + "updated_at = GREATEST(created_at, updated_at, :now) "
                         + "WHERE tenant_id = :tenantId AND id = :id AND status = 'ACTIVE' "
                         + "RETURNING " + CART_COLUMNS)
                 .param("tenantId", tenantId)
@@ -207,7 +209,8 @@ public class CartJdbcRepository {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient
                 .sql("UPDATE public.carts "
-                        + "SET status = 'CONVERTED', version = version + 1, updated_at = :now "
+                        + "SET status = 'CONVERTED', version = version + 1, "
+                        + "updated_at = GREATEST(created_at, updated_at, :now) "
                         + "WHERE tenant_id = :tenantId AND id = :id AND status = 'ACTIVE' "
                         + "RETURNING " + CART_COLUMNS)
                 .param("tenantId", tenantId)
@@ -222,8 +225,8 @@ public class CartJdbcRepository {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient
                 .sql("UPDATE public.carts "
-                        + "SET applied_coupon_code = :couponCode, expires_at = :expiresAt, "
-                        + "version = version + 1, updated_at = :now "
+                        + "SET applied_coupon_code = :couponCode, expires_at = GREATEST(expires_at, :expiresAt), "
+                        + "version = version + 1, updated_at = GREATEST(created_at, updated_at, :now) "
                         + "WHERE tenant_id = :tenantId AND id = :id AND status = 'ACTIVE' "
                         + "RETURNING " + CART_COLUMNS)
                 .param("tenantId", tenantId)
@@ -239,7 +242,8 @@ public class CartJdbcRepository {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient
                 .sql("UPDATE public.carts "
-                        + "SET expires_at = :expiresAt, version = version + 1, updated_at = :now "
+                        + "SET expires_at = GREATEST(expires_at, :expiresAt), version = version + 1, "
+                        + "updated_at = GREATEST(created_at, updated_at, :now) "
                         + "WHERE tenant_id = :tenantId AND id = :id AND status = 'ACTIVE' "
                         + "RETURNING " + CART_COLUMNS)
                 .param("tenantId", tenantId)
@@ -279,7 +283,8 @@ public class CartJdbcRepository {
         return jdbcClient
                 .sql("UPDATE public.carts "
                         + "SET status = 'EXPIRED', customer_id = NULL, applied_coupon_code = NULL, "
-                        + "anonymized_at = :now, version = version + 1, updated_at = :now "
+                        + "anonymized_at = :now, version = version + 1, "
+                        + "updated_at = GREATEST(created_at, updated_at, :now) "
                         + "WHERE tenant_id = :tenantId AND customer_id = :customerId")
                 .param("tenantId", tenantId)
                 .param("customerId", customerId)
@@ -363,7 +368,8 @@ public class CartJdbcRepository {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient
                 .sql("UPDATE public.cart_items "
-                        + "SET quantity = :quantity, version = version + 1, updated_at = :now "
+                        + "SET quantity = :quantity, version = version + 1, "
+                        + "updated_at = GREATEST(created_at, updated_at, :now) "
                         + "WHERE tenant_id = :tenantId AND cart_id = :cartId AND id = :itemId "
                         + "RETURNING " + ITEM_COLUMNS)
                 .param("tenantId", tenantId)
