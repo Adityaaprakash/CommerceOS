@@ -1956,6 +1956,18 @@ export type MultiValueMapStringString = {
   [key: string]: Array<string> | boolean | undefined;
 };
 
+export type NormalizedAddonSelection = {
+  addonId?: string;
+  code?: string;
+  componentSku?: string;
+  componentVariantId?: string;
+  currency?: string;
+  labelSnapshot?: string;
+  normalizedValue?: string;
+  pricePaise?: number;
+  type?: "TEXT" | "NUMBER" | "OPTION_COMPONENT";
+};
+
 export type OrderCreditNoteListResponse = {
   creditNotes?: Array<OrderInvoiceResponse>;
   invoiceBalances?: Array<OriginalInvoiceBalanceSummary>;
@@ -3361,6 +3373,33 @@ export type StorefrontConfigResponse = {
   merchant?: StorefrontMerchantInfo;
   publishedPageSlugs?: Array<string>;
   theme?: StorefrontThemeResponse;
+};
+
+/**
+ * Non-mutating storefront product configuration validation and price-preview request.
+ */
+export type StorefrontConfigurationPreviewRequest = {
+  quantity?: number;
+  selections?: Array<AddonSelectionInput>;
+  variantId: string;
+};
+
+/**
+ * Authoritative server-validated configuration summary and minor-unit price breakdown.
+ */
+export type StorefrontConfigurationPreviewResponse = {
+  addonUnitDeltaPaise?: number;
+  baseUnitPricePaise?: number;
+  configurationHash?: string;
+  configuredUnitPricePaise?: number;
+  currency?: string;
+  inStock?: boolean;
+  lineSubtotalPaise?: number;
+  productId?: string;
+  quantity?: number;
+  selections?: Array<NormalizedAddonSelection>;
+  sku?: string;
+  variantId?: string;
 };
 
 export type StorefrontMerchantInfo = {
@@ -8148,6 +8187,25 @@ export type GetProduct1Responses = {
 };
 
 export type GetProduct1Response = GetProduct1Responses[keyof GetProduct1Responses];
+
+export type PreviewProductConfigurationData = {
+  body: StorefrontConfigurationPreviewRequest;
+  path: {
+    slug: string;
+  };
+  query?: never;
+  url: "/api/v1/storefront/products/{slug}/configuration/preview";
+};
+
+export type PreviewProductConfigurationResponses = {
+  /**
+   * OK
+   */
+  200: StorefrontConfigurationPreviewResponse;
+};
+
+export type PreviewProductConfigurationResponse =
+  PreviewProductConfigurationResponses[keyof PreviewProductConfigurationResponses];
 
 export type SuggestProductsData = {
   body?: never;

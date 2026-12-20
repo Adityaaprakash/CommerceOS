@@ -4984,6 +4984,42 @@
         },
         "type": "object"
       },
+      "NormalizedAddonSelection": {
+        "properties": {
+          "addonId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "componentSku": {
+            "type": "string"
+          },
+          "componentVariantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "labelSnapshot": {
+            "type": "string"
+          },
+          "normalizedValue": {
+            "type": "string"
+          },
+          "pricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "enum": ["TEXT", "NUMBER", "OPTION_COMPONENT"],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "OrderCreditNoteListResponse": {
         "properties": {
           "creditNotes": {
@@ -8733,6 +8769,83 @@
           },
           "theme": {
             "$ref": "#/components/schemas/StorefrontThemeResponse"
+          }
+        },
+        "type": "object"
+      },
+      "StorefrontConfigurationPreviewRequest": {
+        "description": "Non-mutating storefront product configuration validation and price-preview request.",
+        "properties": {
+          "quantity": {
+            "format": "int32",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "selections": {
+            "items": {
+              "$ref": "#/components/schemas/AddonSelectionInput"
+            },
+            "maxItems": 20,
+            "minItems": 0,
+            "type": "array"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": ["variantId"],
+        "type": "object"
+      },
+      "StorefrontConfigurationPreviewResponse": {
+        "description": "Authoritative server-validated configuration summary and minor-unit price breakdown.",
+        "properties": {
+          "addonUnitDeltaPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "baseUnitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "configurationHash": {
+            "type": "string"
+          },
+          "configuredUnitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "inStock": {
+            "type": "boolean"
+          },
+          "lineSubtotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "selections": {
+            "items": {
+              "$ref": "#/components/schemas/NormalizedAddonSelection"
+            },
+            "type": "array"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
           }
         },
         "type": "object"
@@ -18716,6 +18829,45 @@
           }
         },
         "summary": "Get published product detail, active variants, size guide, and sanitized media",
+        "tags": ["Public Storefront"]
+      }
+    },
+    "/api/v1/storefront/products/{slug}/configuration/preview": {
+      "post": {
+        "operationId": "previewProductConfiguration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorefrontConfigurationPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontConfigurationPreviewResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Validate product customization selections and calculate unit/line totals without mutations",
         "tags": ["Public Storefront"]
       }
     },

@@ -1,5 +1,7 @@
 package com.commerceos.storefront.application;
 
+import com.commerceos.catalog.application.CatalogAddonDtos.ValidateProductConfigurationCommand;
+import com.commerceos.catalog.application.CatalogAddonDtos.ValidatedProductConfiguration;
 import com.commerceos.catalog.application.CatalogReadFacade;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicCategoryRef;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicCollectionDetail;
@@ -15,10 +17,14 @@ import com.commerceos.inventory.application.InventoryReadFacade;
 import com.commerceos.inventory.application.InventoryReadFacade.InventorySnapshot;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
+import com.commerceos.shared.error.FieldViolation;
 import com.commerceos.shared.ratelimit.PublicRateLimiter;
+import com.commerceos.shared.ratelimit.PublicRateLimiter.OutagePolicy;
 import com.commerceos.shared.tenancy.TenantContextHolder;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import com.commerceos.storefront.application.StorefrontDtos.StorefrontConfigResponse;
+import com.commerceos.storefront.application.StorefrontDtos.StorefrontConfigurationPreviewRequest;
+import com.commerceos.storefront.application.StorefrontDtos.StorefrontConfigurationPreviewResponse;
 import com.commerceos.storefront.application.StorefrontDtos.StorefrontMerchantInfo;
 import com.commerceos.storefront.application.StorefrontDtos.StorefrontPageResponse;
 import com.commerceos.storefront.application.StorefrontDtos.StorefrontSectionResponse;
@@ -32,6 +38,7 @@ import com.commerceos.storefront.internal.persistence.StorefrontJdbcRepository;
 import com.commerceos.tenancy.application.TenantDirectory;
 import com.commerceos.tenancy.application.TenantModels.PublicTenantProfile;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -46,6 +53,8 @@ import org.springframework.stereotype.Service;
 public class StorefrontReadService {
 
     private static final String SUGGEST_RATE_LIMIT_SCOPE = "storefront-suggest";
+    private static final String PREVIEW_RATE_LIMIT_SCOPE = "storefront-config-preview";
+    private static final long MAX_SAFE_JS_PAISE = 9_007_199_254_740_991L;
 
     private final TenantDirectory tenantDirectory;
     private final StorefrontJdbcRepository storefrontRepository;
@@ -207,5 +216,68 @@ public class StorefrontReadService {
         return catalogReadFacade
                 .fetchPublicMediaBinary(tenantId, mediaId)
                 .orElseThrow(() -> CommerceOsException.of(ApiErrorCode.NOT_FOUND, "Published media not found."));
+    }
+
+    public StorefrontConfigurationPreviewResponse previewProductConfiguration(
+            String rawSlug, StorefrontConfigurationPreviewRequest request, HttpServletRequest httpRequest) {
+        UUID tenantId = TenantContextHolder.requireCurrentTenantId();
+        publicRateLimiter.checkTenantIpLimit(
+                PREVIEW_RATE_LIMIT_SCOPE, tenantId, httpRequest, 60, Duration.ofMinutes(1), OutagePolicy.FAIL_CLOSED);
+        Objects.requireNonNull(request, "request must not be null");
+        String slug = StorefrontSchemaPolicy.normalizePageSlug(rawSlug);
+        int quantity = request.quantity() == null ? 1 : request.quantity();
+        if (quantity < 1 || quantity > 50) {
+            throw CommerceOsException.validationFailed(
+                    "Invalid configuration quantity.",
+                    List.of(new FieldViolation("/quantity", "Quantity must be between 1 and 50.", "INVALID_QUANTITY")));
+        }
+
+        PublicProductDetail detail = catalogReadFacade
+                .findPublicProductBySlug(tenantId, slug)
+                .orElseThrow(() -> CommerceOsException.of(ApiErrorCode.NOT_FOUND, "Product not found."));
+
+        ValidatedProductConfiguration validated =
+                catalogReadFacade.validateProductConfiguration(new ValidateProductConfigurationCommand(
+                        tenantId,
+                        detail.id(),
+                        request.variantId(),
+                        request.selections() == null ? List.of() : request.selections(),
+                        true));
+
+        long configuredUnitPaise = validated.configuredUnitPrice().amountMinor();
+        long lineSubtotalPaise;
+        try {
+            lineSubtotalPaise = Math.multiplyExact(configuredUnitPaise, quantity);
+        } catch (ArithmeticException ex) {
+            throw CommerceOsException.validationFailed(
+                    "Configuration subtotal overflow.",
+                    List.of(new FieldViolation(
+                            "/quantity", "Calculated subtotal exceeds safe bounds.", "MONETARY_OVERFLOW")));
+        }
+        if (lineSubtotalPaise > MAX_SAFE_JS_PAISE) {
+            throw CommerceOsException.validationFailed(
+                    "Configuration subtotal overflow.",
+                    List.of(new FieldViolation(
+                            "/quantity", "Calculated subtotal exceeds safe bounds.", "MONETARY_OVERFLOW")));
+        }
+
+        Map<UUID, InventorySnapshot> inventory =
+                inventoryReadFacade.findActiveInventoryByVariantIds(tenantId, List.of(validated.variantId()));
+        InventorySnapshot snap = inventory.get(validated.variantId());
+        boolean inStock = snap != null && snap.available() > 0;
+
+        return new StorefrontConfigurationPreviewResponse(
+                validated.productId(),
+                validated.variantId(),
+                validated.baseSku(),
+                quantity,
+                validated.configuredUnitPrice().currency(),
+                validated.baseUnitPrice().amountMinor(),
+                validated.addonTotalDelta().amountMinor(),
+                configuredUnitPaise,
+                lineSubtotalPaise,
+                inStock,
+                validated.configurationHash(),
+                validated.selections());
     }
 }

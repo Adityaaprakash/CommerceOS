@@ -11,11 +11,14 @@ import com.commerceos.catalog.application.PublicCatalogModels.PublicSearchSugges
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.storefront.application.StorefrontDtos.StorefrontConfigResponse;
+import com.commerceos.storefront.application.StorefrontDtos.StorefrontConfigurationPreviewRequest;
+import com.commerceos.storefront.application.StorefrontDtos.StorefrontConfigurationPreviewResponse;
 import com.commerceos.storefront.application.StorefrontDtos.StorefrontPageResponse;
 import com.commerceos.storefront.application.StorefrontReadService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -26,6 +29,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -79,6 +84,17 @@ public class StorefrontController {
     @Operation(summary = "Get published product detail, active variants, size guide, and sanitized media")
     public PublicProductDetail getProduct(@PathVariable String slug) {
         return readService.getProductBySlug(slug);
+    }
+
+    @PostMapping("/products/{slug}/configuration/preview")
+    @Operation(summary = "Validate product customization selections and calculate unit/line totals without mutations")
+    public ResponseEntity<StorefrontConfigurationPreviewResponse> previewProductConfiguration(
+            @PathVariable String slug,
+            @Valid @RequestBody StorefrontConfigurationPreviewRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore().cachePrivate())
+                .body(readService.previewProductConfiguration(slug, request, httpRequest));
     }
 
     @GetMapping("/collections")

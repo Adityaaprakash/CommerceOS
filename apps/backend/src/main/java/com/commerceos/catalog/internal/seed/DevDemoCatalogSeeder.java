@@ -2,6 +2,8 @@ package com.commerceos.catalog.internal.seed;
 
 import com.commerceos.catalog.domain.AddonDefinition;
 import com.commerceos.catalog.domain.AddonType;
+import com.commerceos.catalog.domain.AddonValidationSchema;
+import com.commerceos.catalog.domain.AddonValidationSchema.ComponentAddonSchema;
 import com.commerceos.catalog.domain.AddonValidationSchema.NumberAddonSchema;
 import com.commerceos.catalog.domain.AddonValidationSchema.TextAddonSchema;
 import com.commerceos.catalog.domain.AttributeDefinition;
@@ -13,6 +15,8 @@ import com.commerceos.catalog.domain.CollectionStatus;
 import com.commerceos.catalog.domain.MeasurementUnit;
 import com.commerceos.catalog.domain.MediaInputPolicy;
 import com.commerceos.catalog.domain.Product;
+import com.commerceos.catalog.domain.ProductAddonBinding;
+import com.commerceos.catalog.domain.ProductAddonConstraints;
 import com.commerceos.catalog.domain.ProductImage;
 import com.commerceos.catalog.domain.ProductImageStatus;
 import com.commerceos.catalog.domain.ProductStatus;
@@ -23,6 +27,7 @@ import com.commerceos.catalog.domain.SizeGuideMeasurements;
 import com.commerceos.catalog.domain.SizeGuideMeasurements.MeasurementColumn;
 import com.commerceos.catalog.domain.SizeGuideMeasurements.MeasurementRow;
 import com.commerceos.catalog.domain.SizeGuideOverride;
+import com.commerceos.catalog.domain.TextCharacterClass;
 import com.commerceos.catalog.domain.VariantInputPolicy;
 import com.commerceos.catalog.domain.VariantInputPolicy.OptionSelectionPair;
 import com.commerceos.catalog.internal.media.SafeImageProcessor;
@@ -213,6 +218,7 @@ public class DevDemoCatalogSeeder {
             seedDemoAddon(tenantId, "print_number", AddonType.NUMBER, "Squad Number Print", 5_000L, now);
 
             seedKitroomPublishedCatalog(tenantId, apparelGuide.id(), draftJersey.id(), now);
+            ensureKitroomProductAddonBindings(tenantId, now);
         });
         log.info("Verified local demo catalog fixtures and MinIO derivatives for kitroom [tenantId={}]", tenantId);
     }
@@ -504,6 +510,7 @@ public class DevDemoCatalogSeeder {
             seedDemoAddon(tenantId, "custom_label_number", AddonType.NUMBER, "Woven Tag Number", 0L, now);
 
             seedLoomcraftPublishedCatalog(tenantId, canvasGuide.id(), draftTote.id(), now);
+            ensureLoomcraftProductAddonBindings(tenantId, now);
         });
         log.info("Verified local demo catalog fixtures and MinIO derivatives for loomcraft [tenantId={}]", tenantId);
     }
@@ -1103,24 +1110,221 @@ public class DevDemoCatalogSeeder {
         }
     }
 
-    private void seedDemoAddon(UUID tenantId, String code, AddonType type, String label, long pricePaise, Instant now) {
-        if (addonRepository.findByCode(tenantId, code).isPresent()) {
+    private void ensureKitroomProductAddonBindings(UUID tenantId, Instant now) {
+        UUID patchVariantId = ensureKitroomPatchComponentVariant(tenantId, now);
+        AddonDefinition printName = ensureAddonDefinition(
+                tenantId,
+                "print_name",
+                AddonType.TEXT,
+                "Player Name Print",
+                15_000L,
+                new TextAddonSchema(1, 20, TextCharacterClass.PRINT_LATIN_UPPER_DIGITS, true),
+                null,
+                now);
+        AddonDefinition printNumber = ensureAddonDefinition(
+                tenantId,
+                "print_number",
+                AddonType.NUMBER,
+                "Squad Number Print",
+                5_000L,
+                NumberAddonSchema.defaults(),
+                null,
+                now);
+        AddonDefinition sleevePatch = ensureAddonDefinition(
+                tenantId,
+                "sleeve_patch",
+                AddonType.OPTION_COMPONENT,
+                "Woven Sleeve Patch",
+                9_900L,
+                ComponentAddonSchema.INSTANCE,
+                patchVariantId,
+                now);
+        AddonDefinition bagTag = ensureAddonDefinition(
+                tenantId,
+                "bag_tag_name",
+                AddonType.TEXT,
+                "Luggage Tag Name",
+                0L,
+                new TextAddonSchema(1, 16, TextCharacterClass.LATIN_ALPHANUMERIC_BASIC, false),
+                null,
+                now);
+
+        productRepository
+                .findBySlug(tenantId, "aero-training-knit-top")
+                .ifPresent(product -> ensureProductAddonBindings(
+                        tenantId,
+                        product.id(),
+                        List.of(
+                                binding(
+                                        tenantId,
+                                        product.id(),
+                                        printName,
+                                        new ProductAddonConstraints(false, 14, null, null, null),
+                                        1,
+                                        now),
+                                binding(tenantId, product.id(), printNumber, ProductAddonConstraints.none(), 2, now),
+                                binding(tenantId, product.id(), sleevePatch, ProductAddonConstraints.none(), 3, now))));
+
+        productRepository
+                .findBySlug(tenantId, "pitch-transit-kit-duffel")
+                .ifPresent(product -> ensureProductAddonBindings(
+                        tenantId,
+                        product.id(),
+                        List.of(binding(
+                                tenantId,
+                                product.id(),
+                                bagTag,
+                                new ProductAddonConstraints(true, 12, null, null, null),
+                                1,
+                                now))));
+    }
+
+    private UUID ensureKitroomPatchComponentVariant(UUID tenantId, Instant now) {
+        Product patchProduct = productRepository
+                .findBySlug(tenantId, "kitroom-match-patch-component")
+                .orElseGet(() -> {
+                    Product created = new Product(
+                            deterministicId(tenantId, "product:kitroom-match-patch-component"),
+                            tenantId,
+                            "Woven Sleeve Patch Component (Internal)",
+                            "kitroom-match-patch-component",
+                            "Internal draft component backing the woven sleeve patch add-on.",
+                            ProductStatus.DRAFT,
+                            ProductTaxClass.STANDARD,
+                            "58071000",
+                            "IN",
+                            false,
+                            null,
+                            null,
+                            null,
+                            1L,
+                            now,
+                            now);
+                    productRepository.insert(created);
+                    return created;
+                });
+        UUID variantId = deterministicId(tenantId, "variant:kitroom-match-patch-component:KR-PATCH-STD");
+        if (variantRepository.listByProductId(tenantId, patchProduct.id()).isEmpty()) {
+            variantRepository.insertVariant(new ProductVariant(
+                    variantId,
+                    tenantId,
+                    patchProduct.id(),
+                    "KR-PATCH-STD",
+                    "PATCH:STANDARD",
+                    9_900L,
+                    null,
+                    Money.INR,
+                    true,
+                    15,
+                    null,
+                    List.of(),
+                    1L,
+                    now,
+                    now));
+            return variantId;
+        }
+        return variantRepository
+                .listByProductId(tenantId, patchProduct.id())
+                .getFirst()
+                .id();
+    }
+
+    private void ensureLoomcraftProductAddonBindings(UUID tenantId, Instant now) {
+        AddonDefinition note = ensureAddonDefinition(
+                tenantId,
+                "personal_message",
+                AddonType.TEXT,
+                "Personal Woven Note",
+                9_900L,
+                new TextAddonSchema(1, 20, TextCharacterClass.LATIN_ALPHANUMERIC_BASIC, false),
+                null,
+                now);
+        AddonDefinition tagNum = ensureAddonDefinition(
+                tenantId,
+                "custom_label_number",
+                AddonType.NUMBER,
+                "Woven Tag Number",
+                0L,
+                NumberAddonSchema.defaults(),
+                null,
+                now);
+        productRepository
+                .findBySlug(tenantId, "natural-loom-tote")
+                .ifPresent(product -> ensureProductAddonBindings(
+                        tenantId,
+                        product.id(),
+                        List.of(
+                                binding(tenantId, product.id(), note, ProductAddonConstraints.none(), 1, now),
+                                binding(tenantId, product.id(), tagNum, ProductAddonConstraints.none(), 2, now))));
+    }
+
+    private void ensureProductAddonBindings(UUID tenantId, UUID productId, List<ProductAddonBinding> bindings) {
+        if (bindings.isEmpty()
+                || !addonRepository
+                        .findBoundAddonsWithDetails(tenantId, productId)
+                        .isEmpty()) {
             return;
         }
-        addonRepository.insertDefinition(new AddonDefinition(
-                UUID.randomUUID(),
+        addonRepository.replaceProductAddons(tenantId, productId, bindings);
+    }
+
+    private static ProductAddonBinding binding(
+            UUID tenantId,
+            UUID productId,
+            AddonDefinition addon,
+            ProductAddonConstraints constraints,
+            int position,
+            Instant now) {
+        return new ProductAddonBinding(
+                deterministicId(tenantId, "product-addon:" + productId + ":" + addon.code()),
                 tenantId,
-                code,
-                type,
-                label,
-                pricePaise,
-                Money.INR,
-                type == AddonType.TEXT ? TextAddonSchema.defaults() : NumberAddonSchema.defaults(),
-                null,
-                true,
-                1L,
-                now,
-                now));
+                productId,
+                addon.id(),
+                addon.type(),
+                constraints,
+                position,
+                now);
+    }
+
+    private AddonDefinition ensureAddonDefinition(
+            UUID tenantId,
+            String code,
+            AddonType type,
+            String label,
+            long pricePaise,
+            AddonValidationSchema schema,
+            UUID componentVariantId,
+            Instant now) {
+        return addonRepository.findByCode(tenantId, code).orElseGet(() -> {
+            AddonDefinition created = new AddonDefinition(
+                    deterministicId(tenantId, "addon:" + code),
+                    tenantId,
+                    code,
+                    type,
+                    label,
+                    pricePaise,
+                    Money.INR,
+                    schema,
+                    componentVariantId,
+                    true,
+                    1L,
+                    now,
+                    now);
+            addonRepository.insertDefinition(created);
+            return created;
+        });
+    }
+
+    private void seedDemoAddon(UUID tenantId, String code, AddonType type, String label, long pricePaise, Instant now) {
+        AddonValidationSchema schema = switch (type) {
+            case TEXT ->
+                "personal_message".equals(code)
+                        ? new TextAddonSchema(1, 20, TextCharacterClass.LATIN_ALPHANUMERIC_BASIC, false)
+                        : new TextAddonSchema(1, 20, TextCharacterClass.PRINT_LATIN_UPPER_DIGITS, true);
+            case NUMBER -> NumberAddonSchema.defaults();
+            case OPTION_COMPONENT -> ComponentAddonSchema.INSTANCE;
+        };
+        ensureAddonDefinition(tenantId, code, type, label, pricePaise, schema, null, now);
     }
 
     private static UUID deterministicId(UUID tenantId, String salt) {

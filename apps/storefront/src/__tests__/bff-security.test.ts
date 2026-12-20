@@ -379,4 +379,75 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
     expect(unknownRes).toEqual({ status: "UNAVAILABLE", reason: "UNKNOWN_OR_UNPUBLISHED" });
     expect(unpublishedRes).toEqual({ status: "UNAVAILABLE", reason: "UNKNOWN_OR_UNPUBLISHED" });
   });
+
+  it("permits same-origin configuration preview POST with bounded JSON and preserves 422 violations", async () => {
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toBe(
+        "http://127.0.0.1:8080/api/v1/storefront/products/aero-training-knit-top/configuration/preview",
+      );
+      expect(init?.method).toBe("POST");
+      const h = new Headers(init?.headers);
+      expect(h.get("cookie")).toBeNull();
+      expect(h.get("x-internal-tenant-host")).toBe("kitroom.commerceos.local:3000");
+      return new Response(
+        JSON.stringify({
+          status: 422,
+          code: "VALIDATION_FAILED",
+          detail: "Validation failed",
+          violations: [
+            {
+              pointer: "/selections/0/inputValue",
+              code: "DISALLOWED_CHARACTERS",
+              message: "Bad char",
+            },
+          ],
+        }),
+        { status: 422, headers: { "content-type": "application/problem+json" } },
+      );
+    });
+
+    const crossOrigin = await handleStorefrontBffRequest(
+      new Request(
+        "http://kitroom.commerceos.local:3000/api/v1/storefront/products/aero-training-knit-top/configuration/preview",
+        {
+          method: "POST",
+          headers: {
+            host: "kitroom.commerceos.local:3000",
+            origin: "https://evil.example",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ variantId: "11111111-1111-4111-8111-111111111111", quantity: 1 }),
+        },
+      ),
+      ["v1", "storefront", "products", "aero-training-knit-top", "configuration", "preview"],
+      { env: makeTestEnv(), fetchImpl: fetchSpy as unknown as typeof fetch },
+    );
+    expect(crossOrigin.status).toBe(403);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const sameOrigin422 = await handleStorefrontBffRequest(
+      new Request(
+        "http://kitroom.commerceos.local:3000/api/v1/storefront/products/aero-training-knit-top/configuration/preview",
+        {
+          method: "POST",
+          headers: {
+            host: "kitroom.commerceos.local:3000",
+            origin: "http://kitroom.commerceos.local:3000",
+            "content-type": "application/json",
+            cookie: "cos_shopper_session=should-not-forward",
+          },
+          body: JSON.stringify({
+            variantId: "11111111-1111-4111-8111-111111111111",
+            quantity: 1,
+            selections: [],
+          }),
+        },
+      ),
+      ["v1", "storefront", "products", "aero-training-knit-top", "configuration", "preview"],
+      { env: makeTestEnv(), fetchImpl: fetchSpy as unknown as typeof fetch },
+    );
+    expect(sameOrigin422.status).toBe(422);
+    const body = (await sameOrigin422.json()) as { violations?: Array<{ pointer: string }> };
+    expect(body.violations?.[0]?.pointer).toBe("/selections/0/inputValue");
+  });
 });

@@ -162,7 +162,28 @@ export async function handleStorefrontBffRequest(
   let csrfHeaderToken: string | null = null;
   let bodyText: string | undefined;
 
-  if (routeCheck.category === "authMutation") {
+  if (routeCheck.category === "storefrontPreview") {
+    const originCheck = validateStorefrontMutationOrigin(request.headers, expectedOrigin);
+    if (!originCheck.ok) {
+      return jsonErrorResponse(403, originCheck.code, originCheck.detail);
+    }
+    const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+    if (!contentType.includes("application/json")) {
+      return jsonErrorResponse(415, "UNSUPPORTED_MEDIA_TYPE", "JSON content type is required.");
+    }
+    const bodyRead = await readBoundedTextBody(request, routeCheck.maxBodyBytes);
+    if (!bodyRead.ok) {
+      return bodyRead.response;
+    }
+    if (bodyRead.body.trim().length === 0) {
+      return jsonErrorResponse(
+        400,
+        "INVALID_REQUEST_BODY",
+        "Configuration preview payload is required.",
+      );
+    }
+    bodyText = bodyRead.body;
+  } else if (routeCheck.category === "authMutation") {
     const originCheck = validateStorefrontMutationOrigin(request.headers, expectedOrigin);
     if (!originCheck.ok) {
       return jsonErrorResponse(403, originCheck.code, originCheck.detail);
@@ -214,7 +235,10 @@ export async function handleStorefrontBffRequest(
   const rawIncomingCookie = request.headers.get("cookie");
   const hadSessionCookie = hasShopperSessionCookie(rawIncomingCookie);
 
-  if (isAuthRoute) {
+  if (routeCheck.category === "storefrontPreview") {
+    outboundHeaders.set("Origin", expectedOrigin);
+    outboundHeaders.set("Content-Type", "application/json");
+  } else if (isAuthRoute) {
     const approvedCookieHeader = buildApprovedShopperCookieHeader(rawIncomingCookie);
     if (approvedCookieHeader) {
       outboundHeaders.set("Cookie", approvedCookieHeader);
@@ -262,6 +286,42 @@ export async function handleStorefrontBffRequest(
         resHeaders.append("Set-Cookie", cookie);
       }
       return new Response(null, { status: 204, headers: resHeaders });
+    }
+
+    if (routeCheck.category === "storefrontPreview") {
+      const upstreamType = upstream.headers.get("content-type");
+      const rawBodyText = await upstream.text();
+      let parsedJson: unknown = null;
+      if (isJsonMediaType(upstreamType) && rawBodyText.length > 0) {
+        try {
+          parsedJson = JSON.parse(rawBodyText) as unknown;
+        } catch {
+          parsedJson = null;
+        }
+      }
+      if (!upstream.ok) {
+        const normalized = normalizeProblemDetails(upstream.status, parsedJson, upstream.headers);
+        const resHeaders = baseNoStoreHeaders();
+        resHeaders.set("Content-Type", "application/json");
+        if (normalized.retryAfterSeconds !== undefined) {
+          resHeaders.set("Retry-After", String(normalized.retryAfterSeconds));
+        }
+        const statusOut = upstream.status >= 500 ? 502 : normalized.status;
+        return new Response(JSON.stringify(normalized.toSafeSummary()), {
+          status: statusOut,
+          headers: resHeaders,
+        });
+      }
+      if (!isJsonMediaType(upstreamType) || parsedJson === null) {
+        return jsonErrorResponse(
+          502,
+          "UNEXPECTED_UPSTREAM_RESPONSE",
+          "Unexpected upstream response format.",
+        );
+      }
+      const resHeaders = baseNoStoreHeaders();
+      resHeaders.set("Content-Type", "application/json");
+      return new Response(rawBodyText, { status: 200, headers: resHeaders });
     }
 
     if (routeCheck.category === "storefrontRead") {

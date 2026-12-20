@@ -49,6 +49,8 @@ public class StorefrontSecurityConfigurer {
                                 "/api/v1/storefront/collections/{slug}",
                                 "/api/v1/storefront/search/suggestions",
                                 "/api/v1/storefront/media/{mediaId}")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/storefront/products/{slug}/configuration/preview")
                         .permitAll());
     }
 

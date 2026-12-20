@@ -348,6 +348,8 @@ class DevDemoSeedersIntegrationTest {
             }
 
             assertTenantInventorySeeded(kitroomId, "kr-blr-01", "meridian-track-shell-jacket");
+            assertProductAddons(kitroomId, "aero-training-knit-top", "print_name", "print_number", "sleeve_patch");
+            assertProductAddons(kitroomId, "pitch-transit-kit-duffel", "bag_tag_name");
         });
 
         tenantTxExecutor.executeInTenantTransactionWithoutResult(loomcraftId, () -> {
@@ -381,7 +383,17 @@ class DevDemoSeedersIntegrationTest {
             }
 
             assertTenantInventorySeeded(loomcraftId, "lc-jai-01", "terracotta-slub-table-runner");
+            assertProductAddons(loomcraftId, "natural-loom-tote", "personal_message", "custom_label_number");
         });
+    }
+
+    private void assertProductAddons(UUID tenantId, String slug, String... expectedCodes) {
+        assertThat(catalogReadFacade
+                        .findPublicProductBySlug(tenantId, slug)
+                        .orElseThrow()
+                        .addons())
+                .extracting(a -> a.code())
+                .containsExactly(expectedCodes);
     }
 
     private void assertTenantInventorySeeded(UUID tenantId, String expectedLocationCode, String multiVariantSlug) {

@@ -11,7 +11,11 @@ export type ProxyRouteRejection = {
   readonly detail: string;
 };
 
-export type ProxyRouteCategory = "storefrontRead" | "authRead" | "authMutation";
+export type ProxyRouteCategory =
+  | "storefrontRead"
+  | "storefrontPreview"
+  | "authRead"
+  | "authMutation";
 
 export type ProxyRouteValidationResult =
   | {
@@ -208,6 +212,20 @@ export function validatePublicBffRoute(
         return reject(400, "INVALID_PRODUCT_SLUG", "Invalid product slug.");
       }
       backendPath = `/api/v1/storefront/products/${slug}`;
+    } else if (
+      sub.length === 4 &&
+      sub[0] === "products" &&
+      sub[2] === "configuration" &&
+      sub[3] === "preview"
+    ) {
+      const slug = sub[1]!.toLowerCase();
+      if (slug.length < 2 || slug.length > 160 || !SLUG_RE.test(slug)) {
+        return reject(400, "INVALID_PRODUCT_SLUG", "Invalid product slug.");
+      }
+      expectedMethod = "POST";
+      category = "storefrontPreview";
+      backendPath = `/api/v1/storefront/products/${slug}/configuration/preview`;
+      maxBodyBytes = 8_192;
     } else if (sub.length === 1 && sub[0] === "collections") {
       backendPath = "/api/v1/storefront/collections";
       allowedQueryKeys = PAGINATED_QUERY_KEYS;
