@@ -68,7 +68,7 @@ public class DevDemoStorefrontSeeder {
     }
 
     @EventListener(ApplicationReadyEvent.class)
-    @Order(Ordered.LOWEST_PRECEDENCE)
+    @Order(Ordered.LOWEST_PRECEDENCE - 10)
     public void seedLocalDemoStorefronts() {
         if (Arrays.asList(environment.getActiveProfiles()).contains("prod") || !properties.seedDemoStorefront()) {
             throw new IllegalStateException("Demo storefront seeding is forbidden in production profiles.");

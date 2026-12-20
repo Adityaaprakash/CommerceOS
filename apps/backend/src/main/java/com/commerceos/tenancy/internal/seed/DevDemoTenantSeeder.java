@@ -17,6 +17,8 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 
 /**
@@ -53,6 +55,7 @@ public class DevDemoTenantSeeder {
     }
 
     @EventListener(ApplicationReadyEvent.class)
+    @Order(Ordered.LOWEST_PRECEDENCE - 20)
     public void seedLocalDemoTenants() {
         if (Arrays.asList(environment.getActiveProfiles()).contains("prod") || !properties.seedDemoTenants()) {
             throw new IllegalStateException("Demo tenant seeding is forbidden in production profiles.");

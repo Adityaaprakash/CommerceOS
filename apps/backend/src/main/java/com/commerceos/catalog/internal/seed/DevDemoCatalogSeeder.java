@@ -136,7 +136,7 @@ public class DevDemoCatalogSeeder {
     }
 
     @EventListener(ApplicationReadyEvent.class)
-    @Order(Ordered.LOWEST_PRECEDENCE)
+    @Order(Ordered.LOWEST_PRECEDENCE - 10)
     public void seedDemoCatalog() {
         if (Arrays.asList(environment.getActiveProfiles()).contains("prod") || !seedEnabled) {
             throw new IllegalStateException("Demo catalog seeding is forbidden in production profiles.");

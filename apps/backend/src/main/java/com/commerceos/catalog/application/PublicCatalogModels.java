@@ -83,7 +83,22 @@ public final class PublicCatalogModels {
             String currency,
             int weightG,
             PackageDimensionsDto dimensions,
-            List<VariantOptionResponse> options) {}
+            List<VariantOptionResponse> options,
+            Boolean inStock) {
+
+        public PublicVariantDetail(
+                UUID id,
+                String sku,
+                String optionSignature,
+                long pricePaise,
+                Long compareAtPaise,
+                String currency,
+                int weightG,
+                PackageDimensionsDto dimensions,
+                List<VariantOptionResponse> options) {
+            this(id, sku, optionSignature, pricePaise, compareAtPaise, currency, weightG, dimensions, options, null);
+        }
+    }
 
     public record PublicAddonConstraints(
             boolean required,

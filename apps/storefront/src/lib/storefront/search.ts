@@ -5,6 +5,7 @@ import { buildCatalogHref } from "./catalog-url";
 import type { StorefrontMediaModel } from "./content-types";
 import { adaptStorefrontMedia } from "./media";
 import { normalizeContentSlug } from "./presentation";
+import { buildProductDetailHref } from "./product-presentation";
 
 export const MIN_SUGGESTION_QUERY_LENGTH = 2;
 export const MAX_SUGGESTION_QUERY_LENGTH = 80;
@@ -20,9 +21,6 @@ export interface StorefrontSearchSuggestionModel {
   readonly suggestionType: "PRODUCT" | "SKU";
   readonly formattedPrice: string | null;
   readonly thumbnail: StorefrontMediaModel | null;
-  /**
-   * Navigates to catalog search for the matched product title until `/products/[slug]` ships in Phase 8D.
-   */
   readonly targetHref: string;
 }
 
@@ -129,7 +127,7 @@ export function adaptSearchSuggestion(
     suggestionType,
     formattedPrice,
     thumbnail,
-    targetHref: buildGlobalSearchHref(title),
+    targetHref: buildProductDetailHref(slug),
   };
 }
 

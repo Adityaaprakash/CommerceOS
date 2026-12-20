@@ -2715,6 +2715,7 @@ export type PublicVariantDetail = {
   currency?: string;
   dimensions?: PackageDimensionsDto;
   id?: string;
+  inStock?: boolean;
   optionSignature?: string;
   options?: Array<VariantOptionResponse>;
   pricePaise?: number;

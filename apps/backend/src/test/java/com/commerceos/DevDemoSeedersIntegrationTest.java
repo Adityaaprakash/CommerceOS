@@ -3,6 +3,7 @@ package com.commerceos;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.commerceos.catalog.application.CatalogReadFacade;
 import com.commerceos.catalog.domain.ProductImageStatus;
 import com.commerceos.catalog.domain.ProductPublicationReadiness.ReadinessEvidence;
 import com.commerceos.catalog.domain.ProductStatus;
@@ -18,6 +19,11 @@ import com.commerceos.catalog.internal.persistence.ProductVariantJdbcRepository;
 import com.commerceos.catalog.internal.persistence.SizeGuideJdbcRepository;
 import com.commerceos.catalog.internal.readiness.RealProductPublicationReadiness;
 import com.commerceos.catalog.internal.seed.DevDemoCatalogSeeder;
+import com.commerceos.inventory.application.InventoryInitializationService;
+import com.commerceos.inventory.application.InventoryReadFacade;
+import com.commerceos.inventory.internal.persistence.InventoryItemJdbcRepository;
+import com.commerceos.inventory.internal.persistence.StockLocationJdbcRepository;
+import com.commerceos.inventory.internal.seed.DevDemoInventorySeeder;
 import com.commerceos.isolation.IsolationTestSupport;
 import com.commerceos.isolation.MediaTestContainers;
 import com.commerceos.shared.storage.StorageBucketPurpose;
@@ -152,6 +158,21 @@ class DevDemoSeedersIntegrationTest {
     private StorefrontProperties storefrontProperties;
 
     @Autowired
+    private CatalogReadFacade catalogReadFacade;
+
+    @Autowired
+    private StockLocationJdbcRepository stockLocationRepository;
+
+    @Autowired
+    private InventoryItemJdbcRepository inventoryItemRepository;
+
+    @Autowired
+    private InventoryInitializationService inventoryInitializationService;
+
+    @Autowired
+    private InventoryReadFacade inventoryReadFacade;
+
+    @Autowired
     private Clock clock;
 
     @Test
@@ -160,6 +181,8 @@ class DevDemoSeedersIntegrationTest {
         assertThat(applicationContext.getBeansOfType(DevDemoStorefrontSeeder.class))
                 .isEmpty();
         assertThat(applicationContext.getBeansOfType(DevDemoCatalogSeeder.class))
+                .isEmpty();
+        assertThat(applicationContext.getBeansOfType(DevDemoInventorySeeder.class))
                 .isEmpty();
 
         MockEnvironment prodEnv = new MockEnvironment().withProperty("dummy", "1");
@@ -195,6 +218,20 @@ class DevDemoSeedersIntegrationTest {
                 clock,
                 true);
         assertThatThrownBy(catalogSeeder::seedDemoCatalog)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("forbidden in production");
+
+        DevDemoInventorySeeder inventorySeeder = new DevDemoInventorySeeder(
+                tenantDirectory,
+                catalogReadFacade,
+                tenantTxExecutor,
+                stockLocationRepository,
+                inventoryItemRepository,
+                inventoryInitializationService,
+                prodEnv,
+                clock,
+                true);
+        assertThatThrownBy(inventorySeeder::seedDemoInventory)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("forbidden in production");
     }
@@ -243,14 +280,27 @@ class DevDemoSeedersIntegrationTest {
                 clock,
                 true);
 
+        DevDemoInventorySeeder inventorySeeder = new DevDemoInventorySeeder(
+                tenantDirectory,
+                catalogReadFacade,
+                tenantTxExecutor,
+                stockLocationRepository,
+                inventoryItemRepository,
+                inventoryInitializationService,
+                localEnv,
+                clock,
+                true);
+
         // Execute full demo seeding twice to prove strict idempotency
         tenantSeeder.seedLocalDemoTenants();
         storefrontSeeder.seedLocalDemoStorefronts();
         catalogSeeder.seedDemoCatalog();
+        inventorySeeder.seedDemoInventory();
 
         tenantSeeder.seedLocalDemoTenants();
         storefrontSeeder.seedLocalDemoStorefronts();
         catalogSeeder.seedDemoCatalog();
+        inventorySeeder.seedDemoInventory();
 
         UUID kitroomId =
                 tenantDirectory.findTenantBySlug("kitroom").orElseThrow().id();
@@ -295,6 +345,8 @@ class DevDemoSeedersIntegrationTest {
                         1024 * 1024);
                 assertThat(stored.length).isGreaterThan(1000);
             }
+
+            assertTenantInventorySeeded(kitroomId, "kr-blr-01", "meridian-track-shell-jacket");
         });
 
         tenantTxExecutor.executeInTenantTransactionWithoutResult(loomcraftId, () -> {
@@ -326,6 +378,29 @@ class DevDemoSeedersIntegrationTest {
                         1024 * 1024);
                 assertThat(stored.length).isGreaterThan(1000);
             }
+
+            assertTenantInventorySeeded(loomcraftId, "lc-jai-01", "terracotta-slub-table-runner");
         });
+    }
+
+    private void assertTenantInventorySeeded(UUID tenantId, String expectedLocationCode, String multiVariantSlug) {
+        assertThat(inventoryReadFacade.findActiveStockLocation(tenantId))
+                .isPresent()
+                .get()
+                .extracting(loc -> loc.code())
+                .isEqualTo(expectedLocationCode);
+        assertThat(inventoryReadFacade.reconcileTenantInventory(tenantId).balanced())
+                .isTrue();
+        var product = catalogReadFacade
+                .findPublicProductBySlug(tenantId, multiVariantSlug)
+                .orElseThrow();
+        var stock = inventoryReadFacade.findActiveInventoryByVariantIds(
+                tenantId, product.variants().stream().map(v -> v.id()).toList());
+        var bySku = new java.util.LinkedHashMap<String, Integer>();
+        for (var v : product.variants()) {
+            bySku.put(v.sku(), stock.get(v.id()).available());
+        }
+        assertThat(bySku.values()).anyMatch(avail -> avail > 0);
+        assertThat(bySku.values()).anyMatch(avail -> avail == 0);
     }
 }

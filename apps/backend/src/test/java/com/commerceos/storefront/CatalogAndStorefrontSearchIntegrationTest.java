@@ -423,13 +423,15 @@ class CatalogAndStorefrontSearchIntegrationTest {
                 .perform(signedStorefrontGet("/api/v1/storefront/media/" + loomMediaId, kit.primaryHost()))
                 .andExpect(status().isNotFound());
 
-        // 2. Price projection excludes inactive 50000 variant; variant-accurate multi-attribute AND filter
+        // 2. Price projection excludes inactive 50000 variant; untracked stock stays false (fail-closed)
         suite.mockMvc()
                 .perform(signedStorefrontGet("/api/v1/storefront/products/red-match-shirt", kit.primaryHost()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.minPricePaise").value(199900))
                 .andExpect(jsonPath("$.maxPricePaise").value(249900))
                 .andExpect(jsonPath("$.variants.length()").value(2))
+                .andExpect(jsonPath("$.variants[0].inStock").value(false))
+                .andExpect(jsonPath("$.variants[1].inStock").value(false))
                 .andExpect(jsonPath("$.images[0].url").value("/api/v1/storefront/media/" + p1MediaId));
 
         // P1 has M+Red and L+Blue -> querying M AND Blue must NOT match P1!

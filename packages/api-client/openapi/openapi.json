@@ -7168,6 +7168,9 @@
             "format": "uuid",
             "type": "string"
           },
+          "inStock": {
+            "type": "boolean"
+          },
           "optionSignature": {
             "type": "string"
           },

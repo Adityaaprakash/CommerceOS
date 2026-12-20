@@ -40,7 +40,7 @@ class ModuleArchitectureTests {
                             "payments",
                             "fulfilment",
                             "shared")),
-            Map.entry("storefront", Set.of("catalog", "tenancy", "shared")),
+            Map.entry("storefront", Set.of("catalog", "inventory", "tenancy", "shared")),
             Map.entry(
                     "platformops",
                     Set.of(

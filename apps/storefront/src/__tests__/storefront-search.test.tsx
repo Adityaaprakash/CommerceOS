@@ -65,8 +65,7 @@ describe("Phase 8C.4 search query helpers, suggestion adapters, and browser clie
     expect(buildGlobalSearchHref("knit top")).toBe("/products?q=knit+top");
 
     const adapted = adaptSearchSuggestion(makeSuggestion());
-    expect(adapted?.targetHref).toBe("/products?q=Aero+Training+Knit+Top");
-    expect(adapted?.targetHref).not.toMatch(/^\/products\/aero-training-knit-top$/);
+    expect(adapted?.targetHref).toBe("/products/aero-training-knit-top");
     expect(adapted?.formattedPrice).toBe("₹1,999.00");
 
     // Rejects untrusted external media URLs and caps displayed count
@@ -181,7 +180,7 @@ describe("Phase 8C.4 StorefrontSearch interactive combobox, debounce, cancellati
     expect(input.getAttribute("aria-activedescendant")).toBeTruthy();
 
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(routerPushMock).toHaveBeenCalledWith("/products?q=Tempo+Woven+Movement+Shorts");
+    expect(routerPushMock).toHaveBeenCalledWith("/products/tempo-woven-shorts");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     // Reopen and verify Escape dismisses and returns focus to trigger

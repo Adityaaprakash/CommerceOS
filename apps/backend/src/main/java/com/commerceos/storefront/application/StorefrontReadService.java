@@ -10,6 +10,9 @@ import com.commerceos.catalog.application.PublicCatalogModels.PublicProductDetai
 import com.commerceos.catalog.application.PublicCatalogModels.PublicProductPage;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicProductQuery;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicSearchSuggestion;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicVariantDetail;
+import com.commerceos.inventory.application.InventoryReadFacade;
+import com.commerceos.inventory.application.InventoryReadFacade.InventorySnapshot;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.ratelimit.PublicRateLimiter;
@@ -30,6 +33,7 @@ import com.commerceos.tenancy.application.TenantDirectory;
 import com.commerceos.tenancy.application.TenantModels.PublicTenantProfile;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -46,6 +50,7 @@ public class StorefrontReadService {
     private final TenantDirectory tenantDirectory;
     private final StorefrontJdbcRepository storefrontRepository;
     private final CatalogReadFacade catalogReadFacade;
+    private final InventoryReadFacade inventoryReadFacade;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final PublicRateLimiter publicRateLimiter;
     private final StorefrontProperties properties;
@@ -54,6 +59,7 @@ public class StorefrontReadService {
             TenantDirectory tenantDirectory,
             StorefrontJdbcRepository storefrontRepository,
             CatalogReadFacade catalogReadFacade,
+            InventoryReadFacade inventoryReadFacade,
             TenantTransactionExecutor tenantTxExecutor,
             PublicRateLimiter publicRateLimiter,
             StorefrontProperties properties) {
@@ -61,6 +67,7 @@ public class StorefrontReadService {
         this.storefrontRepository =
                 Objects.requireNonNull(storefrontRepository, "storefrontRepository must not be null");
         this.catalogReadFacade = Objects.requireNonNull(catalogReadFacade, "catalogReadFacade must not be null");
+        this.inventoryReadFacade = Objects.requireNonNull(inventoryReadFacade, "inventoryReadFacade must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.publicRateLimiter = Objects.requireNonNull(publicRateLimiter, "publicRateLimiter must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
@@ -124,9 +131,50 @@ public class StorefrontReadService {
 
     public PublicProductDetail getProductBySlug(String slug) {
         UUID tenantId = TenantContextHolder.requireCurrentTenantId();
-        return catalogReadFacade
+        PublicProductDetail detail = catalogReadFacade
                 .findPublicProductBySlug(tenantId, slug)
                 .orElseThrow(() -> CommerceOsException.of(ApiErrorCode.NOT_FOUND, "Product not found."));
+
+        List<UUID> variantIds =
+                detail.variants().stream().map(PublicVariantDetail::id).toList();
+        Map<UUID, InventorySnapshot> inventoryByVariant =
+                inventoryReadFacade.findActiveInventoryByVariantIds(tenantId, variantIds);
+        List<PublicVariantDetail> enrichedVariants = detail.variants().stream()
+                .map(v -> {
+                    InventorySnapshot snap = inventoryByVariant.get(v.id());
+                    boolean available = snap != null && snap.available() > 0;
+                    return new PublicVariantDetail(
+                            v.id(),
+                            v.sku(),
+                            v.optionSignature(),
+                            v.pricePaise(),
+                            v.compareAtPaise(),
+                            v.currency(),
+                            v.weightG(),
+                            v.dimensions(),
+                            v.options(),
+                            available);
+                })
+                .toList();
+
+        return new PublicProductDetail(
+                detail.id(),
+                detail.slug(),
+                detail.title(),
+                detail.description(),
+                detail.countryOfOrigin(),
+                detail.codAllowed(),
+                detail.minPricePaise(),
+                detail.maxPricePaise(),
+                detail.compareAtPaise(),
+                detail.currency(),
+                detail.sizeGuide(),
+                enrichedVariants,
+                detail.images(),
+                detail.categories(),
+                detail.attributes(),
+                detail.addons(),
+                detail.publishedAt());
     }
 
     public PublicCollectionPage listCollections(String cursor, Integer limit) {

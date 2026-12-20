@@ -1,0 +1,122 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
+import { ProductDetailView } from "../../../components/product/ProductDetailView";
+import { PublishedStorefrontShell } from "../../../components/PublishedStorefrontShell";
+import { StorefrontServiceErrorView } from "../../../components/StorefrontServiceErrorView";
+import { loadServerStorefrontEnv } from "../../../lib/config/env.server";
+import { resolveStorefrontBrandName } from "../../../lib/navigation/storefront-navigation";
+import { resolvePageStyleDelivery } from "../../../lib/security/csp";
+import { resolveRequestScheme } from "../../../lib/security/csrf";
+import { normalizeContentSlug } from "../../../lib/storefront/presentation";
+import { fetchPublishedProductDetail } from "../../../lib/storefront/product-detail";
+import { resolveStorefrontBootstrap } from "../../../lib/tenant/bootstrap";
+import { resolveSsrShopperSession } from "../../../lib/tenant/session-resolver";
+
+export const dynamic = "force-dynamic";
+
+export interface ProductDetailPageProps {
+  readonly params: Promise<{ readonly slug: string }>;
+}
+
+export async function generateMetadata({ params }: ProductDetailPageProps): Promise<Metadata> {
+  const [{ slug: rawSlug }, requestHeaders] = await Promise.all([params, headers()]);
+  const safeSlug = normalizeContentSlug(rawSlug);
+  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+
+  if (bootstrap.status === "UNAVAILABLE" || !safeSlug) {
+    notFound();
+  }
+  if (bootstrap.status === "UPSTREAM_ERROR") {
+    return {
+      title: "Storefront Temporarily Unavailable",
+      robots: {
+        index: false,
+        follow: false,
+      },
+    };
+  }
+
+  const env = loadServerStorefrontEnv();
+  const detail = await fetchPublishedProductDetail({ headers: requestHeaders, env }, safeSlug);
+
+  if (detail.status === "UNAVAILABLE" || detail.status === "NOT_FOUND") {
+    notFound();
+  }
+
+  if (detail.status === "OK") {
+    const brand = resolveStorefrontBrandName(bootstrap.config);
+    return {
+      title: `${detail.product.title} | ${brand}`,
+      description: detail.product.description
+        ? detail.product.description.slice(0, 160)
+        : `${detail.product.title} from ${brand}.`,
+      robots: {
+        index: false,
+        follow: false,
+      },
+    };
+  }
+
+  return {
+    title: "Storefront Temporarily Unavailable",
+    robots: {
+      index: false,
+      follow: false,
+    },
+  };
+}
+
+export default async function ProductDetailPage({ params }: ProductDetailPageProps) {
+  const [{ slug: rawSlug }, requestHeaders] = await Promise.all([params, headers()]);
+  const safeSlug = normalizeContentSlug(rawSlug);
+  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+
+  if (bootstrap.status === "UNAVAILABLE" || !safeSlug) {
+    notFound();
+  }
+  if (bootstrap.status === "UPSTREAM_ERROR") {
+    return <StorefrontServiceErrorView />;
+  }
+
+  const env = loadServerStorefrontEnv();
+  const defaultScheme = env.nodeEnv === "production" && !bootstrap.port ? "https" : "http";
+  const scheme = resolveRequestScheme(
+    `${defaultScheme}://${bootstrap.host}`,
+    requestHeaders,
+    env.trustForwardedHost,
+  );
+
+  const [session, productResult] = await Promise.all([
+    resolveSsrShopperSession({
+      headers: requestHeaders,
+      resolvedHost: bootstrap.host,
+      resolvedPort: bootstrap.port,
+      scheme,
+      env,
+    }),
+    fetchPublishedProductDetail({ headers: requestHeaders, env }, safeSlug),
+  ]);
+
+  if (productResult.status === "UNAVAILABLE" || productResult.status === "NOT_FOUND") {
+    notFound();
+  }
+  if (productResult.status === "ERROR") {
+    return <StorefrontServiceErrorView />;
+  }
+
+  const { cspNonce, themeStylesheetHref } = resolvePageStyleDelivery(requestHeaders);
+  const brandName = resolveStorefrontBrandName(bootstrap.config);
+
+  return (
+    <PublishedStorefrontShell
+      config={bootstrap.config}
+      resolvedHost={bootstrap.host}
+      session={session}
+      cspNonce={cspNonce}
+      themeStylesheetHref={themeStylesheetHref}
+    >
+      <ProductDetailView product={productResult.product} brandName={brandName} />
+    </PublishedStorefrontShell>
+  );
+}
