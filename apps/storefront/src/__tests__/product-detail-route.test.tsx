@@ -42,7 +42,7 @@ vi.mock("../lib/config/env.server", () => ({
   loadServerStorefrontEnv: () => ({
     nodeEnv: "test",
     backendOrigin: "http://127.0.0.1:8080",
-    internalHmacSecret: "dGVzdC1zZWNyZXQtMzItYnl0ZXMtbG9uZy1mb3ItdGVzdHM=",
+    internalHmacSecret: "test-placeholder-secret",
     trustForwardedHost: false,
     trustedProxyHosts: [],
     baseDomain: "commerceos.local",

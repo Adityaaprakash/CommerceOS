@@ -20,3 +20,7 @@ a568e6524739ca8a7e5b12a7bef5aee3df009526:apps/backend/src/test/java/com/commerce
 # Verified synthetic S3 test access literal from Phase 7A concurrency test (commit 614e8388056e10b8069ba258e621d71962fd57b6).
 # Non-functional test container user replaced in working tree; retained here for history scan compatibility.
 614e8388056e10b8069ba258e621d71962fd57b6:apps/backend/src/test/java/com/commerceos/fulfilment/FulfilmentLifecycleAndConcurrencyIntegrationTest.java:generic-api-key:77
+
+# Verified synthetic test placeholder literal from Phase 8D.1 route test (commit 72869801448155fb5b7b5965db2ac379237e69fc).
+# Non-functional dummy base64 ("test-secret-32-bytes-long-for-tests") replaced with low-entropy placeholder in working tree; retained here for history scan compatibility.
+72869801448155fb5b7b5965db2ac379237e69fc:apps/storefront/src/__tests__/product-detail-route.test.tsx:generic-api-key:45
