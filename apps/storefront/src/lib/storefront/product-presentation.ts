@@ -207,6 +207,30 @@ function adaptVariantOptions(
   return out;
 }
 
+const APPAREL_SIZE_ORDER = new Map<string, number>([
+  ["xxs", 0],
+  ["xs", 1],
+  ["s", 2],
+  ["m", 3],
+  ["l", 4],
+  ["xl", 5],
+  ["xxl", 6],
+  ["2xl", 6],
+  ["3xl", 7],
+]);
+
+function compareAxisOptionValues(
+  a: ProductVariantAxisOptionModel,
+  b: ProductVariantAxisOptionModel,
+): number {
+  const rankA = APPAREL_SIZE_ORDER.get(a.valueCode.toLowerCase());
+  const rankB = APPAREL_SIZE_ORDER.get(b.valueCode.toLowerCase());
+  if (rankA !== undefined && rankB !== undefined && rankA !== rankB) {
+    return rankA - rankB;
+  }
+  return a.valueLabel.localeCompare(b.valueLabel, undefined, { numeric: true });
+}
+
 function buildVariantAxes(
   variants: readonly ProductVariantModel[],
 ): readonly ProductVariantAxisModel[] {
@@ -242,12 +266,14 @@ function buildVariantAxes(
     }
   }
 
-  return Array.from(axesMap.values()).map((axis) => ({
-    attributeId: axis.attributeId,
-    attributeCode: axis.attributeCode,
-    attributeLabel: axis.attributeLabel,
-    options: Array.from(axis.optionsMap.values()),
-  }));
+  return Array.from(axesMap.values())
+    .sort((a, b) => a.attributeLabel.localeCompare(b.attributeLabel))
+    .map((axis) => ({
+      attributeId: axis.attributeId,
+      attributeCode: axis.attributeCode,
+      attributeLabel: axis.attributeLabel,
+      options: Array.from(axis.optionsMap.values()).sort(compareAxisOptionValues),
+    }));
 }
 
 function buildProductPriceOverview(

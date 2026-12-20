@@ -288,7 +288,8 @@ describe("Phase 8D.1 /products/[slug] SSR route, metadata, availability & 404/ou
     ).toBeInTheDocument();
     expect(screen.getAllByText("₹1,650.00").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("₹1,950.00")).toBeInTheDocument();
-    expect(screen.getAllByText("Out of stock")).toHaveLength(2);
+    expect(screen.getAllByText("Out of stock")).toHaveLength(1);
+    expect(screen.getByText(/This item is currently out of stock/i)).toBeInTheDocument();
     expect(screen.queryByText("Country of origin")).not.toBeInTheDocument();
     expect(mockNotFound).not.toHaveBeenCalled();
   });

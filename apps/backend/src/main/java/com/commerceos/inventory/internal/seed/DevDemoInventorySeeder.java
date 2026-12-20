@@ -56,6 +56,7 @@ public class DevDemoInventorySeeder {
             Map.entry("KR-ATKT-M", 12),
             Map.entry("KR-MTSJ-M", 8),
             Map.entry("KR-MTSJ-L", 0),
+            Map.entry("KR-MTSJ-SLATE-M", 5),
             Map.entry("KR-TWMS-M", 14),
             Map.entry("KR-EMCP-ONE", 20),
             Map.entry("KR-PTKD-40L", 6),

@@ -17,6 +17,24 @@ export const dynamic = "force-dynamic";
 
 export interface ProductDetailPageProps {
   readonly params: Promise<{ readonly slug: string }>;
+  readonly searchParams?: Promise<Readonly<Record<string, string | string[] | undefined>>>;
+}
+
+function readSingleQueryParam(
+  query: Readonly<Record<string, string | string[] | undefined>> | undefined,
+  key: string,
+): string | null {
+  if (!query) {
+    return null;
+  }
+  const value = query[key];
+  if (typeof value === "string") {
+    return value;
+  }
+  if (Array.isArray(value) && typeof value[0] === "string") {
+    return value[0];
+  }
+  return null;
 }
 
 export async function generateMetadata({ params }: ProductDetailPageProps): Promise<Metadata> {
@@ -67,8 +85,12 @@ export async function generateMetadata({ params }: ProductDetailPageProps): Prom
   };
 }
 
-export default async function ProductDetailPage({ params }: ProductDetailPageProps) {
-  const [{ slug: rawSlug }, requestHeaders] = await Promise.all([params, headers()]);
+export default async function ProductDetailPage({ params, searchParams }: ProductDetailPageProps) {
+  const [{ slug: rawSlug }, resolvedSearchParams, requestHeaders] = await Promise.all([
+    params,
+    searchParams ?? Promise.resolve(undefined),
+    headers(),
+  ]);
   const safeSlug = normalizeContentSlug(rawSlug);
   const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
 
@@ -120,6 +142,8 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
         product={productResult.product}
         brandName={brandName}
         publishedPageSlugs={bootstrap.config.publishedPageSlugs ?? []}
+        initialSkuParam={readSingleQueryParam(resolvedSearchParams, "sku")}
+        initialVariantIdParam={readSingleQueryParam(resolvedSearchParams, "variant")}
       />
     </PublishedStorefrontShell>
   );

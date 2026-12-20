@@ -395,6 +395,8 @@ class DevDemoSeedersIntegrationTest {
         var product = catalogReadFacade
                 .findPublicProductBySlug(tenantId, multiVariantSlug)
                 .orElseThrow();
+        assertThat(product.variants()).allMatch(v -> !v.options().isEmpty());
+        assertThat(product.images()).anyMatch(img -> img.variantId() != null);
         var stock = inventoryReadFacade.findActiveInventoryByVariantIds(
                 tenantId, product.variants().stream().map(v -> v.id()).toList());
         var bySku = new java.util.LinkedHashMap<String, Integer>();

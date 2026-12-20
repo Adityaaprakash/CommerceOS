@@ -1,6 +1,6 @@
 # Phase 8D Report — Product Detail Experience (`8D.1`–`8D.3`)
 
-- **Current Status:** Checkpoint **8D.1 Complete (`7286980` / `5734800`, CI `50594317083` `5/5` Passed)**; Checkpoint **8D.2 Implemented & Verified Locally — Ready to Commit/Push** (`8D.3` next; Phases `8D.4`–`11E` untouched).
+- **Current Status:** Checkpoints **8D.1 (`7286980`/`5734800`, CI `50594317083` `5/5` Passed)** and **8D.2 (`c7ff155`/`908358e`, CI `50599687486` `5/5` Passed)** Complete & Verified; Checkpoint **8D.3 Implemented & Locally Verified — Committing/Pushing for Final `8D.1`–`8D.3` CI Gate** (Phases `8D.4`–`11E` untouched).
 - **Scope Boundary:** This phase implements checkpoints `8D.1`–`8D.3` only (`/products/[slug]` SSR foundation, premium responsive PDP + accessible media gallery + dialog enlargement, and dynamic variant selection/pricing/availability). Interactive size guides, customization add-on forms, PIN-code serviceability widgets, sticky mobile purchase bars, cart mutations, and Phase 8D closure remain deferred to `8D.4`–`8D.6`.
 
 ## 1. Checkpoint Progress Matrix (`8D.1`–`8D.6`)
@@ -8,11 +8,11 @@
 | Checkpoint | Implementation | Tests & Verification | Git Commit | Remote CI Run | Status |
 |---|---|---|---|---|---|
 | 8D.1 | Complete | Passed (`DevDemoSeedersIntegrationTest` & `CatalogAndStorefrontSearchIntegrationTest` & `ModuleArchitectureTests` & `OpenApiContractSyncTest`, `pnpm openapi:check`, `pnpm format:check`, `pnpm -r typecheck` `6/6`, `pnpm lint` [`0` errors/`0` warnings], `pnpm test` [`30` files / `136/136` passed: `114/114` `@commerceos/storefront` across `25` files], `pnpm build` `6/6`, live Spring Boot + PostgreSQL + Redis + MinIO + Chromium `LIVE_8D1_ACCEPTANCE_OK`) | `7286980`, `5734800` | `50594317083` (`5/5` Passed) | Closed |
-| 8D.2 | Complete | Passed (`DevDemoSeedersIntegrationTest` `2/2` multi-image MinIO verification, Spotless `877` Java/`7` format, Checkstyle `0`, `pnpm format:check`, `pnpm -r typecheck` `6/6`, `pnpm lint` [`0` errors/`0` warnings], `pnpm test` [`31` files / `139/139` passed: `117/117` `@commerceos/storefront` across `26` files including `product-gallery-ui.test.tsx` `3/3`], `pnpm build` `6/6`, live Spring Boot + MinIO + Chromium `LIVE_8D2_ACCEPTANCE_OK` across `[320, 360, 390, 768, 1024, 1440]` & `7` inspected `docs/evidence/phase-8d/8d2-*.png` screenshots) | Pending | Pending | Ready to Commit |
-| 8D.3 | Pending | | | | |
-| 8D.4 | Deferred | | | | |
-| 8D.5 | Deferred | | | | |
-| 8D.6 | Deferred | | | | |
+| 8D.2 | Complete | Passed (`DevDemoSeedersIntegrationTest` `2/2` multi-image MinIO verification, `CartConcurrencyAndRaceIntegrationTest` `3/3` after monotonic timestamp fix, Spotless `877` Java/`7` format, Checkstyle `0`, `pnpm format:check`, `pnpm -r typecheck` `6/6`, `pnpm lint` [`0` errors/`0` warnings], `pnpm test` [`31` files / `139/139` passed: `117/117` `@commerceos/storefront` across `26` files including `product-gallery-ui.test.tsx` `3/3`], `pnpm build` `6/6`, live Spring Boot + MinIO + Chromium `LIVE_8D2_ACCEPTANCE_OK` across `[320, 360, 390, 768, 1024, 1440]` & `7` inspected `docs/evidence/phase-8d/8d2-*.png` screenshots) | `c7ff155`, `908358e` | `50599687486` (`5/5` Passed) | Closed |
+| 8D.3 | Complete | Passed (`DevDemoSeedersIntegrationTest` & `CatalogAndStorefrontSearchIntegrationTest` `4/4`, Spotless `877` Java/`7` format, Checkstyle `0`, `OpenApiContractSyncTest` `1/1`, `pnpm openapi:check`, `pnpm format:check`, `pnpm -r typecheck` `6/6`, `pnpm lint` [`0` errors/`0` warnings], `pnpm test` [`33` files / `145/145` passed: `123/123` `@commerceos/storefront` across `28` files including `variant-selection.test.ts` `4/4` & `product-variant-ui.test.tsx` `2/2`], `pnpm build` `6/6`, `pnpm audit --audit-level=high`, live Spring Boot + PostgreSQL + Redis + MinIO + Chromium `LIVE_8D3_ACCEPTANCE_OK` & `8` inspected `docs/evidence/phase-8d/8d3-*.png` screenshots) | Pending (Next) | Pending (Next) | Ready to Commit |
+| 8D.4 | Deferred | | | | Deferred |
+| 8D.5 | Deferred | | | | Deferred |
+| 8D.6 | Deferred | | | | Deferred |
 
 ## 2. Backend Product-Detail Contract Audit & Smallest Compatible Extension
 
@@ -50,3 +50,27 @@
   - Desktop `5/7` (`lg:sticky lg:top-20` gallery + summary/specs) and mobile stacked order (`Breadcrumb` -> `ProductGallery` -> Title/Price/Availability/SKU -> safe `parse5` `RichTextRenderer` description -> `Available configurations` -> `ProductInformationSection` attributes, supplied `Country of origin`, and verified `shipping-and-delivery` / `returns-and-refunds` links).
 - **8D.2 Visual Evidence (`7` Captures in `docs/evidence/phase-8d/`):**
   - `8d2-kitroom-pdp-desktop-1440.png`, `8d2-kitroom-pdp-mobile-360.png`, `8d2-kitroom-pdp-mobile-320.png`, `8d2-kitroom-gallery-dialog.png`, `8d2-kitroom-single-image.png`, `8d2-loomcraft-pdp-desktop.png`, `8d2-loomcraft-pdp-mobile.png`. All inspected cleanly with `0` CSP violations, `0` console/page errors, `0px` horizontal overflow across `[320, 360, 390, 768, 1024, 1440]`, and verified thumbnail/enlargement/focus-restoration parity.
+- **8D.2 CI Stability Fix (`CartJdbcRepository`):** Resolved a pre-existing concurrent timestamp check-constraint race (`chk_cart_items_timestamps` / `chk_carts_timestamps` when concurrent threads read `clock_timestamp()` before acquiring row locks) using `GREATEST(created_at, updated_at, :now)` across `CartJdbcRepository` update statements (`CartConcurrencyAndRaceIntegrationTest` `3/3` passed, commit `908358e`).
+
+## 5. Checkpoint 8D.3 — Dynamic Variant Selection, Pricing & Availability
+
+- **Multi-Axis & Variant-Media Demo Fixtures (`DevDemoCatalogSeeder` & `DevDemoInventorySeeder`, local-only `@Profile("local & !prod & !worker")`):**
+  - Defined real `variantAxis = true` attributes (`shell_color` [`Obsidian`, `Slate`] and `garment_size` [`M`, `L`] on Kitroom; `runner_length` [`180 cm`, `240 cm`] on Loomcraft) bound via `variant_attribute_values` and `VariantInputPolicy.computeCanonicalOptionSignature`.
+  - Kitroom `meridian-track-shell-jacket` covers Case C/D/E/F simultaneously: **3 variants** out of a `2x2` matrix (`KR-MTSJ-M` Obsidian/M ₹3,299 in stock `8`; `KR-MTSJ-L` Obsidian/L ₹3,699 out of stock `0`; `KR-MTSJ-SLATE-M` Slate/M ₹3,499 compare-at ₹3,999 in stock `5`) with distinct variant-bound MinIO studio images (`variantId` on `KR-MTSJ-M` and `KR-MTSJ-SLATE-M`). `Slate / L` is intentionally omitted to verify incomplete Cartesian matrix recovery.
+  - Loomcraft `terracotta-slub-table-runner` covers Case B/D/E/F: **2 single-axis variants** (`LC-TSTR-180` ₹1,299 in stock `9`; `LC-TSTR-240` ₹1,599 out of stock `0` with distinct extended-drape variant image).
+- **Variant Selection State Engine (`apps/storefront/src/lib/storefront/variant-selection.ts`):**
+  - Models `AVAILABLE_VARIANT`, `UNAVAILABLE_VARIANT`, `INCOMPLETE_SELECTION`, `INVALID_COMBINATION`, and `UNAVAILABLE_PRODUCT` cleanly without client-side pricing math or stock calculation.
+  - Single-variant products (`aero-training-knit-top`, `natural-loom-tote`) auto-resolve immediately (`isSingleVariantAutoResolved = true`). Multi-variant products start unselected unless a validated product-owned `?sku=` or `?variant=` parameter matches a variant of that exact tenant's product (foreign/malformed/XSS inputs rejected cleanly).
+  - Non-trapping option recovery (`selectVariantOption`): clicking an option incompatible with another currently selected axis drops only the conflicting axis cleanly rather than locking buttons permanently disabled.
+  - Variant media switcher (`resolveVariantGalleryMedia`): places variant-bound photos first alongside shared `variantId = null` product photos while excluding other variants' images.
+  - Exports typed `ProductPurchaseConfigurationBoundary` readiness contract (`productId`, `variantId`, `sku`, `selectedAttributeValues`, `completeness`, `valid`, `inStock`, `presentationPrice`) for deferred `8D.4`–`8D.5` and Phase `8E` without any cart mutations.
+- **Accessible Variant Selector & Hybrid SSR Shell (`ProductVariantSelector.tsx`, `ProductConfigurationShell.tsx`, `ProductDetailView.tsx`, `product-presentation.ts`):**
+  - Uses `role="radiogroup"` / `role="radio"`, Left/Right/Up/Down/Home/End keyboard navigation, `>= 44px` mobile touch targets, clear `(Out of stock)` and dashed incompatible hints, `aria-live="polite"` feedback + `Clear selection` reset, deterministic axis/option sorting (`Color` before `Size`, `S/M/L`, numeric lengths), SSR description/spec slots, and `?sku=` URL synchronization.
+- **8D.3 Visual Evidence (`8` Captures in `docs/evidence/phase-8d/`):**
+  - `8d3-kitroom-single-variant.png`, `8d3-kitroom-jacket-initial.png`, `8d3-kitroom-jacket-slate-selected.png`, `8d3-kitroom-jacket-oos-variant.png`, `8d3-kitroom-jacket-mobile-360.png`, `8d3-kitroom-jacket-mobile-320.png`, `8d3-loomcraft-runner-desktop.png`, `8d3-loomcraft-runner-oos-240-mobile.png`. All inspected visually with zero horizontal overflow across `[320, 360, 390, 768, 1024, 1440]`, `>= 44px` touch targets, `0` console/page/CSP errors, verified cross-tenant/draft/unknown-host `404`s, search-suggestion PDP routing, and strict nonces.
+
+## 6. Deferred Boundaries (`8D.4`–`8D.6`) & Architectural Notes
+
+- `8D.4` (Size guides with `cm`/`in` conversion + product add-on/personalization validation UI), `8D.5` (PIN-code serviceability widget, quantity selector, purchase controls, sticky mobile bar), and `8D.6` (Phase 8D regression & closure) remain untouched and cleanly prepared via `ProductDetailModel.sizeGuide` / `addons` and `ProductPurchaseConfigurationBoundary`.
+- Existing `htmlLimitedBots: /.*/` tradeoff in `next.config.ts` remains documented for Phase `8G` review.
+- Persistent database preserved at **Flyway `V061` (`61/61` migrations)** with **`80` `FORCE RLS` tables** and untouched SQL backups (`commerceos-pre-7d6-v055-20261216.sql`, `commerceos-pre-7e6-v059-20261217.sql`).

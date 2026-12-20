@@ -23,6 +23,8 @@ import com.commerceos.catalog.domain.SizeGuideMeasurements;
 import com.commerceos.catalog.domain.SizeGuideMeasurements.MeasurementColumn;
 import com.commerceos.catalog.domain.SizeGuideMeasurements.MeasurementRow;
 import com.commerceos.catalog.domain.SizeGuideOverride;
+import com.commerceos.catalog.domain.VariantInputPolicy;
+import com.commerceos.catalog.domain.VariantInputPolicy.OptionSelectionPair;
 import com.commerceos.catalog.internal.media.SafeImageProcessor;
 import com.commerceos.catalog.internal.media.SafeImageProcessor.SanitizedDerivative;
 import com.commerceos.catalog.internal.persistence.AddonJdbcRepository;
@@ -36,6 +38,7 @@ import com.commerceos.catalog.internal.persistence.ProductSearchRepository;
 import com.commerceos.catalog.internal.persistence.ProductVariantJdbcRepository;
 import com.commerceos.catalog.internal.persistence.SizeGuideJdbcRepository;
 import com.commerceos.catalog.internal.seed.DemoStudioImageRenderer.Motif;
+import com.commerceos.shared.error.FieldViolation;
 import com.commerceos.shared.money.Money;
 import com.commerceos.shared.storage.StorageBucketPurpose;
 import com.commerceos.shared.storage.StoragePort;
@@ -222,6 +225,18 @@ public class DevDemoCatalogSeeder {
         Map<String, AttributeSeedGroup> attrs = seedKitroomFilterableAttributes(tenantId, now);
         AttributeSeedGroup fitAttr = attrs.get("fit");
         AttributeSeedGroup materialAttr = attrs.get("material");
+        AttributeSeedGroup shellColorAxis = ensureVariantAxisAttribute(
+                tenantId,
+                "shell_color",
+                "Color",
+                List.of(new AttributeValueSeed("obsidian", "Obsidian", 1), new AttributeValueSeed("slate", "Slate", 2)),
+                now);
+        AttributeSeedGroup garmentSizeAxis = ensureVariantAxisAttribute(
+                tenantId,
+                "garment_size",
+                "Size",
+                List.of(new AttributeValueSeed("m", "M", 1), new AttributeValueSeed("l", "L", 2)),
+                now);
 
         Color kitBackdrop = new Color(0xF3, 0xF2, 0xEE);
         List<UUID> fieldCollectionProductIds = new ArrayList<>();
@@ -264,21 +279,54 @@ public class DevDemoCatalogSeeder {
                 apparelGuideId,
                 outerwearCat.id(),
                 List.of(
-                        new DemoVariantSeed("KR-MTSJ-M", "SIZE:M", 329_900L, null, 480),
-                        new DemoVariantSeed("KR-MTSJ-L", "SIZE:L", 369_900L, null, 510)),
+                        new DemoVariantSeed(
+                                "KR-MTSJ-M",
+                                "SIZE:M",
+                                329_900L,
+                                null,
+                                480,
+                                List.of(shellColorAxis.optionPair("obsidian"), garmentSizeAxis.optionPair("m"))),
+                        new DemoVariantSeed(
+                                "KR-MTSJ-L",
+                                "SIZE:L",
+                                369_900L,
+                                null,
+                                510,
+                                List.of(shellColorAxis.optionPair("obsidian"), garmentSizeAxis.optionPair("l"))),
+                        new DemoVariantSeed(
+                                "KR-MTSJ-SLATE-M",
+                                "COLOR:SLATE|SIZE:M",
+                                349_900L,
+                                399_900L,
+                                480,
+                                List.of(shellColorAxis.optionPair("slate"), garmentSizeAxis.optionPair("m")))),
                 List.of(
                         new DemoImageSeed(
                                 Motif.TRACK_SHELL,
                                 new Color(0x3D, 0x4A, 0x59),
                                 new Color(0xE8, 0xE6, 0xE1),
                                 kitBackdrop,
-                                "Meridian Track Shell Jacket studio view"),
+                                "Meridian Track Shell Jacket Obsidian studio view"),
                         new DemoImageSeed(
                                 Motif.TRACK_SHELL,
                                 new Color(0x2E, 0x39, 0x46),
                                 new Color(0xD4, 0xAF, 0x37),
                                 new Color(0xEC, 0xEA, 0xE4),
-                                "Meridian Track Shell Jacket collar and storm-zip detail")),
+                                "Meridian Track Shell Jacket Obsidian collar and storm-zip detail"),
+                        new DemoImageSeed(
+                                Motif.TRACK_SHELL,
+                                new Color(0x2A, 0x34, 0x40),
+                                new Color(0xC9, 0xA9, 0x42),
+                                new Color(0xE6, 0xE3, 0xDA),
+                                "Meridian Track Shell Jacket Obsidian M articulated cuff detail",
+                                "KR-MTSJ-M"),
+                        new DemoImageSeed(
+                                Motif.TRACK_SHELL,
+                                new Color(0x64, 0x74, 0x8B),
+                                new Color(0xF1, 0xF5, 0xF9),
+                                new Color(0xEA, 0xEE, 0xF2),
+                                "Meridian Track Shell Jacket Slate studio view",
+                                "KR-MTSJ-SLATE-M")),
                 now);
         ensureProductAttributeLinks(
                 tenantId, shellId, List.of(fitAttr.link("regular"), materialAttr.link("ripstop_woven")), now);
@@ -305,6 +353,19 @@ public class DevDemoCatalogSeeder {
                 tenantId, shortsId, List.of(fitAttr.link("athletic"), materialAttr.link("ripstop_woven")), now);
         fieldCollectionProductIds.add(shortsId);
 
+        seedKitroomAccessories(
+                tenantId, accessoriesCat.id(), fitAttr, materialAttr, kitBackdrop, fieldCollectionProductIds, now);
+        seedKitroomCollections(tenantId, fieldCollectionProductIds, draftJerseyId, now);
+    }
+
+    private void seedKitroomAccessories(
+            UUID tenantId,
+            UUID accessoriesCategoryId,
+            AttributeSeedGroup fitAttr,
+            AttributeSeedGroup materialAttr,
+            Color kitBackdrop,
+            List<UUID> fieldCollectionProductIds,
+            Instant now) {
         UUID socksId = ensurePublishedProduct(
                 tenantId,
                 "endurance-merino-crew-pair",
@@ -313,7 +374,7 @@ public class DevDemoCatalogSeeder {
                 "61159600",
                 true,
                 null,
-                accessoriesCat.id(),
+                accessoriesCategoryId,
                 List.of(new DemoVariantSeed("KR-EMCP-ONE", "SIZE:REGULAR", 69_900L, null, 110)),
                 new DemoImageSeed(
                         Motif.CREW_SOCKS,
@@ -334,7 +395,7 @@ public class DevDemoCatalogSeeder {
                 "42029200",
                 true,
                 null,
-                accessoriesCat.id(),
+                accessoriesCategoryId,
                 List.of(new DemoVariantSeed("KR-PTKD-40L", "CAPACITY:40L", 289_900L, 329_900L, 680)),
                 new DemoImageSeed(
                         Motif.KIT_DUFFEL,
@@ -346,8 +407,6 @@ public class DevDemoCatalogSeeder {
         ensureProductAttributeLinks(
                 tenantId, duffelId, List.of(fitAttr.link("structured"), materialAttr.link("ripstop_woven")), now);
         fieldCollectionProductIds.add(duffelId);
-
-        seedKitroomCollections(tenantId, fieldCollectionProductIds, draftJerseyId, now);
     }
 
     private void seedKitroomCollections(
@@ -471,6 +530,12 @@ public class DevDemoCatalogSeeder {
                         new AttributeValueSeed("slub_weave", "Slub Weave", 2),
                         new AttributeValueSeed("textured_linen", "Textured Linen", 3)),
                 now);
+        AttributeSeedGroup lengthAxis = ensureVariantAxisAttribute(
+                tenantId,
+                "runner_length",
+                "Length",
+                List.of(new AttributeValueSeed("180cm", "180 cm", 1), new AttributeValueSeed("240cm", "240 cm", 2)),
+                now);
 
         Color loomBackdrop = new Color(0xF5, 0xF1, 0xEA);
         List<UUID> naturalCanvasIds = new ArrayList<>();
@@ -513,14 +578,34 @@ public class DevDemoCatalogSeeder {
                 null,
                 textilesCat.id(),
                 List.of(
-                        new DemoVariantSeed("LC-TSTR-180", "LENGTH:180CM", 129_900L, null, 410),
-                        new DemoVariantSeed("LC-TSTR-240", "LENGTH:240CM", 159_900L, null, 520)),
-                new DemoImageSeed(
-                        Motif.TABLE_RUNNER,
-                        new Color(0xA4, 0x5D, 0x46),
-                        new Color(0xE9, 0xDF, 0xCE),
-                        loomBackdrop,
-                        "Terracotta Slub Woven Table Runner folded view"),
+                        new DemoVariantSeed(
+                                "LC-TSTR-180",
+                                "LENGTH:180CM",
+                                129_900L,
+                                null,
+                                410,
+                                List.of(lengthAxis.optionPair("180cm"))),
+                        new DemoVariantSeed(
+                                "LC-TSTR-240",
+                                "LENGTH:240CM",
+                                159_900L,
+                                null,
+                                520,
+                                List.of(lengthAxis.optionPair("240cm")))),
+                List.of(
+                        new DemoImageSeed(
+                                Motif.TABLE_RUNNER,
+                                new Color(0xA4, 0x5D, 0x46),
+                                new Color(0xE9, 0xDF, 0xCE),
+                                loomBackdrop,
+                                "Terracotta Slub Woven Table Runner folded view"),
+                        new DemoImageSeed(
+                                Motif.TABLE_RUNNER,
+                                new Color(0x8E, 0x4D, 0x39),
+                                new Color(0xDC, 0xCE, 0xB8),
+                                new Color(0xEF, 0xE8, 0xDC),
+                                "Terracotta Slub Woven Table Runner 240 cm extended drape preview",
+                                "LC-TSTR-240")),
                 now);
         ensureProductAttributeLinks(
                 tenantId, runnerId, List.of(craftAttr.link("hand_loomed"), finishAttr.link("slub_weave")), now);
@@ -568,6 +653,10 @@ public class DevDemoCatalogSeeder {
                 tenantId, cushionId, List.of(craftAttr.link("yarn_dyed"), finishAttr.link("textured_linen")), now);
         naturalCanvasIds.add(cushionId);
 
+        seedLoomcraftCollections(tenantId, naturalCanvasIds, draftToteId, now);
+    }
+
+    private void seedLoomcraftCollections(UUID tenantId, List<UUID> naturalCanvasIds, UUID draftToteId, Instant now) {
         ensureCollection(
                 tenantId,
                 "natural-canvas",
@@ -656,14 +745,37 @@ public class DevDemoCatalogSeeder {
             return created;
         });
 
-        if (variantRepository.listByProductId(tenantId, product.id()).isEmpty()) {
-            for (DemoVariantSeed vs : variantSeeds) {
+        ensureProductVariants(tenantId, product.id(), slug, variantSeeds, now);
+
+        if (categoryRepository.findProductCategories(tenantId, product.id()).isEmpty()) {
+            categoryRepository.replaceProductCategories(tenantId, product.id(), List.of(categoryId), now);
+        }
+
+        ensureVerifiedStudioImages(tenantId, product.id(), slug, imageSeeds, now);
+        return product.id();
+    }
+
+    private void ensureProductVariants(
+            UUID tenantId, UUID productId, String slug, List<DemoVariantSeed> variantSeeds, Instant now) {
+        List<ProductVariant> existing = variantRepository.listByProductId(tenantId, productId);
+        Map<String, ProductVariant> existingBySku = new LinkedHashMap<>();
+        for (ProductVariant variant : existing) {
+            existingBySku.put(variant.sku(), variant);
+        }
+
+        boolean changed = false;
+        for (DemoVariantSeed vs : variantSeeds) {
+            List<OptionSelectionPair> pairs = vs.options();
+            String resolvedSignature = resolveSeedOptionSignature(vs, pairs);
+            ProductVariant matched = existingBySku.get(vs.sku());
+            if (matched == null) {
+                UUID variantId = deterministicId(tenantId, "variant:" + slug + ":" + vs.sku());
                 variantRepository.insertVariant(new ProductVariant(
-                        deterministicId(tenantId, "variant:" + slug + ":" + vs.sku()),
+                        variantId,
                         tenantId,
-                        product.id(),
+                        productId,
                         vs.sku(),
-                        vs.optionSignature(),
+                        resolvedSignature,
                         vs.pricePaise(),
                         vs.compareAtPaise(),
                         Money.INR,
@@ -674,15 +786,47 @@ public class DevDemoCatalogSeeder {
                         1L,
                         now,
                         now));
+                if (!pairs.isEmpty()) {
+                    variantRepository.replaceVariantOptionSelections(tenantId, variantId, pairs, now);
+                }
+                changed = true;
+            } else if (!pairs.isEmpty() && matched.selectedOptions().isEmpty()) {
+                ProductVariant updated = new ProductVariant(
+                        matched.id(),
+                        matched.tenantId(),
+                        matched.productId(),
+                        matched.sku(),
+                        resolvedSignature,
+                        vs.pricePaise(),
+                        vs.compareAtPaise(),
+                        matched.currency(),
+                        matched.active(),
+                        vs.weightG(),
+                        matched.dimensions(),
+                        matched.selectedOptions(),
+                        matched.version() + 1,
+                        matched.createdAt(),
+                        now);
+                variantRepository.updateWithVersion(updated, matched.version());
+                variantRepository.replaceVariantOptionSelections(tenantId, matched.id(), pairs, now);
+                changed = true;
             }
         }
-
-        if (categoryRepository.findProductCategories(tenantId, product.id()).isEmpty()) {
-            categoryRepository.replaceProductCategories(tenantId, product.id(), List.of(categoryId), now);
+        if (changed) {
+            productSearchRepository.refreshProductSearchVector(tenantId, productId);
         }
+    }
 
-        ensureVerifiedStudioImages(tenantId, product.id(), slug, imageSeeds, now);
-        return product.id();
+    private static String resolveSeedOptionSignature(DemoVariantSeed vs, List<OptionSelectionPair> pairs) {
+        if (pairs == null || pairs.isEmpty()) {
+            return vs.optionSignature();
+        }
+        List<FieldViolation> violations = new ArrayList<>();
+        String canonical = VariantInputPolicy.computeCanonicalOptionSignature(pairs, "/options", violations);
+        if (!violations.isEmpty()) {
+            throw new IllegalStateException("Invalid seeded option selections for SKU " + vs.sku());
+        }
+        return canonical;
     }
 
     private void ensureVerifiedStudioImages(
@@ -692,68 +836,106 @@ public class DevDemoCatalogSeeder {
         for (ProductImage img : existing) {
             existingById.put(img.id(), img);
         }
+        Map<String, UUID> variantIdBySku = new LinkedHashMap<>();
+        for (ProductVariant variant : variantRepository.listByProductId(tenantId, productId)) {
+            variantIdBySku.put(variant.sku(), variant.id());
+        }
 
         for (int sortOrder = 0; sortOrder < imageSeeds.size(); sortOrder++) {
-            DemoImageSeed imageSeed = imageSeeds.get(sortOrder);
-            String saltSuffix = sortOrder == 0 ? "" : ":angle:" + sortOrder;
-            UUID mediaId = deterministicId(tenantId, "media:" + productSlug + saltSuffix);
-
-            ProductImage matched = existingById.get(mediaId);
-            if (matched == null && sortOrder == 0 && !existing.isEmpty()) {
-                matched = existing.getFirst();
-            }
-            if (matched != null) {
-                if (matched.objectKey() != null) {
-                    ensureStorageObjectPresent(tenantId, productId, matched.id(), matched.objectKey(), imageSeed);
-                }
-                continue;
-            }
-
-            byte[] rawJpeg = DemoStudioImageRenderer.renderStudioJpeg(
-                    imageSeed.motif(), imageSeed.primaryTone(), imageSeed.secondaryTone(), imageSeed.backdropTop());
-            SanitizedDerivative derivative = safeImageProcessor.validateAndSanitize(rawJpeg, "image/jpeg");
-
-            UUID uploadId = deterministicId(tenantId, "upload:" + productSlug + saltSuffix);
-            UUID derivativeId = deterministicId(tenantId, "derivative:" + productSlug + saltSuffix);
-            String objectKey = MediaInputPolicy.derivativeKey(
-                    tenantId, productId, mediaId, derivativeId, derivative.fileExtension());
-            String quarantineKey = MediaInputPolicy.quarantineKey(tenantId, mediaId, uploadId);
-
-            putDerivativeToStorageIfPossible(
-                    new StoredObjectRef(StorageBucketPurpose.MEDIA, objectKey),
-                    derivative.contentType(),
-                    derivative.bytes());
-
-            imageRepository.insert(new ProductImage(
-                    mediaId,
+            ensureSingleStudioImage(
                     tenantId,
                     productId,
-                    null,
-                    uploadId,
-                    objectKey,
-                    quarantineKey,
-                    null,
-                    imageSeed.altText(),
+                    productSlug,
                     sortOrder,
-                    ProductImageStatus.PUBLISHED,
-                    true,
-                    "image/jpeg",
-                    (long) rawJpeg.length,
-                    now,
-                    now,
-                    derivative.contentType(),
-                    (long) derivative.bytes().length,
-                    derivative.sha256Hex(),
-                    sha256Hex(rawJpeg),
-                    derivative.width(),
-                    derivative.height(),
-                    null,
-                    null,
-                    null,
-                    1L,
-                    now,
-                    now));
+                    imageSeeds.get(sortOrder),
+                    existing,
+                    existingById,
+                    variantIdBySku,
+                    now);
         }
+    }
+
+    private void ensureSingleStudioImage(
+            UUID tenantId,
+            UUID productId,
+            String productSlug,
+            int sortOrder,
+            DemoImageSeed imageSeed,
+            List<ProductImage> existing,
+            Map<UUID, ProductImage> existingById,
+            Map<String, UUID> variantIdBySku,
+            Instant now) {
+        String saltSuffix = imageSeed.variantSku() != null
+                ? ":variant:" + imageSeed.variantSku()
+                : (sortOrder == 0 ? "" : ":angle:" + sortOrder);
+        UUID mediaId = deterministicId(tenantId, "media:" + productSlug + saltSuffix);
+        UUID variantId = imageSeed.variantSku() == null ? null : variantIdBySku.get(imageSeed.variantSku());
+
+        ProductImage matched = resolveMatchedStudioImage(mediaId, sortOrder, imageSeed, existing, existingById);
+        if (matched != null) {
+            if (matched.objectKey() != null) {
+                ensureStorageObjectPresent(tenantId, productId, matched.id(), matched.objectKey(), imageSeed);
+            }
+            return;
+        }
+
+        byte[] rawJpeg = DemoStudioImageRenderer.renderStudioJpeg(
+                imageSeed.motif(), imageSeed.primaryTone(), imageSeed.secondaryTone(), imageSeed.backdropTop());
+        SanitizedDerivative derivative = safeImageProcessor.validateAndSanitize(rawJpeg, "image/jpeg");
+
+        UUID uploadId = deterministicId(tenantId, "upload:" + productSlug + saltSuffix);
+        UUID derivativeId = deterministicId(tenantId, "derivative:" + productSlug + saltSuffix);
+        String objectKey =
+                MediaInputPolicy.derivativeKey(tenantId, productId, mediaId, derivativeId, derivative.fileExtension());
+        String quarantineKey = MediaInputPolicy.quarantineKey(tenantId, mediaId, uploadId);
+
+        putDerivativeToStorageIfPossible(
+                new StoredObjectRef(StorageBucketPurpose.MEDIA, objectKey),
+                derivative.contentType(),
+                derivative.bytes());
+
+        imageRepository.insert(new ProductImage(
+                mediaId,
+                tenantId,
+                productId,
+                variantId,
+                uploadId,
+                objectKey,
+                quarantineKey,
+                null,
+                imageSeed.altText(),
+                sortOrder,
+                ProductImageStatus.PUBLISHED,
+                true,
+                "image/jpeg",
+                (long) rawJpeg.length,
+                now,
+                now,
+                derivative.contentType(),
+                (long) derivative.bytes().length,
+                derivative.sha256Hex(),
+                sha256Hex(rawJpeg),
+                derivative.width(),
+                derivative.height(),
+                null,
+                null,
+                null,
+                1L,
+                now,
+                now));
+    }
+
+    private static ProductImage resolveMatchedStudioImage(
+            UUID mediaId,
+            int sortOrder,
+            DemoImageSeed imageSeed,
+            List<ProductImage> existing,
+            Map<UUID, ProductImage> existingById) {
+        ProductImage matched = existingById.get(mediaId);
+        if (matched == null && sortOrder == 0 && imageSeed.variantSku() == null && !existing.isEmpty()) {
+            return existing.getFirst();
+        }
+        return matched;
     }
 
     private void ensureStorageObjectPresent(
@@ -849,6 +1031,22 @@ public class DevDemoCatalogSeeder {
 
     private AttributeSeedGroup ensureSelectAttribute(
             UUID tenantId, String code, String label, List<AttributeValueSeed> values, Instant now) {
+        return ensureAttribute(tenantId, code, label, true, false, values, now);
+    }
+
+    private AttributeSeedGroup ensureVariantAxisAttribute(
+            UUID tenantId, String code, String label, List<AttributeValueSeed> values, Instant now) {
+        return ensureAttribute(tenantId, code, label, false, true, values, now);
+    }
+
+    private AttributeSeedGroup ensureAttribute(
+            UUID tenantId,
+            String code,
+            String label,
+            boolean filterable,
+            boolean variantAxis,
+            List<AttributeValueSeed> values,
+            Instant now) {
         AttributeDefinition def = attributeRepository
                 .findAttributeByCode(tenantId, code)
                 .orElseGet(() -> {
@@ -858,8 +1056,8 @@ public class DevDemoCatalogSeeder {
                             code,
                             label,
                             AttributeType.SELECT,
-                            true,
-                            false,
+                            filterable,
+                            variantAxis,
                             1L,
                             now,
                             now);
@@ -941,17 +1139,38 @@ public class DevDemoCatalogSeeder {
 
     private record AttributeSeedGroup(UUID attributeId, Map<String, UUID> valueIdsByCode) {
         ProductAttributeValueLink link(String valueCode) {
+            return new ProductAttributeValueLink(attributeId, resolveValueId(valueCode));
+        }
+
+        OptionSelectionPair optionPair(String valueCode) {
+            return new OptionSelectionPair(attributeId, resolveValueId(valueCode));
+        }
+
+        private UUID resolveValueId(String valueCode) {
             UUID valueId = valueIdsByCode.get(valueCode);
             if (valueId == null) {
                 throw new IllegalStateException("Missing seeded attribute value code: " + valueCode);
             }
-            return new ProductAttributeValueLink(attributeId, valueId);
+            return valueId;
         }
     }
 
     private record DemoVariantSeed(
-            String sku, String optionSignature, long pricePaise, Long compareAtPaise, int weightG) {}
+            String sku,
+            String optionSignature,
+            long pricePaise,
+            Long compareAtPaise,
+            int weightG,
+            List<OptionSelectionPair> options) {
+        DemoVariantSeed(String sku, String optionSignature, long pricePaise, Long compareAtPaise, int weightG) {
+            this(sku, optionSignature, pricePaise, compareAtPaise, weightG, List.of());
+        }
+    }
 
     private record DemoImageSeed(
-            Motif motif, Color primaryTone, Color secondaryTone, Color backdropTop, String altText) {}
+            Motif motif, Color primaryTone, Color secondaryTone, Color backdropTop, String altText, String variantSku) {
+        DemoImageSeed(Motif motif, Color primaryTone, Color secondaryTone, Color backdropTop, String altText) {
+            this(motif, primaryTone, secondaryTone, backdropTop, altText, null);
+        }
+    }
 }
