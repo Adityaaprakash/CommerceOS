@@ -13,6 +13,7 @@ export type ProxyRouteRejection = {
 
 export type ProxyRouteCategory =
   | "storefrontRead"
+  | "storefrontServiceability"
   | "storefrontPreview"
   | "authRead"
   | "authMutation";
@@ -48,6 +49,7 @@ const PRODUCTS_QUERY_KEYS = new Set([
 ]);
 const PAGINATED_QUERY_KEYS = new Set(["cursor", "limit"]);
 const SUGGEST_QUERY_KEYS = new Set(["q", "limit"]);
+const SERVICEABILITY_QUERY_KEYS = new Set(["postalCode"]);
 const EMPTY_QUERY_KEYS = new Set<string>();
 
 const FORBIDDEN_PREFIXES = [
@@ -197,6 +199,10 @@ export function validatePublicBffRoute(
     category = "storefrontRead";
     if (sub.length === 1 && sub[0] === "config") {
       backendPath = "/api/v1/storefront/config";
+    } else if (sub.length === 1 && sub[0] === "serviceability") {
+      category = "storefrontServiceability";
+      backendPath = "/api/v1/storefront/serviceability";
+      allowedQueryKeys = SERVICEABILITY_QUERY_KEYS;
     } else if (sub.length === 2 && sub[0] === "pages") {
       const slug = sub[1]!.toLowerCase();
       if (slug.length < 2 || slug.length > 160 || !SLUG_RE.test(slug)) {

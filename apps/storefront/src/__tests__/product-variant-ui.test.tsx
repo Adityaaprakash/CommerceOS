@@ -239,8 +239,9 @@ describe("ProductDetailView 8D.3 variant selector and dynamic PDP updates", () =
 
     expect(shell).toHaveAttribute("data-configuration-status", "AVAILABLE_VARIANT");
     expect(shell).toHaveAttribute("data-resolved-sku", "KR-MTSJ-SLATE-M");
-    expect(screen.getByText("₹3,499.00")).toBeInTheDocument();
-    expect(screen.getByText("₹3,999.00")).toBeInTheDocument();
+    const priceRow = document.querySelector('[data-slot="pdp-price-and-stock"]') as HTMLElement;
+    expect(within(priceRow).getByText("₹3,499.00")).toBeInTheDocument();
+    expect(within(priceRow).getByText("₹3,999.00")).toBeInTheDocument();
     expect(screen.getByText("SKU: KR-MTSJ-SLATE-M")).toBeInTheDocument();
     expect(screen.getByText("In stock")).toBeInTheDocument();
     expect(
@@ -255,7 +256,7 @@ describe("ProductDetailView 8D.3 variant selector and dynamic PDP updates", () =
 
     expect(shell).toHaveAttribute("data-configuration-status", "UNAVAILABLE_VARIANT");
     expect(shell).toHaveAttribute("data-resolved-sku", "KR-MTSJ-L");
-    expect(screen.getByText("₹3,699.00")).toBeInTheDocument();
+    expect(within(priceRow).getByText("₹3,699.00")).toBeInTheDocument();
     expect(screen.getByText("Currently out of stock")).toBeInTheDocument();
 
     // Selecting incompatible Slate recovers cleanly back to INCOMPLETE_SELECTION without trapping

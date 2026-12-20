@@ -4,6 +4,7 @@ import * as React from "react";
 import {
   AvailabilityBadge,
   Badge,
+  Button,
   Divider,
   Heading,
   PriceDisplay,
@@ -17,8 +18,13 @@ import {
   validateCustomizationDraft,
   type CustomizationDraftMap,
   type CustomizationFieldErrorMap,
+  type CustomizationSelectionPayloadItem,
 } from "../../lib/storefront/product-customization";
 import type { ProductDetailModel } from "../../lib/storefront/product-detail-types";
+import {
+  evaluatePurchaseReadiness,
+  validateItemQuantity,
+} from "../../lib/storefront/purchase-readiness";
 import { adaptSizeGuide } from "../../lib/storefront/size-guide";
 import {
   clearVariantSelections,
@@ -28,9 +34,12 @@ import {
 } from "../../lib/storefront/variant-selection";
 import { CustomizationSummary, type PreviewSyncStatus } from "./CustomizationSummary";
 import { ProductCustomization } from "./ProductCustomization";
+import { ProductDeliveryCheck } from "./ProductDeliveryCheck";
 import { ProductGallery } from "./ProductGallery";
+import { ProductQuantitySelector } from "./ProductQuantitySelector";
 import { ProductSizeGuide } from "./ProductSizeGuide";
 import { ProductVariantSelector } from "./ProductVariantSelector";
+import { StickyMobilePurchaseBar } from "./StickyMobilePurchaseBar";
 
 export interface ProductConfigurationShellProps {
   readonly product: ProductDetailModel;
@@ -75,6 +84,9 @@ export function ProductConfigurationShell({
       }),
   );
 
+  const [rawQuantity, setRawQuantity] = React.useState("1");
+  const [lastValidQuantity, setLastValidQuantity] = React.useState(1);
+
   const [customizationDraft, setCustomizationDraft] = React.useState<CustomizationDraftMap>({});
   const [touchedFields, setTouchedFields] = React.useState<Readonly<Record<string, boolean>>>({});
   const [verifiedPreview, setVerifiedPreview] = React.useState<VerifiedPreviewSnapshot | null>(
@@ -84,6 +96,7 @@ export function ProductConfigurationShell({
   const [pendingPreviewKey, setPendingPreviewKey] = React.useState<string | null>(null);
   const requestSeqRef = React.useRef(0);
   const abortControllerRef = React.useRef<AbortController | null>(null);
+  const debounceTimerRef = React.useRef<number | null>(null);
 
   const sizeGuideModel = React.useMemo(
     () => adaptSizeGuide(product.sizeGuide),
@@ -101,15 +114,28 @@ export function ProductConfigurationShell({
 
   const { resolvedVariant, availabilityState, purchaseBoundary } = resolution;
 
+  const qtyCheck = React.useMemo(() => validateItemQuantity(rawQuantity), [rawQuantity]);
+  const quantity = qtyCheck.valid && qtyCheck.value !== null ? qtyCheck.value : lastValidQuantity;
+
   const localValidation = React.useMemo(
     () => validateCustomizationDraft(customizationFields, customizationDraft),
     [customizationFields, customizationDraft],
   );
 
-  const quantity = 1;
+  const hasMissingRequiredCustomization = React.useMemo(
+    () =>
+      customizationFields.some((field) => {
+        if (!field.required) return false;
+        const val = customizationDraft[field.addonId];
+        return field.type === "OPTION_COMPONENT"
+          ? val !== true
+          : typeof val !== "string" || val.trim().length === 0;
+      }),
+    [customizationFields, customizationDraft],
+  );
 
   const currentConfigKey = React.useMemo(() => {
-    if (!resolvedVariant) {
+    if (!resolvedVariant || !qtyCheck.valid) {
       return "";
     }
     const serializedSelections = localValidation.selections
@@ -117,7 +143,7 @@ export function ProductConfigurationShell({
       .sort()
       .join("|");
     return `${product.slug}|${resolvedVariant.id}|q=${quantity}|${serializedSelections}`;
-  }, [product.slug, resolvedVariant, localValidation.selections, quantity]);
+  }, [product.slug, resolvedVariant, qtyCheck.valid, localValidation.selections, quantity]);
 
   const localSummary = React.useMemo(
     () =>
@@ -137,7 +163,12 @@ export function ProductConfigurationShell({
   );
 
   const runServerPreview = React.useCallback(
-    async (configKey: string, variantId: string, selections: typeof localValidation.selections) => {
+    async (
+      configKey: string,
+      variantId: string,
+      qty: number,
+      selections: readonly CustomizationSelectionPayloadItem[],
+    ) => {
       abortControllerRef.current?.abort();
       const controller = new AbortController();
       abortControllerRef.current = controller;
@@ -158,7 +189,7 @@ export function ProductConfigurationShell({
             cache: "no-store",
             body: JSON.stringify({
               variantId,
-              quantity,
+              quantity: qty,
               selections: selections.map((s) => ({
                 addonId: s.addonId,
                 inputValue: s.inputValue,
@@ -255,14 +286,14 @@ export function ProductConfigurationShell({
         setPendingPreviewKey(null);
       }
     },
-    [product.slug, customizationFields, quantity],
+    [product.slug, customizationFields],
   );
 
-  // Clean up any in-flight preview request on unmount and debounce valid previews.
   React.useEffect(() => {
     if (
-      customizationFields.length === 0 ||
+      (customizationFields.length === 0 && quantity === 1) ||
       !resolvedVariant ||
+      !qtyCheck.valid ||
       !localValidation.valid ||
       !currentConfigKey
     ) {
@@ -270,17 +301,28 @@ export function ProductConfigurationShell({
       return;
     }
 
-    const timer = window.setTimeout(() => {
-      void runServerPreview(currentConfigKey, resolvedVariant.id, localValidation.selections);
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      void runServerPreview(
+        currentConfigKey,
+        resolvedVariant.id,
+        quantity,
+        localValidation.selections,
+      );
     }, 300);
 
     return () => {
-      window.clearTimeout(timer);
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
       abortControllerRef.current?.abort();
     };
   }, [
     customizationFields.length,
     resolvedVariant,
+    qtyCheck.valid,
+    quantity,
     localValidation.valid,
     localValidation.selections,
     currentConfigKey,
@@ -300,6 +342,39 @@ export function ProductConfigurationShell({
       : activePreviewError
         ? "ERROR"
         : "IDLE";
+
+  const readiness = React.useMemo(
+    () =>
+      evaluatePurchaseReadiness({
+        productId: product.id,
+        variantStatus: resolution.status,
+        resolvedVariantId: resolvedVariant?.id ?? null,
+        variantInStock: resolvedVariant?.inStock ?? false,
+        quantityValid: qtyCheck.valid,
+        quantity,
+        hasMissingRequiredCustomization,
+        customizationValid: localValidation.valid,
+        serverPreviewPending: isPreviewPending,
+        serverPreviewError: Boolean(activePreviewError),
+        selections: localValidation.selections,
+        serverConfigurationHash: activeVerified?.configurationHash ?? null,
+        missingAxisLabels: resolution.missingAxes.map((axis) => axis.attributeLabel),
+      }),
+    [
+      product.id,
+      resolution.status,
+      resolution.missingAxes,
+      resolvedVariant,
+      qtyCheck.valid,
+      quantity,
+      hasMissingRequiredCustomization,
+      localValidation.valid,
+      localValidation.selections,
+      isPreviewPending,
+      activePreviewError,
+      activeVerified,
+    ],
+  );
 
   const displayedFieldErrors = React.useMemo(() => {
     const merged: Record<string, string> = {};
@@ -359,6 +434,19 @@ export function ProductConfigurationShell({
     syncVariantUrlParam(null);
   }, [syncVariantUrlParam]);
 
+  const handleQuantityRawChange = React.useCallback((nextRaw: string) => {
+    setRawQuantity(nextRaw);
+    const parsed = validateItemQuantity(nextRaw);
+    if (parsed.valid && parsed.value !== null) {
+      setLastValidQuantity(parsed.value);
+    }
+  }, []);
+
+  const handleQuantityStep = React.useCallback((nextValue: number) => {
+    setLastValidQuantity(nextValue);
+    setRawQuantity(String(nextValue));
+  }, []);
+
   const handleChangeCustomizationField = React.useCallback(
     (addonId: string, value: string | boolean) => {
       setCustomizationDraft((prev) => ({ ...prev, [addonId]: value }));
@@ -372,6 +460,10 @@ export function ProductConfigurationShell({
   }, []);
 
   const handleManualVerify = React.useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
     const nextTouched: Record<string, boolean> = {};
     for (const f of customizationFields) {
       nextTouched[f.addonId] = true;
@@ -380,149 +472,179 @@ export function ProductConfigurationShell({
     if (!resolvedVariant || !currentConfigKey) {
       return;
     }
-    void runServerPreview(currentConfigKey, resolvedVariant.id, localValidation.selections);
+    void runServerPreview(
+      currentConfigKey,
+      resolvedVariant.id,
+      quantity,
+      localValidation.selections,
+    );
   }, [
     customizationFields,
     resolvedVariant,
     currentConfigKey,
+    quantity,
     localValidation.selections,
     runServerPreview,
   ]);
 
+  const effectiveBarPrice =
+    previewStatus === "VERIFIED" && activeVerified
+      ? quantity > 1
+        ? activeVerified.lineSubtotalPaise
+        : activeVerified.configuredUnitPricePaise
+      : resolvedVariant
+        ? quantity > 1
+          ? localSummary.lineSubtotalPaise
+          : localSummary.configuredUnitPricePaise
+        : product.priceSummary.minAmountMinor;
+
+  const barSummaryLabel = resolvedVariant
+    ? quantity > 1
+      ? `${resolvedVariant.sku} · Qty ${quantity}`
+      : resolvedVariant.sku
+    : resolution.missingAxes.length > 0
+      ? `Select ${resolution.missingAxes.map((a) => a.attributeLabel).join(" / ")}`
+      : product.title;
+
   return (
-    <div
-      className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12"
-      data-slot="product-configuration-shell"
-      data-configuration-status={resolution.status}
-      data-resolved-variant-id={purchaseBoundary.variantId ?? ""}
-      data-resolved-sku={purchaseBoundary.sku ?? ""}
-      data-customization-valid={localValidation.valid ? "true" : "false"}
-      data-preview-status={previewStatus}
-      data-preview-config-hash={activeVerified?.configurationHash ?? ""}
-    >
-      <div className="min-w-0 lg:sticky lg:top-20 lg:col-span-5">
-        <ProductGallery productTitle={product.title} images={resolution.galleryImages} />
-      </div>
+    <>
+      <div
+        className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12"
+        data-slot="product-configuration-shell"
+        data-configuration-status={resolution.status}
+        data-readiness-state={readiness.state}
+        data-resolved-variant-id={purchaseBoundary.variantId ?? ""}
+        data-resolved-sku={purchaseBoundary.sku ?? ""}
+        data-quantity={String(quantity)}
+        data-customization-valid={localValidation.valid ? "true" : "false"}
+        data-preview-status={previewStatus}
+        data-preview-config-hash={activeVerified?.configurationHash ?? ""}
+      >
+        <div className="min-w-0 lg:sticky lg:top-20 lg:col-span-5">
+          <ProductGallery productTitle={product.title} images={resolution.galleryImages} />
+        </div>
 
-      <div className="min-w-0 lg:col-span-7">
-        <Stack gap="md">
-          <div className="space-y-2">
-            <Text variant="caption" className="break-words text-accent-ink">
-              {brandName}
-            </Text>
-            <Heading as="h1" variant="page" className="break-words">
-              {product.title}
-            </Heading>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3" data-slot="pdp-price-and-stock">
-            {resolution.displayPrice ? (
-              <PriceDisplay
-                amountMinor={resolution.displayPrice.amountMinor}
-                compareAtMinor={resolution.displayPrice.compareAtMinor}
-                currency={resolution.displayPrice.currency}
-                className="text-xl"
-              />
-            ) : resolution.displayPriceSummary.isRange ? (
-              <div data-slot="price-display" className="inline-flex flex-wrap items-baseline gap-2">
-                <span className="cos-tabular text-xl font-semibold text-ink">
-                  {resolution.displayPriceSummary.formattedPrice}
-                </span>
-              </div>
-            ) : (
-              <PriceDisplay
-                amountMinor={resolution.displayPriceSummary.minAmountMinor}
-                compareAtMinor={resolution.displayPriceSummary.compareAtMinor}
-                currency={resolution.displayPriceSummary.currency}
-                className="text-xl"
-              />
-            )}
-
-            {availabilityState === "SELECTION_REQUIRED" ? (
-              <Badge tone="neutral" data-slot="selection-pending-badge">
-                Select options
-              </Badge>
-            ) : (
-              <AvailabilityBadge state={availabilityState} />
-            )}
-
-            {product.codAllowed ? <Badge tone="neutral">Cash on delivery eligible</Badge> : null}
-          </div>
-
-          <div
-            className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-subtle"
-            data-slot="pdp-sku-line"
-          >
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              {resolvedVariant ? (
-                <>
-                  <span>SKU: {resolvedVariant.sku}</span>
-                  {resolvedVariant.weightG !== null ? (
-                    <span>Weight: {resolvedVariant.weightG} g</span>
-                  ) : null}
-                </>
-              ) : (
-                <span>Select all options to confirm SKU</span>
-              )}
-            </div>
-            {sizeGuideModel ? (
-              <ProductSizeGuide productTitle={product.title} sizeGuide={sizeGuideModel} />
-            ) : null}
-          </div>
-
-          {descriptionSlot}
-
-          <Divider />
-
-          {resolution.axisStates.length > 0 ? (
-            <ProductVariantSelector
-              resolution={resolution}
-              onSelectOption={handleSelectOption}
-              onClearSelections={handleClearSelections}
-            />
-          ) : resolvedVariant ? (
-            <div className="space-y-2" data-slot="pdp-single-variant-summary">
-              <Text variant="subtle" className="text-xs">
-                Standard configuration ({resolvedVariant.optionSignature}) — SKU{" "}
-                {resolvedVariant.sku}
+        <div className="min-w-0 lg:col-span-7">
+          <Stack gap="md">
+            <div className="space-y-2">
+              <Text variant="caption" className="break-words text-accent-ink">
+                {brandName}
               </Text>
-              {!resolvedVariant.inStock ? (
-                <Text variant="subtle" className="text-xs text-ink-muted">
-                  This item is currently out of stock.
-                </Text>
+              <Heading as="h1" variant="page" className="break-words">
+                {product.title}
+              </Heading>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3" data-slot="pdp-price-and-stock">
+              {resolution.displayPrice ? (
+                <PriceDisplay
+                  amountMinor={resolution.displayPrice.amountMinor}
+                  compareAtMinor={resolution.displayPrice.compareAtMinor}
+                  currency={resolution.displayPrice.currency}
+                  className="text-xl"
+                />
+              ) : resolution.displayPriceSummary.isRange ? (
+                <div
+                  data-slot="price-display"
+                  className="inline-flex flex-wrap items-baseline gap-2"
+                >
+                  <span className="cos-tabular text-xl font-semibold text-ink">
+                    {resolution.displayPriceSummary.formattedPrice}
+                  </span>
+                </div>
+              ) : (
+                <PriceDisplay
+                  amountMinor={resolution.displayPriceSummary.minAmountMinor}
+                  compareAtMinor={resolution.displayPriceSummary.compareAtMinor}
+                  currency={resolution.displayPriceSummary.currency}
+                  className="text-xl"
+                />
+              )}
+
+              {availabilityState === "SELECTION_REQUIRED" ? (
+                <Badge tone="neutral" data-slot="selection-pending-badge">
+                  Select options
+                </Badge>
+              ) : (
+                <AvailabilityBadge state={availabilityState} />
+              )}
+
+              {product.codAllowed ? <Badge tone="neutral">Cash on delivery eligible</Badge> : null}
+            </div>
+
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-subtle"
+              data-slot="pdp-sku-line"
+            >
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                {resolvedVariant ? (
+                  <>
+                    <span>SKU: {resolvedVariant.sku}</span>
+                    {resolvedVariant.weightG !== null ? (
+                      <span>Weight: {resolvedVariant.weightG} g</span>
+                    ) : null}
+                  </>
+                ) : (
+                  <span>Select all options to confirm SKU</span>
+                )}
+              </div>
+              {sizeGuideModel ? (
+                <ProductSizeGuide productTitle={product.title} sizeGuide={sizeGuideModel} />
               ) : null}
             </div>
-          ) : product.variants.length > 1 ? (
-            <div className="space-y-2.5" data-slot="pdp-variant-summary">
-              <Heading as="h2" variant="card">
-                Available configurations
-              </Heading>
-              <ul className="space-y-2" aria-label="Product configurations">
-                {product.variants.map((variant) => (
-                  <li
-                    key={variant.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-border bg-surface px-3 py-2.5 text-sm"
-                  >
-                    <div className="min-w-0">
-                      <span className="break-words font-medium text-ink">
-                        {variant.optionSignature}
-                      </span>
-                      <span className="ml-2 text-xs text-ink-subtle">SKU {variant.sku}</span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="cos-tabular font-medium text-ink">
-                        {variant.price.formattedPrice}
-                      </span>
-                      <AvailabilityBadge state={variant.inStock ? "IN_STOCK" : "OUT_OF_STOCK"} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
 
-          {customizationFields.length > 0 ? (
-            <>
+            {descriptionSlot}
+
+            <Divider />
+
+            {resolution.axisStates.length > 0 ? (
+              <ProductVariantSelector
+                resolution={resolution}
+                onSelectOption={handleSelectOption}
+                onClearSelections={handleClearSelections}
+              />
+            ) : resolvedVariant ? (
+              <div className="space-y-2" data-slot="pdp-single-variant-summary">
+                <Text variant="subtle" className="text-xs">
+                  Standard configuration ({resolvedVariant.optionSignature}) — SKU{" "}
+                  {resolvedVariant.sku}
+                </Text>
+                {!resolvedVariant.inStock ? (
+                  <Text variant="subtle" className="text-xs text-ink-muted">
+                    This item is currently out of stock.
+                  </Text>
+                ) : null}
+              </div>
+            ) : product.variants.length > 1 ? (
+              <div className="space-y-2.5" data-slot="pdp-variant-summary">
+                <Heading as="h2" variant="card">
+                  Available configurations
+                </Heading>
+                <ul className="space-y-2" aria-label="Product configurations">
+                  {product.variants.map((variant) => (
+                    <li
+                      key={variant.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-border bg-surface px-3 py-2.5 text-sm"
+                    >
+                      <div className="min-w-0">
+                        <span className="break-words font-medium text-ink">
+                          {variant.optionSignature}
+                        </span>
+                        <span className="ml-2 text-xs text-ink-subtle">SKU {variant.sku}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="cos-tabular font-medium text-ink">
+                          {variant.price.formattedPrice}
+                        </span>
+                        <AvailabilityBadge state={variant.inStock ? "IN_STOCK" : "OUT_OF_STOCK"} />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {customizationFields.length > 0 ? (
               <ProductCustomization
                 fields={customizationFields}
                 draft={customizationDraft}
@@ -535,25 +657,61 @@ export function ProductConfigurationShell({
                 onBlurField={handleBlurCustomizationField}
                 onVerifyServer={handleManualVerify}
                 verifying={isPreviewPending}
-                canVerifyServer={Boolean(resolvedVariant)}
+                canVerifyServer={Boolean(resolvedVariant) && qtyCheck.valid}
               />
-              {resolvedVariant ? (
-                <CustomizationSummary
-                  summary={localSummary}
-                  previewStatus={previewStatus}
-                  serverErrorMessage={activePreviewError?.message ?? null}
-                  serverVerifiedAddonDeltaPaise={activeVerified?.addonUnitDeltaPaise ?? null}
-                  serverVerifiedUnitPricePaise={activeVerified?.configuredUnitPricePaise ?? null}
-                  serverVerifiedLineSubtotalPaise={activeVerified?.lineSubtotalPaise ?? null}
-                />
-              ) : null}
-            </>
-          ) : null}
+            ) : null}
 
-          {informationSlot}
-          {footerLinkSlot}
-        </Stack>
+            {resolvedVariant ? (
+              <ProductQuantitySelector
+                value={quantity}
+                rawText={rawQuantity}
+                error={qtyCheck.error}
+                disabled={!resolvedVariant.inStock}
+                onChangeRaw={handleQuantityRawChange}
+                onStep={handleQuantityStep}
+              />
+            ) : null}
+
+            {resolvedVariant && (customizationFields.length > 0 || quantity > 1) ? (
+              <CustomizationSummary
+                summary={localSummary}
+                previewStatus={previewStatus}
+                serverErrorMessage={activePreviewError?.message ?? null}
+                serverVerifiedAddonDeltaPaise={activeVerified?.addonUnitDeltaPaise ?? null}
+                serverVerifiedUnitPricePaise={activeVerified?.configuredUnitPricePaise ?? null}
+                serverVerifiedLineSubtotalPaise={activeVerified?.lineSubtotalPaise ?? null}
+              />
+            ) : null}
+
+            <div className="space-y-2 pt-1" data-slot="pdp-purchase-action-panel">
+              <Button
+                type="button"
+                variant={readiness.ready ? "primary" : "outline"}
+                disabled
+                data-slot="pdp-purchase-cta"
+                className="min-h-[48px] w-full justify-center text-sm font-semibold"
+              >
+                {readiness.label}
+              </Button>
+              <p className="text-xs text-ink-muted" aria-live="polite">
+                {readiness.detail}
+              </p>
+            </div>
+
+            <ProductDeliveryCheck contextKey={`${product.slug}:${resolvedVariant?.id ?? "none"}`} />
+
+            {informationSlot}
+            {footerLinkSlot}
+          </Stack>
+        </div>
       </div>
-    </div>
+
+      <StickyMobilePurchaseBar
+        configurationSummary={barSummaryLabel}
+        priceMinor={effectiveBarPrice}
+        currency="INR"
+        readiness={readiness}
+      />
+    </>
   );
 }

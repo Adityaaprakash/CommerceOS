@@ -288,7 +288,10 @@ export async function handleStorefrontBffRequest(
       return new Response(null, { status: 204, headers: resHeaders });
     }
 
-    if (routeCheck.category === "storefrontPreview") {
+    if (
+      routeCheck.category === "storefrontPreview" ||
+      routeCheck.category === "storefrontServiceability"
+    ) {
       const upstreamType = upstream.headers.get("content-type");
       const rawBodyText = await upstream.text();
       let parsedJson: unknown = null;

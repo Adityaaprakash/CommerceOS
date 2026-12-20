@@ -23,7 +23,7 @@ export function ProductDetailView({
   const primaryCategory = product.categories[0] ?? null;
 
   return (
-    <div data-slot="product-detail-page">
+    <div data-slot="product-detail-page" className="pb-24 md:pb-0">
       <Section spacing="md">
         <Container>
           <Stack gap="lg">

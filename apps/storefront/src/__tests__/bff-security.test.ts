@@ -450,4 +450,101 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
     const body = (await sameOrigin422.json()) as { violations?: Array<{ pointer: string }> };
     expect(body.violations?.[0]?.pointer).toBe("/selections/0/inputValue");
   });
+
+  it("allows storefront serviceability GET with postalCode only and preserves 422/409 responses", async () => {
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      expect(url.origin).toBe("http://127.0.0.1:8080");
+      expect(url.pathname).toBe("/api/v1/storefront/serviceability");
+      expect(init?.method).toBe("GET");
+      const h = new Headers(init?.headers);
+      expect(h.get("cookie")).toBeNull();
+      expect(h.get("x-internal-tenant-host")).toBe("kitroom.commerceos.local:3000");
+      expect(h.get("x-internal-tenant-signature")).toBeTruthy();
+
+      const pin = url.searchParams.get("postalCode");
+      if (pin === "560001") {
+        return new Response(
+          JSON.stringify({ postalCode: "560001", serviceable: true, codAvailable: true }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (pin === "012345") {
+        return new Response(
+          JSON.stringify({ status: 422, code: "INVALID_POSTAL_CODE", detail: "Invalid PIN." }),
+          { status: 422, headers: { "content-type": "application/problem+json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          status: 409,
+          code: "SHIPPING_NOT_CONFIGURED",
+          detail: "Merchant has not configured shipping zones.",
+        }),
+        { status: 409, headers: { "content-type": "application/problem+json" } },
+      );
+    });
+
+    const okRes = await handleStorefrontBffRequest(
+      new Request(
+        "http://kitroom.commerceos.local:3000/api/v1/storefront/serviceability?postalCode=560001",
+        {
+          method: "GET",
+          headers: {
+            host: "kitroom.commerceos.local:3000",
+            cookie: "cos_shopper_session=must-not-forward",
+          },
+        },
+      ),
+      ["v1", "storefront", "serviceability"],
+      { env: makeTestEnv(), fetchImpl: fetchSpy as unknown as typeof fetch },
+    );
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toEqual({
+      postalCode: "560001",
+      serviceable: true,
+      codAvailable: true,
+    });
+
+    const invalid422 = await handleStorefrontBffRequest(
+      new Request(
+        "http://kitroom.commerceos.local:3000/api/v1/storefront/serviceability?postalCode=012345",
+        {
+          method: "GET",
+          headers: { host: "kitroom.commerceos.local:3000" },
+        },
+      ),
+      ["v1", "storefront", "serviceability"],
+      { env: makeTestEnv(), fetchImpl: fetchSpy as unknown as typeof fetch },
+    );
+    expect(invalid422.status).toBe(422);
+
+    const conflict409 = await handleStorefrontBffRequest(
+      new Request(
+        "http://kitroom.commerceos.local:3000/api/v1/storefront/serviceability?postalCode=700001",
+        {
+          method: "GET",
+          headers: { host: "kitroom.commerceos.local:3000" },
+        },
+      ),
+      ["v1", "storefront", "serviceability"],
+      { env: makeTestEnv(), fetchImpl: fetchSpy as unknown as typeof fetch },
+    );
+    expect(conflict409.status).toBe(409);
+
+    const callCountBefore = fetchSpy.mock.calls.length;
+    const extraParam = await handleStorefrontBffRequest(
+      new Request(
+        "http://kitroom.commerceos.local:3000/api/v1/storefront/serviceability?postalCode=560001&tenantId=evil",
+        {
+          method: "GET",
+          headers: { host: "kitroom.commerceos.local:3000" },
+        },
+      ),
+      ["v1", "storefront", "serviceability"],
+      { env: makeTestEnv(), fetchImpl: fetchSpy as unknown as typeof fetch },
+    );
+    expect(extraParam.status).toBe(403);
+    expect(fetchSpy.mock.calls.length).toBe(callCountBefore);
+  });
 });
