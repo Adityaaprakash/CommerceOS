@@ -8,11 +8,13 @@ export const SHOPPER_PREAUTH_CSRF_COOKIE_NAMES = [
   "cos_shopper_csrf",
 ] as const;
 export const GUEST_CART_COOKIE_NAMES = ["__Host-cos_guest_cart", "cos_guest_cart"] as const;
+export const GUEST_ORDER_COOKIE_NAMES = ["__Host-cos_guest_order", "cos_guest_order"] as const;
 
 export const APPROVED_SHOPPER_COOKIE_NAMES: ReadonlySet<string> = new Set([
   ...SHOPPER_SESSION_COOKIE_NAMES,
   ...SHOPPER_PREAUTH_CSRF_COOKIE_NAMES,
   ...GUEST_CART_COOKIE_NAMES,
+  ...GUEST_ORDER_COOKIE_NAMES,
 ]);
 
 export interface ParsedCookieEntry {
@@ -82,6 +84,13 @@ export function hasGuestCartCookie(rawCookieHeader: string | null | undefined): 
 
 export function hasAnyCartRelevantCookie(rawCookieHeader: string | null | undefined): boolean {
   return hasShopperSessionCookie(rawCookieHeader) || hasGuestCartCookie(rawCookieHeader);
+}
+
+export function hasGuestOrderCookie(rawCookieHeader: string | null | undefined): boolean {
+  const entries = filterApprovedShopperCookies(rawCookieHeader);
+  return entries.some(
+    (entry) => entry.name === "__Host-cos_guest_order" || entry.name === "cos_guest_order",
+  );
 }
 
 /**

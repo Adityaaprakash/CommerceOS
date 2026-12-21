@@ -100,6 +100,8 @@ function makeMockClients(options: {
   serviceabilityFn?: BrowserCheckoutClient["checkServiceability"];
   applyCouponFn?: BrowserCartClient["applyCoupon"];
   removeCouponFn?: BrowserCartClient["removeCoupon"];
+  placeOrderFn?: BrowserCheckoutClient["placeOrder"];
+  getOrderStatusFn?: BrowserCheckoutClient["getOrderStatus"];
 }) {
   const initialDto = options.cart ?? makeCartResponse();
   const cartClient: BrowserCartClient = {
@@ -146,6 +148,26 @@ function makeMockClients(options: {
     getAccountProfile: vi.fn(async () => ({})),
     listAccountAddresses: vi.fn(async () => ({ items: [] })),
     createAccountAddress: vi.fn(async () => ({ id: "addr_new" })),
+    placeOrder:
+      options.placeOrderFn ??
+      vi.fn(async () => ({
+        orderId: "11111111-1111-4111-8111-111111111111",
+        orderNumber: "ORD-2026-00001",
+        status: "PENDING_PAYMENT" as const,
+        paymentMethod: "PREPAID" as const,
+        currency: "INR",
+        grandTotalPaise: 205900,
+      })),
+    getOrderStatus:
+      options.getOrderStatusFn ??
+      vi.fn(async () => ({
+        orderId: "11111111-1111-4111-8111-111111111111",
+        orderNumber: "ORD-2026-00001",
+        status: "PENDING_PAYMENT" as const,
+        paymentMethod: "PREPAID" as const,
+        currency: "INR",
+        grandTotalPaise: 205900,
+      })),
   };
 
   return { initialDto, cartClient, checkoutClient };
@@ -313,7 +335,7 @@ describe("CheckoutPageView (8E.3)", () => {
     // Calculate authoritative quote
     fireEvent.click(screen.getByRole("button", { name: /calculate checkout quote/i }));
     await waitFor(() => {
-      expect(screen.getByText(/checkout ready for phase 8e\.4 submission/i)).toBeTruthy();
+      expect(screen.getByText(/ready to create prepaid order/i)).toBeTruthy();
     });
     expect(createQuoteMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -323,9 +345,7 @@ describe("CheckoutPageView (8E.3)", () => {
       }),
       "csrf_123",
     );
-    expect(
-      screen.getByRole("button", { name: /place order enabled in phase 8e\.4/i }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: /continue to payment/i })).toBeEnabled();
 
     // Switching payment method to COD invalidates prior quote and displays recalculation CTA
     fireEvent.click(screen.getByLabelText(/cash on delivery/i));
@@ -335,9 +355,13 @@ describe("CheckoutPageView (8E.3)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /calculate updated quote/i }));
     await waitFor(() => {
-      expect(screen.getByText(/quote totals updated/i)).toBeTruthy();
+      expect(screen.getByText(/quote changed — review and accept updated totals/i)).toBeTruthy();
       expect(screen.getByText(/^cash on delivery fee$/i)).toBeTruthy();
     });
+    // Explicitly requires acceptance before Place COD order enables
+    expect(screen.getByRole("button", { name: /place cod order/i })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /accept updated quote/i }));
+    expect(screen.getByRole("button", { name: /place cod order/i })).toBeEnabled();
   });
 
   it("disables COD for prepaid-only PIN, blocks non-serviceable PIN, and preserves inputs on 422 quote failure", async () => {
@@ -506,7 +530,7 @@ describe("CheckoutPageView (8E.3)", () => {
     // Refresh quote recovers to READY_FOR_ORDER_SUBMISSION
     fireEvent.click(screen.getByRole("button", { name: /^refresh quote$/i }));
     await waitFor(() => {
-      expect(screen.getByText(/checkout ready for phase 8e\.4 submission/i)).toBeTruthy();
+      expect(screen.getByText(/ready to create prepaid order/i)).toBeTruthy();
     });
   });
 });

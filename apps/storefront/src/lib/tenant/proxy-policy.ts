@@ -20,6 +20,8 @@ export type ProxyRouteCategory =
   | "cartRead"
   | "cartMutation"
   | "checkoutQuoteMutation"
+  | "checkoutOrderMutation"
+  | "checkoutOrderRead"
   | "shopperAccountRead"
   | "shopperAccountMutation";
 
@@ -245,6 +247,19 @@ export function validatePublicBffRoute(
       category = "checkoutQuoteMutation";
       backendPath = "/api/v1/checkout/quote";
       maxBodyBytes = 16_384;
+    } else if (sub.length === 1 && sub[0] === "orders") {
+      expectedMethod = "POST";
+      category = "checkoutOrderMutation";
+      backendPath = "/api/v1/checkout/orders";
+      maxBodyBytes = 4_096;
+    } else if (sub.length === 3 && sub[0] === "orders" && sub[2] === "status") {
+      const orderId = sub[1]!;
+      if (!UUID_RE.test(orderId)) {
+        return reject(400, "INVALID_ORDER_ID", "Invalid order identifier.");
+      }
+      expectedMethod = "GET";
+      category = "checkoutOrderRead";
+      backendPath = `/api/v1/checkout/orders/${orderId.toLowerCase()}/status`;
     } else {
       return reject(403, "PROXY_ROUTE_FORBIDDEN", "Requested checkout route is not permitted.");
     }

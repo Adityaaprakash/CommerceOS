@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CSRF_HEADER_NAME,
+  IDEMPOTENCY_KEY_HEADER_NAME,
   IF_MATCH_HEADER_NAME,
   TENANT_HEADER_NAME,
   buildPresignedUploadRequest,
@@ -84,6 +85,26 @@ describe("@commerceos/api-client foundation", () => {
       [CSRF_HEADER_NAME]: "csrf-merchant-tab-b",
     });
     expect(() => createCredentialedRequestInit({ method: "GET", tenantId: "   " })).toThrow();
+  });
+
+  it("attaches validated Idempotency-Key header when supplied", () => {
+    const init = createCredentialedRequestInit({
+      method: "POST",
+      csrfToken: "csrf-order",
+      idempotencyKey: "cos-order-1234",
+      body: { quoteId: "11111111-1111-4111-8111-111111111111", paymentMethod: "COD" },
+    });
+    expect(init.headers).toEqual({
+      "Content-Type": "application/json",
+      [CSRF_HEADER_NAME]: "csrf-order",
+      [IDEMPOTENCY_KEY_HEADER_NAME]: "cos-order-1234",
+    });
+    expect(() =>
+      createCredentialedRequestInit({
+        method: "POST",
+        idempotencyKey: "has space inside",
+      }),
+    ).toThrow();
   });
 
   it("evaluates workspace effective permissions accurately", () => {

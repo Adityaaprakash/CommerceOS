@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import {
+  Alert,
   Breadcrumb,
   Button,
   Container,
@@ -14,10 +15,18 @@ import {
   Text,
 } from "@commerceos/ui";
 import type { CartItemMediaMap } from "../../lib/cart/cart-media";
-import type { BrowserCheckoutClient } from "../../lib/checkout/checkout-client";
-import type { AuthenticatedCheckoutAccountState } from "../../lib/checkout/checkout-contract";
+import {
+  createBrowserCheckoutClient,
+  type BrowserCheckoutClient,
+} from "../../lib/checkout/checkout-client";
+import type {
+  AuthenticatedCheckoutAccountState,
+  OrderPlacementResponse,
+} from "../../lib/checkout/checkout-contract";
+import { classifyOrderPlacementError } from "../../lib/checkout/checkout-errors";
 import { useCart } from "../cart/CartProvider";
 import { CheckoutForm } from "./CheckoutForm";
+import { CheckoutOrderResultCard } from "./CheckoutOrderResultCard";
 
 export interface CheckoutPageViewProps {
   readonly brandName: string;
@@ -33,6 +42,32 @@ export function CheckoutPageView({
   checkoutClientFactory,
 }: CheckoutPageViewProps): React.JSX.Element {
   const { cartStatus, cart, refreshCart } = useCart();
+  const [createdOrder, setCreatedOrder] = React.useState<OrderPlacementResponse | null>(null);
+  const [isRefreshingOrderStatus, setIsRefreshingOrderStatus] = React.useState(false);
+  const [orderStatusError, setOrderStatusError] = React.useState<string | null>(null);
+
+  const checkoutClient = React.useMemo(
+    () => (checkoutClientFactory ? checkoutClientFactory() : createBrowserCheckoutClient()),
+    [checkoutClientFactory],
+  );
+
+  const handleRefreshCreatedOrderStatus = React.useCallback(async () => {
+    const orderId = createdOrder?.orderId;
+    if (!orderId || isRefreshingOrderStatus) {
+      return;
+    }
+    setIsRefreshingOrderStatus(true);
+    setOrderStatusError(null);
+    try {
+      const updated = await checkoutClient.getOrderStatus(orderId);
+      setCreatedOrder(updated);
+    } catch (err) {
+      const classified = classifyOrderPlacementError(err);
+      setOrderStatusError(classified.message);
+    } finally {
+      setIsRefreshingOrderStatus(false);
+    }
+  }, [createdOrder?.orderId, isRefreshingOrderStatus, checkoutClient]);
 
   const items = React.useMemo(() => cart?.items ?? [], [cart?.items]);
   const hasUnavailableItems = items.some((item) => !item.available);
@@ -45,7 +80,7 @@ export function CheckoutPageView({
             items={[
               { label: "Home", href: "/" },
               { label: "Shopping bag", href: "/cart" },
-              { label: "Checkout" },
+              { label: createdOrder ? "Order summary" : "Checkout" },
             ]}
           />
 
@@ -55,21 +90,39 @@ export function CheckoutPageView({
                 {brandName}
               </Text>
               <Heading as="h1" variant="page">
-                Checkout
+                {createdOrder
+                  ? createdOrder.paymentMethod === "COD"
+                    ? "Order placed"
+                    : "Order created"
+                  : "Checkout"}
               </Heading>
               <Text variant="muted" className="text-sm">
-                Enter delivery details and review your authoritative GST, shipping, and coupon
-                quotation.
+                {createdOrder
+                  ? createdOrder.paymentMethod === "COD"
+                    ? "Your Cash on Delivery order is confirmed with authoritative stock allocation."
+                    : "Your prepaid order is reserved cleanly and ready for Phase 8E.5 Razorpay payment."
+                  : "Enter delivery details and review your authoritative GST, shipping, and coupon quotation."}
               </Text>
             </div>
-            <Button asChild variant="outline" size="sm">
-              <Link href="/cart" prefetch={false}>
-                Edit shopping bag
-              </Link>
-            </Button>
+            {!createdOrder ? (
+              <Button asChild variant="outline" size="sm">
+                <Link href="/cart" prefetch={false}>
+                  Edit shopping bag
+                </Link>
+              </Button>
+            ) : null}
           </div>
 
-          {cartStatus === "UNAVAILABLE" || !cart ? (
+          {createdOrder ? (
+            <CheckoutOrderResultCard
+              order={createdOrder}
+              isRefreshingStatus={isRefreshingOrderStatus}
+              statusRefreshError={orderStatusError}
+              onRefreshStatus={() => {
+                void handleRefreshCreatedOrderStatus();
+              }}
+            />
+          ) : cartStatus === "UNAVAILABLE" || !cart ? (
             <ErrorState
               title="Checkout bag service unavailable"
               description="We could not verify your shopping bag right now. Please try refreshing."
@@ -110,25 +163,48 @@ export function CheckoutPageView({
                 </Button>
               }
             />
-          ) : hasUnavailableItems ? (
-            <ErrorState
-              title="Resolve unavailable items in your bag"
-              description="One or more items in your bag exceed current stock or are no longer available. Update or remove them in your shopping bag first."
-              action={
-                <Button asChild variant="primary" size="md">
-                  <Link href="/cart" prefetch={false}>
-                    Return to shopping bag
-                  </Link>
-                </Button>
-              }
-            />
           ) : (
-            <CheckoutForm
-              cart={cart}
-              mediaByItemId={initialMediaByItemId}
-              initialAccountState={initialAccountState}
-              checkoutClientFactory={checkoutClientFactory}
-            />
+            <>
+              {hasUnavailableItems ? (
+                <Alert
+                  tone="danger"
+                  title="Resolve unavailable items in your bag"
+                  data-slot="checkout-unavailable-alert"
+                >
+                  <p className="text-xs">
+                    One or more items in your bag exceed current stock or are no longer available.
+                    Your entered checkout details are preserved while you update your bag or retry.
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    <Button asChild variant="primary" size="sm">
+                      <Link href="/cart" prefetch={false}>
+                        Return to shopping bag
+                      </Link>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        void refreshCart();
+                      }}
+                    >
+                      Refresh bag state
+                    </Button>
+                  </div>
+                </Alert>
+              ) : null}
+
+              <CheckoutForm
+                cart={cart}
+                mediaByItemId={initialMediaByItemId}
+                initialAccountState={initialAccountState}
+                checkoutClientFactory={checkoutClientFactory}
+                onOrderCreated={(order) => {
+                  setCreatedOrder(order);
+                }}
+              />
+            </>
           )}
         </Stack>
       </Container>

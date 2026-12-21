@@ -34,6 +34,7 @@ export type {
   CreateCheckoutQuoteRequest,
   CreateCustomerAddressRequest,
   CreateInvitationResult,
+  GetOrderStatusData,
   GuestAddressInput,
   CreateProductRequest,
   CreateSizeGuideRequest,
@@ -53,7 +54,11 @@ export type {
   MfaEnrollResponse,
   MfaRecoveryRequest,
   MfaStepUpResponse,
+  OrderPlacementResponse,
+  OrderSummaryAddonView,
+  OrderSummaryLineView,
   PasswordResetRequest,
+  PlaceOrderData,
   PlaceOrderRequest,
   ProductPageResponse,
   ProductResponse,
@@ -95,6 +100,7 @@ export type MeasurementUnit = NonNullable<SizeGuideResponse["unitDefault"]>;
 export const CSRF_HEADER_NAME = "X-CSRF-Token" as const;
 export const TENANT_HEADER_NAME = "X-Tenant-Id" as const;
 export const IF_MATCH_HEADER_NAME = "If-Match" as const;
+export const IDEMPOTENCY_KEY_HEADER_NAME = "Idempotency-Key" as const;
 
 export interface MinorMoney {
   readonly amountMinor: number;
@@ -134,13 +140,14 @@ export interface CredentialedRequestOptions {
   readonly csrfToken?: string;
   readonly tenantId?: string;
   readonly ifMatchVersion?: number | string;
+  readonly idempotencyKey?: string;
   readonly body?: unknown;
   readonly headers?: Readonly<Record<string, string>>;
 }
 
 /**
  * Builds browser fetch options for HttpOnly cookie authentication with explicit per-request
- * {@code X-Tenant-Id}, {@code If-Match}, and in-memory CSRF synchronizer header attachment.
+ * {@code X-Tenant-Id}, {@code If-Match}, {@code Idempotency-Key}, and in-memory CSRF synchronizer header attachment.
  */
 export function createCredentialedRequestInit(options: CredentialedRequestOptions): RequestInit {
   const headers: Record<string, string> = {
@@ -158,6 +165,15 @@ export function createCredentialedRequestInit(options: CredentialedRequestOption
       typeof options.ifMatchVersion === "number"
         ? `"${options.ifMatchVersion}"`
         : options.ifMatchVersion.trim();
+  }
+  if (options.idempotencyKey !== undefined) {
+    const trimmedKey = options.idempotencyKey.trim();
+    if (trimmedKey.length === 0 || trimmedKey.length > 128 || /[^\x21-\x7E]/.test(trimmedKey)) {
+      throw new Error(
+        "idempotencyKey must be 1..128 printable ASCII characters without spaces when supplied",
+      );
+    }
+    headers[IDEMPOTENCY_KEY_HEADER_NAME] = trimmedKey;
   }
   if (options.body !== undefined && headers["Content-Type"] === undefined) {
     headers["Content-Type"] = "application/json";

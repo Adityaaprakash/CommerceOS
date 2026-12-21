@@ -194,13 +194,14 @@ describe("Approved auth BFF routes, CSRF, and Origin enforcement (8A.4)", () => 
     const fetchSpy = vi.fn();
     const deps = { env: makeTestEnv(), fetchImpl: fetchSpy as unknown as typeof fetch };
 
-    // Unapproved auth endpoints remain blocked
+    // Unapproved auth, deferred order payment, and account endpoints remain blocked
     for (const segments of [
       ["v1", "auth", "register"],
       ["v1", "auth", "mfa", "enroll"],
       ["v1", "auth", "workspaces"],
       ["v1", "account", "orders"],
-      ["v1", "checkout", "orders"],
+      ["v1", "checkout", "orders", "00000000-0000-4000-8000-000000000001", "payment-attempts"],
+      ["v1", "payments", "verify"],
     ]) {
       const blocked = await handleStorefrontBffRequest(
         new Request(`http://kitroom.commerceos.local/api/${segments.join("/")}`, {

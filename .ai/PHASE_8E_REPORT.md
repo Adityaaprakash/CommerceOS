@@ -1,17 +1,18 @@
-# Phase 8E Report — Cart, Checkout Preparation & Quotations (`8E.1`–`8E.3`)
+# Phase 8E Report — Cart, Checkout, Order Placement & Payment Lifecycle (`8E.1`–`8E.4`)
 
-- **Overall Checkpoint Status (`8E.1`–`8E.3`):** `8E.1` (**`15fa179`**, CI `50732319644` `5/5` Passed), `8E.2` (**`4b84417`**, CI `50736545117` `5/5` Passed), and `8E.3` (Implemented & Locally Verified — ready for closure commit & remote CI). Phases **8E.4** (order placement), **8E.5** (Razorpay payment & order confirmation), **8E.6** (full E2E purchase closure), and **8F+** remain explicitly deferred.
+- **Overall Checkpoint Status (`8E.1`–`8E.4`):** `8E.1` (**`15fa179`**, CI `50732319644` `5/5` Passed), `8E.2` (**`4b84417`**, CI `50736545117` `5/5` Passed), `8E.3` (**`13a9618`**, CI `50744770343` `5/5` Passed), and `8E.4` (Implemented & Locally Verified — ready for closure commit & remote CI). Phases **8E.5** (Razorpay SDK, callback `303`, pending UPI polling, & `/checkout/confirmation`), **8E.6** (final regression closure), and **8F+** remain explicitly deferred.
 - **Starting Baseline:** Phase 8D closure commit `ef91002` (`ef91002efe2f96748433fd38cf2dc5ed36618ade`), remote CI run `50638616079` (`5/5` Passed).
 
 ---
 
-## 1. Checkpoint Matrix (`8E.1`–`8E.3`)
+## 1. Checkpoint Matrix (`8E.1`–`8E.4`)
 
 | Checkpoint | Implementation | Tests & Verification | Git Commit | Remote CI Run | Status |
 |---|---|---|---|---|---|
 | 8E.1 | Secure guest/account cart sessions, zero-alloc SSR, BFF cart allowlist, `CartProvider` concurrency & header badge, PDP `Add to bag` + local `KR-PATCH-STD` stock seeder | Passed (`DevDemoSeedersIntegrationTest` `2/2`, `OpenApiContractSyncTest` `1/1`, Spotless & Checkstyle `0`, `pnpm openapi:check`, `pnpm test` `167/167` across `38` files [`145/145` storefront], `pnpm build` `6/6`, live `LIVE_8E1_ACCEPTANCE_OK`, `2` inspected PNGs, `V061` / `80` `FORCE RLS` / `0` orders/payments/reservations) | `15fa179` | `50732319644` (`5/5` Passed) | Closed |
 | 8E.2 | Global `CartDrawer`, SSR `/cart` page (`noindex`, `no-store`), `CartItemCard` keyed by `itemId`, `CartItemConfiguration` (`Included`), `CartQuantityControl`, `CartRemoveAction`, `Clear bag` Dialog, `CartPriceSummary` | Passed (`pnpm format:check`, `pnpm typecheck` `6/6`, `pnpm lint` [`0`/`0`], `pnpm test` `170/170` across `39` files [`148/148` storefront], `pnpm build` `6/6`, live `LIVE_8E2_ACCEPTANCE_OK` across `[320..1440]`, `9` inspected PNGs, `V061` / `0` orders/payments/reservations) | `4b84417` | `50736545117` (`5/5` Passed) | Closed |
-| 8E.3 | Guest-first `/checkout` SSR route, contact & India address forms (`IN`), `CartCheckoutAction` -> `/checkout`, BFF `PUT`/`DELETE /api/v1/cart/coupon`, `POST /api/v1/checkout/quote`, & minimal `GET /api/v1/account/profile` + `GET`/`POST /api/v1/account/addresses`, serviceability PIN lookup, coupon management, server quotes, quote expiry/invalidation, `QUOTE_CHANGED` prep, payment eligibility, `Phase8E4OrderSubmissionHandoff` | Passed (`pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` `6/6`, `pnpm lint` [`0` errors/`0` warnings], `pnpm test` `179/179` across `41` files [`157/157` storefront across `36` files], `pnpm build` `6/6`, `pnpm openapi:check` [`OpenApiContractSyncTest` `1/1` + `openapi-ts`], `pnpm audit --audit-level=high` [`0` high/critical], live `LIVE_8E3_ACCEPTANCE_OK` against Spring Boot + PG + Redis + MinIO + Chromium across `[320..1440]`, `11` inspected PNGs, `V061` / `61` migrations / `80` `FORCE RLS` / `0` orders/payments/reservations/redemptions) | Pending Commit | Pending Push | Locally Verified |
+| 8E.3 | Guest-first `/checkout` SSR route, contact & India address forms (`IN`), `CartCheckoutAction` -> `/checkout`, BFF `PUT`/`DELETE /api/v1/cart/coupon`, `POST /api/v1/checkout/quote`, & minimal `GET /api/v1/account/profile` + `GET`/`POST /api/v1/account/addresses`, serviceability PIN lookup, coupon management, server quotes, quote expiry/invalidation, `QUOTE_CHANGED` prep, payment eligibility, `Phase8E4OrderSubmissionHandoff` | Passed (`pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` `6/6`, `pnpm lint` [`0`/`0`], `pnpm test` `179/179` across `41` files [`157/157` storefront across `36` files], `pnpm build` `6/6`, `pnpm openapi:check`, `pnpm audit --audit-level=high`, `LIVE_8E3_ACCEPTANCE_OK`, `11` inspected PNGs, `V061` / `61` migrations / `80` `FORCE RLS` / `0` orders/payments/reservations/redemptions) | `13a9618` | `50744770343` (`5/5` Passed) | Closed |
+| 8E.4 | Transactional BFF order placement (`POST /api/v1/checkout/orders`, `Idempotency-Key` & strict field allowlist) and ownership-checked status (`GET /api/v1/checkout/orders/{orderId}/status`), `__Host-cos_guest_order`/`cos_guest_order` cookie forwarding, `order-placement.ts` state machine, ambiguous timeout recovery, `409 QUOTE_CHANGED` old-vs-new delta table + explicit acceptance, `409`/`422` form preservation, COD confirmation & Prepaid `PENDING_PAYMENT` (`Phase8E5PaymentHandoff`); payment attempts/Razorpay remain blocked `403` | Passed (`pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` `6/6`, `pnpm lint` [`0`/`0`], `pnpm test` `186/186` across `42` files [`163/163` storefront across `37` files], `pnpm build` `6/6`, `pnpm openapi:check` [`OpenApiContractSyncTest` `1/1` + `openapi-ts`], `pnpm audit --audit-level=high`, `LIVE_8E4_ACCEPTANCE_OK` on disposable PG clone + Spring Boot + Redis + Chromium across `[320..1440]`, `6` inspected PNGs, persistent PG preserved cleanly at `V061` / `61` migrations / `80` `FORCE RLS` / `0` orders/payments/reservations/redemptions) | Pending Commit | Pending Push | Locally Verified |
 
 ---
 
@@ -205,3 +206,52 @@ Defined in [`checkout-contract.ts`](file:///c:/Projects/CommerceOS/apps/storefro
 - **Deferred Scope & Open Gates:**
   - `8E.4` (Order placement + `Idempotency-Key` + `QUOTE_CHANGED` order-submission delta ack + inventory/coupon reservation), `8E.5` (Razorpay checkout + payment verification + order confirmation), `8E.6`, and `8F`–`8G` remain deferred.
   - Open gates retained: `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, plus `tenant_settings.cod_enabled=false` on the default local demo provisioning until a merchant explicitly enables storewide COD.
+
+
+---
+
+## 13. Checkpoint 8E.4 — Transactional Order Placement, COD, Idempotency & QUOTE_CHANGED Recovery
+
+### 13.1 Audited 8E.4 Contract Matrix
+
+| Route | Method | Required Headers | Request Body | Response (`no-store`) | Session & Security | Expected Statuses |
+|---|---|---|---|---|---|---|
+| `/api/v1/checkout/orders` | `POST` | `Origin`, `X-CSRF-Token`, `Idempotency-Key` (`^[\x21-\x7E]{1,128}$`), `Content-Type: application/json` | `PlaceOrderRequest` strict allowlist: `{ quoteId, contactEmail?, contactPhone?, paymentMethod? }` (`<= 4,096` bytes) | `OrderPlacementResponse` + sanitized `Location: /api/v1/checkout/orders/{orderId}/status` + `Set-Cookie: __Host-cos_guest_order`/`cos_guest_order` & guest cart clearance | Approved shopper or guest cart cookie (`cookies.ts`), BFF rejects unexpected keys (`400`) & spoofed tenant headers (`403`) | `201` (or `200`/`201` replay), `400`, `401`, `403`, `404`, `409` (`QUOTE_CHANGED`, `QUOTE_EXPIRED`, stock/coupon/concurrency conflict), `412`, `422`, `429` |
+| `/api/v1/checkout/orders/{orderId}/status` | `GET` | — | — | `OrderPlacementResponse` | Authenticated customer (`customerId`) OR HMAC-verified guest order cookie (`cos_guest_order`); invalid UUID -> `400` | `200`, `400`, `401`, `403`, `404` |
+| `/api/v1/checkout/orders/{orderId}/payment-attempts`, `/api/v1/payments/**` | Any | — | — | **Blocked (`403 PROXY_ROUTE_FORBIDDEN`)** | Default-deny BFF boundary until `8E.5` | `403` |
+
+### 13.2 Order Submission Architecture, Files & Responsibilities
+
+- **`packages/api-client/src/index.ts`**: Re-exported `OrderPlacementResponse`, `OrderSummaryLineView`, `OrderSummaryAddonView`, `PlaceOrderData`, `GetOrderStatusData`, plus `IDEMPOTENCY_KEY_HEADER_NAME` and validated `idempotencyKey` option on `createCredentialedRequestInit`.
+- **`apps/storefront/src/lib/security/` (`cookies.ts`, `headers.ts`) & `apps/storefront/src/lib/tenant/` (`proxy-policy.ts`, `bff-proxy.ts`)**: Added `GUEST_ORDER_COOKIE_NAMES` (`__Host-cos_guest_order`, `cos_guest_order`) to `APPROVED_SHOPPER_COOKIE_NAMES`, validated single-header `Idempotency-Key`, allowed strictly `POST /api/v1/checkout/orders` (`checkoutOrderMutation`) and `GET /api/v1/checkout/orders/{uuid}/status` (`checkoutOrderRead`) while keeping payment-attempt/callback/webhook/merchant/platform routes `403` blocked.
+- **`apps/storefront/src/lib/checkout/order-placement.ts`**: Implemented typed `OrderSubmissionState` (`IDLE`, `READY`, `SUBMITTING`, `QUOTE_CHANGED`, `REVALIDATION_REQUIRED`, `OUTCOME_UNKNOWN`, `ORDER_CREATED`, `RECOVERABLE_ERROR`, `TERMINAL_ERROR`), canonical payload signature `computeOrderAttemptSignature(...)`, and operation-scoped `acquireOrderPlacementAttempt(...)`.
+  - **Idempotency Guarantees & Limitations:** Same logical submission reuses the exact same `Idempotency-Key` across transport timeouts, lost responses, and explicit retry; an unresolved `AMBIGUOUS` timeout refuses silent key rotation even if the shopper edits form inputs, forcing safe replay (`Verify order status (safe retry)`) or explicit abandonment first. Distinct parallel browser tabs mint separate keys unless authenticated shopper submits the same `quoteId` (where backend `uk_orders_tenant_quote` blocks duplicate order creation for that quote).
+- **`apps/storefront/src/lib/checkout/` (`checkout-client.ts`, `checkout-errors.ts`, `checkout-contract.ts`)**: Added `placeOrder` & `getOrderStatus`, `classifyOrderPlacementError` (`REJECTED_BEFORE_ORDER` vs `OUTCOME_UNKNOWN`), full `QuoteDeltaRow` breakdown in `detectQuoteFinancialDelta`, and **`Phase8E5PaymentHandoff`** (`orderId`, `orderNumber`, `ownershipType`, `paymentMethod`, `status`, `currency`, `grandTotalMinor`, `codCollectionStatus`, `placedAt`, `reservationExpiresAt`, `idempotentReplay`).
+- **Checkout UI (`CheckoutQuoteStatus.tsx`, `CheckoutOrderSubmissionSection.tsx`, `CheckoutOrderResultCard.tsx`, `CheckoutForm.tsx`, `CheckoutPageView.tsx`)**:
+  - Synchronous `orderSubmitInFlightRef` + form `onSubmit` prevention fence double-clicks and Enter-key resubmission.
+  - On `409 QUOTE_CHANGED`, preserves all entered contact/address/payment values, fetches a fresh quote, renders a minor-unit old-vs-updated financial delta table (`quote-delta-comparison-table`), and disables submission until the shopper clicks `Accept updated quote` (never auto-submitting; invalidated if any input is edited).
+  - COD places atomic `CONFIRMED` order (`codCollectionStatus = DUE`) with `0` Razorpay scripts or payment records; Prepaid places atomic `PENDING_PAYMENT` order exposing `Phase8E5PaymentHandoff` cleanly even after converted cart updates the header bag badge to `0`.
+  - Preserves entered contact/address fields when mid-checkout stock conflicts (`409`) mark cart lines unavailable (`CheckoutPageView.tsx`).
+- **Backend Modifications:** None required; zero backend production files modified (`0` new migrations).
+
+### 13.3 Golden Acceptance Journeys `AE–AL` & Database Preservation (`LIVE_8E4_ACCEPTANCE_OK`)
+
+| Journey | Scenario Verified (Disposable PG Clone + Spring Boot + Redis + Production Next.js + Chromium) | Result |
+|---|---|---|
+| `AE` | Anon browse allocates `0` carts; BFF rejects missing CSRF (`403`), missing `Idempotency-Key` (`422`), spoofed `grandTotalPaise` (`400`), wrong methods (`405`), bad UUID (`400`), and blocks `8E.5` payment-attempts & `/payments/verify` (`403`) | PASS |
+| `AF` | Guest COD order (`endurance-merino-crew-pair`, `KIT10`, `560001`, `₹50.00` COD fee): double-click submitted `1` POST, created `CONFIRMED` `COD` order (`GUEST`, `DUE`), allocated reservation, redeemed coupon, cleared header bag, zero horizontal overflow across `[320..1440]` (`8e4-cod-checkout-desktop.png`, `8e4-cod-checkout-mobile.png`) | PASS |
+| `AG` | Isolated COD fixtures: `400001` prepaid-only disables COD; customized `aero-training-knit-top` rejected on `allowCustomItems: false` and accepted on `allowCustomItems: true`; Loomcraft (`cod_enabled: false`) rejects COD while creating `PREPAID` `PENDING_PAYMENT` order | PASS |
+| `AH` | Real variant price bump mid-checkout triggers `409 QUOTE_CHANGED` -> preserves `Rohan Mehta` form inputs -> displays old-vs-new delta table -> blocks submit until `Accept updated quote` (`8e4-quote-changed.png`, `8e4-quote-acknowledged.png`) -> places `PREPAID` order (`Phase8E5PaymentHandoff`) | PASS |
+| `AI` | Dropped HTTP response after real DB commit transitions to `OUTCOME_UNKNOWN` (`8e4-order-submission-recovery.png`); editing name does not mint new key; `Verify order status (safe retry)` reuses exact `Idempotency-Key`, recovers `idempotentReplay: true` + `cos_guest_order` cookie with `1` order row total | PASS |
+| `AJ` | Stock depletion `409` conflict preserves typed inputs & recovers cleanly after restock + bag/quote refresh (`8e4-stock-conflict-recovery.png`) | PASS |
+| `AK` | Authenticated synthetic shopper places COD order (`CONFIRMED\|COD`, non-null `customer_id`, `DUE` collection) | PASS |
+| `AL` | `GET /api/v1/checkout/orders/{orderId}/status` returns `200` for owner guest context, `404` across tenant (`loomcraft`), and `401` for anonymous session | PASS |
+
+- **8E.4 Test Coverage:**
+  - `@commerceos/api-client`: `api-client.test.ts` (`8/8`, includes `Idempotency-Key` header validation).
+  - `@commerceos/storefront`: `auth-session.test.ts` (`8/8`), `bff-security.test.ts` (`12/12`, includes `8E.4` order/status security), `checkout-page-ui.test.tsx` (`4/4`), **`checkout-order-placement.test.tsx`** (`5/5`: key reuse/ambiguous freeze, guest COD + double-click + empty converted cart, `409 QUOTE_CHANGED` acknowledgement + non-auto-submit + `Phase8E5PaymentHandoff`, timeout replay recovery, `409`/`422` form preservation).
+  - Workspace total after final edit: **`186/186` Vitest (`42` files; `163/163` storefront across `37` files)**, `6/6` builds, `OpenApiContractSyncTest` `1/1`, `0` high/critical npm advisories.
+- **Persistent Database Preservation:**
+  - Executed all destructive 8E.4 order, price-bump, and stock-depletion tests exclusively inside disposable container `cos-verify-8e4-pg` (dropped cleanly on exit) with Redis DB `5`.
+  - Verified persistent Compose PostgreSQL remained untouched: `Flyway V061` (`61` migrations), **`80` `FORCE RLS` tables**, `orders = 0`, `payment_transactions = 0`, `stock_reservations = 0`, `coupon_redemptions = 0`, `tenant_settings.cod_enabled = false`, and both historical backups preserved.
+- **Phase 8E.5 Handoff:** Consumes `Phase8E5PaymentHandoff` (`orderId`, `paymentMethod`, `status: "PENDING_PAYMENT"`, `grandTotalMinor`) cleanly into Razorpay Standard Checkout (`POST /api/v1/checkout/orders/{orderId}/payment-attempts`, `POST /api/v1/payments/verify`, `303` callback `/api/v1/payments/callback/{attemptId}`, UPI status polling, and SSR `/checkout/confirmation`).

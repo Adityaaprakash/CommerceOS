@@ -5,11 +5,19 @@ import type {
   CustomerProfileResponse,
   GuestAddressInput,
   MinorMoney,
+  OrderPlacementResponse,
+  OrderSummaryAddonView,
+  OrderSummaryLineView,
   PlaceOrderRequest,
   ServiceabilityResponse,
 } from "@commerceos/api-client";
 
 export type CheckoutPaymentMethod = "PREPAID" | "COD";
+export type OrderPlacementStatus = NonNullable<OrderPlacementResponse["status"]>;
+export type OrderPlacementCodCollectionStatus = NonNullable<
+  OrderPlacementResponse["codCollectionStatus"]
+>;
+export type OrderOwnershipType = NonNullable<OrderPlacementResponse["ownershipType"]>;
 
 export interface CheckoutContactFormValues {
   readonly recipientName: string;
@@ -42,10 +50,64 @@ export interface CheckoutServiceabilityState {
   readonly message: string | null;
 }
 
+export interface QuoteDeltaRow {
+  readonly key: string;
+  readonly label: string;
+  readonly previousMinor: number;
+  readonly nextMinor: number;
+  readonly deltaMinor: number;
+  readonly kind: "subtotal" | "discount" | "charge" | "total";
+}
+
 export interface QuoteDeltaComparison {
   readonly previousGrandTotalMinor: number;
   readonly nextGrandTotalMinor: number;
   readonly changedFields: readonly string[];
+  readonly rows: readonly QuoteDeltaRow[];
+  readonly previousPaymentMethod: CheckoutPaymentMethod | null;
+  readonly nextPaymentMethod: CheckoutPaymentMethod | null;
+}
+
+/**
+ * Non-secret typed handoff emitted when an order is created in Phase 8E.4 and consumed
+ * by Razorpay payment initiation / confirmation flows in Phase 8E.5.
+ */
+export interface Phase8E5PaymentHandoff {
+  readonly orderId: string;
+  readonly orderNumber: string;
+  readonly ownershipType: OrderOwnershipType;
+  readonly paymentMethod: CheckoutPaymentMethod;
+  readonly status: OrderPlacementStatus;
+  readonly currency: "INR";
+  readonly grandTotalMinor: number;
+  readonly codCollectionStatus: OrderPlacementCodCollectionStatus | null;
+  readonly placedAt: string | null;
+  readonly reservationExpiresAt: string | null;
+  readonly idempotentReplay: boolean;
+}
+
+export function createPhase8E5PaymentHandoff(
+  order: OrderPlacementResponse,
+): Phase8E5PaymentHandoff | null {
+  if (!order.orderId || !order.orderNumber || !order.paymentMethod || !order.status) {
+    return null;
+  }
+  return {
+    orderId: order.orderId,
+    orderNumber: order.orderNumber,
+    ownershipType: order.ownershipType ?? "GUEST",
+    paymentMethod: order.paymentMethod,
+    status: order.status,
+    currency: "INR",
+    grandTotalMinor:
+      typeof order.grandTotalPaise === "number" && Number.isSafeInteger(order.grandTotalPaise)
+        ? Math.max(0, order.grandTotalPaise)
+        : 0,
+    codCollectionStatus: order.codCollectionStatus ?? null,
+    placedAt: order.placedAt ?? null,
+    reservationExpiresAt: order.reservationExpiresAt ?? null,
+    idempotentReplay: Boolean(order.idempotentReplay),
+  };
 }
 
 /**
@@ -182,37 +244,111 @@ export function detectQuoteFinancialDelta(
   if (!previous || !next || previous.quoteId === next.quoteId) {
     return null;
   }
+  const prevSubtotal = readMoneyMinor(previous.merchandiseSubtotal);
+  const nextSubtotal = readMoneyMinor(next.merchandiseSubtotal);
+  const prevDiscount = readMoneyMinor(previous.merchandiseDiscount);
+  const nextDiscount = readMoneyMinor(next.merchandiseDiscount);
+  const prevShipping = readMoneyMinor(previous.shippingPayable);
+  const nextShipping = readMoneyMinor(next.shippingPayable);
+  const prevCod = readMoneyMinor(previous.codPayable) || readMoneyMinor(previous.codFee);
+  const nextCod = readMoneyMinor(next.codPayable) || readMoneyMinor(next.codFee);
+  const prevGst = readMoneyMinor(previous.totalGst);
+  const nextGst = readMoneyMinor(next.totalGst);
+  const prevGrand = readMoneyMinor(previous.grandTotalPayable);
+  const nextGrand = readMoneyMinor(next.grandTotalPayable);
+
   const changed: string[] = [];
   if (
-    readMoneyMinor(previous.merchandiseSubtotal) !== readMoneyMinor(next.merchandiseSubtotal) ||
+    prevSubtotal !== nextSubtotal ||
     readMoneyMinor(previous.merchandisePayable) !== readMoneyMinor(next.merchandisePayable)
   ) {
     changed.push("Merchandise total updated");
   }
-  if (readMoneyMinor(previous.merchandiseDiscount) !== readMoneyMinor(next.merchandiseDiscount)) {
+  if (prevDiscount !== nextDiscount) {
     changed.push("Coupon or merchandise discount updated");
   }
-  if (readMoneyMinor(previous.shippingPayable) !== readMoneyMinor(next.shippingPayable)) {
+  if (prevShipping !== nextShipping) {
     changed.push("Shipping charge updated");
   }
-  if (readMoneyMinor(previous.codFee) !== readMoneyMinor(next.codFee)) {
+  if (prevCod !== nextCod) {
     changed.push("Cash on Delivery fee updated");
   }
-  if (readMoneyMinor(previous.totalGst) !== readMoneyMinor(next.totalGst)) {
+  if (prevGst !== nextGst) {
     changed.push("GST tax breakdown updated");
   }
-  const prevGrand = readMoneyMinor(previous.grandTotalPayable);
-  const nextGrand = readMoneyMinor(next.grandTotalPayable);
   if (prevGrand !== nextGrand && changed.length === 0) {
     changed.push("Final payable total updated");
   }
   if (changed.length === 0) {
     return null;
   }
+
+  const rows: QuoteDeltaRow[] = [
+    {
+      key: "merchandiseSubtotal",
+      label: "Merchandise subtotal",
+      previousMinor: prevSubtotal,
+      nextMinor: nextSubtotal,
+      deltaMinor: nextSubtotal - prevSubtotal,
+      kind: "subtotal",
+    },
+    ...(prevDiscount > 0 || nextDiscount > 0
+      ? [
+          {
+            key: "merchandiseDiscount",
+            label: "Coupon discount",
+            previousMinor: prevDiscount,
+            nextMinor: nextDiscount,
+            deltaMinor: nextDiscount - prevDiscount,
+            kind: "discount" as const,
+          },
+        ]
+      : []),
+    {
+      key: "shippingPayable",
+      label: "Shipping",
+      previousMinor: prevShipping,
+      nextMinor: nextShipping,
+      deltaMinor: nextShipping - prevShipping,
+      kind: "charge",
+    },
+    ...(prevCod > 0 || nextCod > 0
+      ? [
+          {
+            key: "codPayable",
+            label: "COD fee",
+            previousMinor: prevCod,
+            nextMinor: nextCod,
+            deltaMinor: nextCod - prevCod,
+            kind: "charge" as const,
+          },
+        ]
+      : []),
+    {
+      key: "totalGst",
+      label: "GST",
+      previousMinor: prevGst,
+      nextMinor: nextGst,
+      deltaMinor: nextGst - prevGst,
+      kind: "charge",
+    },
+    {
+      key: "grandTotalPayable",
+      label: "Grand total payable",
+      previousMinor: prevGrand,
+      nextMinor: nextGrand,
+      deltaMinor: nextGrand - prevGrand,
+      kind: "total",
+    },
+  ];
+
   return {
     previousGrandTotalMinor: prevGrand,
     nextGrandTotalMinor: nextGrand,
     changedFields: changed,
+    rows,
+    previousPaymentMethod: previous.paymentMethod ?? null,
+    nextPaymentMethod: next.paymentMethod ?? null,
   };
 }
 
@@ -222,6 +358,9 @@ export type {
   CustomerAddressResponse,
   CustomerProfileResponse,
   GuestAddressInput,
+  OrderPlacementResponse,
+  OrderSummaryAddonView,
+  OrderSummaryLineView,
   PlaceOrderRequest,
   ServiceabilityResponse,
 };

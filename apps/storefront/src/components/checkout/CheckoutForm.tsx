@@ -1,8 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { Alert, Badge, Button, Text } from "@commerceos/ui";
 import type { CartSnapshot } from "../../lib/cart/cart-contract";
 import type { CartItemMediaMap } from "../../lib/cart/cart-media";
 import {
@@ -11,23 +9,31 @@ import {
 } from "../../lib/checkout/checkout-client";
 import {
   detectQuoteFinancialDelta,
-  readMoneyMinor,
   type AuthenticatedCheckoutAccountState,
   type CheckoutAddressFormValues,
   type CheckoutContactFormValues,
   type CheckoutPaymentMethod,
   type CheckoutQuoteResponse,
   type CheckoutServiceabilityState,
+  type OrderPlacementResponse,
   type QuoteDeltaComparison,
 } from "../../lib/checkout/checkout-contract";
 import {
   classifyCheckoutError,
+  classifyOrderPlacementError,
   type CheckoutErrorSummary,
+  type OrderPlacementErrorSummary,
 } from "../../lib/checkout/checkout-errors";
 import {
   computeQuoteInputFingerprint,
   evaluateCheckoutReadiness,
 } from "../../lib/checkout/checkout-readiness";
+import {
+  acquireOrderPlacementAttempt,
+  canSubmitOrderPlacement,
+  resolveOrderSubmissionState,
+  type LogicalOrderAttempt,
+} from "../../lib/checkout/order-placement";
 import {
   validateCheckoutAddress,
   validateCheckoutContact,
@@ -41,6 +47,8 @@ import { useShopperSession } from "../auth/ShopperSessionProvider";
 import { CheckoutAddressSection } from "./CheckoutAddressSection";
 import { CheckoutContactSection } from "./CheckoutContactSection";
 import { CheckoutCouponSection } from "./CheckoutCouponSection";
+import { CheckoutOrderResultCard } from "./CheckoutOrderResultCard";
+import { CheckoutOrderSubmissionSection } from "./CheckoutOrderSubmissionSection";
 import { CheckoutOrderSummary } from "./CheckoutOrderSummary";
 import { CheckoutPaymentOptions } from "./CheckoutPaymentOptions";
 import { CheckoutQuoteStatus } from "./CheckoutQuoteStatus";
@@ -52,6 +60,7 @@ export interface CheckoutFormProps {
   readonly mediaByItemId: CartItemMediaMap;
   readonly initialAccountState: AuthenticatedCheckoutAccountState;
   readonly checkoutClientFactory?: () => BrowserCheckoutClient;
+  readonly onOrderCreated?: (order: OrderPlacementResponse) => void;
 }
 
 export function CheckoutForm({
@@ -59,6 +68,7 @@ export function CheckoutForm({
   mediaByItemId,
   initialAccountState,
   checkoutClientFactory,
+  onOrderCreated,
 }: CheckoutFormProps): React.JSX.Element {
   const { session } = useShopperSession();
   const { applyCoupon, removeCoupon, refreshCart, isMutating: isCartMutating } = useCart();
@@ -131,11 +141,25 @@ export function CheckoutForm({
   const [quote, setQuote] = React.useState<CheckoutQuoteResponse | null>(null);
   const [quoteFingerprint, setQuoteFingerprint] = React.useState<string | null>(null);
   const [quoteDelta, setQuoteDelta] = React.useState<QuoteDeltaComparison | null>(null);
+  const [quoteChangeAckRequired, setQuoteChangeAckRequired] = React.useState(false);
   const [isQuotePending, setIsQuotePending] = React.useState(false);
+  const [isOrderSubmitting, setIsOrderSubmitting] = React.useState(false);
+  const [pendingAmbiguousAttempt, setPendingAmbiguousAttempt] =
+    React.useState<LogicalOrderAttempt | null>(null);
+  const [lastOrderError, setLastOrderError] = React.useState<OrderPlacementErrorSummary | null>(
+    null,
+  );
+  const [localCreatedOrder, setLocalCreatedOrder] = React.useState<OrderPlacementResponse | null>(
+    null,
+  );
+  const [isRefreshingOrderStatus, setIsRefreshingOrderStatus] = React.useState(false);
+  const [orderStatusError, setOrderStatusError] = React.useState<string | null>(null);
   const [nowMs, setNowMs] = React.useState<number>(() => Date.now());
 
   const serviceabilitySeqRef = React.useRef(0);
   const quoteInFlightRef = React.useRef(false);
+  const orderSubmitInFlightRef = React.useRef(false);
+  const logicalAttemptRef = React.useRef<LogicalOrderAttempt | null>(null);
 
   const activeAddressRecord = React.useMemo(() => {
     if (!isAuthenticated || useNewAddressForm || !selectedAddressId) {
@@ -339,6 +363,8 @@ export function CheckoutForm({
         return next;
       });
       setErrorSummary(null);
+      setLastOrderError(null);
+      setQuoteChangeAckRequired(false);
       setClientErrorMessages([]);
     },
     [],
@@ -356,6 +382,8 @@ export function CheckoutForm({
         return next;
       });
       setErrorSummary(null);
+      setLastOrderError(null);
+      setQuoteChangeAckRequired(false);
       setClientErrorMessages([]);
     },
     [],
@@ -389,12 +417,16 @@ export function CheckoutForm({
     setFieldErrors({});
     setClientErrorMessages([]);
     setErrorSummary(null);
+    setLastOrderError(null);
+    setQuoteChangeAckRequired(false);
   }, []);
 
   const handleApplyCoupon = React.useCallback(
     async (code: string): Promise<boolean> => {
       setCouponError(null);
       setErrorSummary(null);
+      setLastOrderError(null);
+      setQuoteChangeAckRequired(false);
       const outcome = await applyCoupon(code);
       if (!outcome.ok) {
         setCouponError(outcome.error?.message ?? "Coupon could not be applied.");
@@ -408,6 +440,8 @@ export function CheckoutForm({
   const handleRemoveCoupon = React.useCallback(async (): Promise<boolean> => {
     setCouponError(null);
     setErrorSummary(null);
+    setLastOrderError(null);
+    setQuoteChangeAckRequired(false);
     const outcome = await removeCoupon();
     if (!outcome.ok) {
       setCouponError(outcome.error?.message ?? "Coupon could not be removed.");
@@ -543,9 +577,12 @@ export function CheckoutForm({
 
       const delta = detectQuoteFinancialDelta(quote, nextQuote);
       setQuoteDelta(delta);
+      setQuoteChangeAckRequired(delta !== null);
+      setLastOrderError(null);
       setQuote(nextQuote);
       setQuoteFingerprint(nextFinger);
       setNowMs(Date.now());
+      return nextQuote;
     } catch (err) {
       const classified = classifyCheckoutError(err);
       if (Object.keys(classified.fieldErrors).length > 0) {
@@ -558,6 +595,7 @@ export function CheckoutForm({
         void refreshCart();
       }
       setErrorSummary(classified);
+      return null;
     } finally {
       quoteInFlightRef.current = false;
       setIsQuotePending(false);
@@ -580,6 +618,97 @@ export function CheckoutForm({
     refreshCart,
   ]);
 
+  const executeOrderAttempt = React.useCallback(
+    async (attempt: LogicalOrderAttempt) => {
+      orderSubmitInFlightRef.current = true;
+      setIsOrderSubmitting(true);
+      setLastOrderError(null);
+      setErrorSummary(null);
+      const csrfManager = getCsrfManager();
+      const previousLockedQuote = quote;
+
+      try {
+        let csrfToken = await csrfManager.getToken(checkoutClient);
+        let order: OrderPlacementResponse;
+        try {
+          order = await checkoutClient.placeOrder(
+            attempt.request,
+            csrfToken,
+            attempt.idempotencyKey,
+          );
+        } catch (err) {
+          const initialClass = classifyOrderPlacementError(err);
+          if (initialClass.status === 403 && initialClass.code === "CSRF_INVALID") {
+            csrfManager.reset();
+            csrfToken = await csrfManager.getToken(checkoutClient, true);
+            order = await checkoutClient.placeOrder(
+              attempt.request,
+              csrfToken,
+              attempt.idempotencyKey,
+            );
+          } else {
+            throw err;
+          }
+        }
+
+        logicalAttemptRef.current = null;
+        setPendingAmbiguousAttempt(null);
+        setQuoteDelta(null);
+        setQuoteChangeAckRequired(false);
+        setLocalCreatedOrder(order);
+        onOrderCreated?.(order);
+        void refreshCart();
+      } catch (err) {
+        const classified = classifyOrderPlacementError(err);
+        if (classified.outcomeCategory === "OUTCOME_UNKNOWN") {
+          const ambiguous: LogicalOrderAttempt = {
+            ...attempt,
+            status: "AMBIGUOUS",
+          };
+          logicalAttemptRef.current = ambiguous;
+          setPendingAmbiguousAttempt(ambiguous);
+          setLastOrderError(classified);
+          return;
+        }
+
+        logicalAttemptRef.current = {
+          ...attempt,
+          status: "REJECTED",
+        };
+        setPendingAmbiguousAttempt(null);
+        if (Object.keys(classified.fieldErrors).length > 0) {
+          setFieldErrors((prev) => ({ ...prev, ...classified.fieldErrors }));
+        }
+        setLastOrderError(classified);
+
+        if (classified.code === "QUOTE_CHANGED") {
+          const fresh = await handleCalculateQuote();
+          if (fresh && previousLockedQuote) {
+            const delta = detectQuoteFinancialDelta(previousLockedQuote, fresh);
+            if (delta) {
+              setQuoteDelta(delta);
+            }
+            setQuoteChangeAckRequired(true);
+            setLastOrderError(classified);
+          } else {
+            setQuoteFingerprint(null);
+          }
+        } else {
+          if (classified.shouldRefreshQuote) {
+            setQuoteFingerprint(null);
+          }
+          if (classified.shouldRefreshCart) {
+            void refreshCart();
+          }
+        }
+      } finally {
+        orderSubmitInFlightRef.current = false;
+        setIsOrderSubmitting(false);
+      }
+    },
+    [getCsrfManager, checkoutClient, quote, onOrderCreated, refreshCart, handleCalculateQuote],
+  );
+
   const readiness = evaluateCheckoutReadiness({
     cart,
     isCartMutating,
@@ -600,11 +729,103 @@ export function CheckoutForm({
   const canCalculateQuote =
     !isCartMutating &&
     !isQuotePending &&
+    !isOrderSubmitting &&
     effectiveServiceability.status !== "UNSERVICEABLE" &&
     cart.items.every((item) => item.available);
 
+  const submissionState = resolveOrderSubmissionState({
+    readiness,
+    isSubmitting: isOrderSubmitting,
+    pendingAmbiguousAttempt,
+    quoteChangeAckRequired,
+    lastOrderFailure: lastOrderError,
+    createdOrder: localCreatedOrder,
+  });
+
+  const canPlaceOrder = canSubmitOrderPlacement({
+    submissionState,
+    readiness,
+    quoteChangeAckRequired,
+    pendingAmbiguousAttempt,
+    isSubmitting: isOrderSubmitting,
+    isCartMutating,
+    isQuotePending,
+  });
+
+  const handlePlaceOrder = React.useCallback(async () => {
+    if (
+      orderSubmitInFlightRef.current ||
+      isOrderSubmitting ||
+      !canPlaceOrder ||
+      !readiness.handoff
+    ) {
+      return;
+    }
+    const acquired = acquireOrderPlacementAttempt(logicalAttemptRef.current, readiness.handoff);
+    if (acquired.mode === "RESUME_AMBIGUOUS") {
+      await executeOrderAttempt(acquired.attempt);
+      return;
+    }
+    logicalAttemptRef.current = acquired.attempt;
+    await executeOrderAttempt(acquired.attempt);
+  }, [isOrderSubmitting, canPlaceOrder, readiness.handoff, executeOrderAttempt]);
+
+  const handleRecoverAmbiguousAttempt = React.useCallback(async () => {
+    if (orderSubmitInFlightRef.current || isOrderSubmitting || !pendingAmbiguousAttempt) {
+      return;
+    }
+    await executeOrderAttempt(pendingAmbiguousAttempt);
+  }, [isOrderSubmitting, pendingAmbiguousAttempt, executeOrderAttempt]);
+
+  const handleDiscardAmbiguousAttempt = React.useCallback(() => {
+    if (orderSubmitInFlightRef.current || isOrderSubmitting) {
+      return;
+    }
+    logicalAttemptRef.current = null;
+    setPendingAmbiguousAttempt(null);
+    setLastOrderError(null);
+  }, [isOrderSubmitting]);
+
+  const handleRefreshCreatedOrderStatus = React.useCallback(async () => {
+    const orderId = localCreatedOrder?.orderId;
+    if (!orderId || isRefreshingOrderStatus) {
+      return;
+    }
+    setIsRefreshingOrderStatus(true);
+    setOrderStatusError(null);
+    try {
+      const updated = await checkoutClient.getOrderStatus(orderId);
+      setLocalCreatedOrder(updated);
+    } catch (err) {
+      const classified = classifyOrderPlacementError(err);
+      setOrderStatusError(classified.message);
+    } finally {
+      setIsRefreshingOrderStatus(false);
+    }
+  }, [localCreatedOrder?.orderId, isRefreshingOrderStatus, checkoutClient]);
+
+  if (localCreatedOrder) {
+    return (
+      <CheckoutOrderResultCard
+        order={localCreatedOrder}
+        isRefreshingStatus={isRefreshingOrderStatus}
+        statusRefreshError={orderStatusError}
+        onRefreshStatus={() => {
+          void handleRefreshCreatedOrderStatus();
+        }}
+      />
+    );
+  }
+
   return (
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-12" data-slot="checkout-workspace">
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+      }}
+      className="grid grid-cols-1 gap-8 lg:grid-cols-12"
+      data-slot="checkout-workspace"
+    >
       <div className="space-y-6 lg:col-span-7">
         <CheckoutValidationSummary
           errorSummary={errorSummary}
@@ -622,7 +843,7 @@ export function CheckoutForm({
           authenticatedEmailMasked={
             session.status === "AUTHENTICATED" ? session.shopper.emailMasked : null
           }
-          disabled={isQuotePending}
+          disabled={isQuotePending || isOrderSubmitting}
           onChange={handleContactChange}
           onBlurField={handleBlurField}
         />
@@ -634,7 +855,7 @@ export function CheckoutForm({
           useNewAddressForm={useNewAddressForm}
           values={address}
           errors={fieldErrors}
-          disabled={isQuotePending}
+          disabled={isQuotePending || isOrderSubmitting}
           onSelectSavedAddress={handleSelectSavedAddress}
           onChange={handleAddressChange}
           onBlurField={handleBlurField}
@@ -653,7 +874,7 @@ export function CheckoutForm({
         <CheckoutCouponSection
           appliedCouponCode={cart.appliedCouponCode}
           coupon={cart.coupon}
-          isMutating={isCartMutating || isQuotePending}
+          isMutating={isCartMutating || isQuotePending || isOrderSubmitting}
           couponError={couponError}
           onApplyCoupon={handleApplyCoupon}
           onRemoveCoupon={handleRemoveCoupon}
@@ -666,11 +887,13 @@ export function CheckoutForm({
           currentQuote={quote}
           isQuoteCurrent={isQuoteCurrent}
           codRejectionReason={codRejectionReason}
-          disabled={isQuotePending}
+          disabled={isQuotePending || isOrderSubmitting}
           onChangePaymentMethod={(method) => {
             setPaymentMethod(method);
             setCodRejectionReason(null);
             setErrorSummary(null);
+            setLastOrderError(null);
+            setQuoteChangeAckRequired(false);
           }}
         />
 
@@ -678,6 +901,7 @@ export function CheckoutForm({
           status={readiness.status}
           quote={quote}
           quoteDelta={quoteDelta}
+          quoteChangeAckRequired={quoteChangeAckRequired}
           blockingReason={readiness.blockingReason}
           isQuotePending={isQuotePending}
           canCalculateQuote={canCalculateQuote}
@@ -685,82 +909,39 @@ export function CheckoutForm({
           onRefreshQuote={() => {
             void handleCalculateQuote();
           }}
+          onAcknowledgeDelta={() => {
+            setQuoteChangeAckRequired(false);
+            setLastOrderError(null);
+          }}
           onDismissDelta={() => setQuoteDelta(null)}
         />
 
-        <section
-          data-slot="checkout-ready-boundary"
-          data-checkout-ready={readiness.status === "READY_FOR_ORDER_SUBMISSION" ? "true" : "false"}
-          data-quote-id={readiness.handoff?.quoteId ?? ""}
-          className="space-y-3 rounded-[8px] border border-border bg-surface p-4 sm:p-6"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <Text className="text-sm font-semibold text-ink">
-                Authoritative quote &amp; order submission boundary
-              </Text>
-              <Text variant="muted" className="text-xs">
-                Checkout preparation creates no order, payment, or inventory reservation yet.
-              </Text>
-            </div>
-            <Badge tone={readiness.status === "READY_FOR_ORDER_SUBMISSION" ? "success" : "neutral"}>
-              {readiness.status}
-            </Badge>
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Button
-              type="button"
-              variant="primary"
-              size="md"
-              disabled={!canCalculateQuote}
-              onClick={() => {
-                void handleCalculateQuote();
-              }}
-              data-slot="checkout-calculate-quote-btn"
-              className="min-h-11 sm:flex-1"
-            >
-              {isQuotePending
-                ? "Calculating checkout quote…"
-                : isQuoteCurrent
-                  ? "Recalculate checkout quote"
-                  : "Calculate checkout quote"}
-            </Button>
-
-            {readiness.status === "READY_FOR_ORDER_SUBMISSION" && readiness.handoff ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="md"
-                disabled
-                data-slot="checkout-place-order-deferred"
-                className="min-h-11 sm:flex-1"
-              >
-                Place order enabled in Phase 8E.4
-              </Button>
-            ) : null}
-          </div>
-
-          {readiness.status === "READY_FOR_ORDER_SUBMISSION" && readiness.handoff ? (
-            <Alert tone="success" title="Checkout ready for Phase 8E.4 submission">
-              <p className="text-xs">
-                Authoritative Quote <span className="font-mono">{readiness.handoff.quoteId}</span>{" "}
-                locked for Cart v{readiness.handoff.cartVersion} ({readiness.handoff.paymentMethod},
-                payable minor units: {readMoneyMinor(readiness.handoff.expectedGrandTotal)} paise).
-              </p>
-            </Alert>
-          ) : null}
-
-          <div>
-            <Link
-              href="/cart"
-              prefetch={false}
-              className="text-xs font-medium text-accent-ink underline underline-offset-4"
-            >
-              Return to shopping bag
-            </Link>
-          </div>
-        </section>
+        <CheckoutOrderSubmissionSection
+          submissionState={submissionState}
+          readiness={readiness}
+          paymentMethod={paymentMethod}
+          isQuotePending={isQuotePending}
+          isQuoteCurrent={isQuoteCurrent}
+          canCalculateQuote={canCalculateQuote}
+          isSubmitting={isOrderSubmitting}
+          canPlaceOrder={canPlaceOrder}
+          quoteChangeAckRequired={quoteChangeAckRequired}
+          pendingAmbiguousAttempt={pendingAmbiguousAttempt}
+          lastOrderError={lastOrderError}
+          onCalculateQuote={() => {
+            void handleCalculateQuote();
+          }}
+          onPlaceOrder={() => {
+            void handlePlaceOrder();
+          }}
+          onRecoverAmbiguousAttempt={() => {
+            void handleRecoverAmbiguousAttempt();
+          }}
+          onDiscardAmbiguousAttempt={handleDiscardAmbiguousAttempt}
+          onRefreshCart={() => {
+            void refreshCart();
+          }}
+        />
       </div>
 
       <div className="lg:col-span-5">
@@ -771,6 +952,6 @@ export function CheckoutForm({
           isQuoteCurrent={isQuoteCurrent}
         />
       </div>
-    </div>
+    </form>
   );
 }

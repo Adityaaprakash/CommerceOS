@@ -194,7 +194,7 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
     );
     expect(postRes.status).toBe(405);
 
-    // Merchant, platform, internal, actuator, unapproved auth, and deferred order/payment/merge paths rejected
+    // Merchant, platform, internal, actuator, unapproved auth, and deferred 8E.5 payment/merge paths rejected
     for (const segments of [
       ["v1", "merchant", "orders"],
       ["v1", "platform", "tenants"],
@@ -202,12 +202,13 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
       ["actuator", "health"],
       ["v1", "auth", "register"],
       ["v1", "auth", "mfa", "enroll"],
-      ["v1", "checkout", "orders"],
-      ["v1", "checkout", "orders", "00000000-0000-4000-8000-000000000001", "status"],
+      ["v1", "checkout", "orders", "00000000-0000-4000-8000-000000000001", "payment-attempts"],
+      ["v1", "checkout", "orders", "00000000-0000-4000-8000-000000000001"],
       ["v1", "cart", "merge"],
       ["v1", "account", "orders"],
       ["v1", "account", "privacy-requests"],
       ["v1", "payments", "intent"],
+      ["v1", "payments", "verify"],
     ]) {
       const r = await handleStorefrontBffRequest(
         new Request(`http://kitroom.commerceos.local/api/${segments.join("/")}`, {
@@ -220,9 +221,10 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
       expect(r.status).toBe(403);
     }
 
-    // Wrong methods on newly authorized 8E.3 routes -> 405
+    // Wrong methods on authorized 8E.3 & 8E.4 routes -> 405
     for (const segments of [
       ["v1", "checkout", "quote"],
+      ["v1", "checkout", "orders"],
       ["v1", "cart", "coupon"],
     ]) {
       const methodRes = await handleStorefrontBffRequest(
@@ -235,6 +237,29 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
       );
       expect(methodRes.status).toBe(405);
     }
+
+    const postStatusRes = await handleStorefrontBffRequest(
+      new Request(
+        "http://kitroom.commerceos.local/api/v1/checkout/orders/00000000-0000-4000-8000-000000000001/status",
+        {
+          method: "POST",
+          headers: { host: "kitroom.commerceos.local" },
+        },
+      ),
+      ["v1", "checkout", "orders", "00000000-0000-4000-8000-000000000001", "status"],
+      deps,
+    );
+    expect(postStatusRes.status).toBe(405);
+
+    const invalidOrderStatusId = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local/api/v1/checkout/orders/not-a-uuid/status", {
+        method: "GET",
+        headers: { host: "kitroom.commerceos.local" },
+      }),
+      ["v1", "checkout", "orders", "not-a-uuid", "status"],
+      deps,
+    );
+    expect(invalidOrderStatusId.status).toBe(400);
 
     // Wrong method on approved auth route -> 405
     const getLoginRes = await handleStorefrontBffRequest(
@@ -817,5 +842,129 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
     expect(forwardedHeaders.get("cookie")).toContain("cos_guest_cart=guest_tok");
     expect(forwardedHeaders.get("cookie")).not.toContain("other_cookie");
     expect(forwardedHeaders.get("x-internal-tenant-host")).toBe("kitroom.commerceos.local");
+  });
+
+  it("enforces Idempotency-Key, CSRF, strict body allowlist, and guest-order cookies on 8E.4 order routes", async () => {
+    const orderId = "11111111-1111-4111-8111-111111111111";
+    const quoteId = "22222222-2222-4222-8222-222222222222";
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith(`/api/v1/checkout/orders/${orderId}/status`)) {
+        return new Response(
+          JSON.stringify({
+            orderId,
+            orderNumber: "ORD-2026-00001",
+            status: "CONFIRMED",
+            paymentMethod: "COD",
+            grandTotalPaise: 410800,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      const headers = new Headers({
+        "content-type": "application/json",
+        location: `/api/v1/checkout/orders/${orderId}/status`,
+      });
+      headers.append(
+        "set-cookie",
+        "cos_guest_order=guest_ord_tok_abc; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax",
+      );
+      headers.append("set-cookie", "cos_guest_cart=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
+      return new Response(
+        JSON.stringify({
+          orderId,
+          orderNumber: "ORD-2026-00001",
+          status: "CONFIRMED",
+          paymentMethod: "COD",
+          grandTotalPaise: 410800,
+        }),
+        { status: 201, headers },
+      );
+    });
+    const deps = { env: makeTestEnv(), fetchImpl: fetchSpy as unknown as typeof fetch };
+
+    // Missing Idempotency-Key rejected 422 before upstream call
+    const missingKey = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local/api/v1/checkout/orders", {
+        method: "POST",
+        headers: {
+          host: "kitroom.commerceos.local",
+          origin: "http://kitroom.commerceos.local",
+          "x-csrf-token": "csrf_ok",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ quoteId, paymentMethod: "COD" }),
+      }),
+      ["v1", "checkout", "orders"],
+      deps,
+    );
+    expect(missingKey.status).toBe(422);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Unexpected financial override field rejected 400
+    const spoofedPrice = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local/api/v1/checkout/orders", {
+        method: "POST",
+        headers: {
+          host: "kitroom.commerceos.local",
+          origin: "http://kitroom.commerceos.local",
+          "x-csrf-token": "csrf_ok",
+          "idempotency-key": "cos-order-key-1",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ quoteId, paymentMethod: "COD", grandTotalPaise: 100 }),
+      }),
+      ["v1", "checkout", "orders"],
+      deps,
+    );
+    expect(spoofedPrice.status).toBe(400);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Valid order creation forwards Idempotency-Key, CSRF, approved cookies, and returns sanitized Set-Cookie + 201
+    const okOrder = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local/api/v1/checkout/orders", {
+        method: "POST",
+        headers: {
+          host: "kitroom.commerceos.local",
+          origin: "http://kitroom.commerceos.local",
+          "x-csrf-token": "csrf_ok",
+          "idempotency-key": "cos-order-key-1",
+          "content-type": "application/json",
+          cookie: "cos_guest_cart=guest_cart_1; bad_cookie=ignore",
+        },
+        body: JSON.stringify({
+          quoteId,
+          contactEmail: "buyer@example.com",
+          contactPhone: "9876543210",
+          paymentMethod: "COD",
+        }),
+      }),
+      ["v1", "checkout", "orders"],
+      deps,
+    );
+    expect(okOrder.status).toBe(201);
+    expect(okOrder.headers.get("location")).toBe(`/api/v1/checkout/orders/${orderId}/status`);
+    expect(okOrder.headers.get("cache-control")).toBe("no-store, private, max-age=0");
+    const setCookies = okOrder.headers.getSetCookie();
+    expect(setCookies.some((c) => c.startsWith("cos_guest_order=guest_ord_tok_abc;"))).toBe(true);
+    expect(setCookies.some((c) => c.startsWith("cos_guest_cart=;"))).toBe(true);
+
+    // Status GET forwards cos_guest_order cookie only
+    const statusRes = await handleStorefrontBffRequest(
+      new Request(`http://kitroom.commerceos.local/api/v1/checkout/orders/${orderId}/status`, {
+        method: "GET",
+        headers: {
+          host: "kitroom.commerceos.local",
+          cookie: "cos_guest_order=guest_ord_tok_abc; extra_unrelated=drop",
+        },
+      }),
+      ["v1", "checkout", "orders", orderId, "status"],
+      deps,
+    );
+    expect(statusRes.status).toBe(200);
+    const statusForwarded = new Headers(
+      ((fetchSpy.mock.calls[1] as unknown[] | undefined)?.[1] as RequestInit | undefined)?.headers,
+    );
+    expect(statusForwarded.get("cookie")).toBe("cos_guest_order=guest_ord_tok_abc");
   });
 });

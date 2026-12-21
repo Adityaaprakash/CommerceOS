@@ -8,6 +8,8 @@ import {
   type CustomerAddressListResponse,
   type CustomerAddressResponse,
   type CustomerProfileResponse,
+  type OrderPlacementResponse,
+  type PlaceOrderRequest,
   type ServiceabilityResponse,
 } from "@commerceos/api-client";
 import { getPublicStorefrontEnv } from "../config/env.public";
@@ -41,7 +43,16 @@ export interface BrowserCheckoutClient {
     csrfToken: string,
     signal?: AbortSignal,
   ): Promise<CustomerAddressResponse>;
+  placeOrder(
+    payload: PlaceOrderRequest,
+    csrfToken: string,
+    idempotencyKey: string,
+    signal?: AbortSignal,
+  ): Promise<OrderPlacementResponse>;
+  getOrderStatus(orderId: string, signal?: AbortSignal): Promise<OrderPlacementResponse>;
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const DEFAULT_CHECKOUT_TIMEOUT_MS = 10_000;
 
@@ -195,6 +206,34 @@ export function createBrowserCheckoutClient(
           csrfToken,
           body: payload,
         }),
+        signal,
+      );
+    },
+    placeOrder(
+      payload: PlaceOrderRequest,
+      csrfToken: string,
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<OrderPlacementResponse> {
+      return executeRequest<OrderPlacementResponse>(
+        "/checkout/orders",
+        createCredentialedRequestInit({
+          method: "POST",
+          csrfToken,
+          idempotencyKey,
+          body: payload,
+        }),
+        signal,
+      );
+    },
+    getOrderStatus(orderId: string, signal?: AbortSignal): Promise<OrderPlacementResponse> {
+      const normalizedOrderId = orderId.trim().toLowerCase();
+      if (!UUID_RE.test(normalizedOrderId)) {
+        return Promise.reject(new Error("Invalid order identifier."));
+      }
+      return executeRequest<OrderPlacementResponse>(
+        `/checkout/orders/${encodeURIComponent(normalizedOrderId)}/status`,
+        createCredentialedRequestInit({ method: "GET" }),
         signal,
       );
     },

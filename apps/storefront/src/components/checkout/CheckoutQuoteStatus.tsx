@@ -12,11 +12,13 @@ export interface CheckoutQuoteStatusProps {
   readonly status: CheckoutReadinessStatus;
   readonly quote: CheckoutQuoteResponse | null;
   readonly quoteDelta: QuoteDeltaComparison | null;
+  readonly quoteChangeAckRequired?: boolean;
   readonly blockingReason: string | null;
   readonly isQuotePending: boolean;
   readonly canCalculateQuote: boolean;
   readonly nowMs: number;
   readonly onRefreshQuote: () => void;
+  readonly onAcknowledgeDelta?: () => void;
   readonly onDismissDelta?: () => void;
 }
 
@@ -34,15 +36,31 @@ function formatRemainingWindow(expiresAtIso: string | undefined, nowMs: number):
   return `${mins}m ${String(secs).padStart(2, "0")}s`;
 }
 
+function formatDeltaBadgeText(
+  deltaMinor: number,
+  kind: "subtotal" | "discount" | "charge" | "total",
+): string {
+  if (deltaMinor === 0) {
+    return "Unchanged";
+  }
+  const abs = formatMinorCurrency(Math.abs(deltaMinor), "INR");
+  if (kind === "discount") {
+    return deltaMinor > 0 ? `More discount +${abs}` : `Lower discount -${abs}`;
+  }
+  return deltaMinor > 0 ? `Increase +${abs}` : `Decrease -${abs}`;
+}
+
 export function CheckoutQuoteStatus({
   status,
   quote,
   quoteDelta,
+  quoteChangeAckRequired = false,
   blockingReason,
   isQuotePending,
   canCalculateQuote,
   nowMs,
   onRefreshQuote,
+  onAcknowledgeDelta,
   onDismissDelta,
 }: CheckoutQuoteStatusProps): React.JSX.Element {
   const remaining =
@@ -53,9 +71,14 @@ export function CheckoutQuoteStatus({
       {quoteDelta ? (
         <Alert
           tone="warning"
-          title="Quote totals updated"
+          title={
+            quoteChangeAckRequired
+              ? "Quote changed — review and accept updated totals"
+              : "Quote totals updated"
+          }
+          data-slot="checkout-quote-delta-alert"
           action={
-            onDismissDelta ? (
+            !quoteChangeAckRequired && onDismissDelta ? (
               <Button type="button" variant="ghost" size="sm" onClick={onDismissDelta}>
                 Dismiss
               </Button>
@@ -73,12 +96,62 @@ export function CheckoutQuoteStatus({
             </span>
             .
           </p>
+          {quoteDelta.rows.length > 0 ? (
+            <div className="mt-2 rounded-[6px] border border-border bg-surface p-2.5 text-xs">
+              <dl className="space-y-1.5" data-slot="quote-delta-comparison-table">
+                {quoteDelta.rows.map((row) => (
+                  <div
+                    key={row.key}
+                    data-slot={`quote-delta-row-${row.key}`}
+                    className={`flex flex-wrap items-center justify-between gap-2 ${
+                      row.kind === "total" ? "border-t border-border pt-1.5 font-semibold" : ""
+                    }`}
+                  >
+                    <dt className="text-ink">{row.label}</dt>
+                    <dd className="flex flex-wrap items-center gap-2 text-right font-mono">
+                      <span className="text-ink-muted line-through">
+                        {formatMinorCurrency(row.previousMinor, "INR")}
+                      </span>
+                      <span aria-hidden="true">-&gt;</span>
+                      <span className="font-semibold text-ink">
+                        {formatMinorCurrency(row.nextMinor, "INR")}
+                      </span>
+                      <span
+                        className={
+                          row.deltaMinor > 0
+                            ? "text-warning"
+                            : row.deltaMinor < 0
+                              ? "text-success"
+                              : "text-ink-muted"
+                        }
+                      >
+                        ({formatDeltaBadgeText(row.deltaMinor, row.kind)})
+                      </span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ) : null}
           {quoteDelta.changedFields.length > 0 ? (
-            <ul className="mt-1 list-disc pl-5 text-xs">
+            <ul className="mt-1.5 list-disc pl-5 text-xs">
               {quoteDelta.changedFields.map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>
+          ) : null}
+          {quoteChangeAckRequired && onAcknowledgeDelta ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={onAcknowledgeDelta}
+                data-slot="checkout-acknowledge-quote-delta"
+              >
+                Accept updated quote ({formatMinorCurrency(quoteDelta.nextGrandTotalMinor, "INR")})
+              </Button>
+            </div>
           ) : null}
         </Alert>
       ) : null}
