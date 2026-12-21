@@ -2,6 +2,7 @@ import {
   createApiClientConfig,
   createCredentialedRequestInit,
   type AddCartItemRequest,
+  type ApplyCartCouponRequest,
   type CartResponse,
   type CsrfTokenResponse,
   type UpdateCartItemQuantityRequest,
@@ -42,6 +43,12 @@ export interface BrowserCartClient {
     csrfToken: string,
     signal?: AbortSignal,
   ): Promise<CartResponse>;
+  applyCoupon(
+    payload: ApplyCartCouponRequest,
+    csrfToken: string,
+    signal?: AbortSignal,
+  ): Promise<CartResponse>;
+  removeCoupon(csrfToken: string, signal?: AbortSignal): Promise<CartResponse>;
   clearCart(csrfToken: string, signal?: AbortSignal): Promise<CartResponse>;
 }
 
@@ -204,6 +211,31 @@ export function createBrowserCartClient(options: BrowserCartClientOptions = {}):
           ...(cartVersion !== null && Number.isSafeInteger(cartVersion) && cartVersion >= 1
             ? { ifMatchVersion: cartVersion }
             : {}),
+        }),
+        signal,
+      );
+    },
+    applyCoupon(
+      payload: ApplyCartCouponRequest,
+      csrfToken: string,
+      signal?: AbortSignal,
+    ): Promise<CartResponse> {
+      return executeRequest<CartResponse>(
+        "/cart/coupon",
+        createCredentialedRequestInit({
+          method: "PUT",
+          csrfToken,
+          body: payload,
+        }),
+        signal,
+      );
+    },
+    removeCoupon(csrfToken: string, signal?: AbortSignal): Promise<CartResponse> {
+      return executeRequest<CartResponse>(
+        "/cart/coupon",
+        createCredentialedRequestInit({
+          method: "DELETE",
+          csrfToken,
         }),
         signal,
       );

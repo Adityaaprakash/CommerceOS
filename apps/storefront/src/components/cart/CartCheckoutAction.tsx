@@ -19,24 +19,40 @@ export function CartCheckoutAction({
   showContinueShoppingLink = false,
   onNavigate,
 }: CartCheckoutActionProps): React.JSX.Element {
+  const isDisabled = Boolean(disabledReason) || isMutating;
   const checkoutLabel = disabledReason
     ? disabledReason
     : isMutating
       ? "Updating bag…"
-      : "Checkout available in next step";
+      : "Proceed to checkout";
 
   return (
     <div className="space-y-2.5" data-slot="cart-checkout-actions">
-      <Button
-        type="button"
-        variant="primary"
-        size="md"
-        disabled
-        data-slot="cart-checkout-cta"
-        className="min-h-11 w-full justify-center"
-      >
-        {checkoutLabel}
-      </Button>
+      {isDisabled ? (
+        <Button
+          type="button"
+          variant="primary"
+          size="md"
+          disabled
+          data-slot="cart-checkout-cta"
+          className="min-h-11 w-full justify-center"
+        >
+          {checkoutLabel}
+        </Button>
+      ) : (
+        <Button
+          asChild
+          variant="primary"
+          size="md"
+          data-slot="cart-checkout-cta"
+          className="min-h-11 w-full justify-center"
+          onClick={onNavigate}
+        >
+          <Link href="/checkout" prefetch={false}>
+            {checkoutLabel}
+          </Link>
+        </Button>
+      )}
 
       {showViewBagLink ? (
         <Button

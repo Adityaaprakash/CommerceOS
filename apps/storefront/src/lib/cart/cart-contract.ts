@@ -284,3 +284,16 @@ export function buildAddCartItemPayload(handoff: Phase8ECartHandoff): AddCartIte
     ...(selections.length > 0 ? { selections } : {}),
   };
 }
+
+export function canProceedToCheckout(cart: CartSnapshot | null): {
+  readonly allowed: boolean;
+  readonly reason: string | null;
+} {
+  if (!cart || cart.items.length === 0 || cart.status === "EMPTY") {
+    return { allowed: false, reason: "Add an item to your shopping bag before checking out." };
+  }
+  if (cart.items.some((item) => !item.available)) {
+    return { allowed: false, reason: "Resolve unavailable items in your bag before checkout." };
+  }
+  return { allowed: true, reason: null };
+}

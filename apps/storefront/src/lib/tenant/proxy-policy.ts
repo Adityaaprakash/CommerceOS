@@ -18,7 +18,10 @@ export type ProxyRouteCategory =
   | "authRead"
   | "authMutation"
   | "cartRead"
-  | "cartMutation";
+  | "cartMutation"
+  | "checkoutQuoteMutation"
+  | "shopperAccountRead"
+  | "shopperAccountMutation";
 
 export type ProxyHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -60,8 +63,6 @@ const FORBIDDEN_PREFIXES = [
   "v1/merchant",
   "v1/platform",
   "v1/internal",
-  "v1/account",
-  "v1/checkout",
   "v1/payments",
   "v1/webhooks",
   "actuator",
@@ -218,8 +219,59 @@ export function validatePublicBffRoute(
           `${normalizedMethod} is not permitted on this route.`,
         );
       }
+    } else if (sub.length === 1 && sub[0] === "coupon") {
+      if (normalizedMethod === "PUT") {
+        expectedMethod = "PUT";
+        category = "cartMutation";
+        backendPath = "/api/v1/cart/coupon";
+        maxBodyBytes = 1_024;
+      } else if (normalizedMethod === "DELETE") {
+        expectedMethod = "DELETE";
+        category = "cartMutation";
+        backendPath = "/api/v1/cart/coupon";
+      } else {
+        return reject(
+          405,
+          "METHOD_NOT_ALLOWED",
+          `${normalizedMethod} is not permitted on this route.`,
+        );
+      }
     } else {
       return reject(403, "PROXY_ROUTE_FORBIDDEN", "Requested cart route is not permitted.");
+    }
+  } else if (namespace === "checkout") {
+    if (sub.length === 1 && sub[0] === "quote") {
+      expectedMethod = "POST";
+      category = "checkoutQuoteMutation";
+      backendPath = "/api/v1/checkout/quote";
+      maxBodyBytes = 16_384;
+    } else {
+      return reject(403, "PROXY_ROUTE_FORBIDDEN", "Requested checkout route is not permitted.");
+    }
+  } else if (namespace === "account") {
+    if (sub.length === 1 && sub[0] === "profile") {
+      expectedMethod = "GET";
+      category = "shopperAccountRead";
+      backendPath = "/api/v1/account/profile";
+    } else if (sub.length === 1 && sub[0] === "addresses") {
+      if (normalizedMethod === "GET") {
+        expectedMethod = "GET";
+        category = "shopperAccountRead";
+        backendPath = "/api/v1/account/addresses";
+      } else if (normalizedMethod === "POST") {
+        expectedMethod = "POST";
+        category = "shopperAccountMutation";
+        backendPath = "/api/v1/account/addresses";
+        maxBodyBytes = 8_192;
+      } else {
+        return reject(
+          405,
+          "METHOD_NOT_ALLOWED",
+          `${normalizedMethod} is not permitted on this route.`,
+        );
+      }
+    } else {
+      return reject(403, "PROXY_ROUTE_FORBIDDEN", "Requested account route is not permitted.");
     }
   } else if (namespace === "auth") {
     if (sub.length === 0) {

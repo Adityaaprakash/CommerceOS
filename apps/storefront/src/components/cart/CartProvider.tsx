@@ -22,7 +22,14 @@ import {
 import type { Phase8ECartHandoff } from "../../lib/storefront/purchase-readiness";
 import { useShopperSession } from "../auth/ShopperSessionProvider";
 
-export type CartMutationType = "ADD" | "UPDATE" | "REMOVE" | "CLEAR" | "REFRESH";
+export type CartMutationType =
+  | "ADD"
+  | "UPDATE"
+  | "REMOVE"
+  | "APPLY_COUPON"
+  | "REMOVE_COUPON"
+  | "CLEAR"
+  | "REFRESH";
 
 export interface CartMutatingAction {
   readonly type: CartMutationType;
@@ -52,6 +59,8 @@ export interface CartContextValue {
   readonly addToCart: (handoff: Phase8ECartHandoff) => Promise<CartMutationOutcome>;
   readonly updateItemQuantity: (itemId: string, quantity: number) => Promise<CartMutationOutcome>;
   readonly removeItem: (itemId: string) => Promise<CartMutationOutcome>;
+  readonly applyCoupon: (couponCode: string) => Promise<CartMutationOutcome>;
+  readonly removeCoupon: () => Promise<CartMutationOutcome>;
   readonly clearCart: () => Promise<CartMutationOutcome>;
 }
 
@@ -351,6 +360,21 @@ export function CartProvider({
     );
   }, [executeMutation]);
 
+  const applyCoupon = React.useCallback(
+    async (couponCode: string): Promise<CartMutationOutcome> => {
+      return executeMutation({ type: "APPLY_COUPON" }, (activeClient, csrfToken) =>
+        activeClient.applyCoupon({ couponCode }, csrfToken),
+      );
+    },
+    [executeMutation],
+  );
+
+  const removeCoupon = React.useCallback(async (): Promise<CartMutationOutcome> => {
+    return executeMutation({ type: "REMOVE_COUPON" }, (activeClient, csrfToken) =>
+      activeClient.removeCoupon(csrfToken),
+    );
+  }, [executeMutation]);
+
   const openDrawer = React.useCallback(() => setDrawerOpen(true), []);
   const closeDrawer = React.useCallback(() => setDrawerOpen(false), []);
   const clearError = React.useCallback(() => {
@@ -376,6 +400,8 @@ export function CartProvider({
       addToCart,
       updateItemQuantity,
       removeItem,
+      applyCoupon,
+      removeCoupon,
       clearCart,
     }),
     [
@@ -393,6 +419,8 @@ export function CartProvider({
       addToCart,
       updateItemQuantity,
       removeItem,
+      applyCoupon,
+      removeCoupon,
       clearCart,
     ],
   );
@@ -429,6 +457,18 @@ export function useCart(): CartContextValue {
         reconciled: false,
       }),
       removeItem: async () => ({
+        ok: false,
+        cart: EMPTY_CART_SNAPSHOT,
+        error: null,
+        reconciled: false,
+      }),
+      applyCoupon: async () => ({
+        ok: false,
+        cart: EMPTY_CART_SNAPSHOT,
+        error: null,
+        reconciled: false,
+      }),
+      removeCoupon: async () => ({
         ok: false,
         cart: EMPTY_CART_SNAPSHOT,
         error: null,

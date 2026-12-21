@@ -1,55 +1,207 @@
 # Phase 8E Report — Cart, Checkout Preparation & Quotations (`8E.1`–`8E.3`)
 
-- **Current Status:** Checkpoints **8E.1 (`15fa179`, CI `50732319644` `5/5` Passed)** and **8E.2** Complete & Locally Verified (ready to commit/push for CI gate); Checkpoint **8E.3** pending sequential execution; **8E.4–8E.6** explicitly deferred.
-- **Starting Baseline:** Phase 8D closure commit `ef91002` (`ef91002efe2f96748433fd38cf2dc5ed36618ade`), remote CI run `50638616079` (`5/5` passed).
+- **Overall Checkpoint Status (`8E.1`–`8E.3`):** `8E.1` (**`15fa179`**, CI `50732319644` `5/5` Passed), `8E.2` (**`4b84417`**, CI `50736545117` `5/5` Passed), and `8E.3` (Implemented & Locally Verified — ready for closure commit & remote CI). Phases **8E.4** (order placement), **8E.5** (Razorpay payment & order confirmation), **8E.6** (full E2E purchase closure), and **8F+** remain explicitly deferred.
+- **Starting Baseline:** Phase 8D closure commit `ef91002` (`ef91002efe2f96748433fd38cf2dc5ed36618ade`), remote CI run `50638616079` (`5/5` Passed).
 
-## 1. Checkpoint Progress Matrix (`8E.1`–`8E.3`)
+---
+
+## 1. Checkpoint Matrix (`8E.1`–`8E.3`)
 
 | Checkpoint | Implementation | Tests & Verification | Git Commit | Remote CI Run | Status |
 |---|---|---|---|---|---|
-| 8E.1 | Complete | Passed (`DevDemoSeedersIntegrationTest` `2/2`, `OpenApiContractSyncTest` `1/1`, Spotless & Checkstyle `0` violations, `pnpm openapi:check`, `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` `6/6`, `pnpm lint` [`0` errors/`0` warnings], `pnpm test` [`38` files / `167/167` passed: `145/145` `@commerceos/storefront` across `33` files], `pnpm build` `6/6`, `pnpm audit --audit-level=high` [`0` high/critical], live Spring Boot + PostgreSQL + Redis + MinIO + Chromium `LIVE_8E1_ACCEPTANCE_OK`, `2` inspected `docs/evidence/phase-8e/8e1-*.png` captures, `V061` / `61` migrations / `80` `FORCE RLS` / `0` orders, payments, or stock reservations) | `15fa179` | `50732319644` (`5/5` Passed) | Closed |
-| 8E.2 | Complete | Passed (`pnpm format:check`, `pnpm typecheck` `6/6`, `pnpm lint` [`0` errors/`0` warnings], `pnpm test` [`39` files / `170/170` passed: `148/148` `@commerceos/storefront` across `34` files incl. `cart-drawer-and-page.test.tsx` `3/3`], `pnpm build` `6/6`, live Spring Boot + PostgreSQL + Redis + MinIO + Chromium `LIVE_8E2_ACCEPTANCE_OK` across `[320, 360, 390, 768, 1024, 1440]` & `9` inspected `docs/evidence/phase-8e/8e2-*.png` captures, `V061` / `0` orders, payments, or stock reservations) | Pending | Pending | Ready to Commit |
-| 8E.3 | Pending | — | — | — | Pending |
+| 8E.1 | Secure guest/account cart sessions, zero-alloc SSR, BFF cart allowlist, `CartProvider` concurrency & header badge, PDP `Add to bag` + local `KR-PATCH-STD` stock seeder | Passed (`DevDemoSeedersIntegrationTest` `2/2`, `OpenApiContractSyncTest` `1/1`, Spotless & Checkstyle `0`, `pnpm openapi:check`, `pnpm test` `167/167` across `38` files [`145/145` storefront], `pnpm build` `6/6`, live `LIVE_8E1_ACCEPTANCE_OK`, `2` inspected PNGs, `V061` / `80` `FORCE RLS` / `0` orders/payments/reservations) | `15fa179` | `50732319644` (`5/5` Passed) | Closed |
+| 8E.2 | Global `CartDrawer`, SSR `/cart` page (`noindex`, `no-store`), `CartItemCard` keyed by `itemId`, `CartItemConfiguration` (`Included`), `CartQuantityControl`, `CartRemoveAction`, `Clear bag` Dialog, `CartPriceSummary` | Passed (`pnpm format:check`, `pnpm typecheck` `6/6`, `pnpm lint` [`0`/`0`], `pnpm test` `170/170` across `39` files [`148/148` storefront], `pnpm build` `6/6`, live `LIVE_8E2_ACCEPTANCE_OK` across `[320..1440]`, `9` inspected PNGs, `V061` / `0` orders/payments/reservations) | `4b84417` | `50736545117` (`5/5` Passed) | Closed |
+| 8E.3 | Guest-first `/checkout` SSR route, contact & India address forms (`IN`), `CartCheckoutAction` -> `/checkout`, BFF `PUT`/`DELETE /api/v1/cart/coupon`, `POST /api/v1/checkout/quote`, & minimal `GET /api/v1/account/profile` + `GET`/`POST /api/v1/account/addresses`, serviceability PIN lookup, coupon management, server quotes, quote expiry/invalidation, `QUOTE_CHANGED` prep, payment eligibility, `Phase8E4OrderSubmissionHandoff` | Passed (`pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` `6/6`, `pnpm lint` [`0` errors/`0` warnings], `pnpm test` `179/179` across `41` files [`157/157` storefront across `36` files], `pnpm build` `6/6`, `pnpm openapi:check` [`OpenApiContractSyncTest` `1/1` + `openapi-ts`], `pnpm audit --audit-level=high` [`0` high/critical], live `LIVE_8E3_ACCEPTANCE_OK` against Spring Boot + PG + Redis + MinIO + Chromium across `[320..1440]`, `11` inspected PNGs, `V061` / `61` migrations / `80` `FORCE RLS` / `0` orders/payments/reservations/redemptions) | Pending Commit | Pending Push | Locally Verified |
 
-## 2. Backend Cart Contract Audit (`CartController` / `CartDtos` / `IdentityAuthFilter`)
+---
 
-| Route | Method | Request DTO | Response DTO | Session Credentials | CSRF Requirement | Concurrency / Version | Idempotency / Protection | Expected Error States |
-|---|---|---|---|---|---|---|---|---|
-| `/api/v1/cart` | `GET` | — | `CartResponse` (`ETag: "<version>"` when `version >= 1`) | Optional `__Host-cos_shopper`/`cos_shopper` OR `__Host-cos_guest_cart`/`cos_guest_cart` | None (safe read) | `REPEATABLE READ` DB tx | Non-mutating read; returns `status: "EMPTY"` without allocating a DB cart when none exists | `401 AUTHENTICATION_REQUIRED` (clears invalid/expired guest cookie), `403 TENANCY_NOT_RESOLVED` / `AUDIENCE_MISMATCH` |
-| `/api/v1/cart/items` | `POST` | `AddCartItemRequest` (`{ variantId, quantity, selections? }`) | `CartResponse` (`Set-Cookie` on first guest cart + `ETag`) | Optional shopper or guest cart cookie; initializes guest cart on first mutation | Required: `Origin` + `X-CSRF-Token` (session or pre-auth CSRF) | Row-level cart lock + monotonic `GREATEST(created_at, updated_at, :now)` | Backend merges identical `(variantId, configurationHash)` lines; frontend fences duplicate clicks & reconciles ambiguous failures | `400`, `401`, `403`, `409 STOCK_UNAVAILABLE`, `422 VALIDATION_FAILED` |
-| `/api/v1/cart/items/{itemId}` | `PATCH` | `UpdateCartItemQuantityRequest` (`{ quantity }`) | `CartResponse` (`ETag`) | Shopper session OR guest cart cookie | Required: `Origin` + `X-CSRF-Token` | Required `If-Match: "<version>"` (`412 PRECONDITION_FAILED` on mismatch) | Frontend passes current `cart.version` and fences concurrent updates | `401`, `403`, `404`, `409 STOCK_UNAVAILABLE`, `412 PRECONDITION_FAILED`, `422` |
-| `/api/v1/cart/items/{itemId}` | `DELETE` | — | `CartResponse` (`ETag`) | Shopper session OR guest cart cookie | Required: `Origin` + `X-CSRF-Token` | Optional `If-Match` header (`412` on mismatch) | Fenced per-cart mutation with `If-Match` when `version >= 1` | `401`, `403`, `404`, `412` |
-| `/api/v1/cart` | `DELETE` | — | `CartResponse` | Shopper session OR guest cart cookie | Required: `Origin` + `X-CSRF-Token` | Row-level cart lock | Fenced single in-flight clear | `401`, `403`, `404` |
-| `/api/v1/cart/coupon` | `PUT` / `DELETE` | `ApplyCartCouponRequest` | `CartResponse` | — | — | — | Deferred until `8E.3` (blocked `403` in `8E.1`) | `403 PROXY_ROUTE_FORBIDDEN` in `8E.1` |
-| `/api/v1/cart/merge` | `POST` | — | `CartResponse` | — | — | — | Deferred to Phase `8F` (blocked `403`) | `403 PROXY_ROUTE_FORBIDDEN` |
+## 2. Existing Phase 8D Handoff & Reuse
 
-## 3. Checkpoint 8E.1 — Cart Infrastructure, Sessions, Secure Mutations & PDP Handoff
+- Reused `Phase8ECartHandoff` (`productId`, `variantId`, `quantity`, `selections`, `readiness`, `serverConfigurationHash`) in [`purchase-readiness.ts`](file:///c:/Projects/CommerceOS/apps/storefront/src/lib/storefront/purchase-readiness.ts) directly inside `ProductConfigurationShell.tsx` and `StickyMobilePurchaseBar.tsx`.
+- Converted into `CartDtos.AddCartItemRequest` (`{ variantId, quantity, selections }`) via `buildAddCartItemPayload` in [`cart-contract.ts`](file:///c:/Projects/CommerceOS/apps/storefront/src/lib/cart/cart-contract.ts). Zero client prices, tax rates, tenant IDs, or credentials are sent in the request.
 
-- **Guest Cart Session Security & Initialization Policy (`cookies.ts`, `cart-server.ts`):**
-  - Extended `APPROVED_SHOPPER_COOKIE_NAMES` in [`cookies.ts`](file:///c:/Projects/CommerceOS/apps/storefront/src/lib/security/cookies.ts) with `GUEST_CART_COOKIE_NAMES` (`__Host-cos_guest_cart`, `cos_guest_cart`), stripping `Domain=` and enforcing `Path=/`, `HttpOnly`, `SameSite=Lax`, and `Secure` (for `__Host-` / HTTPS).
-  - Deterministic zero-allocation browsing in [`cart-server.ts`](file:///c:/Projects/CommerceOS/apps/storefront/src/lib/cart/cart-server.ts): requests without `cos_shopper`/`cos_guest_cart` resolve `EMPTY_CART_BOOTSTRAP` immediately without calling Spring Boot or allocating DB carts. Requests with cart/session cookies call `GET /api/v1/cart` with HMAC-signed `X-Internal-Tenant-Host`, recovering safely on `401` (`EXPIRED` + `needsCookieClear`) and distinguishing outages (`UNAVAILABLE`).
-- **Default-Deny Cart BFF (`proxy-policy.ts`, `bff-proxy.ts`, `headers.ts`):**
-  - Allowlisted exact `8E.1` endpoints (`GET`/`DELETE /api/v1/cart`, `POST /api/v1/cart/items`, `PATCH`/`DELETE /api/v1/cart/items/{uuid}`) while keeping `/api/v1/cart/merge`, `/api/v1/cart/coupon`, `/api/v1/checkout/**`, `/api/v1/merchant/**`, `/api/v1/platform/**`, `/api/v1/account/**`, and `/api/v1/payments/**` blocked (`403`).
-  - Enforces same-origin `Origin`/`Referer`, `X-CSRF-Token`, bounded JSON bodies, validated numeric `If-Match` (`412` when missing/invalid on `PATCH`), sanitized `ETag` & `Set-Cookie` forwarding (including `401` cookie clears), and `Cache-Control: no-store, private, max-age=0`.
-- **Typed Cart Data Layer, State & Concurrency (`lib/cart/*`, `CartProvider.tsx`, `StorefrontCartIndicator.tsx`):**
-  - Reuses generated `@commerceos/api-client` types (`AddCartItemRequest`, `CartResponse`, `CartItemResponse`, etc.) in [`cart-contract.ts`](file:///c:/Projects/CommerceOS/apps/storefront/src/lib/cart/cart-contract.ts), mapping `Phase8ECartHandoff` strictly to `{ variantId, quantity, selections }` without client prices, hashes, or tenant IDs.
-  - `InMemoryCsrfManager` (`cart-session.ts`) keeps CSRF tokens strictly in memory (zero `localStorage`/`sessionStorage`) and broadcasts non-sensitive `BroadcastChannel` invalidation signals keyed by `senderId` + `host` so peer tabs reconcile without self-echo or token sharing.
-  - [`CartProvider.tsx`](file:///c:/Projects/CommerceOS/apps/storefront/src/components/cart/CartProvider.tsx) maintains a single authoritative snapshot across header, PDP, and upcoming drawer/cart page, fences in-flight mutations, preserves sequence ordering (`snapshotSeqRef`), refreshes after `412 PRECONDITION_FAILED` or ambiguous network failures without blind `POST` retries, and updates [`StorefrontCartIndicator.tsx`](file:///c:/Projects/CommerceOS/apps/storefront/src/components/layout/StorefrontCartIndicator.tsx) (rendering `UNAVAILABLE` distinctly from `EMPTY`).
-- **PDP Add to Bag & Local Seeder Fix (`ProductConfigurationShell.tsx`, `StickyMobilePurchaseBar.tsx`, `DevDemoInventorySeeder.java`):**
-  - Connected desktop CTA and `StickyMobilePurchaseBar` to a shared `handleAddToCart` guard (`addInFlightRef` + `CartProvider.isMutating`), preserving variant/customization selections and surfacing field violations or stock errors honestly.
-  - Updated local-only [`DevDemoInventorySeeder.java`](file:///c:/Projects/CommerceOS/apps/backend/src/main/java/com/commerceos/inventory/internal/seed/DevDemoInventorySeeder.java) (`@Profile("local & !prod & !worker")`) to initialize opening stock (`25`) for `OPTION_COMPONENT` add-on backing variants (`KR-PATCH-STD` on `kitroom-match-patch-component`) so customized `Aero Training Knit Top + Woven Sleeve Patch` passes aggregate server stock checks (`CartAssemblyHelper.assertAggregateStockAvailable`).
-- **8E.1 Visual Evidence (`docs/evidence/phase-8e/`):**
-  - `8e1-kitroom-pdp-added-to-bag.png`: Verified customized Kitroom `Aero Training Knit Top` (`RASHFORD`, `Woven Sleeve Patch`, qty `2`, server-verified `₹4,496.00`) added to bag, header badge `2`, zero CSP/page errors.
-  - `8e1-loomcraft-pdp-added-to-bag.png`: Verified Loomcraft `18oz Natural Loom Tote` (`HANDLOOM`, server-verified `₹1,749.00`) added independently on `loomcraft.commerceos.local`, header badge `1`, zero cross-tenant bleed.
-- **Database Preservation:** Persistent Compose PostgreSQL verified at **Flyway `V061` (`61` migrations)**, **`80` `FORCE RLS` tables**, `orders: 0`, `payment_transactions: 0`, `stock_reservations: 0` (synthetic test carts recorded cleanly).
+---
 
-## 4. Checkpoint 8E.2 — Shopping Cart Drawer, `/cart` Page & Item Management
+## 3. Audited Backend Cart & Checkout Contracts
 
-- **Cart Media Enrichment (`cart-media.ts`, `cart-media-server.ts`):**
-  - Resolves verified MinIO product/variant thumbnails via the existing `/api/v1/storefront/products/{slug}` endpoint (`adaptStorefrontMedia`) during SSR (`/cart`) and lazily inside `CartDrawer` without inventing unbacked endpoints, falling back gracefully to `MediaFrame`'s unavailable placeholder when `productSlug` is empty or unavailable.
-- **Cart Drawer & Full `/cart` Experience (`components/cart/*`, `app/cart/page.tsx`):**
-  - `CartDrawer`: Mounted globally inside `StorefrontLayout` (`CartProvider`), reusing `@commerceos/ui` `Drawer` (`side="right"`, focus containment, Escape focus restoration, body scroll locking), automatically opening after successful PDP `Add to bag` and linking to `/cart`.
-  - `/cart` (`app/cart/page.tsx` + `CartPageView`): `force-dynamic`, `no-store`, `noindex, nofollow` SSR route rendering `Breadcrumb`, `CartIssueBanner`, `CartItemCard` lines keyed strictly by `itemId`, `CartItemConfiguration` (plain-text React rendering with safe wrapping, formatting `OPTION_COMPONENT` `SELECTED` as `Included`), `CartQuantityControl` (`>= 44px` touch targets, `Enter`/`blur` commit, snapping rejected input back to authoritative `quantity`), `CartRemoveAction`, `EmptyCartState`, accessible `Dialog` confirmation for `Clear bag`, and `CartPriceSummary` displaying only backend-authoritative preview amounts without fabricating shipping charges or thresholds.
-- **Visual Verification & Defect Remediation (`9` Captures in `docs/evidence/phase-8e/`):**
-  - `8e2-kitroom-cart-drawer-desktop.png`, `8e2-cart-drawer-mobile-360.png`, `8e2-cart-page-desktop-1440.png`, `8e2-cart-page-mobile-320.png`, `8e2-customized-cart-item.png`, `8e2-cart-quantity-update.png`, `8e2-cart-unavailable-item.png`, `8e2-empty-cart.png`, `8e2-loomcraft-cart.png`.
-  - Inspected all 9 captures across `[320, 360, 390, 768, 1024, 1440]` (`0px` overflow, `0` CSP/page errors); fixed stale rejected quantity display in `CartQuantityControl` (`editingText` reset on commit) and normalized `OPTION_COMPONENT` `SELECTED` -> `Included` label before re-capturing and re-inspecting.
+| Route | Method | Request DTO | Response DTO | Auth / Session | CSRF / Origin | Version / Concurrency | Error States |
+|---|---|---|---|---|---|---|---|
+| `/api/v1/cart` | `GET` | — | `CartResponse` (`ETag`) | Optional `cos_shopper` or `cos_guest_cart` | None | `REPEATABLE READ` | `401`, `403`, `404` |
+| `/api/v1/cart/items` | `POST` | `AddCartItemRequest` | `CartResponse` (`ETag`, `Set-Cookie`) | Initializes guest cart if absent | `Origin` + `X-CSRF-Token` | Row lock + `GREATEST(created_at, updated_at, :now)` | `400`, `401`, `403`, `409`, `422` |
+| `/api/v1/cart/items/{itemId}` | `PATCH` | `UpdateCartItemQuantityRequest` | `CartResponse` (`ETag`) | Shopper or guest cookie | `Origin` + `X-CSRF-Token` | Required `If-Match: "<version>"` (`412`) | `401`, `403`, `404`, `409`, `412`, `422` |
+| `/api/v1/cart/items/{itemId}` | `DELETE` | — | `CartResponse` (`ETag`) | Shopper or guest cookie | `Origin` + `X-CSRF-Token` | Optional `If-Match` | `401`, `403`, `404`, `412` |
+| `/api/v1/cart` | `DELETE` | — | `CartResponse` | Shopper or guest cookie | `Origin` + `X-CSRF-Token` | Row lock | `401`, `403`, `404` |
+| `/api/v1/cart/coupon` | `PUT` / `DELETE` | `ApplyCartCouponRequest` | `CartResponse` (`ETag`) | Shopper or guest cookie | `Origin` + `X-CSRF-Token` | Bumps `cart.version`; rate-limited (`15/15m`) without consuming cap | `401`, `403`, `409 COUPON_INVALID`, `422`, `429` |
+| `/api/v1/storefront/serviceability` | `GET` | `?postalCode=XXXXXX` | `ServiceabilityResponse` | Public + Tenant HMAC | None | Read-only (`60/1m` rate limit) | `409`, `422`, `429` |
+| `/api/v1/checkout/quote` | `POST` | `CreateCheckoutQuoteRequest` (`cartVersion`, `addressId` or `guestAddress`, `paymentMethod`) | `CheckoutQuoteResponse` (`10m` DB-clock lock) | Shopper (`addressId` required) or guest cookie (`guestAddress` required) | `Origin` + `X-CSRF-Token` | Fails `412` if `cartVersion` drifted; stores `checkout_quotes` row with HMAC integrity | `401`, `403`, `409` (not serviceable / COD disabled / custom-item COD ineligible), `412`, `422`, `429` |
+| `/api/v1/account/profile` | `GET` | — | `CustomerProfileResponse` | Shopper session | None | Read-only | `401`, `403` |
+| `/api/v1/account/addresses` | `GET` / `POST` | `CreateCustomerAddressRequest` | `CustomerAddressListResponse` / `CustomerAddressResponse` | Shopper session | `Origin` + `X-CSRF-Token` on `POST` | Shopper-scoped saved addresses for `addressId` lookup | `401`, `403`, `422` |
+| `/api/v1/cart/merge`, `/api/v1/checkout/orders/**`, `/api/v1/payments/**`, `/api/v1/account/{orders,privacy-requests}` | Any | — | — | **Blocked (`403 PROXY_ROUTE_FORBIDDEN`)** | Default-deny BFF | Deferred to `8E.4`–`8F` | `403` |
+
+---
+
+## 4. Guest Cart Sessions, Authenticated Ownership & Cookie/CSRF Handling
+
+- `GUEST_CART_COOKIE_NAMES` (`__Host-cos_guest_cart`, `cos_guest_cart`) and `SHOPPER_SESSION_COOKIE_NAMES` (`__Host-cos_shopper`, `cos_shopper`) are forwarded strictly via `APPROVED_SHOPPER_COOKIE_NAMES` in [`cookies.ts`](file:///c:/Projects/CommerceOS/apps/storefront/src/lib/security/cookies.ts).
+- Set-Cookie sanitizer enforces `Path=/`, strips `Domain=`, preserves `HttpOnly` & `SameSite=Lax`, and propagates multiple headers cleanly on both `2xx` and `401` expiry cleanup.
+- Zero credentials in URLs, HTML payloads, `localStorage`, or `sessionStorage`. `InMemoryCsrfManager` holds CSRF tokens strictly in JS heap memory and re-fetches cleanly on `403 CSRF_INVALID`.
+- Anonymous storefront pages check cookie presence before calling `/api/v1/cart`, ensuring zero unintended empty cart allocations during public catalog browsing.
+
+---
+
+## 5. BFF Route & Method Policy (`proxy-policy.ts` & `bff-proxy.ts`)
+
+- Default-deny allowlist in [`proxy-policy.ts`](file:///c:/Projects/CommerceOS/apps/storefront/src/lib/tenant/proxy-policy.ts) and [`bff-proxy.ts`](file:///c:/Projects/CommerceOS/apps/storefront/src/lib/tenant/bff-proxy.ts):
+  - Rejects merchant, platform, internal, payment, webhook, `/cart/merge`, `/checkout/orders/**`, `/account/orders`, `/account/privacy-requests`, and `/account/addresses/{id}` routes with `403 PROXY_ROUTE_FORBIDDEN`.
+  - Rejects unsupported methods (`405`), browser tenant override params/headers (`403`), missing/mismatched `Origin` (`403`), missing `X-CSRF-Token` (`403`), missing JSON `Content-Type` (`415`), oversized bodies (`413`), and upstream `3xx` redirects (`502`).
+  - Signs every upstream hop with tenant-scoped HMAC `X-Internal-Tenant-Host`, sets `X-Forwarded-Proto`, and enforces `Cache-Control: no-store, private, max-age=0` + `Vary: Host, Cookie`.
+
+---
+
+## 6. Cart State, Concurrency, Drawer & Full `/cart` Page
+
+- **Single Snapshot Architecture ([`CartProvider.tsx`](file:///c:/Projects/CommerceOS/apps/storefront/src/components/cart/CartProvider.tsx)):** Shared across `StorefrontCartIndicator`, PDP purchase shell, `CartDrawer`, `/cart`, and `/checkout`. Out-of-order responses are ignored (`snapshotSeqRef`); peer browser tabs synchronize via non-sensitive `BroadcastChannel` invalidation signals (`senderId`-fenced) followed by server reconciliation.
+- **Duplicate Action & Conflict Protection:** Desktop and mobile PDP CTAs share `addInFlightRef` + `CartProvider.isMutating`, preventing duplicate double-click submissions. `CartQuantityControl` resets unaccepted draft input back to authoritative `item.quantity`. Ambiguous network failures or `412 PRECONDITION_FAILED` trigger authoritative `GET /api/v1/cart` reconciliation rather than unsafe blind `POST` retries.
+- **Line Identity & Rendering:** Distinct configurations of the same SKU remain distinct server `itemId` lines (`variantId` + `configurationHash`); `CartItemCard` keys strictly on `itemId` and displays wrapped plain-text customizations (`OPTION_COMPONENT` normalized as `Included`) alongside verified MinIO media thumbnails (`cart-media-server.ts` / `cart-media.ts`).
+
+---
+
+## 7. Guest-First Checkout, Validation & Input Preservation (`/checkout`)
+
+- **SSR & Ownership Continuity ([`app/checkout/page.tsx`](file:///c:/Projects/CommerceOS/apps/storefront/src/app/checkout/page.tsx), [`checkout-server.ts`](file:///c:/Projects/CommerceOS/apps/storefront/src/lib/checkout/checkout-server.ts)):**
+  - `force-dynamic`, `noindex, nofollow`, `Cache-Control: no-store`.
+  - Guest shoppers enter checkout immediately with zero forced login/registration.
+  - Already-authenticated shoppers receive server-side prefilled contact details (`GET /api/v1/account/profile`) and saved Indian delivery addresses (`GET /api/v1/account/addresses`), selecting an owned `addressId` or creating a new delivery address (`POST /api/v1/account/addresses`) transparently so `CheckoutQuoteService` receives the backend-required `addressId` (while `guestAddress` is sent strictly for guests).
+- **Contact & Delivery Address Validation ([`checkout-validation.ts`](file:///c:/Projects/CommerceOS/apps/storefront/src/lib/checkout/checkout-validation.ts)):**
+  - Matches `CustomerInputPolicy.java`: recipient name (`1..120`), email (`<= 320`), 10-digit Indian mobile (`^[6-9][0-9]{9}$` normalizing `+91`/`91`/`0` prefixes), address line 1 (`1..200`), optional line 2 (`<= 200`), city (`<= 80`), India states/UTs (`Select` over `VALID_INDIA_STATE_CODES`), 6-digit Indian PIN (`^[1-9][0-9]{5}$`), and country `IN`, rejecting control/BiDi codepoints and Zod `jitless` CSP-compatible schemas.
+- **Input Preservation (`409` / `422` / Coupon / Outage):** Form state (`contact`, `address`, `paymentMethod`) is never wiped on validation failures, coupon rejection (`409 COUPON_INVALID`), store/zone COD conflicts (`409`), `412 PRECONDITION_FAILED`, or network outages; backend JSON-Pointer violations map directly onto fields alongside `CheckoutValidationSummary`.
+
+---
+
+## 8. Shipping, Coupons, Quotations, Expiry, Invalidation & Payment Eligibility
+
+- **Shipping & Serviceability (`CheckoutShippingSection.tsx`):**
+  - Uses real debounced (`250ms`, `AbortController`-fenced, sequence-guarded) `GET /api/v1/storefront/serviceability?postalCode=XXXXXX` queries plus explicit re-check control. Distinguishes serviceable (`560001` COD+Prepaid, `400001` Prepaid-only, Loomcraft `302001`), non-serviceable (`700001`), invalid PIN, and service outage without fabricating courier dates or shipping fees. Authoritative shipping rates and discounts come directly from `CheckoutQuoteResponse`.
+- **Coupons (`CheckoutCouponSection.tsx`):**
+  - Uppercase normalization (`^[A-Z0-9][A-Z0-9_-]{2,31}$`), `PUT /api/v1/cart/coupon` and `DELETE /api/v1/cart/coupon` through `CartProvider` (updating authoritative `cart.version`), surfacing `409 COUPON_INVALID` / `429` inline while preserving contact/address inputs and consuming zero usage counters prior to order placement.
+- **Authoritative Quotes, Expiry & Invalidation (`CheckoutQuoteStatus.tsx`, `CheckoutOrderSummary.tsx`, [`checkout-readiness.ts`](file:///c:/Projects/CommerceOS/apps/storefront/src/lib/checkout/checkout-readiness.ts)):**
+  - `computeQuoteInputFingerprint(...)` binds `(cartId, cartVersion, appliedCouponCode, authMode, addressId, contact, address, paymentMethod)`. Any modification transitions active quotes to `QUOTE_INVALIDATED` until refreshed.
+  - Server `expiresAt` (`10m` DB-clock lifetime) drives `QUOTE_EXPIRED` recovery (`Refresh quote` CTA).
+  - Financial breakdown displays strictly authoritative minor-unit INR amounts from `CheckoutQuoteResponse` (`merchandiseSubtotal`, `merchandiseDiscount`, `shippingBeforeDiscount`/`shippingDiscount`/`shippingPayable`, `codPayable`, `totalTaxableAmount`, `gstBreakdown` [`CGST`/`SGST`/`UTGST`/`IGST` + supply/inclusive metadata], `totalGst`, `grandTotalPayable`). `detectQuoteFinancialDelta(...)` surfaces a comparison banner (`previousGrandTotalMinor` vs `nextGrandTotalMinor`) whenever refreshed quote amounts differ, preparing `QUOTE_CHANGED` UX for `8E.4`.
+- **Payment Method Eligibility (`CheckoutPaymentOptions.tsx`):**
+  - Radio selection between Online Prepaid (deferred Razorpay modal in `8E.5`, zero Razorpay scripts loaded) and Cash on Delivery (COD disabled with explanation on prepaid-only PINs like `400001`; zone-eligible `560001`/`302001` accurately surface backend `409` if store-level `tenant_settings.cod_enabled = false`, keeping inputs intact).
+
+---
+
+## 9. Phase 8E.4 Typed Order-Submission Handoff (`Phase8E4OrderSubmissionHandoff`)
+
+Defined in [`checkout-contract.ts`](file:///c:/Projects/CommerceOS/apps/storefront/src/lib/checkout/checkout-contract.ts) and assembled exclusively when `evaluateCheckoutReadiness(...)` reaches `READY_FOR_ORDER_SUBMISSION`:
+
+```typescript
+{
+  quoteId: string;
+  cartId: string;
+  cartVersion: number;
+  createdAt: string;
+  expiresAt: string;
+  paymentMethod: "PREPAID" | "COD";
+  placeOrderRequest: {
+    quoteId: string;
+    contactEmail?: string;
+    contactPhone?: string;
+    paymentMethod?: "PREPAID" | "COD";
+  };
+  expectedGrandTotal: { amountMinor: number; currency: "INR" };
+  deliverySummary: { recipientName, phone, line1, city, stateCode, postalCode };
+}
+```
+
+- **Phase 8E.4 Integration Contract:** Phase `8E.4` will authorize `POST /api/v1/checkout/orders` and `GET /api/v1/checkout/orders/{orderId}/status` in `proxy-policy.ts`, generate a stable operation-scoped `Idempotency-Key` header per submission attempt (reused across ambiguous retries, rotated when cart/quote changes), submit strictly `handoff.placeOrderRequest`, compare `expectedGrandTotal` against server response on `409 QUOTE_CHANGED` delta acknowledgement, and NEVER pass client prices, HMAC signatures, tenant IDs, or guest tokens.
+- In `8E.3`, the boundary renders a clearly disabled `"Place order enabled in Phase 8E.4"` control with zero order or payment execution.
+
+---
+
+## 10. Golden Acceptance Journeys A–AD Verification Matrix
+
+| Journey | Invariant | Status | Actual Evidence |
+|---|---|---|---|
+| A | Anonymous browsing does not create unintended carts | PASS | `cart-session-server.test.ts` + `verify-8e3.mjs`: `/` returned `200` with unchanged `carts` table count |
+| B | Guest adds valid product to cart | PASS | `LIVE_8E1_ACCEPTANCE_OK` & `cart-mutations-ui.test.tsx`: `POST /api/v1/cart/items` `200 OK` |
+| C | Guest cart survives refresh | PASS | `LIVE_8E1_ACCEPTANCE_OK` + `8E.3` reload preserving `cos_guest_cart` across `/products` -> `/cart` -> `/checkout` |
+| D | Authenticated shopper accesses correct cart | PASS | `LIVE_8E1_ACCEPTANCE_OK` & `verify-8e3.mjs` verified synthetic `Vikram Checkout` session & cart continuity |
+| E | Customized product added correctly | PASS | `SHARMA` + `Woven Sleeve Patch` added (`₹2,248.00` verified subtotal) in `verify-8e3.mjs` & `cart-drawer-and-page.test.tsx` |
+| F | Distinct custom configurations retain distinct backend identities | PASS | `LIVE_8E2_ACCEPTANCE_OK`: 2 distinct `data-item-id` cards for plain & customized `Aero Training Knit Top` |
+| G | Duplicate Add to Cart actions do not duplicate items | PASS | `LIVE_8E1_ACCEPTANCE_OK` (`1` `POST` on `dblclick`) & `cart-mutations-ui.test.tsx` |
+| H | Ambiguous cart mutation reconciled safely | PASS | `cart-mutations-ui.test.tsx`: ambiguous network failure reconciles via `GET /api/v1/cart` without blind `POST` retry |
+| I | Cart drawer reflects actual cart state | PASS | `8e2-kitroom-cart-drawer-desktop.png`, `8e2-cart-drawer-mobile-360.png`, `cart-drawer-and-page.test.tsx` |
+| J | Full `/cart` page reflects same authoritative state | PASS | `8e2-cart-page-desktop-1440.png` & `CartProvider` shared snapshot |
+| K | Quantity changes update correct cart item | PASS | `cart-drawer-and-page.test.tsx` & `LIVE_8E2_ACCEPTANCE_OK` (`If-Match: "<version>"`) |
+| L | Removal updates item list and cart count | PASS | `cart-drawer-and-page.test.tsx` & `verify-8e3.mjs` Clear bag Dialog verified |
+| M | Unavailable items and stock errors handled | PASS | `cart-drawer-and-page.test.tsx` + `CheckoutPageView` blocks checkout on unavailable cart lines (`8e2-cart-unavailable-item.png`) |
+| N | Guest-first checkout works without registration | PASS | `verify-8e3.mjs` completed Kitroom & Loomcraft guest checkouts without login (`8e3-checkout-ready-summary.png`) |
+| O | Authenticated checkout maintains shopper ownership | PASS | `verify-8e3.mjs` logged in synthetic shopper, prefilled profile, saved address & obtained `addressId` quote; `checkout-page-ui.test.tsx` |
+| P | Contact and address validation works | PASS | `checkout-validation-and-state.test.ts` + `8e3-address-validation.png` (phone/PIN/email/state validation) |
+| Q | Inputs survive HTTP `409` and `422` | PASS | `verify-8e3.mjs` (`409 COUPON_INVALID`, `409` COD disabled) & `checkout-page-ui.test.tsx` (`422 /guestAddress/line1`) preserved all inputs |
+| R | Actual shipping options & serviceability rendered | PASS | `560001` & `302001` serviceable + `₹60.00` (`560001` flat zone rate) from real `ShippingZone` rules (`8e3-shipping-options.png`) |
+| S | Invalid destination handled correctly | PASS | `700001` returned `serviceable: false`, blocking quote calculation (`verify-8e3.mjs` + `checkout-page-ui.test.tsx`) |
+| T | Coupon apply/removal uses authoritative discounts | PASS | `KIT10` (`-₹224.80`, `10%` of `₹2,248.00`) evaluated by backend (`8e3-coupon-applied.png`); `BADCODE` rejected `409` (`8e3-coupon-rejected.png`) |
+| U | Authoritative quote matches financial breakdown | PASS | Server quote `₹2,248.00 - ₹224.80 + ₹60.00 = ₹2,083.20` rendered identically in `Order summary` (`8e3-checkout-ready-summary.png`) |
+| V | Cart/address/coupon/payment changes invalidate stale quotes | PASS | Switching payment/inputs marked quote `QUOTE_INVALIDATED` until refreshed (`8e3-cod-eligible-quote.png` + `checkout-page-ui.test.tsx`) |
+| W | Quote expiration & refresh work | PASS | Playwright clock +11m triggered `QUOTE_EXPIRED` (`8e3-quote-expired-recovery.png`); `Refresh quote` returned fresh quote `c47ad2f4-...` |
+| X | COD and prepaid eligibility accurately represented | PASS | `400001` disabled COD (`8e3-prepaid-only-destination.png`); `560001`/`302001` showed zone COD eligibility & honestly surfaced demo DB `tenant_settings.cod_enabled=false` (`409`) |
+| Y | Cross-tenant cart and quote access rejected | PASS | Clean Loomcraft context had independent empty checkout; BFF rejects tenant overrides & cross-tenant cookies (`bff-security.test.ts` + `verify-8e3.mjs`) |
+| Z | CSRF and origin protection remain effective | PASS | `bff-security.test.ts` & `auth-session.test.ts` reject missing CSRF, bad `Origin`, bad `If-Match`, & unapproved routes |
+| AA | Mobile cart and checkout have zero horizontal overflow | PASS | `assertZeroOverflow([320, 360, 390, 768, 1024, 1440])` passed (`8e3-checkout-mobile-360.png`, `8e3-checkout-mobile-320.png`) |
+| AB | Strict CSP remains enforced | PASS | Zero `securitypolicyviolation` events & Zod `jitless` active; zero Razorpay or inline `<script>` violations |
+| AC | Checkout-ready handoff is valid for `8E.4` | PASS | `checkout-validation-and-state.test.ts` + `data-checkout-ready="true"` in `8e3-checkout-ready-summary.png` |
+| AD | No premature order, payment or reservation side effects | PASS | Post-verification PostgreSQL: `orders=0`, `payment_transactions=0`, `stock_reservations=0`, `coupon_redemptions=0`; `/api/v1/checkout/orders` -> `403` |
+
+---
+
+## 11. Visual Evidence (`docs/evidence/phase-8e/8e3-*.png`) & Defect Fixes
+
+- Captured & visually inspected all `11` required `8E.3` screenshots (`1440px`, `360px`, `320px`):
+  - `8e3-checkout-desktop-1440.png`
+  - `8e3-checkout-mobile-360.png`
+  - `8e3-checkout-mobile-320.png`
+  - `8e3-address-validation.png`
+  - `8e3-shipping-options.png`
+  - `8e3-coupon-applied.png`
+  - `8e3-coupon-rejected.png`
+  - `8e3-prepaid-only-destination.png`
+  - `8e3-cod-eligible-quote.png`
+  - `8e3-quote-expired-recovery.png`
+  - `8e3-checkout-ready-summary.png`
+- **Defects Identified & Remediated During Visual/Runtime Inspection:**
+  1. Nested `<PriceDisplay>` (`<div>`) inside `<Text>` (`<p>`) / `<label>` triggered React HTML nesting warnings — replaced inline prose currency displays with `formatMinorCurrency(..., "INR")` in `CheckoutCouponSection`, `CheckoutPaymentOptions`, and `CheckoutQuoteStatus`.
+  2. `clientErrorMessages` in `CheckoutForm` lingered after correcting invalid fields — cleared `clientErrorMessages` inside `handleContactChange`, `handleAddressChange`, and `handleSelectSavedAddress`.
+  3. Removed literal markdown backticks in `CheckoutAddressSection` copy (`India delivery addresses (IN).`).
+  4. Verified persistent local fixture semantics honestly: zones `560001` & `302001` advertise zone `codAvailable=true`, while persistent demo DB `tenant_settings.cod_enabled=false` triggers `409 Cash on Delivery is disabled for this store.` on `COD` quotes without losing customer form state.
+
+---
+
+## 12. Consolidated Verification, Database Preservation & Deferred Gates
+
+- **Workspace & Contract Gates (`8E.3`):**
+  - `pnpm format:check` -> Passed (`All matched files use Prettier code style!`)
+  - `pnpm -r peers check` -> Passed
+  - `pnpm -r typecheck` (`6/6`) -> Passed
+  - `pnpm lint` -> Passed (`0` errors, `0` warnings)
+  - `pnpm -r test` -> **`179/179` passed across `41` files**:
+    - `@commerceos/api-client`: `7/7` (`1` file)
+    - `@commerceos/validation`: `7/7` (`1` file)
+    - `@commerceos/ui`: `5/5` (`1` file)
+    - `platform-admin`: `1/1` (`1` file)
+    - `merchant-dashboard`: `2/2` (`1` file)
+    - `@commerceos/storefront`: `157/157` (`36` files)
+  - `pnpm -r build` (`6/6`) -> Passed (includes `ƒ /`, `ƒ /cart`, `ƒ /checkout`, `ƒ /api/[...path]`)
+  - `pnpm openapi:check` -> Passed (`OpenApiContractSyncTest` `1/1`, `@hey-api/openapi-ts` zero drift)
+  - `pnpm audit --audit-level=high` -> `0` high/critical vulnerabilities (`1` low + `1` moderate transitive advisories retained)
+  - `git diff --check` -> Passed
+- **Database Preservation:**
+  - Flyway `V061` (`61` successful migrations), `80` `FORCE RLS` tables preserved.
+  - Historical external backups preserved (`C:\Projects\commerceos-backups\commerceos-pre-7d6-v055-20261216.sql` [`1,001,642` bytes], `commerceos-pre-7e6-v059-20261217.sql` [`537,525` bytes]).
+  - Side-effect verification: `orders = 0`, `payment_transactions = 0`, `stock_reservations = 0`, `coupon_redemptions = 0`; synthetic `KIT10`/`LOOM10` coupons archived (`ARCHIVED`) on cleanup.
+- **Deferred Scope & Open Gates:**
+  - `8E.4` (Order placement + `Idempotency-Key` + `QUOTE_CHANGED` order-submission delta ack + inventory/coupon reservation), `8E.5` (Razorpay checkout + payment verification + order confirmation), `8E.6`, and `8F`–`8G` remain deferred.
+  - Open gates retained: `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, plus `tenant_settings.cod_enabled=false` on the default local demo provisioning until a merchant explicitly enables storewide COD.

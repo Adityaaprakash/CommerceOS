@@ -200,7 +200,7 @@ describe("Approved auth BFF routes, CSRF, and Origin enforcement (8A.4)", () => 
       ["v1", "auth", "mfa", "enroll"],
       ["v1", "auth", "workspaces"],
       ["v1", "account", "orders"],
-      ["v1", "checkout", "quote"],
+      ["v1", "checkout", "orders"],
     ]) {
       const blocked = await handleStorefrontBffRequest(
         new Request(`http://kitroom.commerceos.local/api/${segments.join("/")}`, {

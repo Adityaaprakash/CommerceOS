@@ -232,6 +232,30 @@ export async function handleStorefrontBffRequest(
       }
       bodyText = bodyRead.body;
     }
+  } else if (
+    routeCheck.category === "checkoutQuoteMutation" ||
+    routeCheck.category === "shopperAccountMutation"
+  ) {
+    const originCheck = validateStorefrontMutationOrigin(request.headers, expectedOrigin);
+    if (!originCheck.ok) {
+      return jsonErrorResponse(403, originCheck.code, originCheck.detail);
+    }
+    csrfHeaderToken = extractCsrfHeaderToken(request.headers);
+    if (!csrfHeaderToken) {
+      return jsonErrorResponse(403, "CSRF_INVALID", "Missing or invalid CSRF token.");
+    }
+    const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+    if (!contentType.includes("application/json")) {
+      return jsonErrorResponse(415, "UNSUPPORTED_MEDIA_TYPE", "JSON content type is required.");
+    }
+    const bodyRead = await readBoundedTextBody(request, routeCheck.maxBodyBytes);
+    if (!bodyRead.ok) {
+      return bodyRead.response;
+    }
+    if (bodyRead.body.trim().length === 0) {
+      return jsonErrorResponse(400, "INVALID_REQUEST_BODY", "Request payload is required.");
+    }
+    bodyText = bodyRead.body;
   } else if (routeCheck.category === "authMutation") {
     const originCheck = validateStorefrontMutationOrigin(request.headers, expectedOrigin);
     if (!originCheck.ok) {
@@ -282,7 +306,11 @@ export async function handleStorefrontBffRequest(
 
   const isAuthRoute = routeCheck.category === "authRead" || routeCheck.category === "authMutation";
   const isCartRoute = routeCheck.category === "cartRead" || routeCheck.category === "cartMutation";
-  const isCredentialedRoute = isAuthRoute || isCartRoute;
+  const isCheckoutOrAccountRoute =
+    routeCheck.category === "checkoutQuoteMutation" ||
+    routeCheck.category === "shopperAccountRead" ||
+    routeCheck.category === "shopperAccountMutation";
+  const isCredentialedRoute = isAuthRoute || isCartRoute || isCheckoutOrAccountRoute;
   const rawIncomingCookie = request.headers.get("cookie");
   const hadSessionCookie = hasShopperSessionCookie(rawIncomingCookie);
 
@@ -294,7 +322,12 @@ export async function handleStorefrontBffRequest(
     if (approvedCookieHeader) {
       outboundHeaders.set("Cookie", approvedCookieHeader);
     }
-    if (routeCheck.category === "authMutation" || routeCheck.category === "cartMutation") {
+    if (
+      routeCheck.category === "authMutation" ||
+      routeCheck.category === "cartMutation" ||
+      routeCheck.category === "checkoutQuoteMutation" ||
+      routeCheck.category === "shopperAccountMutation"
+    ) {
       outboundHeaders.set("Origin", expectedOrigin);
       if (csrfHeaderToken) {
         outboundHeaders.set("X-CSRF-Token", csrfHeaderToken);
@@ -484,6 +517,8 @@ export async function handleStorefrontBffRequest(
       resHeaders.append("Set-Cookie", cookie);
     }
 
+    const successStatus = upstream.status === 201 ? 201 : 200;
+
     // If GET /api/v1/auth/session received a stale/invalid session cookie and backend confirmed unauthenticated,
     // clear stale cookies on the browser response.
     if (
@@ -498,7 +533,7 @@ export async function handleStorefrontBffRequest(
       }
     }
 
-    return new Response(rawBodyText, { status: 200, headers: resHeaders });
+    return new Response(rawBodyText, { status: successStatus, headers: resHeaders });
   } catch (error) {
     const normalized = normalizeTransportFailure(error);
     return jsonErrorResponse(normalized.status, normalized.code, normalized.detail);
