@@ -1,12 +1,15 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { LogOut, User } from "lucide-react";
-import { Badge, Button } from "@commerceos/ui";
+import { Button } from "@commerceos/ui";
 import { createBrowserStorefrontClient } from "../../lib/api/browser-client";
 import { useShopperSession } from "../auth/ShopperSessionProvider";
 
 export function StorefrontAccountAction(): React.JSX.Element {
+  const router = useRouter();
   const { session, setSession } = useShopperSession();
   const [signingOut, setSigningOut] = React.useState(false);
 
@@ -22,6 +25,7 @@ export function StorefrontAccountAction(): React.JSX.Element {
         await client.logout(current.csrfToken);
       }
       setSession({ status: "ANONYMOUS" });
+      router.refresh();
     } catch {
       // Keep current session indicator on transient outage without faking logout
     } finally {
@@ -53,27 +57,40 @@ export function StorefrontAccountAction(): React.JSX.Element {
 
   if (session.status === "SESSION_EXPIRED") {
     return (
-      <Badge tone="warning" data-testid="shopper-session-status">
-        Session expired
-      </Badge>
+      <Link
+        href="/auth/login?reason=expired"
+        prefetch={false}
+        data-testid="shopper-session-status"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-[6px] px-2 text-sm font-medium text-warning hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      >
+        <User className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>Sign in</span>
+      </Link>
     );
   }
 
   if (session.status === "AUTH_UNAVAILABLE") {
     return (
-      <Badge tone="neutral" data-testid="shopper-session-status">
-        Account unavailable
-      </Badge>
+      <span
+        data-testid="shopper-session-status"
+        className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted"
+      >
+        <User className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>Account unavailable</span>
+      </span>
     );
   }
 
   return (
-    <span
+    <Link
+      href="/auth/login"
+      prefetch={false}
       data-testid="shopper-session-status"
-      className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted"
+      aria-label="Sign in"
+      className="inline-flex min-h-11 items-center gap-1.5 rounded-[6px] px-2 text-sm font-medium text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
     >
       <User className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span>Guest</span>
-    </span>
+      <span className="hidden sm:inline">Sign in</span>
+    </Link>
   );
 }

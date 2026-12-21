@@ -4,12 +4,17 @@ import {
   createCredentialedRequestInit,
   createPublicStorefrontRequestInit,
   type CsrfTokenResponse,
+  type EmailActionRequest,
+  type GenericAcceptedResponse,
   type LoginRequest,
+  type PasswordResetRequest,
   type PublicProductPage,
   type PublicSearchSuggestion,
+  type RegisterRequest,
   type SessionResponse,
   type StorefrontConfigResponse,
   type StorefrontProductSearchParams,
+  type VerifyEmailRequest,
 } from "@commerceos/api-client";
 import { getPublicStorefrontEnv } from "../config/env.public";
 import {
@@ -40,6 +45,17 @@ export interface BrowserStorefrontClient {
   ): Promise<readonly PublicSearchSuggestion[]>;
   getCsrfToken(): Promise<CsrfTokenResponse>;
   getSession(): Promise<SessionResponse>;
+  register(payload: RegisterRequest, csrfToken: string): Promise<GenericAcceptedResponse>;
+  verifyEmail(payload: VerifyEmailRequest, csrfToken: string): Promise<GenericAcceptedResponse>;
+  resendVerification(
+    payload: EmailActionRequest,
+    csrfToken: string,
+  ): Promise<GenericAcceptedResponse>;
+  requestPasswordReset(
+    payload: EmailActionRequest,
+    csrfToken: string,
+  ): Promise<GenericAcceptedResponse>;
+  resetPassword(payload: PasswordResetRequest, csrfToken: string): Promise<GenericAcceptedResponse>;
   login(payload: LoginRequest, csrfToken: string): Promise<SessionResponse>;
   logout(csrfToken: string): Promise<void>;
 }
@@ -172,6 +188,65 @@ export function createBrowserStorefrontClient(
       return executeRequest<SessionResponse>(
         "/auth/session",
         createCredentialedRequestInit({ method: "GET" }),
+      );
+    },
+    register(payload: RegisterRequest, csrfToken: string): Promise<GenericAcceptedResponse> {
+      return executeRequest<GenericAcceptedResponse>(
+        "/auth/register",
+        createCredentialedRequestInit({
+          method: "POST",
+          csrfToken,
+          body: payload,
+        }),
+      );
+    },
+    verifyEmail(payload: VerifyEmailRequest, csrfToken: string): Promise<GenericAcceptedResponse> {
+      return executeRequest<GenericAcceptedResponse>(
+        "/auth/verify-email",
+        createCredentialedRequestInit({
+          method: "POST",
+          csrfToken,
+          body: payload,
+        }),
+      );
+    },
+    resendVerification(
+      payload: EmailActionRequest,
+      csrfToken: string,
+    ): Promise<GenericAcceptedResponse> {
+      return executeRequest<GenericAcceptedResponse>(
+        "/auth/verify-email/resend",
+        createCredentialedRequestInit({
+          method: "POST",
+          csrfToken,
+          body: payload,
+        }),
+      );
+    },
+    requestPasswordReset(
+      payload: EmailActionRequest,
+      csrfToken: string,
+    ): Promise<GenericAcceptedResponse> {
+      return executeRequest<GenericAcceptedResponse>(
+        "/auth/password/reset-request",
+        createCredentialedRequestInit({
+          method: "POST",
+          csrfToken,
+          body: payload,
+        }),
+      );
+    },
+    resetPassword(
+      payload: PasswordResetRequest,
+      csrfToken: string,
+    ): Promise<GenericAcceptedResponse> {
+      return executeRequest<GenericAcceptedResponse>(
+        "/auth/password/reset",
+        createCredentialedRequestInit({
+          method: "POST",
+          csrfToken,
+          body: payload,
+        }),
       );
     },
     login(payload: LoginRequest, csrfToken: string): Promise<SessionResponse> {

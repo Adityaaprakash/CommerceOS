@@ -194,9 +194,8 @@ describe("Approved auth BFF routes, CSRF, and Origin enforcement (8A.4)", () => 
     const fetchSpy = vi.fn();
     const deps = { env: makeTestEnv(), fetchImpl: fetchSpy as unknown as typeof fetch };
 
-    // Unapproved auth, webhook, merchant, and Phase 8F account endpoints remain blocked
+    // Unapproved auth, webhook, merchant, and deferred Phase 8F account endpoints remain blocked
     for (const segments of [
-      ["v1", "auth", "register"],
       ["v1", "auth", "mfa", "enroll"],
       ["v1", "auth", "workspaces"],
       ["v1", "account", "orders"],

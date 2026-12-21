@@ -49,6 +49,14 @@ const ALLOWED_VERIFY_PAYMENT_BODY_KEYS = new Set([
   "razorpayPaymentId",
   "razorpaySignature",
 ]);
+const ALLOWED_AUTH_BODY_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> = {
+  "/api/v1/auth/login": new Set(["email", "password"]),
+  "/api/v1/auth/register": new Set(["email", "password", "displayName"]),
+  "/api/v1/auth/verify-email": new Set(["token"]),
+  "/api/v1/auth/verify-email/resend": new Set(["email"]),
+  "/api/v1/auth/password/reset-request": new Set(["email"]),
+  "/api/v1/auth/password/reset": new Set(["token", "newPassword"]),
+};
 const ALLOWED_CALLBACK_STATUS_VALUES = new Set(["captured", "authorized", "failed"]);
 const HEX64_SIGNATURE_RE = /^[0-9a-f]{64}$/i;
 const STRICT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -564,18 +572,56 @@ export async function handleStorefrontBffRequest(
     if (!bodyRead.ok) {
       return bodyRead.response;
     }
-    if (bodyRead.body.length > 0) {
+    const allowedAuthKeys = ALLOWED_AUTH_BODY_KEYS_BY_PATH[routeCheck.backendPath];
+    if (allowedAuthKeys) {
+      if (bodyRead.body.trim().length === 0) {
+        return jsonErrorResponse(
+          400,
+          "INVALID_REQUEST_BODY",
+          "Authentication request payload is required.",
+        );
+      }
+      const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+      if (!contentType.includes("application/json")) {
+        return jsonErrorResponse(415, "UNSUPPORTED_MEDIA_TYPE", "JSON content type is required.");
+      }
+      let parsedAuthBody: unknown;
+      try {
+        parsedAuthBody = JSON.parse(bodyRead.body) as unknown;
+      } catch {
+        return jsonErrorResponse(
+          400,
+          "INVALID_REQUEST_BODY",
+          "Authentication request must be valid JSON.",
+        );
+      }
+      if (
+        typeof parsedAuthBody !== "object" ||
+        parsedAuthBody === null ||
+        Array.isArray(parsedAuthBody)
+      ) {
+        return jsonErrorResponse(
+          400,
+          "INVALID_REQUEST_BODY",
+          "Authentication request must be a JSON object.",
+        );
+      }
+      for (const key of Object.keys(parsedAuthBody as Record<string, unknown>)) {
+        if (!allowedAuthKeys.has(key)) {
+          return jsonErrorResponse(
+            400,
+            "UNEXPECTED_REQUEST_FIELD",
+            `Unexpected field in authentication request: ${key}`,
+          );
+        }
+      }
+      bodyText = bodyRead.body;
+    } else if (bodyRead.body.length > 0) {
       const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
       if (!contentType.includes("application/json")) {
         return jsonErrorResponse(415, "UNSUPPORTED_MEDIA_TYPE", "JSON content type is required.");
       }
       bodyText = bodyRead.body;
-    } else if (routeCheck.backendPath === "/api/v1/auth/login") {
-      return jsonErrorResponse(
-        400,
-        "INVALID_REQUEST_BODY",
-        "Login credentials payload is required.",
-      );
     }
   }
 
@@ -854,7 +900,8 @@ export async function handleStorefrontBffRequest(
       resHeaders.append("Set-Cookie", cookie);
     }
 
-    const successStatus = upstream.status === 201 ? 201 : 200;
+    const successStatus =
+      upstream.status === 201 || upstream.status === 202 ? upstream.status : 200;
 
     // If GET /api/v1/auth/session received a stale/invalid session cookie and backend confirmed unauthenticated,
     // clear stale cookies on the browser response.

@@ -57,7 +57,8 @@ describe("SSR shopper authentication hydration parity (8A.4–8A.5)", () => {
         session={{ status: "ANONYMOUS" }}
       />,
     );
-    expect(screen.getByTestId("shopper-session-status")).toHaveTextContent("Guest");
+    expect(screen.getByTestId("shopper-session-status")).toHaveTextContent("Sign in");
+    expect(screen.getByTestId("shopper-session-status")).toHaveAttribute("href", "/auth/login");
 
     rerender(
       <PublishedStorefrontShell
@@ -66,7 +67,11 @@ describe("SSR shopper authentication hydration parity (8A.4–8A.5)", () => {
         session={{ status: "SESSION_EXPIRED" }}
       />,
     );
-    expect(screen.getByTestId("shopper-session-status")).toHaveTextContent("Session expired");
+    expect(screen.getByTestId("shopper-session-status")).toHaveTextContent("Sign in");
+    expect(screen.getByTestId("shopper-session-status")).toHaveAttribute(
+      "href",
+      "/auth/login?reason=expired",
+    );
 
     rerender(
       <PublishedStorefrontShell

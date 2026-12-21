@@ -7,6 +7,7 @@ export interface StorefrontCspOptions {
 
 export interface StorefrontSecurityHeaderOptions extends StorefrontCspOptions {
   readonly isNoIndex?: boolean;
+  readonly referrerPolicy?: "strict-origin-when-cross-origin" | "no-referrer";
 }
 
 const VALID_NONCE_RE = /^[A-Za-z0-9+/=_-]{16,128}$/;
@@ -83,7 +84,7 @@ export function applyStorefrontPageSecurityHeaders(
   const csp = buildStorefrontCsp(options);
   headers.set("Content-Security-Policy", csp);
   headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Referrer-Policy", options.referrerPolicy ?? "strict-origin-when-cross-origin");
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
   headers.set("X-Frame-Options", "DENY");
   headers.set("Cross-Origin-Resource-Policy", "same-origin");

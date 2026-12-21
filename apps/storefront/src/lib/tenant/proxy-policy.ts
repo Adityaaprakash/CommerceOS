@@ -339,6 +339,31 @@ export function validatePublicBffRoute(
       category = "authMutation";
       backendPath = "/api/v1/auth/logout";
       maxBodyBytes = 1024;
+    } else if (sub.length === 1 && sub[0] === "register") {
+      expectedMethod = "POST";
+      category = "authMutation";
+      backendPath = "/api/v1/auth/register";
+      maxBodyBytes = 4_096;
+    } else if (sub.length === 1 && sub[0] === "verify-email") {
+      expectedMethod = "POST";
+      category = "authMutation";
+      backendPath = "/api/v1/auth/verify-email";
+      maxBodyBytes = 2_048;
+    } else if (sub.length === 2 && sub[0] === "verify-email" && sub[1] === "resend") {
+      expectedMethod = "POST";
+      category = "authMutation";
+      backendPath = "/api/v1/auth/verify-email/resend";
+      maxBodyBytes = 2_048;
+    } else if (sub.length === 2 && sub[0] === "password" && sub[1] === "reset-request") {
+      expectedMethod = "POST";
+      category = "authMutation";
+      backendPath = "/api/v1/auth/password/reset-request";
+      maxBodyBytes = 2_048;
+    } else if (sub.length === 2 && sub[0] === "password" && sub[1] === "reset") {
+      expectedMethod = "POST";
+      category = "authMutation";
+      backendPath = "/api/v1/auth/password/reset";
+      maxBodyBytes = 4_096;
     } else {
       return reject(403, "PROXY_ROUTE_FORBIDDEN", "Requested auth route is not permitted.");
     }

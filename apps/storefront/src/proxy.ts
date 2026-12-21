@@ -13,6 +13,10 @@ export function proxy(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
   const allowRazorpayCheckout = pathname === "/checkout" || pathname.startsWith("/checkout/");
+  const isSensitiveAuthTokenRoute =
+    pathname === "/auth/verify-email" ||
+    pathname === "/auth/reset-password" ||
+    pathname === "/auth/password/reset";
 
   const csp = buildStorefrontCsp({ nonce, isDev, isHttps, allowRazorpayCheckout });
 
@@ -32,6 +36,7 @@ export function proxy(request: NextRequest) {
     isHttps,
     allowRazorpayCheckout,
     isNoIndex: true,
+    referrerPolicy: isSensitiveAuthTokenRoute ? "no-referrer" : "strict-origin-when-cross-origin",
   });
 
   return response;
