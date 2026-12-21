@@ -529,6 +529,26 @@ describe("Phase 8E.5 Razorpay payment lifecycle & order confirmation", () => {
     expect(
       screen.getByRole("button", { name: /Continue waiting automatically/i }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Check or resume payment/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Retry payment method/i })).toBeNull();
+  });
+
+  it("ignores forged paymentStatus=captured URL param when server order status is still PENDING_PAYMENT", () => {
+    render(
+      <CheckoutConfirmationView
+        brandName="Kitroom Athletic"
+        initialResult={{
+          status: "AUTHORIZED",
+          order: makeOrder({ paymentMethod: "PREPAID", status: "PENDING_PAYMENT" }),
+        }}
+        paymentStatusParam="captured"
+        checkoutClientFactory={() => makeMockCheckoutClient()}
+      />,
+    );
+
+    expect(screen.getByText(/Payment incomplete for this order/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Payment captured & verified/i)).toBeNull();
+    expect(screen.queryByText(/Order and payment confirmed/i)).toBeNull();
   });
 
   it("renders all 6 CheckoutConfirmationView outcome presentations accurately without revealing unauthorized data", () => {

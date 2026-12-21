@@ -162,15 +162,20 @@ export function CheckoutOrderResultCard({
                 className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm"
               >
                 <div className="min-w-0 flex-1 space-y-1">
-                  <Text className="font-medium text-ink">{item.title ?? "Ordered item"}</Text>
-                  <Text variant="muted" className="text-xs">
+                  <Text className="break-words font-medium text-ink [overflow-wrap:anywhere]">
+                    {item.title ?? "Ordered item"}
+                  </Text>
+                  <Text variant="muted" className="break-words text-xs">
                     {item.optionSignature ? `${item.optionSignature} · ` : ""}
                     {item.sku ? `SKU ${item.sku} · ` : ""}Qty {item.quantity ?? 1}
                   </Text>
                   {item.addons && item.addons.length > 0 ? (
                     <ul className="space-y-0.5 text-xs text-ink-muted">
                       {item.addons.map((addon, aIdx) => (
-                        <li key={addon.addonId ?? `${aIdx}`}>
+                        <li
+                          key={addon.addonId ?? `${aIdx}`}
+                          className="break-words [overflow-wrap:anywhere]"
+                        >
                           {addon.label ?? addon.addonCode}: {addon.inputValue ?? "Selected"}
                         </li>
                       ))}

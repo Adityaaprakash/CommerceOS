@@ -260,7 +260,7 @@ export function CheckoutPendingPaymentPoller({
                 onClick={onShowRetryPayment}
                 data-slot="switch-to-retry-payment-btn"
               >
-                Retry payment method
+                Check or resume payment
               </Button>
             ) : null}
           </div>
