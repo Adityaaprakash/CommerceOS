@@ -59,6 +59,8 @@ export interface CheckoutFormProps {
   readonly cart: CartSnapshot;
   readonly mediaByItemId: CartItemMediaMap;
   readonly initialAccountState: AuthenticatedCheckoutAccountState;
+  readonly brandName?: string;
+  readonly cspNonce?: string;
   readonly checkoutClientFactory?: () => BrowserCheckoutClient;
   readonly onOrderCreated?: (order: OrderPlacementResponse) => void;
 }
@@ -67,6 +69,8 @@ export function CheckoutForm({
   cart,
   mediaByItemId,
   initialAccountState,
+  brandName,
+  cspNonce,
   checkoutClientFactory,
   onOrderCreated,
 }: CheckoutFormProps): React.JSX.Element {
@@ -808,11 +812,15 @@ export function CheckoutForm({
     return (
       <CheckoutOrderResultCard
         order={localCreatedOrder}
+        brandName={brandName}
+        cspNonce={cspNonce}
+        checkoutClientFactory={checkoutClientFactory}
         isRefreshingStatus={isRefreshingOrderStatus}
         statusRefreshError={orderStatusError}
         onRefreshStatus={() => {
           void handleRefreshCreatedOrderStatus();
         }}
+        onOrderUpdated={setLocalCreatedOrder}
       />
     );
   }

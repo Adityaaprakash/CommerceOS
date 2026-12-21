@@ -194,21 +194,20 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
     );
     expect(postRes.status).toBe(405);
 
-    // Merchant, platform, internal, actuator, unapproved auth, and deferred 8E.5 payment/merge paths rejected
+    // Merchant, platform, internal, webhook, actuator, unapproved auth/payment, and Phase 8F paths rejected
     for (const segments of [
       ["v1", "merchant", "orders"],
       ["v1", "platform", "tenants"],
       ["v1", "internal", "domains"],
+      ["v1", "webhooks", "commerce-payments", "razorpay"],
       ["actuator", "health"],
       ["v1", "auth", "register"],
       ["v1", "auth", "mfa", "enroll"],
-      ["v1", "checkout", "orders", "00000000-0000-4000-8000-000000000001", "payment-attempts"],
       ["v1", "checkout", "orders", "00000000-0000-4000-8000-000000000001"],
       ["v1", "cart", "merge"],
       ["v1", "account", "orders"],
       ["v1", "account", "privacy-requests"],
       ["v1", "payments", "intent"],
-      ["v1", "payments", "verify"],
     ]) {
       const r = await handleStorefrontBffRequest(
         new Request(`http://kitroom.commerceos.local/api/${segments.join("/")}`, {
@@ -221,10 +220,13 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
       expect(r.status).toBe(403);
     }
 
-    // Wrong methods on authorized 8E.3 & 8E.4 routes -> 405
+    // Wrong methods on authorized 8E.3, 8E.4 & 8E.5 routes -> 405
     for (const segments of [
       ["v1", "checkout", "quote"],
       ["v1", "checkout", "orders"],
+      ["v1", "checkout", "orders", "00000000-0000-4000-8000-000000000001", "payment-attempts"],
+      ["v1", "payments", "verify"],
+      ["v1", "payments", "callback", "00000000-0000-4000-8000-000000000001"],
       ["v1", "cart", "coupon"],
     ]) {
       const methodRes = await handleStorefrontBffRequest(
@@ -237,6 +239,16 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
       );
       expect(methodRes.status).toBe(405);
     }
+
+    const invalidCallbackUuid = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local/api/v1/payments/callback/bad-uuid", {
+        method: "POST",
+        headers: { host: "kitroom.commerceos.local" },
+      }),
+      ["v1", "payments", "callback", "bad-uuid"],
+      deps,
+    );
+    expect(invalidCallbackUuid.status).toBe(400);
 
     const postStatusRes = await handleStorefrontBffRequest(
       new Request(
@@ -966,5 +978,177 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
       ((fetchSpy.mock.calls[1] as unknown[] | undefined)?.[1] as RequestInit | undefined)?.headers,
     );
     expect(statusForwarded.get("cookie")).toBe("cos_guest_order=guest_ord_tok_abc");
+  });
+
+  it("enforces 8E.5 payment initiation/verification validation and open-redirect-safe 303 callbacks", async () => {
+    const orderId = "11111111-1111-4111-8111-111111111111";
+    const attemptId = "44444444-4444-4444-8444-444444444444";
+    const sig = "a".repeat(64);
+    let callbackRedirectTarget = `http://kitroom.commerceos.local/checkout/confirmation?orderId=${orderId}&attemptId=${attemptId}&paymentStatus=captured`;
+
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/payment-attempts")) {
+        return new Response(
+          JSON.stringify({
+            attemptId,
+            orderId,
+            providerOrderId: "order_rzp_123",
+            publicKeyId: "rzp_test_key",
+            expectedAmountPaise: 205900,
+            currency: "INR",
+            state: "PENDING",
+          }),
+          { status: 201, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/api/v1/payments/verify")) {
+        return new Response(
+          JSON.stringify({
+            attemptId,
+            orderId,
+            state: "CAPTURED",
+            signatureVerified: true,
+            paymentCaptured: true,
+            orderConfirmedByVerification: true,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(null, {
+        status: 303,
+        headers: {
+          location: callbackRedirectTarget,
+          "set-cookie": "cos_guest_order=guest_ord_cb; Path=/; HttpOnly; SameSite=Lax",
+        },
+      });
+    });
+    const deps = { env: makeTestEnv(), fetchImpl: fetchSpy as unknown as typeof fetch };
+
+    // Missing Idempotency-Key on payment-attempts -> 422
+    const noKeyPay = await handleStorefrontBffRequest(
+      new Request(
+        `http://kitroom.commerceos.local/api/v1/checkout/orders/${orderId}/payment-attempts`,
+        {
+          method: "POST",
+          headers: {
+            host: "kitroom.commerceos.local",
+            origin: "http://kitroom.commerceos.local",
+            "x-csrf-token": "csrf_ok",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({}),
+        },
+      ),
+      ["v1", "checkout", "orders", orderId, "payment-attempts"],
+      deps,
+    );
+    expect(noKeyPay.status).toBe(422);
+
+    // Valid payment initiation -> 201
+    const okPayInit = await handleStorefrontBffRequest(
+      new Request(
+        `http://kitroom.commerceos.local/api/v1/checkout/orders/${orderId}/payment-attempts`,
+        {
+          method: "POST",
+          headers: {
+            host: "kitroom.commerceos.local",
+            origin: "http://kitroom.commerceos.local",
+            "x-csrf-token": "csrf_ok",
+            "idempotency-key": "cos-pay-1",
+            "content-type": "application/json",
+            cookie: "cos_guest_order=guest_ord_1",
+          },
+          body: JSON.stringify({ checkoutChannel: "RAZORPAY_HOSTED" }),
+        },
+      ),
+      ["v1", "checkout", "orders", orderId, "payment-attempts"],
+      deps,
+    );
+    expect(okPayInit.status).toBe(201);
+
+    // Invalid verify payload (extra field or short signature) rejected before upstream
+    const badVerify = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local/api/v1/payments/verify", {
+        method: "POST",
+        headers: {
+          host: "kitroom.commerceos.local",
+          origin: "http://kitroom.commerceos.local",
+          "x-csrf-token": "csrf_ok",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          attemptId,
+          razorpayOrderId: "order_rzp_123",
+          razorpayPaymentId: "pay_123",
+          razorpaySignature: "short",
+        }),
+      }),
+      ["v1", "payments", "verify"],
+      deps,
+    );
+    expect(badVerify.status).toBe(422);
+
+    const okVerify = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local/api/v1/payments/verify", {
+        method: "POST",
+        headers: {
+          host: "kitroom.commerceos.local",
+          origin: "http://kitroom.commerceos.local",
+          "x-csrf-token": "csrf_ok",
+          "content-type": "application/json",
+          cookie: "cos_guest_order=guest_ord_1",
+        },
+        body: JSON.stringify({
+          attemptId,
+          razorpayOrderId: "order_rzp_123",
+          razorpayPaymentId: "pay_123",
+          razorpaySignature: sig,
+        }),
+      }),
+      ["v1", "payments", "verify"],
+      deps,
+    );
+    expect(okVerify.status).toBe(200);
+
+    // External Razorpay form POST callback (NO browser CSRF/Origin) -> 303 See Other to exact verified confirmation route
+    const okCallback = await handleStorefrontBffRequest(
+      new Request(`http://kitroom.commerceos.local/api/v1/payments/callback/${attemptId}`, {
+        method: "POST",
+        headers: {
+          host: "kitroom.commerceos.local",
+          "content-type": "application/x-www-form-urlencoded",
+          cookie: "cos_guest_order=guest_ord_1",
+        },
+        body: new URLSearchParams({
+          razorpay_order_id: "order_rzp_123",
+          razorpay_payment_id: "pay_123",
+          razorpay_signature: sig,
+        }).toString(),
+      }),
+      ["v1", "payments", "callback", attemptId],
+      deps,
+    );
+    expect(okCallback.status).toBe(303);
+    expect(okCallback.headers.get("location")).toBe(
+      `http://kitroom.commerceos.local/checkout/confirmation?orderId=${orderId}&attemptId=${attemptId}&paymentStatus=captured`,
+    );
+    expect(okCallback.headers.get("cache-control")).toBe("no-store, private, max-age=0");
+
+    // Open-redirect / rogue Location from upstream blocked with 502 UNSAFE_UPSTREAM_REDIRECT
+    callbackRedirectTarget = `https://evil.example/checkout/confirmation?orderId=${orderId}&attemptId=${attemptId}&paymentStatus=captured`;
+    const blockedOpenRedirect = await handleStorefrontBffRequest(
+      new Request(`http://kitroom.commerceos.local/api/v1/payments/callback/${attemptId}`, {
+        method: "POST",
+        headers: {
+          host: "kitroom.commerceos.local",
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: `razorpay_order_id=order_rzp_123`,
+      }),
+      ["v1", "payments", "callback", attemptId],
+      deps,
+    );
+    expect(blockedOpenRedirect.status).toBe(502);
   });
 });

@@ -62,6 +62,26 @@ describe("Storefront CSP, security headers, and nonced theme styling (8A.6)", ()
     const devCsp = buildStorefrontCsp({ nonce, isDev: true, isHttps: false });
     expect(devCsp).toContain("'unsafe-eval'");
     expect(devCsp).not.toContain("'unsafe-inline'");
+
+    // Checkout-scoped Razorpay CSP adds strictly pinned Razorpay origins without wildcards or unsafe-inline
+    const checkoutProdCsp = buildStorefrontCsp({
+      nonce,
+      isDev: false,
+      isHttps: true,
+      allowRazorpayCheckout: true,
+    });
+    expect(checkoutProdCsp).toContain(
+      `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://checkout.razorpay.com`,
+    );
+    expect(checkoutProdCsp).toContain(
+      "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
+    );
+    expect(checkoutProdCsp).toContain(
+      "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://checkout.razorpay.com",
+    );
+    expect(checkoutProdCsp).not.toContain("'unsafe-inline'");
+    expect(checkoutProdCsp).not.toContain("'unsafe-eval'");
+    expect(checkoutProdCsp).not.toContain("*.razorpay.com");
   });
 
   it("applies hardened security and no-store headers and HSTS strictly on prod HTTPS", () => {

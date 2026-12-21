@@ -11,7 +11,10 @@ export function proxy(request: NextRequest) {
   const isDev = process.env.NODE_ENV === "development";
   const isHttps = isHttpsRequest(request.headers, request.nextUrl.protocol);
 
-  const csp = buildStorefrontCsp({ nonce, isDev, isHttps });
+  const pathname = request.nextUrl.pathname;
+  const allowRazorpayCheckout = pathname === "/checkout" || pathname.startsWith("/checkout/");
+
+  const csp = buildStorefrontCsp({ nonce, isDev, isHttps, allowRazorpayCheckout });
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
@@ -27,6 +30,7 @@ export function proxy(request: NextRequest) {
     nonce,
     isDev,
     isHttps,
+    allowRazorpayCheckout,
     isNoIndex: true,
   });
 

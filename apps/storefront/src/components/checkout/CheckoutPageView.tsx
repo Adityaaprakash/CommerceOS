@@ -32,6 +32,7 @@ export interface CheckoutPageViewProps {
   readonly brandName: string;
   readonly initialMediaByItemId?: CartItemMediaMap;
   readonly initialAccountState: AuthenticatedCheckoutAccountState;
+  readonly cspNonce?: string;
   readonly checkoutClientFactory?: () => BrowserCheckoutClient;
 }
 
@@ -39,6 +40,7 @@ export function CheckoutPageView({
   brandName,
   initialMediaByItemId = {},
   initialAccountState,
+  cspNonce,
   checkoutClientFactory,
 }: CheckoutPageViewProps): React.JSX.Element {
   const { cartStatus, cart, refreshCart } = useCart();
@@ -100,7 +102,9 @@ export function CheckoutPageView({
                 {createdOrder
                   ? createdOrder.paymentMethod === "COD"
                     ? "Your Cash on Delivery order is confirmed with authoritative stock allocation."
-                    : "Your prepaid order is reserved cleanly and ready for Phase 8E.5 Razorpay payment."
+                    : createdOrder.status === "CONFIRMED"
+                      ? "Your prepaid payment is verified and confirmed."
+                      : "Complete your Razorpay payment below while your inventory hold remains active."
                   : "Enter delivery details and review your authoritative GST, shipping, and coupon quotation."}
               </Text>
             </div>
@@ -116,11 +120,15 @@ export function CheckoutPageView({
           {createdOrder ? (
             <CheckoutOrderResultCard
               order={createdOrder}
+              brandName={brandName}
+              cspNonce={cspNonce}
+              checkoutClientFactory={checkoutClientFactory}
               isRefreshingStatus={isRefreshingOrderStatus}
               statusRefreshError={orderStatusError}
               onRefreshStatus={() => {
                 void handleRefreshCreatedOrderStatus();
               }}
+              onOrderUpdated={setCreatedOrder}
             />
           ) : cartStatus === "UNAVAILABLE" || !cart ? (
             <ErrorState
@@ -199,6 +207,8 @@ export function CheckoutPageView({
                 cart={cart}
                 mediaByItemId={initialMediaByItemId}
                 initialAccountState={initialAccountState}
+                brandName={brandName}
+                cspNonce={cspNonce}
                 checkoutClientFactory={checkoutClientFactory}
                 onOrderCreated={(order) => {
                   setCreatedOrder(order);

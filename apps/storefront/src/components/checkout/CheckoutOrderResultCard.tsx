@@ -3,16 +3,20 @@
 import * as React from "react";
 import Link from "next/link";
 import { Alert, Badge, Button, Divider, PriceDisplay, Stack, Text } from "@commerceos/ui";
-import {
-  createPhase8E5PaymentHandoff,
-  type OrderPlacementResponse,
-} from "../../lib/checkout/checkout-contract";
+import type { BrowserCheckoutClient } from "../../lib/checkout/checkout-client";
+import type { OrderPlacementResponse } from "../../lib/checkout/checkout-contract";
+import { isOrderConfirmedOrPaidStatus } from "../../lib/checkout/payment-polling";
+import { CheckoutPrepaidPaymentPanel } from "./CheckoutPrepaidPaymentPanel";
 
 export interface CheckoutOrderResultCardProps {
   readonly order: OrderPlacementResponse;
+  readonly brandName?: string;
+  readonly cspNonce?: string;
+  readonly checkoutClientFactory?: () => BrowserCheckoutClient;
   readonly isRefreshingStatus: boolean;
   readonly statusRefreshError: string | null;
   readonly onRefreshStatus: () => void;
+  readonly onOrderUpdated?: (order: OrderPlacementResponse) => void;
 }
 
 function readIntMinor(value: number | undefined): number {
@@ -40,12 +44,16 @@ function statusBadgeTone(
 
 export function CheckoutOrderResultCard({
   order,
+  brandName = "CommerceOS Storefront",
+  cspNonce,
+  checkoutClientFactory,
   isRefreshingStatus,
   statusRefreshError,
   onRefreshStatus,
+  onOrderUpdated,
 }: CheckoutOrderResultCardProps): React.JSX.Element {
-  const handoff = createPhase8E5PaymentHandoff(order);
   const isCod = order.paymentMethod === "COD";
+  const isConfirmed = isOrderConfirmedOrPaidStatus(order.status);
   const grandTotalPaise = readIntMinor(order.grandTotalPaise);
   const subtotalPaise = readIntMinor(order.subtotalPaise);
   const discountPaise = readIntMinor(order.discountPaise);
@@ -76,7 +84,11 @@ export function CheckoutOrderResultCard({
             id="checkout-order-created-heading"
             className="font-serif text-2xl font-normal text-ink"
           >
-            {isCod ? "Cash on Delivery order confirmed" : "Prepaid order created — payment pending"}
+            {isCod
+              ? "Cash on Delivery order confirmed"
+              : isConfirmed
+                ? "Order and payment confirmed"
+                : "Prepaid order created — payment pending"}
           </h2>
           <Text variant="muted" className="text-sm">
             Order reference:{" "}
@@ -116,23 +128,28 @@ export function CheckoutOrderResultCard({
             initiated.
           </div>
         </Alert>
-      ) : (
+      ) : isConfirmed ? (
         <Alert
-          tone="info"
-          title="Order reserved — Razorpay payment handoff ready (Phase 8E.5)"
-          data-slot="phase8e5-payment-handoff"
-          data-handoff-order-id={handoff?.orderId ?? ""}
-          data-handoff-total={handoff?.grandTotalMinor ?? grandTotalPaise}
+          tone="success"
+          title="Payment captured & verified"
+          data-slot="prepaid-order-confirmed"
         >
           <div>
-            Your prepaid order is created in <span className="font-mono">{order.status}</span> state
-            and is <span className="font-semibold">not marked paid</span> yet.{" "}
-            {order.reservationExpiresAt
-              ? `Inventory hold remains active until ${new Date(order.reservationExpiresAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}.`
-              : null}{" "}
-            Online payment capture via Razorpay completes in Phase 8E.5.
+            Your prepaid payment of{" "}
+            <span className="font-semibold">
+              <PriceDisplay amountMinor={grandTotalPaise} />
+            </span>{" "}
+            is verified and confirmed cleanly.
           </div>
         </Alert>
+      ) : (
+        <CheckoutPrepaidPaymentPanel
+          order={order}
+          brandName={brandName}
+          cspNonce={cspNonce}
+          checkoutClientFactory={checkoutClientFactory}
+          onOrderUpdated={onOrderUpdated}
+        />
       )}
 
       {items.length > 0 ? (
@@ -223,7 +240,18 @@ export function CheckoutOrderResultCard({
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button asChild variant="primary" size="md">
+        {order.orderId ? (
+          <Button asChild variant={isCod || isConfirmed ? "primary" : "outline"} size="md">
+            <Link
+              href={`/checkout/confirmation?orderId=${encodeURIComponent(order.orderId)}`}
+              prefetch={false}
+              data-slot="open-confirmation-page-link"
+            >
+              View confirmation details
+            </Link>
+          </Button>
+        ) : null}
+        <Button asChild variant={order.orderId ? "outline" : "primary"} size="md">
           <Link href="/products" prefetch={false}>
             Continue shopping
           </Link>

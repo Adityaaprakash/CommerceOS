@@ -8,9 +8,13 @@ import {
   type CustomerAddressListResponse,
   type CustomerAddressResponse,
   type CustomerProfileResponse,
+  type InitiatePaymentRequest,
   type OrderPlacementResponse,
+  type PaymentAttemptResponse,
+  type PaymentVerificationResponse,
   type PlaceOrderRequest,
   type ServiceabilityResponse,
+  type VerifyPaymentRequest,
 } from "@commerceos/api-client";
 import { getPublicStorefrontEnv } from "../config/env.public";
 import {
@@ -50,6 +54,18 @@ export interface BrowserCheckoutClient {
     signal?: AbortSignal,
   ): Promise<OrderPlacementResponse>;
   getOrderStatus(orderId: string, signal?: AbortSignal): Promise<OrderPlacementResponse>;
+  initiatePaymentAttempt(
+    orderId: string,
+    csrfToken: string,
+    idempotencyKey: string,
+    payload?: InitiatePaymentRequest,
+    signal?: AbortSignal,
+  ): Promise<PaymentAttemptResponse>;
+  verifyPayment(
+    payload: VerifyPaymentRequest,
+    csrfToken: string,
+    signal?: AbortSignal,
+  ): Promise<PaymentVerificationResponse>;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -234,6 +250,46 @@ export function createBrowserCheckoutClient(
       return executeRequest<OrderPlacementResponse>(
         `/checkout/orders/${encodeURIComponent(normalizedOrderId)}/status`,
         createCredentialedRequestInit({ method: "GET" }),
+        signal,
+      );
+    },
+    initiatePaymentAttempt(
+      orderId: string,
+      csrfToken: string,
+      idempotencyKey: string,
+      payload: InitiatePaymentRequest = {},
+      signal?: AbortSignal,
+    ): Promise<PaymentAttemptResponse> {
+      const normalizedOrderId = orderId.trim().toLowerCase();
+      if (!UUID_RE.test(normalizedOrderId)) {
+        return Promise.reject(new Error("Invalid order identifier."));
+      }
+      return executeRequest<PaymentAttemptResponse>(
+        `/checkout/orders/${encodeURIComponent(normalizedOrderId)}/payment-attempts`,
+        createCredentialedRequestInit({
+          method: "POST",
+          csrfToken,
+          idempotencyKey,
+          body: payload,
+        }),
+        signal,
+      );
+    },
+    verifyPayment(
+      payload: VerifyPaymentRequest,
+      csrfToken: string,
+      signal?: AbortSignal,
+    ): Promise<PaymentVerificationResponse> {
+      if (!UUID_RE.test(payload.attemptId.trim().toLowerCase())) {
+        return Promise.reject(new Error("Invalid payment attempt identifier."));
+      }
+      return executeRequest<PaymentVerificationResponse>(
+        "/payments/verify",
+        createCredentialedRequestInit({
+          method: "POST",
+          csrfToken,
+          body: payload,
+        }),
         signal,
       );
     },

@@ -461,3 +461,153 @@ export function classifyOrderPlacementError(error: unknown): OrderPlacementError
     shouldRefreshQuote: false,
   };
 }
+
+export type PaymentErrorKind =
+  | "ORDER_NOT_PAYABLE"
+  | "ATTEMPT_IN_PROGRESS"
+  | "CONNECTION_UNAVAILABLE"
+  | "VERIFICATION_FAILED"
+  | "STOCK_OR_HOLD_EXPIRED"
+  | "EXPIRED_SESSION"
+  | "CSRF_INVALID"
+  | "FORBIDDEN"
+  | "RATE_LIMITED"
+  | "OUTCOME_UNKNOWN";
+
+export interface PaymentErrorSummary {
+  readonly kind: PaymentErrorKind;
+  readonly status: number;
+  readonly code: string;
+  readonly message: string;
+  readonly retryAfterSeconds?: number;
+  readonly retryable: boolean;
+}
+
+export function classifyPaymentError(error: unknown): PaymentErrorSummary {
+  if (error instanceof StorefrontApiError) {
+    if (
+      error.category === "NETWORK" ||
+      error.category === "TIMEOUT" ||
+      error.category === "ABORTED" ||
+      error.status >= 500 ||
+      error.category === "MALFORMED_RESPONSE"
+    ) {
+      return {
+        kind: "OUTCOME_UNKNOWN",
+        status: error.status,
+        code: error.code,
+        message:
+          "We could not confirm the payment gateway response due to a connection interruption. Re-check order payment status safely before starting a replacement attempt.",
+        retryable: true,
+      };
+    }
+
+    if (error.status === 401 || error.code === "AUTHENTICATION_REQUIRED") {
+      return {
+        kind: "EXPIRED_SESSION",
+        status: error.status,
+        code: error.code,
+        message: "Your checkout or order access session could not be verified.",
+        retryable: false,
+      };
+    }
+
+    if (error.status === 403 && error.code === "CSRF_INVALID") {
+      return {
+        kind: "CSRF_INVALID",
+        status: error.status,
+        code: error.code,
+        message: "Security token refreshed cleanly. Please retry payment.",
+        retryable: true,
+      };
+    }
+
+    if (error.status === 403 || error.code === "TENANT_SUSPENDED") {
+      return {
+        kind: "FORBIDDEN",
+        status: error.status,
+        code: error.code,
+        message: error.detail || "Online payment is restricted for this storefront.",
+        retryable: false,
+      };
+    }
+
+    if (error.code === "PAYMENT_INITIATION_IN_PROGRESS") {
+      return {
+        kind: "ATTEMPT_IN_PROGRESS",
+        status: error.status,
+        code: error.code,
+        message:
+          error.detail ||
+          "A payment attempt is already initializing for this order. Checking status cleanly.",
+        retryable: true,
+      };
+    }
+
+    if (error.code === "PAYMENT_CONNECTION_UNAVAILABLE") {
+      return {
+        kind: "CONNECTION_UNAVAILABLE",
+        status: error.status,
+        code: error.code,
+        message:
+          error.detail || "Online payment gateway is not currently active for this storefront.",
+        retryable: false,
+      };
+    }
+
+    if (error.code === "PAYMENT_VERIFICATION_FAILED" || error.status === 422) {
+      return {
+        kind: "VERIFICATION_FAILED",
+        status: error.status,
+        code: error.code,
+        message:
+          error.detail ||
+          "Payment verification did not confirm capture. Refresh order status or retry payment safely.",
+        retryable: true,
+      };
+    }
+
+    if (error.code === "STOCK_UNAVAILABLE") {
+      return {
+        kind: "STOCK_OR_HOLD_EXPIRED",
+        status: error.status,
+        code: error.code,
+        message: error.detail || "Inventory hold for this order expired before payment completed.",
+        retryable: false,
+      };
+    }
+
+    if (error.code === "INVALID_TRANSITION" || error.status === 409 || error.status === 404) {
+      return {
+        kind: "ORDER_NOT_PAYABLE",
+        status: error.status,
+        code: error.code,
+        message: error.detail || "This order is no longer eligible for a new payment attempt.",
+        retryable: false,
+      };
+    }
+
+    if (error.status === 429) {
+      return {
+        kind: "RATE_LIMITED",
+        status: error.status,
+        code: error.code,
+        message:
+          error.detail || "Too many payment verification requests. Wait briefly before retrying.",
+        retryAfterSeconds: error.retryAfterSeconds,
+        retryable: true,
+      };
+    }
+  }
+
+  return {
+    kind: "OUTCOME_UNKNOWN",
+    status: 503,
+    code: "PAYMENT_OUTCOME_UNKNOWN",
+    message:
+      error instanceof Error && error.message.trim().length > 0
+        ? error.message
+        : "Unable to confirm payment status right now. Refresh status cleanly before trying again.",
+    retryable: true,
+  };
+}

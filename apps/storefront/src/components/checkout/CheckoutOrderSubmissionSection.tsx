@@ -241,7 +241,7 @@ export function CheckoutOrderSubmissionSection({
             </span>{" "}
             {handoff.paymentMethod === "COD"
               ? "(collected on delivery; no online payment initiated)."
-              : "(creates reserved order before Razorpay payment in Phase 8E.5)."}
+              : "(creates pending prepaid order before opening Razorpay Checkout)."}
           </p>
         </Alert>
       ) : null}

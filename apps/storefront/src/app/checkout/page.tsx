@@ -110,6 +110,7 @@ export default async function StorefrontCheckoutPage() {
         brandName={brandName}
         initialMediaByItemId={initialMediaByItemId}
         initialAccountState={initialAccountState}
+        cspNonce={cspNonce}
       />
     </PublishedStorefrontShell>
   );

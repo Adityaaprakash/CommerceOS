@@ -48,8 +48,8 @@ export function CheckoutPaymentOptions({
           5. Payment option
         </Heading>
         <Text variant="muted" className="text-xs">
-          Select how you intend to pay. No payment session is opened until order placement (Phase
-          8E.5).
+          Select how you want to pay. Online payment via Razorpay Checkout opens after order
+          creation.
         </Text>
       </div>
 
@@ -61,7 +61,7 @@ export function CheckoutPaymentOptions({
           disabled={disabled}
           onChange={() => onChangePaymentMethod("PREPAID")}
           label="Online Prepaid (UPI, Cards, Netbanking via Razorpay)"
-          description="Razorpay payment checkout opens only after final order confirmation in the next phase."
+          description="Razorpay Checkout opens securely to complete payment once your order is created."
         />
 
         <Radio

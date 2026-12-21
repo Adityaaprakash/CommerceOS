@@ -22,6 +22,9 @@ export type ProxyRouteCategory =
   | "checkoutQuoteMutation"
   | "checkoutOrderMutation"
   | "checkoutOrderRead"
+  | "paymentInitiationMutation"
+  | "paymentVerificationMutation"
+  | "paymentCallbackRedirect"
   | "shopperAccountRead"
   | "shopperAccountMutation";
 
@@ -65,7 +68,6 @@ const FORBIDDEN_PREFIXES = [
   "v1/merchant",
   "v1/platform",
   "v1/internal",
-  "v1/payments",
   "v1/webhooks",
   "actuator",
   "internal",
@@ -260,8 +262,35 @@ export function validatePublicBffRoute(
       expectedMethod = "GET";
       category = "checkoutOrderRead";
       backendPath = `/api/v1/checkout/orders/${orderId.toLowerCase()}/status`;
+    } else if (sub.length === 3 && sub[0] === "orders" && sub[2] === "payment-attempts") {
+      const orderId = sub[1]!;
+      if (!UUID_RE.test(orderId)) {
+        return reject(400, "INVALID_ORDER_ID", "Invalid order identifier.");
+      }
+      expectedMethod = "POST";
+      category = "paymentInitiationMutation";
+      backendPath = `/api/v1/checkout/orders/${orderId.toLowerCase()}/payment-attempts`;
+      maxBodyBytes = 1_024;
     } else {
       return reject(403, "PROXY_ROUTE_FORBIDDEN", "Requested checkout route is not permitted.");
+    }
+  } else if (namespace === "payments") {
+    if (sub.length === 1 && sub[0] === "verify") {
+      expectedMethod = "POST";
+      category = "paymentVerificationMutation";
+      backendPath = "/api/v1/payments/verify";
+      maxBodyBytes = 4_096;
+    } else if (sub.length === 2 && sub[0] === "callback") {
+      const attemptId = sub[1]!;
+      if (!UUID_RE.test(attemptId)) {
+        return reject(400, "INVALID_PAYMENT_ATTEMPT_ID", "Invalid payment attempt identifier.");
+      }
+      expectedMethod = "POST";
+      category = "paymentCallbackRedirect";
+      backendPath = `/api/v1/payments/callback/${attemptId.toLowerCase()}`;
+      maxBodyBytes = 16_384;
+    } else {
+      return reject(403, "PROXY_ROUTE_FORBIDDEN", "Requested payment route is not permitted.");
     }
   } else if (namespace === "account") {
     if (sub.length === 1 && sub[0] === "profile") {

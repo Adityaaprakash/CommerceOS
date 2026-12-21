@@ -193,6 +193,23 @@ function renderGuestCheckout(options: {
     createAccountAddress: vi.fn(async () => ({ id: "addr_new" })),
     placeOrder: wrappedPlaceOrder,
     getOrderStatus: options.getOrderStatusFn ?? vi.fn(async () => makeOrderResponse()),
+    initiatePaymentAttempt: vi.fn(async () => ({
+      attemptId: "44444444-4444-4444-8444-444444444444",
+      orderId: "11111111-1111-4111-8111-111111111111",
+      providerOrderId: "order_rzp_123",
+      publicKeyId: "rzp_test_123",
+      expectedAmountPaise: 210900,
+      currency: "INR",
+      state: "PENDING" as const,
+    })),
+    verifyPayment: vi.fn(async () => ({
+      attemptId: "44444444-4444-4444-8444-444444444444",
+      orderId: "11111111-1111-4111-8111-111111111111",
+      state: "CAPTURED" as const,
+      signatureVerified: true,
+      paymentCaptured: true,
+      orderConfirmedByVerification: true,
+    })),
   };
 
   render(

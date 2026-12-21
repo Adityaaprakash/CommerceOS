@@ -42,9 +42,68 @@ const ALLOWED_PLACE_ORDER_BODY_KEYS = new Set([
   "contactPhone",
   "paymentMethod",
 ]);
+const ALLOWED_INITIATE_PAYMENT_BODY_KEYS = new Set(["checkoutChannel"]);
+const ALLOWED_VERIFY_PAYMENT_BODY_KEYS = new Set([
+  "attemptId",
+  "razorpayOrderId",
+  "razorpayPaymentId",
+  "razorpaySignature",
+]);
+const ALLOWED_CALLBACK_STATUS_VALUES = new Set(["captured", "authorized", "failed"]);
+const HEX64_SIGNATURE_RE = /^[0-9a-f]{64}$/i;
 const STRICT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SAFE_ORDER_STATUS_LOCATION_RE =
   /^\/api\/v1\/checkout\/orders\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/status$/i;
+
+function sanitizePaymentCallbackRedirectLocation(
+  rawLocation: string | null,
+  expectedOrigin: string,
+): string | null {
+  if (!rawLocation || rawLocation.trim().length === 0) {
+    return null;
+  }
+  const trimmed = rawLocation.trim();
+  if (/[\r\n]/.test(trimmed) || trimmed.startsWith("//")) {
+    return null;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.origin !== expectedOrigin || parsed.username || parsed.password || parsed.hash) {
+    return null;
+  }
+  if (parsed.pathname !== "/checkout/confirmation") {
+    return null;
+  }
+
+  const cleanParams = new URLSearchParams();
+  const orderId = parsed.searchParams.get("orderId")?.trim().toLowerCase() ?? "";
+  const attemptId = parsed.searchParams.get("attemptId")?.trim().toLowerCase() ?? "";
+  const paymentStatus = parsed.searchParams.get("paymentStatus")?.trim().toLowerCase() ?? "";
+
+  if (
+    !STRICT_UUID_RE.test(orderId) ||
+    !STRICT_UUID_RE.test(attemptId) ||
+    !ALLOWED_CALLBACK_STATUS_VALUES.has(paymentStatus)
+  ) {
+    return null;
+  }
+
+  for (const [key] of parsed.searchParams.entries()) {
+    if (key !== "orderId" && key !== "attemptId" && key !== "paymentStatus") {
+      return null;
+    }
+  }
+
+  cleanParams.set("orderId", orderId);
+  cleanParams.set("attemptId", attemptId);
+  cleanParams.set("paymentStatus", paymentStatus);
+
+  return `${expectedOrigin}/checkout/confirmation?${cleanParams.toString()}`;
+}
 
 function baseNoStoreHeaders(): Headers {
   const headers = new Headers();
@@ -310,6 +369,163 @@ export async function handleStorefrontBffRequest(
       return jsonErrorResponse(422, "VALIDATION_FAILED", "Unsupported payment method.");
     }
     bodyText = bodyRead.body;
+  } else if (routeCheck.category === "paymentInitiationMutation") {
+    const originCheck = validateStorefrontMutationOrigin(request.headers, expectedOrigin);
+    if (!originCheck.ok) {
+      return jsonErrorResponse(403, originCheck.code, originCheck.detail);
+    }
+    csrfHeaderToken = extractCsrfHeaderToken(request.headers);
+    if (!csrfHeaderToken) {
+      return jsonErrorResponse(403, "CSRF_INVALID", "Missing or invalid CSRF token.");
+    }
+    const idempotencyCheck = extractValidatedIdempotencyKeyHeader(request.headers);
+    if (!idempotencyCheck.present) {
+      return jsonErrorResponse(422, "VALIDATION_FAILED", "Idempotency-Key header is required.");
+    }
+    if (!idempotencyCheck.valid || !idempotencyCheck.value) {
+      return jsonErrorResponse(
+        422,
+        "VALIDATION_FAILED",
+        "Idempotency-Key must be 1..128 printable ASCII characters without spaces.",
+      );
+    }
+    validatedIdempotencyKey = idempotencyCheck.value;
+    const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+    const bodyRead = await readBoundedTextBody(request, routeCheck.maxBodyBytes);
+    if (!bodyRead.ok) {
+      return bodyRead.response;
+    }
+    if (bodyRead.body.trim().length > 0) {
+      if (!contentType.includes("application/json")) {
+        return jsonErrorResponse(415, "UNSUPPORTED_MEDIA_TYPE", "JSON content type is required.");
+      }
+      let parsedInitBody: unknown;
+      try {
+        parsedInitBody = JSON.parse(bodyRead.body) as unknown;
+      } catch {
+        return jsonErrorResponse(
+          400,
+          "INVALID_REQUEST_BODY",
+          "Payment initiation body must be valid JSON.",
+        );
+      }
+      if (
+        typeof parsedInitBody !== "object" ||
+        parsedInitBody === null ||
+        Array.isArray(parsedInitBody)
+      ) {
+        return jsonErrorResponse(
+          400,
+          "INVALID_REQUEST_BODY",
+          "Payment initiation body must be a JSON object.",
+        );
+      }
+      for (const key of Object.keys(parsedInitBody as Record<string, unknown>)) {
+        if (!ALLOWED_INITIATE_PAYMENT_BODY_KEYS.has(key)) {
+          return jsonErrorResponse(
+            400,
+            "UNEXPECTED_REQUEST_FIELD",
+            `Unexpected field in payment initiation request: ${key}`,
+          );
+        }
+      }
+      bodyText = bodyRead.body;
+    }
+  } else if (routeCheck.category === "paymentVerificationMutation") {
+    const originCheck = validateStorefrontMutationOrigin(request.headers, expectedOrigin);
+    if (!originCheck.ok) {
+      return jsonErrorResponse(403, originCheck.code, originCheck.detail);
+    }
+    csrfHeaderToken = extractCsrfHeaderToken(request.headers);
+    if (!csrfHeaderToken) {
+      return jsonErrorResponse(403, "CSRF_INVALID", "Missing or invalid CSRF token.");
+    }
+    const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+    if (!contentType.includes("application/json")) {
+      return jsonErrorResponse(415, "UNSUPPORTED_MEDIA_TYPE", "JSON content type is required.");
+    }
+    const bodyRead = await readBoundedTextBody(request, routeCheck.maxBodyBytes);
+    if (!bodyRead.ok) {
+      return bodyRead.response;
+    }
+    if (bodyRead.body.trim().length === 0) {
+      return jsonErrorResponse(
+        400,
+        "INVALID_REQUEST_BODY",
+        "Payment verification payload is required.",
+      );
+    }
+    let parsedVerifyBody: unknown;
+    try {
+      parsedVerifyBody = JSON.parse(bodyRead.body) as unknown;
+    } catch {
+      return jsonErrorResponse(
+        400,
+        "INVALID_REQUEST_BODY",
+        "Payment verification payload must be valid JSON.",
+      );
+    }
+    if (
+      typeof parsedVerifyBody !== "object" ||
+      parsedVerifyBody === null ||
+      Array.isArray(parsedVerifyBody)
+    ) {
+      return jsonErrorResponse(
+        400,
+        "INVALID_REQUEST_BODY",
+        "Payment verification payload must be a JSON object.",
+      );
+    }
+    const rec = parsedVerifyBody as Record<string, unknown>;
+    for (const key of Object.keys(rec)) {
+      if (!ALLOWED_VERIFY_PAYMENT_BODY_KEYS.has(key)) {
+        return jsonErrorResponse(
+          400,
+          "UNEXPECTED_REQUEST_FIELD",
+          `Unexpected field in payment verification request: ${key}`,
+        );
+      }
+    }
+    if (
+      typeof rec.attemptId !== "string" ||
+      !STRICT_UUID_RE.test(rec.attemptId) ||
+      typeof rec.razorpayOrderId !== "string" ||
+      rec.razorpayOrderId.trim().length === 0 ||
+      rec.razorpayOrderId.trim().length > 128 ||
+      typeof rec.razorpayPaymentId !== "string" ||
+      rec.razorpayPaymentId.trim().length === 0 ||
+      rec.razorpayPaymentId.trim().length > 128 ||
+      typeof rec.razorpaySignature !== "string" ||
+      !HEX64_SIGNATURE_RE.test(rec.razorpaySignature.trim())
+    ) {
+      return jsonErrorResponse(
+        422,
+        "VALIDATION_FAILED",
+        "Valid attemptId, razorpayOrderId, razorpayPaymentId, and 64-char razorpaySignature are required.",
+      );
+    }
+    bodyText = bodyRead.body;
+  } else if (routeCheck.category === "paymentCallbackRedirect") {
+    const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+    if (!contentType.includes("application/x-www-form-urlencoded")) {
+      return jsonErrorResponse(
+        415,
+        "UNSUPPORTED_MEDIA_TYPE",
+        "Payment callback must use application/x-www-form-urlencoded.",
+      );
+    }
+    const bodyRead = await readBoundedTextBody(request, routeCheck.maxBodyBytes);
+    if (!bodyRead.ok) {
+      return bodyRead.response;
+    }
+    if (bodyRead.body.trim().length === 0) {
+      return jsonErrorResponse(
+        400,
+        "INVALID_REQUEST_BODY",
+        "Payment callback form body is required.",
+      );
+    }
+    bodyText = bodyRead.body;
   } else if (
     routeCheck.category === "checkoutQuoteMutation" ||
     routeCheck.category === "shopperAccountMutation"
@@ -388,6 +604,9 @@ export async function handleStorefrontBffRequest(
     routeCheck.category === "checkoutQuoteMutation" ||
     routeCheck.category === "checkoutOrderMutation" ||
     routeCheck.category === "checkoutOrderRead" ||
+    routeCheck.category === "paymentInitiationMutation" ||
+    routeCheck.category === "paymentVerificationMutation" ||
+    routeCheck.category === "paymentCallbackRedirect" ||
     routeCheck.category === "shopperAccountRead" ||
     routeCheck.category === "shopperAccountMutation";
   const isCredentialedRoute = isAuthRoute || isCartRoute || isCheckoutOrAccountRoute;
@@ -397,6 +616,12 @@ export async function handleStorefrontBffRequest(
   if (routeCheck.category === "storefrontPreview") {
     outboundHeaders.set("Origin", expectedOrigin);
     outboundHeaders.set("Content-Type", "application/json");
+  } else if (routeCheck.category === "paymentCallbackRedirect") {
+    const approvedCookieHeader = buildApprovedShopperCookieHeader(rawIncomingCookie);
+    if (approvedCookieHeader) {
+      outboundHeaders.set("Cookie", approvedCookieHeader);
+    }
+    outboundHeaders.set("Content-Type", "application/x-www-form-urlencoded");
   } else if (isCredentialedRoute) {
     const approvedCookieHeader = buildApprovedShopperCookieHeader(rawIncomingCookie);
     if (approvedCookieHeader) {
@@ -407,6 +632,8 @@ export async function handleStorefrontBffRequest(
       routeCheck.category === "cartMutation" ||
       routeCheck.category === "checkoutQuoteMutation" ||
       routeCheck.category === "checkoutOrderMutation" ||
+      routeCheck.category === "paymentInitiationMutation" ||
+      routeCheck.category === "paymentVerificationMutation" ||
       routeCheck.category === "shopperAccountMutation"
     ) {
       outboundHeaders.set("Origin", expectedOrigin);
@@ -443,6 +670,26 @@ export async function handleStorefrontBffRequest(
       ? extractSanitizedSetCookies(upstream.headers, { forceSecure: scheme === "https" })
       : [];
     const safeEtag = isCartRoute ? sanitizeUpstreamEtag(upstream.headers.get("etag")) : null;
+
+    if (routeCheck.category === "paymentCallbackRedirect" && upstream.status === 303) {
+      const safeRedirectUrl = sanitizePaymentCallbackRedirectLocation(
+        upstream.headers.get("location"),
+        expectedOrigin,
+      );
+      if (!safeRedirectUrl) {
+        return jsonErrorResponse(
+          502,
+          "UNSAFE_UPSTREAM_REDIRECT",
+          "Payment callback redirect destination failed origin verification.",
+        );
+      }
+      const resHeaders = baseNoStoreHeaders();
+      resHeaders.set("Location", safeRedirectUrl);
+      for (const cookie of sanitizedSetCookies) {
+        resHeaders.append("Set-Cookie", cookie);
+      }
+      return new Response(null, { status: 303, headers: resHeaders });
+    }
 
     if (upstream.status >= 300 && upstream.status < 400) {
       return jsonErrorResponse(

@@ -46,6 +46,7 @@ export type {
   CustomerProfileResponse,
   EmailActionRequest,
   GenericAcceptedResponse,
+  InitiatePaymentRequest,
   LoginRequest,
   MeasurementColumnDto,
   MeasurementRowDto,
@@ -58,6 +59,8 @@ export type {
   OrderSummaryAddonView,
   OrderSummaryLineView,
   PasswordResetRequest,
+  PaymentAttemptResponse,
+  PaymentVerificationResponse,
   PlaceOrderData,
   PlaceOrderRequest,
   ProductPageResponse,
@@ -84,6 +87,7 @@ export type {
   UpdateSizeGuideRequest,
   UpdateStaffRoleRequest,
   VerifyEmailRequest,
+  VerifyPaymentRequest,
   WorkspaceListResponse,
 } from "./generated";
 

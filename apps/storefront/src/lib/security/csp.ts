@@ -2,6 +2,7 @@ export interface StorefrontCspOptions {
   readonly nonce: string;
   readonly isDev: boolean;
   readonly isHttps: boolean;
+  readonly allowRazorpayCheckout?: boolean;
 }
 
 export interface StorefrontSecurityHeaderOptions extends StorefrontCspOptions {
@@ -29,23 +30,42 @@ export function buildStorefrontCsp(options: StorefrontCspOptions): string {
   }
 
   const scriptSources = ["'self'", `'nonce-${options.nonce}'`, "'strict-dynamic'"];
+  if (options.allowRazorpayCheckout) {
+    scriptSources.push("https://checkout.razorpay.com");
+  }
   if (options.isDev) {
     scriptSources.push("'unsafe-eval'");
   }
 
   const styleSources = ["'self'", `'nonce-${options.nonce}'`];
+  const imgSources = ["'self'", "blob:", "data:"];
+  const connectSources = ["'self'"];
+  const formActions = ["'self'"];
+  const frameSources: string[] = [];
+
+  if (options.allowRazorpayCheckout) {
+    imgSources.push("https://cdn.razorpay.com", "https://checkout.razorpay.com");
+    connectSources.push(
+      "https://api.razorpay.com",
+      "https://lumberjack.razorpay.com",
+      "https://checkout.razorpay.com",
+    );
+    frameSources.push("'self'", "https://api.razorpay.com", "https://checkout.razorpay.com");
+    formActions.push("https://api.razorpay.com");
+  }
 
   const directives = [
     "default-src 'self'",
     `script-src ${scriptSources.join(" ")}`,
     `style-src ${styleSources.join(" ")}`,
-    "img-src 'self' blob: data:",
+    `img-src ${imgSources.join(" ")}`,
     "media-src 'self'",
     "font-src 'self'",
-    "connect-src 'self'",
+    `connect-src ${connectSources.join(" ")}`,
+    ...(frameSources.length > 0 ? [`frame-src ${frameSources.join(" ")}`] : []),
     "object-src 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    `form-action ${formActions.join(" ")}`,
     "frame-ancestors 'none'",
   ];
 
