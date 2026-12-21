@@ -10,6 +10,7 @@ import {
 } from "../../lib/navigation/storefront-navigation";
 import { buildSafeThemeCssSheet } from "../../lib/security/theme-stylesheet";
 import { ShopperSessionProvider } from "../auth/ShopperSessionProvider";
+import { CartDrawer } from "../cart/CartDrawer";
 import { CartProvider } from "../cart/CartProvider";
 import { StorefrontFooter } from "./StorefrontFooter";
 import { StorefrontHeader } from "./StorefrontHeader";
@@ -71,6 +72,7 @@ export function StorefrontLayout({
           </main>
 
           <StorefrontFooter data={footerData} />
+          <CartDrawer />
         </div>
       </CartProvider>
     </ShopperSessionProvider>

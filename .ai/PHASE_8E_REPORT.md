@@ -1,14 +1,14 @@
 # Phase 8E Report — Cart, Checkout Preparation & Quotations (`8E.1`–`8E.3`)
 
-- **Current Status:** Checkpoint **8E.1** Implemented & Locally Verified (ready to commit/push for CI gate); Checkpoints **8E.2–8E.3** pending sequential execution; **8E.4–8E.6** explicitly deferred.
+- **Current Status:** Checkpoints **8E.1 (`15fa179`, CI `50732319644` `5/5` Passed)** and **8E.2** Complete & Locally Verified (ready to commit/push for CI gate); Checkpoint **8E.3** pending sequential execution; **8E.4–8E.6** explicitly deferred.
 - **Starting Baseline:** Phase 8D closure commit `ef91002` (`ef91002efe2f96748433fd38cf2dc5ed36618ade`), remote CI run `50638616079` (`5/5` passed).
 
 ## 1. Checkpoint Progress Matrix (`8E.1`–`8E.3`)
 
 | Checkpoint | Implementation | Tests & Verification | Git Commit | Remote CI Run | Status |
 |---|---|---|---|---|---|
-| 8E.1 | Complete | Passed (`DevDemoSeedersIntegrationTest` `2/2`, `OpenApiContractSyncTest` `1/1`, Spotless & Checkstyle `0` violations, `pnpm openapi:check`, `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` `6/6`, `pnpm lint` [`0` errors/`0` warnings], `pnpm test` [`38` files / `167/167` passed: `145/145` `@commerceos/storefront` across `33` files], `pnpm build` `6/6`, `pnpm audit --audit-level=high` [`0` high/critical], live Spring Boot + PostgreSQL + Redis + MinIO + Chromium `LIVE_8E1_ACCEPTANCE_OK`, `2` inspected `docs/evidence/phase-8e/8e1-*.png` captures, `V061` / `61` migrations / `80` `FORCE RLS` / `0` orders, payments, or stock reservations) | Pending | Pending | Ready to Commit |
-| 8E.2 | Pending | — | — | — | Pending |
+| 8E.1 | Complete | Passed (`DevDemoSeedersIntegrationTest` `2/2`, `OpenApiContractSyncTest` `1/1`, Spotless & Checkstyle `0` violations, `pnpm openapi:check`, `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` `6/6`, `pnpm lint` [`0` errors/`0` warnings], `pnpm test` [`38` files / `167/167` passed: `145/145` `@commerceos/storefront` across `33` files], `pnpm build` `6/6`, `pnpm audit --audit-level=high` [`0` high/critical], live Spring Boot + PostgreSQL + Redis + MinIO + Chromium `LIVE_8E1_ACCEPTANCE_OK`, `2` inspected `docs/evidence/phase-8e/8e1-*.png` captures, `V061` / `61` migrations / `80` `FORCE RLS` / `0` orders, payments, or stock reservations) | `15fa179` | `50732319644` (`5/5` Passed) | Closed |
+| 8E.2 | Complete | Passed (`pnpm format:check`, `pnpm typecheck` `6/6`, `pnpm lint` [`0` errors/`0` warnings], `pnpm test` [`39` files / `170/170` passed: `148/148` `@commerceos/storefront` across `34` files incl. `cart-drawer-and-page.test.tsx` `3/3`], `pnpm build` `6/6`, live Spring Boot + PostgreSQL + Redis + MinIO + Chromium `LIVE_8E2_ACCEPTANCE_OK` across `[320, 360, 390, 768, 1024, 1440]` & `9` inspected `docs/evidence/phase-8e/8e2-*.png` captures, `V061` / `0` orders, payments, or stock reservations) | Pending | Pending | Ready to Commit |
 | 8E.3 | Pending | — | — | — | Pending |
 
 ## 2. Backend Cart Contract Audit (`CartController` / `CartDtos` / `IdentityAuthFilter`)
@@ -42,3 +42,14 @@
   - `8e1-kitroom-pdp-added-to-bag.png`: Verified customized Kitroom `Aero Training Knit Top` (`RASHFORD`, `Woven Sleeve Patch`, qty `2`, server-verified `₹4,496.00`) added to bag, header badge `2`, zero CSP/page errors.
   - `8e1-loomcraft-pdp-added-to-bag.png`: Verified Loomcraft `18oz Natural Loom Tote` (`HANDLOOM`, server-verified `₹1,749.00`) added independently on `loomcraft.commerceos.local`, header badge `1`, zero cross-tenant bleed.
 - **Database Preservation:** Persistent Compose PostgreSQL verified at **Flyway `V061` (`61` migrations)**, **`80` `FORCE RLS` tables**, `orders: 0`, `payment_transactions: 0`, `stock_reservations: 0` (synthetic test carts recorded cleanly).
+
+## 4. Checkpoint 8E.2 — Shopping Cart Drawer, `/cart` Page & Item Management
+
+- **Cart Media Enrichment (`cart-media.ts`, `cart-media-server.ts`):**
+  - Resolves verified MinIO product/variant thumbnails via the existing `/api/v1/storefront/products/{slug}` endpoint (`adaptStorefrontMedia`) during SSR (`/cart`) and lazily inside `CartDrawer` without inventing unbacked endpoints, falling back gracefully to `MediaFrame`'s unavailable placeholder when `productSlug` is empty or unavailable.
+- **Cart Drawer & Full `/cart` Experience (`components/cart/*`, `app/cart/page.tsx`):**
+  - `CartDrawer`: Mounted globally inside `StorefrontLayout` (`CartProvider`), reusing `@commerceos/ui` `Drawer` (`side="right"`, focus containment, Escape focus restoration, body scroll locking), automatically opening after successful PDP `Add to bag` and linking to `/cart`.
+  - `/cart` (`app/cart/page.tsx` + `CartPageView`): `force-dynamic`, `no-store`, `noindex, nofollow` SSR route rendering `Breadcrumb`, `CartIssueBanner`, `CartItemCard` lines keyed strictly by `itemId`, `CartItemConfiguration` (plain-text React rendering with safe wrapping, formatting `OPTION_COMPONENT` `SELECTED` as `Included`), `CartQuantityControl` (`>= 44px` touch targets, `Enter`/`blur` commit, snapping rejected input back to authoritative `quantity`), `CartRemoveAction`, `EmptyCartState`, accessible `Dialog` confirmation for `Clear bag`, and `CartPriceSummary` displaying only backend-authoritative preview amounts without fabricating shipping charges or thresholds.
+- **Visual Verification & Defect Remediation (`9` Captures in `docs/evidence/phase-8e/`):**
+  - `8e2-kitroom-cart-drawer-desktop.png`, `8e2-cart-drawer-mobile-360.png`, `8e2-cart-page-desktop-1440.png`, `8e2-cart-page-mobile-320.png`, `8e2-customized-cart-item.png`, `8e2-cart-quantity-update.png`, `8e2-cart-unavailable-item.png`, `8e2-empty-cart.png`, `8e2-loomcraft-cart.png`.
+  - Inspected all 9 captures across `[320, 360, 390, 768, 1024, 1440]` (`0px` overflow, `0` CSP/page errors); fixed stale rejected quantity display in `CartQuantityControl` (`editingText` reset on commit) and normalized `OPTION_COMPONENT` `SELECTED` -> `Included` label before re-capturing and re-inspecting.
