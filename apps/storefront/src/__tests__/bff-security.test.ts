@@ -194,7 +194,7 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
     );
     expect(postRes.status).toBe(405);
 
-    // Merchant, platform, internal, actuator, unapproved auth, and deferred checkout/cart paths rejected
+    // Merchant, platform, internal, actuator, unapproved auth, and deferred checkout/merge paths rejected
     for (const segments of [
       ["v1", "merchant", "orders"],
       ["v1", "platform", "tenants"],
@@ -203,7 +203,8 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
       ["v1", "auth", "register"],
       ["v1", "auth", "mfa", "enroll"],
       ["v1", "checkout", "quote"],
-      ["v1", "cart"],
+      ["v1", "cart", "merge"],
+      ["v1", "cart", "coupon"],
     ]) {
       const r = await handleStorefrontBffRequest(
         new Request(`http://kitroom.commerceos.local/api/${segments.join("/")}`, {
@@ -546,5 +547,184 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
     );
     expect(extraParam.status).toBe(403);
     expect(fetchSpy.mock.calls.length).toBe(callCountBefore);
+  });
+
+  it("enforces cart BFF allowlist, CSRF, Origin, If-Match, and cookie sanitization (8E.1)", async () => {
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      const h = new Headers(init?.headers);
+      expect(h.get("x-internal-tenant-host")).toBe("kitroom.commerceos.local:3000");
+      expect(h.get("x-internal-tenant-signature")).toBeTruthy();
+
+      if (url.pathname === "/api/v1/cart/items" && init?.method === "POST") {
+        expect(h.get("x-csrf-token")).toBe("preauth-csrf-token");
+        expect(h.get("origin")).toBe("http://kitroom.commerceos.local:3000");
+        const resHeaders = new Headers({
+          "content-type": "application/json",
+          etag: '"1"',
+        });
+        resHeaders.append(
+          "set-cookie",
+          "cos_guest_cart=opaque_guest_123; Domain=.commerceos.local; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000",
+        );
+        return new Response(
+          JSON.stringify({
+            cartId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            guestCart: true,
+            status: "ACTIVE",
+            version: 1,
+            items: [],
+            totalUnits: 1,
+          }),
+          { status: 200, headers: resHeaders },
+        );
+      }
+
+      if (
+        url.pathname === "/api/v1/cart/items/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" &&
+        init?.method === "PATCH"
+      ) {
+        expect(h.get("if-match")).toBe('"1"');
+        expect(h.get("cookie")).toContain("cos_guest_cart=opaque_guest_123");
+        expect(h.get("cookie")).not.toContain("cos_merchant");
+        return new Response(
+          JSON.stringify({
+            cartId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            guestCart: true,
+            status: "ACTIVE",
+            version: 2,
+            items: [],
+            totalUnits: 2,
+          }),
+          { status: 200, headers: { "content-type": "application/json", etag: '"2"' } },
+        );
+      }
+
+      return new Response("{}", { status: 500 });
+    });
+    const deps = { env: makeTestEnv(), fetchImpl: fetchSpy as unknown as typeof fetch };
+
+    // Missing CSRF rejected without touching upstream
+    const noCsrf = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local:3000/api/v1/cart/items", {
+        method: "POST",
+        headers: {
+          host: "kitroom.commerceos.local:3000",
+          origin: "http://kitroom.commerceos.local:3000",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ variantId: "11111111-1111-4111-8111-111111111111", quantity: 1 }),
+      }),
+      ["v1", "cart", "items"],
+      deps,
+    );
+    expect(noCsrf.status).toBe(403);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Cross-origin cart mutation rejected
+    const crossOrigin = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local:3000/api/v1/cart/items", {
+        method: "POST",
+        headers: {
+          host: "kitroom.commerceos.local:3000",
+          origin: "https://evil.example",
+          "x-csrf-token": "preauth-csrf-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ variantId: "11111111-1111-4111-8111-111111111111", quantity: 1 }),
+      }),
+      ["v1", "cart", "items"],
+      deps,
+    );
+    expect(crossOrigin.status).toBe(403);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Unsupported method on /api/v1/cart -> 405
+    const postRootCart = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local:3000/api/v1/cart", {
+        method: "POST",
+        headers: { host: "kitroom.commerceos.local:3000" },
+      }),
+      ["v1", "cart"],
+      deps,
+    );
+    expect(postRootCart.status).toBe(405);
+
+    // Invalid cart item UUID -> 400
+    const badUuid = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local:3000/api/v1/cart/items/not-a-uuid", {
+        method: "PATCH",
+        headers: { host: "kitroom.commerceos.local:3000" },
+      }),
+      ["v1", "cart", "items", "not-a-uuid"],
+      deps,
+    );
+    expect(badUuid.status).toBe(400);
+
+    // Valid POST /api/v1/cart/items strips upstream Domain= from guest cookie
+    const addRes = await handleStorefrontBffRequest(
+      new Request("http://kitroom.commerceos.local:3000/api/v1/cart/items", {
+        method: "POST",
+        headers: {
+          host: "kitroom.commerceos.local:3000",
+          origin: "http://kitroom.commerceos.local:3000",
+          "x-csrf-token": "preauth-csrf-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ variantId: "11111111-1111-4111-8111-111111111111", quantity: 1 }),
+      }),
+      ["v1", "cart", "items"],
+      deps,
+    );
+    expect(addRes.status).toBe(200);
+    expect(addRes.headers.get("etag")).toBe('"1"');
+    const setCookie = addRes.headers.get("set-cookie") ?? "";
+    expect(setCookie).toContain("cos_guest_cart=opaque_guest_123");
+    expect(setCookie).toContain("HttpOnly");
+    expect(setCookie).toContain("SameSite=Lax");
+    expect(setCookie.toLowerCase()).not.toContain("domain=");
+
+    // Missing If-Match on PATCH -> 412 without hitting upstream
+    const missingIfMatch = await handleStorefrontBffRequest(
+      new Request(
+        "http://kitroom.commerceos.local:3000/api/v1/cart/items/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        {
+          method: "PATCH",
+          headers: {
+            host: "kitroom.commerceos.local:3000",
+            origin: "http://kitroom.commerceos.local:3000",
+            "x-csrf-token": "preauth-csrf-token",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ quantity: 2 }),
+        },
+      ),
+      ["v1", "cart", "items", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"],
+      deps,
+    );
+    expect(missingIfMatch.status).toBe(412);
+
+    // Valid PATCH forwards approved guest cookie (discarding merchant cookies) and If-Match
+    const patchRes = await handleStorefrontBffRequest(
+      new Request(
+        "http://kitroom.commerceos.local:3000/api/v1/cart/items/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        {
+          method: "PATCH",
+          headers: {
+            host: "kitroom.commerceos.local:3000",
+            origin: "http://kitroom.commerceos.local:3000",
+            "x-csrf-token": "preauth-csrf-token",
+            "if-match": '"1"',
+            "content-type": "application/json",
+            cookie: "cos_guest_cart=opaque_guest_123; cos_merchant=secret_merchant_cookie",
+          },
+          body: JSON.stringify({ quantity: 2 }),
+        },
+      ),
+      ["v1", "cart", "items", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"],
+      deps,
+    );
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.headers.get("etag")).toBe('"2"');
   });
 });

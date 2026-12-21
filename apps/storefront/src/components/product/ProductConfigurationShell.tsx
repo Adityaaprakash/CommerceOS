@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  Alert,
   AvailabilityBadge,
   Badge,
   Button,
@@ -32,6 +33,7 @@ import {
   resolveVariantSelectionState,
   selectVariantOption,
 } from "../../lib/storefront/variant-selection";
+import { useCart } from "../cart/CartProvider";
 import { CustomizationSummary, type PreviewSyncStatus } from "./CustomizationSummary";
 import { ProductCustomization } from "./ProductCustomization";
 import { ProductDeliveryCheck } from "./ProductDeliveryCheck";
@@ -84,6 +86,8 @@ export function ProductConfigurationShell({
       }),
   );
 
+  const { addToCart, isMutating: isCartMutating, mutatingAction, openDrawer } = useCart();
+
   const [rawQuantity, setRawQuantity] = React.useState("1");
   const [lastValidQuantity, setLastValidQuantity] = React.useState(1);
 
@@ -94,9 +98,14 @@ export function ProductConfigurationShell({
   );
   const [previewError, setPreviewError] = React.useState<ServerPreviewErrorSnapshot | null>(null);
   const [pendingPreviewKey, setPendingPreviewKey] = React.useState<string | null>(null);
+  const [addFeedback, setAddFeedback] = React.useState<{
+    readonly kind: "success" | "error";
+    readonly message: string;
+  } | null>(null);
   const requestSeqRef = React.useRef(0);
   const abortControllerRef = React.useRef<AbortController | null>(null);
   const debounceTimerRef = React.useRef<number | null>(null);
+  const addInFlightRef = React.useRef(false);
 
   const sizeGuideModel = React.useMemo(
     () => adaptSizeGuide(product.sizeGuide),
@@ -487,6 +496,55 @@ export function ProductConfigurationShell({
     runServerPreview,
   ]);
 
+  const isAddingToCart = isCartMutating && mutatingAction?.type === "ADD";
+
+  const handleAddToCart = React.useCallback(async () => {
+    if (addInFlightRef.current || isCartMutating || !readiness.ready || !readiness.handoff) {
+      return;
+    }
+    addInFlightRef.current = true;
+    setAddFeedback(null);
+    try {
+      const outcome = await addToCart(readiness.handoff);
+      if (outcome.ok) {
+        setAddFeedback({
+          kind: "success",
+          message: `Added ${product.title} (${readiness.handoff.quantity}) to your shopping bag.`,
+        });
+        openDrawer();
+      } else {
+        const msg =
+          outcome.error?.message ?? "Unable to add this configuration to your shopping bag.";
+        setAddFeedback({ kind: "error", message: msg });
+        if (outcome.error?.violations && outcome.error.violations.length > 0 && resolvedVariant) {
+          const mapped = mapServerViolationsToFields(
+            outcome.error.violations,
+            localValidation.selections,
+            customizationFields,
+          );
+          setPreviewError({
+            key: currentConfigKey,
+            message: msg,
+            fieldErrors: mapped.fieldErrors,
+            globalErrors: mapped.globalErrors,
+          });
+        }
+      }
+    } finally {
+      addInFlightRef.current = false;
+    }
+  }, [
+    isCartMutating,
+    readiness,
+    addToCart,
+    product.title,
+    openDrawer,
+    resolvedVariant,
+    localValidation.selections,
+    customizationFields,
+    currentConfigKey,
+  ]);
+
   const effectiveBarPrice =
     previewStatus === "VERIFIED" && activeVerified
       ? quantity > 1
@@ -687,7 +745,12 @@ export function ProductConfigurationShell({
               <Button
                 type="button"
                 variant={readiness.ready ? "primary" : "outline"}
-                disabled
+                disabled={!readiness.ready || isCartMutating}
+                loading={isAddingToCart}
+                loadingText="Adding to bag…"
+                onClick={() => {
+                  void handleAddToCart();
+                }}
                 data-slot="pdp-purchase-cta"
                 className="min-h-[48px] w-full justify-center text-sm font-semibold"
               >
@@ -696,6 +759,15 @@ export function ProductConfigurationShell({
               <p className="text-xs text-ink-muted" aria-live="polite">
                 {readiness.detail}
               </p>
+              {addFeedback ? (
+                <Alert
+                  tone={addFeedback.kind === "success" ? "success" : "danger"}
+                  data-slot="pdp-cart-feedback"
+                  title={addFeedback.kind === "success" ? "Added to bag" : "Could not add to bag"}
+                >
+                  {addFeedback.message}
+                </Alert>
+              ) : null}
             </div>
 
             <ProductDeliveryCheck contextKey={`${product.slug}:${resolvedVariant?.id ?? "none"}`} />
@@ -711,6 +783,11 @@ export function ProductConfigurationShell({
         priceMinor={effectiveBarPrice}
         currency="INR"
         readiness={readiness}
+        onAddToCart={() => {
+          void handleAddToCart();
+        }}
+        adding={isAddingToCart}
+        disabled={isCartMutating}
       />
     </>
   );

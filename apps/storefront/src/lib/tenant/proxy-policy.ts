@@ -16,12 +16,16 @@ export type ProxyRouteCategory =
   | "storefrontServiceability"
   | "storefrontPreview"
   | "authRead"
-  | "authMutation";
+  | "authMutation"
+  | "cartRead"
+  | "cartMutation";
+
+export type ProxyHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export type ProxyRouteValidationResult =
   | {
       readonly ok: true;
-      readonly method: "GET" | "POST";
+      readonly method: ProxyHttpMethod;
       readonly category: ProxyRouteCategory;
       readonly backendPath: string;
       readonly backendQuery: string;
@@ -58,7 +62,6 @@ const FORBIDDEN_PREFIXES = [
   "v1/internal",
   "v1/account",
   "v1/checkout",
-  "v1/cart",
   "v1/payments",
   "v1/webhooks",
   "actuator",
@@ -158,21 +161,70 @@ export function validatePublicBffRoute(
     }
   }
 
-  if (pathSegments.length < 3 || pathSegments[0] !== "v1") {
+  if (pathSegments.length < 2 || pathSegments[0] !== "v1") {
     return reject(404, "PROXY_ROUTE_NOT_FOUND", "Unknown storefront API route.");
   }
 
   const namespace = pathSegments[1];
   const sub = pathSegments.slice(2);
 
-  let expectedMethod: "GET" | "POST";
+  let expectedMethod: ProxyHttpMethod;
   let category: ProxyRouteCategory;
   let backendPath: string;
   let allowedQueryKeys = EMPTY_QUERY_KEYS;
   let responseMode: "json" | "media" = "json";
   let maxBodyBytes = 0;
 
-  if (namespace === "auth") {
+  if (namespace === "cart") {
+    if (sub.length === 0) {
+      if (normalizedMethod === "GET") {
+        expectedMethod = "GET";
+        category = "cartRead";
+        backendPath = "/api/v1/cart";
+      } else if (normalizedMethod === "DELETE") {
+        expectedMethod = "DELETE";
+        category = "cartMutation";
+        backendPath = "/api/v1/cart";
+      } else {
+        return reject(
+          405,
+          "METHOD_NOT_ALLOWED",
+          `${normalizedMethod} is not permitted on this route.`,
+        );
+      }
+    } else if (sub.length === 1 && sub[0] === "items") {
+      expectedMethod = "POST";
+      category = "cartMutation";
+      backendPath = "/api/v1/cart/items";
+      maxBodyBytes = 16_384;
+    } else if (sub.length === 2 && sub[0] === "items") {
+      const itemId = sub[1]!;
+      if (!UUID_RE.test(itemId)) {
+        return reject(400, "INVALID_CART_ITEM_ID", "Invalid cart item identifier.");
+      }
+      if (normalizedMethod === "PATCH") {
+        expectedMethod = "PATCH";
+        category = "cartMutation";
+        backendPath = `/api/v1/cart/items/${itemId.toLowerCase()}`;
+        maxBodyBytes = 4_096;
+      } else if (normalizedMethod === "DELETE") {
+        expectedMethod = "DELETE";
+        category = "cartMutation";
+        backendPath = `/api/v1/cart/items/${itemId.toLowerCase()}`;
+      } else {
+        return reject(
+          405,
+          "METHOD_NOT_ALLOWED",
+          `${normalizedMethod} is not permitted on this route.`,
+        );
+      }
+    } else {
+      return reject(403, "PROXY_ROUTE_FORBIDDEN", "Requested cart route is not permitted.");
+    }
+  } else if (namespace === "auth") {
+    if (sub.length === 0) {
+      return reject(404, "PROXY_ROUTE_NOT_FOUND", "Unknown storefront API route.");
+    }
     if (sub.length === 1 && sub[0] === "csrf") {
       expectedMethod = "GET";
       category = "authRead";
@@ -195,6 +247,9 @@ export function validatePublicBffRoute(
       return reject(403, "PROXY_ROUTE_FORBIDDEN", "Requested auth route is not permitted.");
     }
   } else if (namespace === "storefront") {
+    if (sub.length === 0) {
+      return reject(404, "PROXY_ROUTE_NOT_FOUND", "Unknown storefront API route.");
+    }
     expectedMethod = "GET";
     category = "storefrontRead";
     if (sub.length === 1 && sub[0] === "config") {

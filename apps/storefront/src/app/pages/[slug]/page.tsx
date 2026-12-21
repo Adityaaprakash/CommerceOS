@@ -11,6 +11,7 @@ import {
 } from "../../../lib/navigation/storefront-navigation";
 import { resolvePageStyleDelivery } from "../../../lib/security/csp";
 import { resolveRequestScheme } from "../../../lib/security/csrf";
+import { resolveSsrCartState } from "../../../lib/cart/cart-server";
 import { fetchStorefrontContentPage } from "../../../lib/storefront/pages";
 import { normalizeContentSlug } from "../../../lib/storefront/presentation";
 import { resolveStorefrontBootstrap } from "../../../lib/tenant/bootstrap";
@@ -93,8 +94,15 @@ export default async function StorefrontContentPage({ params }: ContentPageProps
     env.trustForwardedHost,
   );
 
-  const [session, pageResult] = await Promise.all([
+  const [session, initialCart, pageResult] = await Promise.all([
     resolveSsrShopperSession({
+      headers: requestHeaders,
+      resolvedHost: bootstrap.host,
+      resolvedPort: bootstrap.port,
+      scheme,
+      env,
+    }),
+    resolveSsrCartState({
       headers: requestHeaders,
       resolvedHost: bootstrap.host,
       resolvedPort: bootstrap.port,
@@ -119,6 +127,7 @@ export default async function StorefrontContentPage({ params }: ContentPageProps
       config={bootstrap.config}
       resolvedHost={bootstrap.host}
       session={session}
+      initialCart={initialCart}
       cspNonce={cspNonce}
       themeStylesheetHref={themeStylesheetHref}
     >

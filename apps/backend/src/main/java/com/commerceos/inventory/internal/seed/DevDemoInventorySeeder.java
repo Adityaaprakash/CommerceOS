@@ -1,6 +1,7 @@
 package com.commerceos.inventory.internal.seed;
 
 import com.commerceos.catalog.application.CatalogReadFacade;
+import com.commerceos.catalog.application.PublicCatalogModels.PublicProductAddon;
 import com.commerceos.catalog.application.PublicCatalogModels.PublicVariantDetail;
 import com.commerceos.inventory.application.InventoryInitializationService;
 import com.commerceos.inventory.domain.StockLocation;
@@ -60,6 +61,7 @@ public class DevDemoInventorySeeder {
             Map.entry("KR-TWMS-M", 14),
             Map.entry("KR-EMCP-ONE", 20),
             Map.entry("KR-PTKD-40L", 6),
+            Map.entry("KR-PATCH-STD", 25),
             Map.entry("LC-NLT-18OZ", 10),
             Map.entry("LC-TSTR-180", 9),
             Map.entry("LC-TSTR-240", 0),
@@ -169,31 +171,41 @@ public class DevDemoInventorySeeder {
                 continue;
             }
             for (PublicVariantDetail variant : productOpt.get().variants()) {
-                boolean alreadyTracked = tenantTxExecutor.executeInTenantReadOnlyTransaction(
-                        tenantId,
-                        () -> itemRepository
-                                .findActiveByVariant(tenantId, variant.id())
-                                .isPresent());
-                if (alreadyTracked) {
-                    continue;
+                initializeVariantIfMissing(tenantId, variant.id(), variant.sku(), activeLocation.id());
+            }
+            for (PublicProductAddon addon : productOpt.get().addons()) {
+                if (addon.componentVariantId() != null) {
+                    initializeVariantIfMissing(
+                            tenantId,
+                            addon.componentVariantId(),
+                            addon.componentSku() != null ? addon.componentSku() : addon.code(),
+                            activeLocation.id());
                 }
-                int openingOnHand = SKU_OPENING_STOCK.getOrDefault(
-                        variant.sku(), OUT_OF_STOCK_SKUS.contains(variant.sku()) ? 0 : 10);
-                initializationService.initializeAtLocation(
-                        tenantId,
-                        variant.id(),
-                        activeLocation.id(),
-                        openingOnHand,
-                        2,
-                        ActorType.SYSTEM,
-                        "system:local-demo-seeder",
-                        "seed:init:" + variant.id(),
-                        "Local demo opening stock initialization");
             }
         }
         log.info(
                 "Verified local demo inventory balances for tenant [tenantId={}, locationCode={}]",
                 tenantId,
                 locationCode);
+    }
+
+    private void initializeVariantIfMissing(UUID tenantId, UUID variantId, String sku, UUID locationId) {
+        boolean alreadyTracked = tenantTxExecutor.executeInTenantReadOnlyTransaction(
+                tenantId,
+                () -> itemRepository.findActiveByVariant(tenantId, variantId).isPresent());
+        if (alreadyTracked) {
+            return;
+        }
+        int openingOnHand = SKU_OPENING_STOCK.getOrDefault(sku, OUT_OF_STOCK_SKUS.contains(sku) ? 0 : 10);
+        initializationService.initializeAtLocation(
+                tenantId,
+                variantId,
+                locationId,
+                openingOnHand,
+                2,
+                ActorType.SYSTEM,
+                "system:local-demo-seeder",
+                "seed:init:" + variantId,
+                "Local demo opening stock initialization");
     }
 }

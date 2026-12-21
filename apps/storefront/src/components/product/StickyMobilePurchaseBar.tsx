@@ -9,6 +9,9 @@ export interface StickyMobilePurchaseBarProps {
   readonly priceMinor: number;
   readonly currency: "INR";
   readonly readiness: PurchaseReadinessResult;
+  readonly onAddToCart?: () => void;
+  readonly adding?: boolean;
+  readonly disabled?: boolean;
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -28,6 +31,9 @@ export function StickyMobilePurchaseBar({
   priceMinor,
   currency,
   readiness,
+  onAddToCart,
+  adding = false,
+  disabled = false,
 }: StickyMobilePurchaseBarProps) {
   const [inputFocused, setInputFocused] = React.useState(false);
   const [keyboardShrunk, setKeyboardShrunk] = React.useState(false);
@@ -88,12 +94,15 @@ export function StickyMobilePurchaseBar({
           type="button"
           variant={readiness.ready ? "primary" : "outline"}
           size="sm"
-          disabled
+          disabled={!readiness.ready || !onAddToCart || disabled || adding}
+          loading={adding}
+          loadingText="Adding…"
+          onClick={onAddToCart}
           tabIndex={hiddenForKeyboard ? -1 : 0}
           data-slot="sticky-purchase-cta"
           className="min-h-[44px] max-w-[58%] shrink-0 px-3 text-xs"
         >
-          <span className="truncate">{readiness.label}</span>
+          <span className="truncate">{adding ? "Adding…" : readiness.label}</span>
         </Button>
       </div>
     </div>

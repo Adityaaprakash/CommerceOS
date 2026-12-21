@@ -160,9 +160,8 @@ export function evaluatePurchaseReadiness(input: {
   return {
     state: "READY_FOR_CART_INTEGRATION",
     ready: true,
-    label: "Cart checkout coming soon",
-    detail:
-      "Configuration verified and ready. Adding items to bag is deferred until the upcoming cart release.",
+    label: "Add to bag",
+    detail: "Configuration verified. Ready to add to your shopping bag.",
     handoff: {
       productId: input.productId,
       variantId: input.resolvedVariantId,

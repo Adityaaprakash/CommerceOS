@@ -7,10 +7,12 @@ export const SHOPPER_PREAUTH_CSRF_COOKIE_NAMES = [
   "__Host-cos_shopper_csrf",
   "cos_shopper_csrf",
 ] as const;
+export const GUEST_CART_COOKIE_NAMES = ["__Host-cos_guest_cart", "cos_guest_cart"] as const;
 
 export const APPROVED_SHOPPER_COOKIE_NAMES: ReadonlySet<string> = new Set([
   ...SHOPPER_SESSION_COOKIE_NAMES,
   ...SHOPPER_PREAUTH_CSRF_COOKIE_NAMES,
+  ...GUEST_CART_COOKIE_NAMES,
 ]);
 
 export interface ParsedCookieEntry {
@@ -69,6 +71,17 @@ export function hasShopperSessionCookie(rawCookieHeader: string | null | undefin
   return entries.some(
     (entry) => entry.name === "__Host-cos_shopper" || entry.name === "cos_shopper",
   );
+}
+
+export function hasGuestCartCookie(rawCookieHeader: string | null | undefined): boolean {
+  const entries = filterApprovedShopperCookies(rawCookieHeader);
+  return entries.some(
+    (entry) => entry.name === "__Host-cos_guest_cart" || entry.name === "cos_guest_cart",
+  );
+}
+
+export function hasAnyCartRelevantCookie(rawCookieHeader: string | null | undefined): boolean {
+  return hasShopperSessionCookie(rawCookieHeader) || hasGuestCartCookie(rawCookieHeader);
 }
 
 /**
@@ -196,4 +209,14 @@ export function buildClearShopperSessionSetCookies(secure: boolean): readonly st
     parts.push("SameSite=Lax");
     return parts.join("; ");
   });
+}
+
+export function buildClearGuestCartSetCookie(secure: boolean): string {
+  const name = secure ? "__Host-cos_guest_cart" : "cos_guest_cart";
+  const parts = [`${name}=`, "Path=/", "Max-Age=0", "HttpOnly"];
+  if (secure || name.startsWith("__Host-")) {
+    parts.push("Secure");
+  }
+  parts.push("SameSite=Lax");
+  return parts.join("; ");
 }

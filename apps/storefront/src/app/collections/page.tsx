@@ -8,6 +8,7 @@ import { loadServerStorefrontEnv } from "../../lib/config/env.server";
 import { resolveStorefrontBrandName } from "../../lib/navigation/storefront-navigation";
 import { resolvePageStyleDelivery } from "../../lib/security/csp";
 import { resolveRequestScheme } from "../../lib/security/csrf";
+import { resolveSsrCartState } from "../../lib/cart/cart-server";
 import { fetchPublishedCollections } from "../../lib/storefront/collections";
 import { resolveStorefrontBootstrap } from "../../lib/tenant/bootstrap";
 import { resolveSsrShopperSession } from "../../lib/tenant/session-resolver";
@@ -70,8 +71,15 @@ export default async function CollectionsIndexPage({ searchParams }: Collections
     env.trustForwardedHost,
   );
 
-  const [session, collectionsResult] = await Promise.all([
+  const [session, initialCart, collectionsResult] = await Promise.all([
     resolveSsrShopperSession({
+      headers: requestHeaders,
+      resolvedHost: bootstrap.host,
+      resolvedPort: bootstrap.port,
+      scheme,
+      env,
+    }),
+    resolveSsrCartState({
       headers: requestHeaders,
       resolvedHost: bootstrap.host,
       resolvedPort: bootstrap.port,
@@ -103,6 +111,7 @@ export default async function CollectionsIndexPage({ searchParams }: Collections
       config={bootstrap.config}
       resolvedHost={bootstrap.host}
       session={session}
+      initialCart={initialCart}
       cspNonce={cspNonce}
       themeStylesheetHref={themeStylesheetHref}
     >

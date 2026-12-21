@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { StorefrontConfigResponse } from "@commerceos/api-client";
 import { Button, Container, Heading, Inline, Section, Stack, Text } from "@commerceos/ui";
 import type { SsrShopperSession } from "../lib/auth/session-types";
+import type { CartBootstrapState } from "../lib/cart/cart-contract";
 import {
   buildStorefrontNavigation,
   resolveStorefrontBrandName,
@@ -12,6 +13,7 @@ export interface PublishedStorefrontShellProps {
   readonly config: StorefrontConfigResponse;
   readonly resolvedHost: string;
   readonly session?: SsrShopperSession;
+  readonly initialCart?: CartBootstrapState;
   readonly cspNonce?: string;
   readonly themeStylesheetHref?: string;
   readonly children?: React.ReactNode;
@@ -21,6 +23,7 @@ export function PublishedStorefrontShell({
   config,
   resolvedHost,
   session = { status: "ANONYMOUS" },
+  initialCart,
   cspNonce,
   themeStylesheetHref,
   children,
@@ -36,6 +39,7 @@ export function PublishedStorefrontShell({
     <StorefrontLayout
       config={config}
       session={session}
+      initialCart={initialCart}
       cspNonce={cspNonce}
       themeStylesheetHref={themeStylesheetHref}
     >

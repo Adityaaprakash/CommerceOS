@@ -8,6 +8,7 @@ import { loadServerStorefrontEnv } from "../../../lib/config/env.server";
 import { resolveStorefrontBrandName } from "../../../lib/navigation/storefront-navigation";
 import { resolvePageStyleDelivery } from "../../../lib/security/csp";
 import { resolveRequestScheme } from "../../../lib/security/csrf";
+import { resolveSsrCartState } from "../../../lib/cart/cart-server";
 import { buildCatalogFacetModel } from "../../../lib/storefront/catalog-filters";
 import { fetchCatalogProducts } from "../../../lib/storefront/catalog-products";
 import { DEFAULT_CATALOG_SORT } from "../../../lib/storefront/catalog-state";
@@ -126,6 +127,13 @@ export default async function CollectionDetailPage({
     scheme,
     env,
   });
+  const cartPromise = resolveSsrCartState({
+    headers: requestHeaders,
+    resolvedHost: bootstrap.host,
+    resolvedPort: bootstrap.port,
+    scheme,
+    env,
+  });
 
   const facets = buildCatalogFacetModel(bootstrap.config, [], {
     hideCollectionFilter: true,
@@ -133,8 +141,9 @@ export default async function CollectionDetailPage({
   const { cspNonce, themeStylesheetHref } = resolvePageStyleDelivery(requestHeaders);
 
   if (!hasDiscoveryFiltersOrSort) {
-    const [session, detailResult] = await Promise.all([
+    const [session, initialCart, detailResult] = await Promise.all([
       sessionPromise,
+      cartPromise,
       fetchPublishedCollectionDetail({ headers: requestHeaders, env }, safeSlug, {
         cursor: discoveryState.cursor,
         limit: 12,
@@ -153,6 +162,7 @@ export default async function CollectionDetailPage({
         config={bootstrap.config}
         resolvedHost={bootstrap.host}
         session={session}
+        initialCart={initialCart}
         cspNonce={cspNonce}
         themeStylesheetHref={themeStylesheetHref}
       >
@@ -171,8 +181,9 @@ export default async function CollectionDetailPage({
     );
   }
 
-  const [session, detailResult, productsResult] = await Promise.all([
+  const [session, initialCart, detailResult, productsResult] = await Promise.all([
     sessionPromise,
+    cartPromise,
     fetchPublishedCollectionDetail({ headers: requestHeaders, env }, safeSlug, {
       limit: 1,
     }),
@@ -195,6 +206,7 @@ export default async function CollectionDetailPage({
       config={bootstrap.config}
       resolvedHost={bootstrap.host}
       session={session}
+      initialCart={initialCart}
       cspNonce={cspNonce}
       themeStylesheetHref={themeStylesheetHref}
     >

@@ -8,6 +8,7 @@ import { loadServerStorefrontEnv } from "../../../lib/config/env.server";
 import { resolveStorefrontBrandName } from "../../../lib/navigation/storefront-navigation";
 import { resolvePageStyleDelivery } from "../../../lib/security/csp";
 import { resolveRequestScheme } from "../../../lib/security/csrf";
+import { resolveSsrCartState } from "../../../lib/cart/cart-server";
 import { normalizeContentSlug } from "../../../lib/storefront/presentation";
 import { fetchPublishedProductDetail } from "../../../lib/storefront/product-detail";
 import { resolveStorefrontBootstrap } from "../../../lib/tenant/bootstrap";
@@ -109,8 +110,15 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
     env.trustForwardedHost,
   );
 
-  const [session, productResult] = await Promise.all([
+  const [session, initialCart, productResult] = await Promise.all([
     resolveSsrShopperSession({
+      headers: requestHeaders,
+      resolvedHost: bootstrap.host,
+      resolvedPort: bootstrap.port,
+      scheme,
+      env,
+    }),
+    resolveSsrCartState({
       headers: requestHeaders,
       resolvedHost: bootstrap.host,
       resolvedPort: bootstrap.port,
@@ -135,6 +143,7 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
       config={bootstrap.config}
       resolvedHost={bootstrap.host}
       session={session}
+      initialCart={initialCart}
       cspNonce={cspNonce}
       themeStylesheetHref={themeStylesheetHref}
     >

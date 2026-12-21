@@ -7,6 +7,7 @@ import { MobileNavigation } from "./MobileNavigation";
 import { PrimaryNavigation } from "./PrimaryNavigation";
 import { StorefrontAccountAction } from "./StorefrontAccountAction";
 import { StorefrontBrand } from "./StorefrontBrand";
+import { StorefrontCartIndicator } from "./StorefrontCartIndicator";
 
 export interface StorefrontHeaderProps {
   readonly brandName: string;
@@ -52,6 +53,7 @@ export function StorefrontHeader({
             <StorefrontSearch brandName={brandName} />
           </Suspense>
           <StorefrontAccountAction />
+          <StorefrontCartIndicator />
         </div>
       </Container>
     </header>

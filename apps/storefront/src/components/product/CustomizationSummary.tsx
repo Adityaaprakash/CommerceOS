@@ -120,8 +120,7 @@ export function CustomizationSummary({
         </p>
       ) : (
         <p className="text-[11px] text-ink-subtle">
-          Final prices, taxes, and stock are revalidated server-side when adding to cart in a later
-          release.
+          Final prices, taxes, and stock are revalidated server-side when added to your bag.
         </p>
       )}
     </div>

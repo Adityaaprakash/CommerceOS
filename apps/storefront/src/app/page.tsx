@@ -7,6 +7,7 @@ import { StorefrontServiceErrorView } from "../components/StorefrontServiceError
 import { loadServerStorefrontEnv } from "../lib/config/env.server";
 import { resolvePageStyleDelivery } from "../lib/security/csp";
 import { resolveRequestScheme } from "../lib/security/csrf";
+import { resolveSsrCartState } from "../lib/cart/cart-server";
 import { fetchStorefrontHomepage } from "../lib/storefront/content";
 import { resolveStorefrontBootstrap } from "../lib/tenant/bootstrap";
 import { resolveSsrShopperSession } from "../lib/tenant/session-resolver";
@@ -67,8 +68,15 @@ export default async function StorefrontHomePage() {
     env.trustForwardedHost,
   );
 
-  const [session, homepage] = await Promise.all([
+  const [session, initialCart, homepage] = await Promise.all([
     resolveSsrShopperSession({
+      headers: requestHeaders,
+      resolvedHost: bootstrap.host,
+      resolvedPort: bootstrap.port,
+      scheme,
+      env,
+    }),
+    resolveSsrCartState({
       headers: requestHeaders,
       resolvedHost: bootstrap.host,
       resolvedPort: bootstrap.port,
@@ -99,6 +107,7 @@ export default async function StorefrontHomePage() {
       config={bootstrap.config}
       resolvedHost={bootstrap.host}
       session={session}
+      initialCart={initialCart}
       cspNonce={cspNonce}
       themeStylesheetHref={themeStylesheetHref}
     >

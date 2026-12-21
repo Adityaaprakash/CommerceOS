@@ -67,3 +67,39 @@ export function stripSpoofedInternalHeaders(incoming: Headers): Headers {
 export function isSpoofableInternalHeaderName(headerName: string): boolean {
   return SPOOFABLE_OR_HOP_HEADERS.has(headerName.trim().toLowerCase());
 }
+
+const NUMERIC_IF_MATCH_RE = /^"?[1-9][0-9]{0,17}"?$/;
+
+export function extractValidatedIfMatchHeader(headers: Headers): {
+  readonly present: boolean;
+  readonly valid: boolean;
+  readonly value: string | null;
+} {
+  let found: string | null = null;
+  for (const [name, value] of headers.entries()) {
+    if (name.toLowerCase() === "if-match") {
+      if (found !== null) {
+        return { present: true, valid: false, value: null };
+      }
+      found = value;
+    }
+  }
+  if (found === null) {
+    return { present: false, valid: false, value: null };
+  }
+  const trimmed = found.replace(/[\r\n]/g, "").trim();
+  if (!NUMERIC_IF_MATCH_RE.test(trimmed)) {
+    return { present: true, valid: false, value: null };
+  }
+  return { present: true, valid: true, value: trimmed };
+}
+
+const SAFE_ETAG_RE = /^(?:W\/)?"[^"\r\n]{1,64}"$/;
+
+export function sanitizeUpstreamEtag(rawEtag: string | null | undefined): string | null {
+  if (!rawEtag) {
+    return null;
+  }
+  const trimmed = rawEtag.replace(/[\r\n]/g, "").trim();
+  return SAFE_ETAG_RE.test(trimmed) ? trimmed : null;
+}

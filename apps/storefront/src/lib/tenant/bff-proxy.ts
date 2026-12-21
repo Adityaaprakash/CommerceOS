@@ -17,7 +17,11 @@ import {
   resolveRequestScheme,
   validateStorefrontMutationOrigin,
 } from "../security/csrf";
-import { stripSpoofedInternalHeaders } from "../security/headers";
+import {
+  extractValidatedIfMatchHeader,
+  sanitizeUpstreamEtag,
+  stripSpoofedInternalHeaders,
+} from "../security/headers";
 import { signInternalTenantHost } from "../security/hmac";
 import { resolveIncomingStorefrontHost } from "./host-resolution";
 import { validatePublicBffRoute } from "./proxy-policy";
@@ -160,6 +164,7 @@ export async function handleStorefrontBffRequest(
     : hostResolution.host;
 
   let csrfHeaderToken: string | null = null;
+  let validatedIfMatch: string | null = null;
   let bodyText: string | undefined;
 
   if (routeCheck.category === "storefrontPreview") {
@@ -183,6 +188,50 @@ export async function handleStorefrontBffRequest(
       );
     }
     bodyText = bodyRead.body;
+  } else if (routeCheck.category === "cartMutation") {
+    const originCheck = validateStorefrontMutationOrigin(request.headers, expectedOrigin);
+    if (!originCheck.ok) {
+      return jsonErrorResponse(403, originCheck.code, originCheck.detail);
+    }
+    csrfHeaderToken = extractCsrfHeaderToken(request.headers);
+    if (!csrfHeaderToken) {
+      return jsonErrorResponse(403, "CSRF_INVALID", "Missing or invalid CSRF token.");
+    }
+    const ifMatchCheck = extractValidatedIfMatchHeader(request.headers);
+    if (routeCheck.method === "PATCH") {
+      if (!ifMatchCheck.present || !ifMatchCheck.valid) {
+        return jsonErrorResponse(
+          412,
+          "PRECONDITION_FAILED",
+          "Valid numeric If-Match ETag header is required.",
+        );
+      }
+      validatedIfMatch = ifMatchCheck.value;
+    } else if (routeCheck.method === "DELETE" && ifMatchCheck.present) {
+      if (!ifMatchCheck.valid) {
+        return jsonErrorResponse(
+          412,
+          "PRECONDITION_FAILED",
+          "If-Match header must contain a valid numeric ETag version.",
+        );
+      }
+      validatedIfMatch = ifMatchCheck.value;
+    }
+
+    if (routeCheck.maxBodyBytes > 0) {
+      const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+      if (!contentType.includes("application/json")) {
+        return jsonErrorResponse(415, "UNSUPPORTED_MEDIA_TYPE", "JSON content type is required.");
+      }
+      const bodyRead = await readBoundedTextBody(request, routeCheck.maxBodyBytes);
+      if (!bodyRead.ok) {
+        return bodyRead.response;
+      }
+      if (bodyRead.body.trim().length === 0) {
+        return jsonErrorResponse(400, "INVALID_REQUEST_BODY", "Request payload is required.");
+      }
+      bodyText = bodyRead.body;
+    }
   } else if (routeCheck.category === "authMutation") {
     const originCheck = validateStorefrontMutationOrigin(request.headers, expectedOrigin);
     if (!originCheck.ok) {
@@ -232,21 +281,26 @@ export async function handleStorefrontBffRequest(
   outboundHeaders.set("X-Forwarded-Proto", scheme);
 
   const isAuthRoute = routeCheck.category === "authRead" || routeCheck.category === "authMutation";
+  const isCartRoute = routeCheck.category === "cartRead" || routeCheck.category === "cartMutation";
+  const isCredentialedRoute = isAuthRoute || isCartRoute;
   const rawIncomingCookie = request.headers.get("cookie");
   const hadSessionCookie = hasShopperSessionCookie(rawIncomingCookie);
 
   if (routeCheck.category === "storefrontPreview") {
     outboundHeaders.set("Origin", expectedOrigin);
     outboundHeaders.set("Content-Type", "application/json");
-  } else if (isAuthRoute) {
+  } else if (isCredentialedRoute) {
     const approvedCookieHeader = buildApprovedShopperCookieHeader(rawIncomingCookie);
     if (approvedCookieHeader) {
       outboundHeaders.set("Cookie", approvedCookieHeader);
     }
-    if (routeCheck.category === "authMutation") {
+    if (routeCheck.category === "authMutation" || routeCheck.category === "cartMutation") {
       outboundHeaders.set("Origin", expectedOrigin);
       if (csrfHeaderToken) {
         outboundHeaders.set("X-CSRF-Token", csrfHeaderToken);
+      }
+      if (validatedIfMatch) {
+        outboundHeaders.set("If-Match", validatedIfMatch);
       }
       if (bodyText !== undefined) {
         outboundHeaders.set("Content-Type", "application/json");
@@ -268,9 +322,10 @@ export async function handleStorefrontBffRequest(
       signal: controller.signal,
     });
 
-    const sanitizedSetCookies = isAuthRoute
+    const sanitizedSetCookies = isCredentialedRoute
       ? extractSanitizedSetCookies(upstream.headers, { forceSecure: scheme === "https" })
       : [];
+    const safeEtag = isCartRoute ? sanitizeUpstreamEtag(upstream.headers.get("etag")) : null;
 
     if (upstream.status >= 300 && upstream.status < 400) {
       return jsonErrorResponse(
@@ -422,6 +477,9 @@ export async function handleStorefrontBffRequest(
 
     const resHeaders = baseNoStoreHeaders();
     resHeaders.set("Content-Type", "application/json");
+    if (safeEtag) {
+      resHeaders.set("ETag", safeEtag);
+    }
     for (const cookie of sanitizedSetCookies) {
       resHeaders.append("Set-Cookie", cookie);
     }
