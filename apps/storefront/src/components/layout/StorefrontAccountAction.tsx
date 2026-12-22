@@ -35,11 +35,21 @@ export function StorefrontAccountAction(): React.JSX.Element {
 
   if (session.status === "AUTHENTICATED") {
     return (
-      <div className="flex min-w-0 items-center gap-2" data-testid="shopper-session-status">
-        <span className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink">
+      <div
+        className="flex min-w-0 items-center gap-1 sm:gap-2"
+        data-testid="shopper-session-status"
+      >
+        <Link
+          href="/account"
+          prefetch={false}
+          aria-label={`My account: ${session.shopper.displayName}`}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-[6px] px-2 text-sm font-medium text-ink hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        >
           <User className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
-          <span className="max-w-[140px] truncate">{session.shopper.displayName}</span>
-        </span>
+          <span className="hidden max-w-[140px] truncate sm:inline">
+            {session.shopper.displayName}
+          </span>
+        </Link>
         <Button
           variant="ghost"
           size="sm"

@@ -299,9 +299,22 @@ export function validatePublicBffRoute(
     }
   } else if (namespace === "account") {
     if (sub.length === 1 && sub[0] === "profile") {
-      expectedMethod = "GET";
-      category = "shopperAccountRead";
-      backendPath = "/api/v1/account/profile";
+      if (normalizedMethod === "GET") {
+        expectedMethod = "GET";
+        category = "shopperAccountRead";
+        backendPath = "/api/v1/account/profile";
+      } else if (normalizedMethod === "PATCH") {
+        expectedMethod = "PATCH";
+        category = "shopperAccountMutation";
+        backendPath = "/api/v1/account/profile";
+        maxBodyBytes = 4_096;
+      } else {
+        return reject(
+          405,
+          "METHOD_NOT_ALLOWED",
+          `${normalizedMethod} is not permitted on this route.`,
+        );
+      }
     } else if (sub.length === 1 && sub[0] === "addresses") {
       if (normalizedMethod === "GET") {
         expectedMethod = "GET";
@@ -312,6 +325,32 @@ export function validatePublicBffRoute(
         category = "shopperAccountMutation";
         backendPath = "/api/v1/account/addresses";
         maxBodyBytes = 8_192;
+      } else {
+        return reject(
+          405,
+          "METHOD_NOT_ALLOWED",
+          `${normalizedMethod} is not permitted on this route.`,
+        );
+      }
+    } else if (sub.length === 2 && sub[0] === "addresses") {
+      const addressId = sub[1]!;
+      if (!UUID_RE.test(addressId)) {
+        return reject(400, "INVALID_ADDRESS_ID", "Invalid address identifier.");
+      }
+      if (normalizedMethod === "GET") {
+        expectedMethod = "GET";
+        category = "shopperAccountRead";
+        backendPath = `/api/v1/account/addresses/${addressId.toLowerCase()}`;
+      } else if (normalizedMethod === "PATCH") {
+        expectedMethod = "PATCH";
+        category = "shopperAccountMutation";
+        backendPath = `/api/v1/account/addresses/${addressId.toLowerCase()}`;
+        maxBodyBytes = 8_192;
+      } else if (normalizedMethod === "DELETE") {
+        expectedMethod = "DELETE";
+        category = "shopperAccountMutation";
+        backendPath = `/api/v1/account/addresses/${addressId.toLowerCase()}`;
+        maxBodyBytes = 0;
       } else {
         return reject(
           405,

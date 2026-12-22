@@ -100,7 +100,34 @@ export function MobileNavigation({
                     ? "Account status unavailable"
                     : "Browsing as guest"}
             </Text>
-            {session.status !== "AUTHENTICATED" ? (
+            {session.status === "AUTHENTICATED" ? (
+              <Stack gap="xs" className="mt-2">
+                <Link
+                  href="/account"
+                  prefetch={false}
+                  onClick={() => setOpen(false)}
+                  className="flex min-h-11 items-center rounded-[6px] px-3 py-2 text-sm font-medium text-ink hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                >
+                  My account
+                </Link>
+                <Link
+                  href="/account/profile"
+                  prefetch={false}
+                  onClick={() => setOpen(false)}
+                  className="flex min-h-11 items-center rounded-[6px] px-3 py-2 text-sm text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                >
+                  Profile
+                </Link>
+                <Link
+                  href="/account/addresses"
+                  prefetch={false}
+                  onClick={() => setOpen(false)}
+                  className="flex min-h-11 items-center rounded-[6px] px-3 py-2 text-sm text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                >
+                  Saved addresses
+                </Link>
+              </Stack>
+            ) : (
               <Stack gap="xs" className="mt-2">
                 <Link
                   href="/auth/login"
@@ -119,7 +146,7 @@ export function MobileNavigation({
                   Create account
                 </Link>
               </Stack>
-            ) : null}
+            )}
           </div>
         </div>
       </Drawer>

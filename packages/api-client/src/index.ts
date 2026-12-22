@@ -269,6 +269,8 @@ export type {
   UpdateCartItemQuantityRequest,
   UpdateCategoryRequest,
   UpdateCollectionRequest,
+  UpdateCustomerAddressRequest,
+  UpdateCustomerProfileRequest,
   UpdateProductImageRequest,
   UpdateVariantRequest,
   UploadAuthorizationDto,

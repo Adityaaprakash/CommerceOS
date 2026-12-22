@@ -57,6 +57,35 @@ const ALLOWED_AUTH_BODY_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string
   "/api/v1/auth/password/reset-request": new Set(["email"]),
   "/api/v1/auth/password/reset": new Set(["token", "newPassword"]),
 };
+const ALLOWED_UPDATE_PROFILE_BODY_KEYS = new Set([
+  "displayName",
+  "phone",
+  "clearPhone",
+  "marketingConsent",
+]);
+const ALLOWED_CREATE_ADDRESS_BODY_KEYS = new Set([
+  "recipientName",
+  "phone",
+  "line1",
+  "line2",
+  "city",
+  "stateCode",
+  "postalCode",
+  "country",
+  "defaultFlag",
+]);
+const ALLOWED_UPDATE_ADDRESS_BODY_KEYS = new Set([
+  "recipientName",
+  "phone",
+  "line1",
+  "line2",
+  "clearLine2",
+  "city",
+  "stateCode",
+  "postalCode",
+  "country",
+  "defaultFlag",
+]);
 const ALLOWED_CALLBACK_STATUS_VALUES = new Set(["captured", "authorized", "failed"]);
 const HEX64_SIGNATURE_RE = /^[0-9a-f]{64}$/i;
 const STRICT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -534,10 +563,7 @@ export async function handleStorefrontBffRequest(
       );
     }
     bodyText = bodyRead.body;
-  } else if (
-    routeCheck.category === "checkoutQuoteMutation" ||
-    routeCheck.category === "shopperAccountMutation"
-  ) {
+  } else if (routeCheck.category === "checkoutQuoteMutation") {
     const originCheck = validateStorefrontMutationOrigin(request.headers, expectedOrigin);
     if (!originCheck.ok) {
       return jsonErrorResponse(403, originCheck.code, originCheck.detail);
@@ -558,6 +584,76 @@ export async function handleStorefrontBffRequest(
       return jsonErrorResponse(400, "INVALID_REQUEST_BODY", "Request payload is required.");
     }
     bodyText = bodyRead.body;
+  } else if (routeCheck.category === "shopperAccountMutation") {
+    const originCheck = validateStorefrontMutationOrigin(request.headers, expectedOrigin);
+    if (!originCheck.ok) {
+      return jsonErrorResponse(403, originCheck.code, originCheck.detail);
+    }
+    csrfHeaderToken = extractCsrfHeaderToken(request.headers);
+    if (!csrfHeaderToken) {
+      return jsonErrorResponse(403, "CSRF_INVALID", "Missing or invalid CSRF token.");
+    }
+    if (routeCheck.method === "PATCH") {
+      const ifMatchCheck = extractValidatedIfMatchHeader(request.headers);
+      if (!ifMatchCheck.present || !ifMatchCheck.valid) {
+        return jsonErrorResponse(
+          412,
+          "PRECONDITION_FAILED",
+          "Valid numeric If-Match ETag header is required.",
+        );
+      }
+      validatedIfMatch = ifMatchCheck.value;
+    }
+    if (routeCheck.maxBodyBytes > 0) {
+      const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+      if (!contentType.includes("application/json")) {
+        return jsonErrorResponse(415, "UNSUPPORTED_MEDIA_TYPE", "JSON content type is required.");
+      }
+      const bodyRead = await readBoundedTextBody(request, routeCheck.maxBodyBytes);
+      if (!bodyRead.ok) {
+        return bodyRead.response;
+      }
+      if (bodyRead.body.trim().length === 0) {
+        return jsonErrorResponse(400, "INVALID_REQUEST_BODY", "Request payload is required.");
+      }
+      let parsedAccountBody: unknown;
+      try {
+        parsedAccountBody = JSON.parse(bodyRead.body) as unknown;
+      } catch {
+        return jsonErrorResponse(
+          400,
+          "INVALID_REQUEST_BODY",
+          "Account request must be valid JSON.",
+        );
+      }
+      if (
+        typeof parsedAccountBody !== "object" ||
+        parsedAccountBody === null ||
+        Array.isArray(parsedAccountBody)
+      ) {
+        return jsonErrorResponse(
+          400,
+          "INVALID_REQUEST_BODY",
+          "Account request must be a JSON object.",
+        );
+      }
+      const allowedKeys =
+        routeCheck.backendPath === "/api/v1/account/profile"
+          ? ALLOWED_UPDATE_PROFILE_BODY_KEYS
+          : routeCheck.method === "POST"
+            ? ALLOWED_CREATE_ADDRESS_BODY_KEYS
+            : ALLOWED_UPDATE_ADDRESS_BODY_KEYS;
+      for (const key of Object.keys(parsedAccountBody as Record<string, unknown>)) {
+        if (!allowedKeys.has(key)) {
+          return jsonErrorResponse(
+            400,
+            "UNEXPECTED_REQUEST_FIELD",
+            `Unexpected field in account request: ${key}`,
+          );
+        }
+      }
+      bodyText = bodyRead.body;
+    }
   } else if (routeCheck.category === "authMutation") {
     const originCheck = validateStorefrontMutationOrigin(request.headers, expectedOrigin);
     if (!originCheck.ok) {
@@ -715,7 +811,11 @@ export async function handleStorefrontBffRequest(
     const sanitizedSetCookies = isCredentialedRoute
       ? extractSanitizedSetCookies(upstream.headers, { forceSecure: scheme === "https" })
       : [];
-    const safeEtag = isCartRoute ? sanitizeUpstreamEtag(upstream.headers.get("etag")) : null;
+    const isAccountRoute =
+      routeCheck.category === "shopperAccountRead" ||
+      routeCheck.category === "shopperAccountMutation";
+    const safeEtag =
+      isCartRoute || isAccountRoute ? sanitizeUpstreamEtag(upstream.headers.get("etag")) : null;
 
     if (routeCheck.category === "paymentCallbackRedirect" && upstream.status === 303) {
       const safeRedirectUrl = sanitizePaymentCallbackRedirectLocation(

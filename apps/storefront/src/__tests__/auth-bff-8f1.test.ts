@@ -43,8 +43,8 @@ describe("Phase 8F.1 auth BFF allowlist, strict field checks & referrer policy",
     for (const [method, segs] of [
       ["POST", ["v1", "auth", "mfa", "enroll"]],
       ["GET", ["v1", "cart", "merge"]],
-      ["PATCH", ["v1", "account", "profile"]],
-      ["GET", ["v1", "account", "addresses", "11111111-1111-4111-8111-111111111111"]],
+      ["DELETE", ["v1", "account", "profile"]],
+      ["POST", ["v1", "account", "addresses", "11111111-1111-4111-8111-111111111111"]],
       ["GET", ["v1", "account", "orders"]],
     ] as const) {
       const res = validatePublicBffRoute(
