@@ -132,6 +132,16 @@ export function AccountDashboardView({
                 View orders
               </Link>
             </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/account/returns" prefetch={false}>
+                Returns &amp; exchanges
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/account/privacy" prefetch={false}>
+                Privacy &amp; data
+              </Link>
+            </Button>
             <Button asChild variant="ghost" size="sm">
               <Link href="/track" prefetch={false}>
                 Track a guest order

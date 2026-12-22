@@ -393,6 +393,142 @@ export function validatePublicBffRoute(
       if (sub[2] === "invoice") {
         allowedQueryKeys = INVOICE_QUERY_KEYS;
       }
+    } else if (sub.length === 3 && sub[0] === "orders" && sub[2] === "cancellation-requests") {
+      const orderId = sub[1]!;
+      if (!UUID_RE.test(orderId)) {
+        return reject(400, "INVALID_ORDER_ID", "Invalid order identifier.");
+      }
+      if (normalizedMethod === "GET") {
+        expectedMethod = "GET";
+        category = "shopperAccountRead";
+        backendPath = `/api/v1/account/orders/${orderId.toLowerCase()}/cancellation-requests`;
+      } else if (normalizedMethod === "POST") {
+        expectedMethod = "POST";
+        category = "shopperAccountMutation";
+        backendPath = `/api/v1/account/orders/${orderId.toLowerCase()}/cancellation-requests`;
+        maxBodyBytes = 4_096;
+      } else {
+        return reject(
+          405,
+          "METHOD_NOT_ALLOWED",
+          `${normalizedMethod} is not permitted on this route.`,
+        );
+      }
+    } else if (sub.length === 3 && sub[0] === "returns" && sub[1] === "orders") {
+      const orderId = sub[2]!;
+      if (!UUID_RE.test(orderId)) {
+        return reject(400, "INVALID_ORDER_ID", "Invalid order identifier.");
+      }
+      if (normalizedMethod === "GET") {
+        expectedMethod = "GET";
+        category = "shopperAccountRead";
+        backendPath = `/api/v1/account/returns/orders/${orderId.toLowerCase()}`;
+      } else if (normalizedMethod === "POST") {
+        expectedMethod = "POST";
+        category = "shopperAccountMutation";
+        backendPath = `/api/v1/account/returns/orders/${orderId.toLowerCase()}`;
+        maxBodyBytes = 4_096;
+      } else {
+        return reject(
+          405,
+          "METHOD_NOT_ALLOWED",
+          `${normalizedMethod} is not permitted on this route.`,
+        );
+      }
+    } else if (
+      sub.length === 4 &&
+      sub[0] === "returns" &&
+      sub[1] === "orders" &&
+      sub[3] === "exchanges"
+    ) {
+      const orderId = sub[2]!;
+      if (!UUID_RE.test(orderId)) {
+        return reject(400, "INVALID_ORDER_ID", "Invalid order identifier.");
+      }
+      expectedMethod = "GET";
+      category = "shopperAccountRead";
+      backendPath = `/api/v1/account/returns/orders/${orderId.toLowerCase()}/exchanges`;
+    } else if (
+      sub.length === 3 &&
+      sub[0] === "returns" &&
+      (sub[2] === "cancel" || sub[2] === "exchange")
+    ) {
+      const requestId = sub[1]!;
+      if (!UUID_RE.test(requestId)) {
+        return reject(400, "INVALID_RETURN_ID", "Invalid return request identifier.");
+      }
+      expectedMethod = "POST";
+      category = "shopperAccountMutation";
+      backendPath = `/api/v1/account/returns/${requestId.toLowerCase()}/${sub[2]}`;
+      maxBodyBytes = sub[2] === "cancel" ? 0 : 4_096;
+    } else if (
+      sub.length === 4 &&
+      sub[0] === "returns" &&
+      sub[2] === "evidence" &&
+      sub[3] === "uploads"
+    ) {
+      const requestId = sub[1]!;
+      if (!UUID_RE.test(requestId)) {
+        return reject(400, "INVALID_RETURN_ID", "Invalid return request identifier.");
+      }
+      expectedMethod = "POST";
+      category = "shopperAccountMutation";
+      backendPath = `/api/v1/account/returns/${requestId.toLowerCase()}/evidence/uploads`;
+      maxBodyBytes = 1_024;
+    } else if (
+      sub.length === 4 &&
+      sub[0] === "returns" &&
+      sub[1] === "evidence" &&
+      (sub[3] === "complete" || sub[3] === "download")
+    ) {
+      const evidenceId = sub[2]!;
+      if (!UUID_RE.test(evidenceId)) {
+        return reject(400, "INVALID_EVIDENCE_ID", "Invalid evidence identifier.");
+      }
+      if (sub[3] === "complete") {
+        expectedMethod = "POST";
+        category = "shopperAccountMutation";
+        backendPath = `/api/v1/account/returns/evidence/${evidenceId.toLowerCase()}/complete`;
+        maxBodyBytes = 0;
+      } else {
+        expectedMethod = "GET";
+        category = "shopperAccountRead";
+        backendPath = `/api/v1/account/returns/evidence/${evidenceId.toLowerCase()}/download`;
+      }
+    } else if (sub.length === 1 && sub[0] === "privacy-requests") {
+      if (normalizedMethod === "GET") {
+        expectedMethod = "GET";
+        category = "shopperAccountRead";
+        backendPath = "/api/v1/account/privacy-requests";
+        allowedQueryKeys = PAGINATED_QUERY_KEYS;
+      } else if (normalizedMethod === "POST") {
+        expectedMethod = "POST";
+        category = "shopperAccountMutation";
+        backendPath = "/api/v1/account/privacy-requests";
+        maxBodyBytes = 2_048;
+      } else {
+        return reject(
+          405,
+          "METHOD_NOT_ALLOWED",
+          `${normalizedMethod} is not permitted on this route.`,
+        );
+      }
+    } else if (sub.length === 2 && sub[0] === "privacy-requests") {
+      const requestId = sub[1]!;
+      if (!UUID_RE.test(requestId)) {
+        return reject(400, "INVALID_PRIVACY_REQUEST_ID", "Invalid privacy request identifier.");
+      }
+      expectedMethod = "GET";
+      category = "shopperAccountRead";
+      backendPath = `/api/v1/account/privacy-requests/${requestId.toLowerCase()}`;
+    } else if (sub.length === 3 && sub[0] === "privacy-requests" && sub[2] === "export") {
+      const requestId = sub[1]!;
+      if (!UUID_RE.test(requestId)) {
+        return reject(400, "INVALID_PRIVACY_REQUEST_ID", "Invalid privacy request identifier.");
+      }
+      expectedMethod = "GET";
+      category = "shopperAccountRead";
+      backendPath = `/api/v1/account/privacy-requests/${requestId.toLowerCase()}/export`;
     } else {
       return reject(403, "PROXY_ROUTE_FORBIDDEN", "Requested account route is not permitted.");
     }

@@ -88,6 +88,46 @@ const ALLOWED_UPDATE_ADDRESS_BODY_KEYS = new Set([
 ]);
 const ALLOWED_TRACKING_CHALLENGE_BODY_KEYS = new Set(["orderNumber", "email"]);
 const ALLOWED_TRACKING_VERIFY_BODY_KEYS = new Set(["orderNumber", "email", "code"]);
+const ALLOWED_CANCEL_ORDER_BODY_KEYS = new Set(["reason", "items"]);
+const ALLOWED_CREATE_RETURN_BODY_KEYS = new Set(["reason", "requestedResolution", "items"]);
+const ALLOWED_INITIATE_EVIDENCE_BODY_KEYS = new Set(["contentType", "sizeBytes"]);
+const ALLOWED_CREATE_EXCHANGE_BODY_KEYS = new Set([
+  "returnItemId",
+  "targetVariantId",
+  "quantity",
+  "addonSelections",
+]);
+const ALLOWED_SUBMIT_PRIVACY_BODY_KEYS = new Set(["type", "operationKey", "correctionNote"]);
+const ACCOUNT_IDEMPOTENT_POST_RE =
+  /^\/api\/v1\/account\/(?:orders\/[0-9a-f-]{36}\/cancellation-requests|returns\/orders\/[0-9a-f-]{36}|returns\/[0-9a-f-]{36}\/exchange)$/i;
+const ACCOUNT_EVIDENCE_UPLOAD_RE =
+  /^\/api\/v1\/account\/returns\/[0-9a-f-]{36}\/evidence\/uploads$/i;
+const ACCOUNT_RETURN_CREATE_RE = /^\/api\/v1\/account\/returns\/orders\/[0-9a-f-]{36}$/i;
+const ACCOUNT_EXCHANGE_CREATE_RE = /^\/api\/v1\/account\/returns\/[0-9a-f-]{36}\/exchange$/i;
+const ACCOUNT_CANCEL_CREATE_RE =
+  /^\/api\/v1\/account\/orders\/[0-9a-f-]{36}\/cancellation-requests$/i;
+
+function resolveAllowedAccountBodyKeys(backendPath: string, method: string): ReadonlySet<string> {
+  if (backendPath === "/api/v1/account/profile") {
+    return ALLOWED_UPDATE_PROFILE_BODY_KEYS;
+  }
+  if (backendPath === "/api/v1/account/privacy-requests") {
+    return ALLOWED_SUBMIT_PRIVACY_BODY_KEYS;
+  }
+  if (ACCOUNT_CANCEL_CREATE_RE.test(backendPath)) {
+    return ALLOWED_CANCEL_ORDER_BODY_KEYS;
+  }
+  if (ACCOUNT_RETURN_CREATE_RE.test(backendPath)) {
+    return ALLOWED_CREATE_RETURN_BODY_KEYS;
+  }
+  if (ACCOUNT_EVIDENCE_UPLOAD_RE.test(backendPath)) {
+    return ALLOWED_INITIATE_EVIDENCE_BODY_KEYS;
+  }
+  if (ACCOUNT_EXCHANGE_CREATE_RE.test(backendPath)) {
+    return ALLOWED_CREATE_EXCHANGE_BODY_KEYS;
+  }
+  return method === "POST" ? ALLOWED_CREATE_ADDRESS_BODY_KEYS : ALLOWED_UPDATE_ADDRESS_BODY_KEYS;
+}
 const ALLOWED_CALLBACK_STATUS_VALUES = new Set(["captured", "authorized", "failed"]);
 const HEX64_SIGNATURE_RE = /^[0-9a-f]{64}$/i;
 const STRICT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -606,6 +646,20 @@ export async function handleStorefrontBffRequest(
       }
       validatedIfMatch = ifMatchCheck.value;
     }
+    if (routeCheck.method === "POST" && ACCOUNT_IDEMPOTENT_POST_RE.test(routeCheck.backendPath)) {
+      const idempotencyCheck = extractValidatedIdempotencyKeyHeader(request.headers);
+      if (!idempotencyCheck.present) {
+        return jsonErrorResponse(422, "VALIDATION_FAILED", "Idempotency-Key header is required.");
+      }
+      if (!idempotencyCheck.valid || !idempotencyCheck.value) {
+        return jsonErrorResponse(
+          422,
+          "VALIDATION_FAILED",
+          "Idempotency-Key must be 1..128 printable ASCII characters without spaces.",
+        );
+      }
+      validatedIdempotencyKey = idempotencyCheck.value;
+    }
     if (routeCheck.maxBodyBytes > 0) {
       const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
       if (!contentType.includes("application/json")) {
@@ -639,12 +693,7 @@ export async function handleStorefrontBffRequest(
           "Account request must be a JSON object.",
         );
       }
-      const allowedKeys =
-        routeCheck.backendPath === "/api/v1/account/profile"
-          ? ALLOWED_UPDATE_PROFILE_BODY_KEYS
-          : routeCheck.method === "POST"
-            ? ALLOWED_CREATE_ADDRESS_BODY_KEYS
-            : ALLOWED_UPDATE_ADDRESS_BODY_KEYS;
+      const allowedKeys = resolveAllowedAccountBodyKeys(routeCheck.backendPath, routeCheck.method);
       for (const key of Object.keys(parsedAccountBody as Record<string, unknown>)) {
         if (!allowedKeys.has(key)) {
           return jsonErrorResponse(

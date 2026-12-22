@@ -10,12 +10,14 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -57,5 +59,18 @@ public class AccountOrderCancellationController {
                 idempotencyKey,
                 request);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
+    }
+
+    @GetMapping("/{orderId}/cancellation-requests")
+    @Operation(summary = "List cancellation requests submitted for an owned order")
+    public ResponseEntity<List<CancellationResponse>> listCancellations(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @PathVariable UUID orderId,
+            HttpServletRequest servletRequest) {
+        UUID tenantId = TenantContextHolder.requireCurrentTenantId();
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore().cachePrivate())
+                .body(cancellationService.listForShopperOrder(
+                        actor, tenantId, orderId, orderPaymentAccessPort.readGuestOrderTokens(servletRequest)));
     }
 }

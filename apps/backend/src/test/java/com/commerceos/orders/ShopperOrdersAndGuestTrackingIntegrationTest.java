@@ -251,6 +251,16 @@ class ShopperOrdersAndGuestTrackingIntegrationTest {
                 .andExpect(jsonPath("$.paymentStatus").value("COD_DUE"))
                 .andExpect(jsonPath("$.codCollectionStatus").value("DUE"))
                 .andExpect(jsonPath("$.capturedAmountPaise").value(0));
+
+        suite.mockMvc()
+                .perform(shopperGet(
+                        "/api/v1/account/orders/" + orderId + "/cancellation-requests",
+                        "/api/v1/account/orders/" + orderId + "/cancellation-requests",
+                        store,
+                        shopper))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(jsonPath("$.length()").value(0));
     }
 
     private void assertCrossOwnerAndTenantRejected(
@@ -263,7 +273,8 @@ class ShopperOrdersAndGuestTrackingIntegrationTest {
         for (String path : List.of(
                 "/api/v1/account/orders/" + orderId,
                 "/api/v1/account/orders/" + orderId + "/shipments",
-                "/api/v1/account/orders/" + orderId + "/payments")) {
+                "/api/v1/account/orders/" + orderId + "/payments",
+                "/api/v1/account/orders/" + orderId + "/cancellation-requests")) {
             suite.mockMvc()
                     .perform(shopperGet(path, path, store, otherCustomer))
                     .andExpect(status().isNotFound());

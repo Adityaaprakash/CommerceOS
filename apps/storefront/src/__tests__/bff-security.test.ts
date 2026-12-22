@@ -203,8 +203,8 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
       ["actuator", "health"],
       ["v1", "auth", "mfa", "enroll"],
       ["v1", "checkout", "orders", "00000000-0000-4000-8000-000000000001"],
-      ["v1", "account", "returns", "orders", "00000000-0000-4000-8000-000000000001"],
-      ["v1", "account", "privacy-requests"],
+      ["v1", "account", "returns"],
+      ["v1", "account", "unknown-admin"],
       ["v1", "payments", "intent"],
     ]) {
       const r = await handleStorefrontBffRequest(

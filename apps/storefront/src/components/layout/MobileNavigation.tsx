@@ -119,6 +119,14 @@ export function MobileNavigation({
                   Orders
                 </Link>
                 <Link
+                  href="/account/returns"
+                  prefetch={false}
+                  onClick={() => setOpen(false)}
+                  className="flex min-h-11 items-center rounded-[6px] px-3 py-2 text-sm text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                >
+                  Returns
+                </Link>
+                <Link
                   href="/account/profile"
                   prefetch={false}
                   onClick={() => setOpen(false)}
@@ -133,6 +141,14 @@ export function MobileNavigation({
                   className="flex min-h-11 items-center rounded-[6px] px-3 py-2 text-sm text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                 >
                   Saved addresses
+                </Link>
+                <Link
+                  href="/account/privacy"
+                  prefetch={false}
+                  onClick={() => setOpen(false)}
+                  className="flex min-h-11 items-center rounded-[6px] px-3 py-2 text-sm text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                >
+                  Privacy &amp; data
                 </Link>
               </Stack>
             ) : (

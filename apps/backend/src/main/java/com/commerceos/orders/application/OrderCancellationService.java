@@ -177,6 +177,19 @@ public class OrderCancellationService {
                         .toList());
     }
 
+    public List<CancellationResponse> listForShopperOrder(
+            AuthenticatedActor actor, UUID tenantId, UUID orderId, List<String> guestTokens) {
+        paymentAccessPort.authorizeOrderRead(actor, tenantId, orderId, guestTokens);
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            Order order = orderRepository
+                    .findById(tenantId, orderId)
+                    .orElseThrow(() -> CommerceOsException.notFound("Order was not found."));
+            return cancellationRepository.findByOrderId(tenantId, orderId).stream()
+                    .map(r -> toResponse(r, order, false))
+                    .toList();
+        });
+    }
+
     private CancellationResponse createOrReplay(
             UUID tenantId,
             UUID orderId,

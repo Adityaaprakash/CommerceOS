@@ -73,12 +73,11 @@ describe("Phase 8F.4 orders, invoices & guest tracking BFF policy", () => {
       if (!res.ok) expect(res.status).toBe(400);
     }
 
-    // Phase 8F.5 routes and guest GST invoices remain blocked (403)
+    // Guest GST invoices & merchant routes remain blocked (403)
     for (const [method, segs] of [
-      ["POST", ["v1", "account", "orders", ORDER_ID, "cancellation-requests"]],
-      ["GET", ["v1", "account", "orders", ORDER_ID, "cancellation-requests"]],
-      ["GET", ["v1", "account", "returns", "orders", ORDER_ID]],
-      ["GET", ["v1", "account", "privacy-requests"]],
+      ["GET", ["v1", "merchant", "orders"]],
+      ["GET", ["v1", "platform", "tenants"]],
+      ["GET", ["v1", "account", "returns"]],
       ["GET", ["v1", "track", "orders", ORDER_ID, "invoices"]],
       ["GET", ["v1", "track", "orders", ORDER_ID, "invoice"]],
       ["GET", ["v1", "track", "orders", ORDER_ID, "credit-notes"]],

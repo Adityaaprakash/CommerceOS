@@ -3,12 +3,27 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Home, LogOut, MapPin, Package, ShoppingBag, User } from "lucide-react";
+import {
+  Home,
+  LogOut,
+  MapPin,
+  Package,
+  RotateCcw,
+  ShieldCheck,
+  ShoppingBag,
+  User,
+} from "lucide-react";
 import { Breadcrumb, Button, Container, Heading, Section, Text, cn } from "@commerceos/ui";
 import { createBrowserStorefrontClient } from "../../lib/api/browser-client";
 import { useShopperSession } from "../auth/ShopperSessionProvider";
 
-export type AccountNavSection = "overview" | "orders" | "profile" | "addresses";
+export type AccountNavSection =
+  | "overview"
+  | "orders"
+  | "returns"
+  | "profile"
+  | "addresses"
+  | "privacy";
 
 export interface AccountShellProps {
   readonly brandName: string;
@@ -29,8 +44,10 @@ const NAV_ITEMS: ReadonlyArray<{
 }> = [
   { id: "overview", href: "/account", label: "Overview", icon: Home },
   { id: "orders", href: "/account/orders", label: "Orders", icon: Package },
+  { id: "returns", href: "/account/returns", label: "Returns", icon: RotateCcw },
   { id: "profile", href: "/account/profile", label: "Profile", icon: User },
   { id: "addresses", href: "/account/addresses", label: "Addresses", icon: MapPin },
+  { id: "privacy", href: "/account/privacy", label: "Privacy", icon: ShieldCheck },
 ];
 
 export function AccountShell({

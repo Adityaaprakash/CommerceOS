@@ -10978,6 +10978,37 @@
       }
     },
     "/api/v1/account/orders/{orderId}/cancellation-requests": {
+      "get": {
+        "operationId": "listCancellations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CancellationResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List cancellation requests submitted for an owned order",
+        "tags": ["Shopper Order Cancellations"]
+      },
       "post": {
         "operationId": "requestCancellation",
         "parameters": [

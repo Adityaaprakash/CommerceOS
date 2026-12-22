@@ -5,8 +5,14 @@ import { Alert, Container, Section } from "@commerceos/ui";
 import { PublishedStorefrontShell } from "../../../../components/PublishedStorefrontShell";
 import { StorefrontServiceErrorView } from "../../../../components/StorefrontServiceErrorView";
 import { AccountShell } from "../../../../components/account/AccountShell";
+import { OrderAfterSalesPanel } from "../../../../components/after-sales/OrderAfterSalesPanel";
 import { OrderDetailView } from "../../../../components/orders/OrderDetailView";
 import { requireAuthenticatedAccountShell } from "../../../../lib/account/account-server";
+import {
+  fetchSsrOrderCancellations,
+  fetchSsrOrderExchanges,
+  fetchSsrOrderReturns,
+} from "../../../../lib/after-sales/after-sales-server";
 import { buildLoginUrlWithNext } from "../../../../lib/auth/auth-redirects";
 import { resolveSsrCartState } from "../../../../lib/cart/cart-server";
 import { resolveStorefrontBrandName } from "../../../../lib/navigation/storefront-navigation";
@@ -72,21 +78,33 @@ export default async function AccountOrderDetailPage({
     );
   }
 
-  const [detailRes, shipmentsRes, paymentsRes, invoicesRes, creditNotesRes, initialCart] =
-    await Promise.all([
-      fetchSsrShopperOrderDetail(guard, orderId),
-      fetchSsrShopperOrderShipments(guard, orderId),
-      fetchSsrShopperOrderPayments(guard, orderId),
-      fetchSsrShopperOrderInvoices(guard, orderId),
-      fetchSsrShopperOrderCreditNotes(guard, orderId),
-      resolveSsrCartState({
-        headers: requestHeaders,
-        resolvedHost: guard.host,
-        resolvedPort: guard.port,
-        scheme: guard.scheme,
-        env: guard.env,
-      }),
-    ]);
+  const [
+    detailRes,
+    shipmentsRes,
+    paymentsRes,
+    invoicesRes,
+    creditNotesRes,
+    cancellationsRes,
+    returnsRes,
+    exchangesRes,
+    initialCart,
+  ] = await Promise.all([
+    fetchSsrShopperOrderDetail(guard, orderId),
+    fetchSsrShopperOrderShipments(guard, orderId),
+    fetchSsrShopperOrderPayments(guard, orderId),
+    fetchSsrShopperOrderInvoices(guard, orderId),
+    fetchSsrShopperOrderCreditNotes(guard, orderId),
+    fetchSsrOrderCancellations(guard, orderId),
+    fetchSsrOrderReturns(guard, orderId),
+    fetchSsrOrderExchanges(guard, orderId),
+    resolveSsrCartState({
+      headers: requestHeaders,
+      resolvedHost: guard.host,
+      resolvedPort: guard.port,
+      scheme: guard.scheme,
+      env: guard.env,
+    }),
+  ]);
 
   if (
     detailRes.status === "UNAUTHORIZED" ||
@@ -138,6 +156,14 @@ export default async function AccountOrderDetailPage({
             initialCreditNotes={creditNotesRes.status === "OK" ? creditNotesRes.data : null}
             showFinancialDocuments
             allowLoopbackHttpDownload={guard.scheme === "http"}
+            afterSalesSlot={
+              <OrderAfterSalesPanel
+                order={detailRes.data}
+                initialCancellations={cancellationsRes.status === "OK" ? cancellationsRes.data : []}
+                initialReturns={returnsRes.status === "OK" ? returnsRes.data : []}
+                initialExchanges={exchangesRes.status === "OK" ? exchangesRes.data : []}
+              />
+            }
           />
         )}
       </AccountShell>

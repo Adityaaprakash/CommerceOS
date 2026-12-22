@@ -4251,6 +4251,25 @@ export type GetOrderDetail1Responses = {
 
 export type GetOrderDetail1Response = GetOrderDetail1Responses[keyof GetOrderDetail1Responses];
 
+export type ListCancellationsData = {
+  body?: never;
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/orders/{orderId}/cancellation-requests";
+};
+
+export type ListCancellationsResponses = {
+  /**
+   * OK
+   */
+  200: Array<CancellationResponse>;
+};
+
+export type ListCancellationsResponse =
+  ListCancellationsResponses[keyof ListCancellationsResponses];
+
 export type RequestCancellationData = {
   body: CreateCancellationRequest;
   headers: {

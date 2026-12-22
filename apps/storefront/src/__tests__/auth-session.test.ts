@@ -198,7 +198,7 @@ describe("Approved auth BFF routes, CSRF, and Origin enforcement (8A.4)", () => 
     for (const segments of [
       ["v1", "auth", "mfa", "enroll"],
       ["v1", "auth", "workspaces"],
-      ["v1", "account", "privacy-requests"],
+      ["v1", "account", "admin"],
       ["v1", "payments", "refunds"],
       ["v1", "webhooks", "commerce-payments", "razorpay"],
     ]) {
