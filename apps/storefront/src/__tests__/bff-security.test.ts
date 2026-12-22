@@ -203,7 +203,6 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
       ["actuator", "health"],
       ["v1", "auth", "mfa", "enroll"],
       ["v1", "checkout", "orders", "00000000-0000-4000-8000-000000000001"],
-      ["v1", "cart", "merge"],
       ["v1", "account", "orders"],
       ["v1", "account", "privacy-requests"],
       ["v1", "payments", "intent"],
@@ -219,9 +218,10 @@ describe("Restricted BFF proxy security and SSRF protection (8A.3)", () => {
       expect(r.status).toBe(403);
     }
 
-    // Wrong methods on authorized 8E.3, 8E.4, 8E.5 & 8F.1 routes -> 405
+    // Wrong methods on authorized 8E.3, 8E.4, 8E.5, 8F.1 & 8F.2 routes -> 405
     for (const segments of [
       ["v1", "auth", "register"],
+      ["v1", "cart", "merge"],
       ["v1", "checkout", "quote"],
       ["v1", "checkout", "orders"],
       ["v1", "checkout", "orders", "00000000-0000-4000-8000-000000000001", "payment-attempts"],

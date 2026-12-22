@@ -169,6 +169,7 @@ function renderGuestCheckout(options: {
     applyCoupon: vi.fn(async () => initialDto),
     removeCoupon: vi.fn(async () => initialDto),
     clearCart: vi.fn(async () => convertedDto),
+    mergeGuestCart: vi.fn(async () => initialDto),
   };
 
   const wrappedPlaceOrder: BrowserCheckoutClient["placeOrder"] = vi.fn(

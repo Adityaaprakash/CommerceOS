@@ -24,6 +24,7 @@ import type {
   OrderPlacementResponse,
 } from "../../lib/checkout/checkout-contract";
 import { classifyOrderPlacementError } from "../../lib/checkout/checkout-errors";
+import { CartMergeBanner } from "../cart/CartMergeBanner";
 import { useCart } from "../cart/CartProvider";
 import { CheckoutForm } from "./CheckoutForm";
 import { CheckoutOrderResultCard } from "./CheckoutOrderResultCard";
@@ -43,7 +44,15 @@ export function CheckoutPageView({
   cspNonce,
   checkoutClientFactory,
 }: CheckoutPageViewProps): React.JSX.Element {
-  const { cartStatus, cart, refreshCart } = useCart();
+  const {
+    cartStatus,
+    cart,
+    mutatingAction,
+    mergeState,
+    dismissMergeState,
+    refreshCart,
+    retryGuestCartMerge,
+  } = useCart();
   const [createdOrder, setCreatedOrder] = React.useState<OrderPlacementResponse | null>(null);
   const [isRefreshingOrderStatus, setIsRefreshingOrderStatus] = React.useState(false);
   const [orderStatusError, setOrderStatusError] = React.useState<string | null>(null);
@@ -173,6 +182,16 @@ export function CheckoutPageView({
             />
           ) : (
             <>
+              <CartMergeBanner
+                mergeState={mergeState}
+                isRetrying={mutatingAction?.type === "MERGE"}
+                showReviewLink={mergeState.status === "MERGED_WITH_WARNINGS"}
+                onRetry={() => {
+                  void retryGuestCartMerge();
+                }}
+                onDismiss={dismissMergeState}
+              />
+
               {hasUnavailableItems ? (
                 <Alert
                   tone="danger"

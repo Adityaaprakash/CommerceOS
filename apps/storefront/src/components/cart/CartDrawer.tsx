@@ -7,6 +7,7 @@ import { fetchCartItemMediaMapClient, type CartItemMediaMap } from "../../lib/ca
 import { CartCheckoutAction } from "./CartCheckoutAction";
 import { CartIssueBanner } from "./CartIssueBanner";
 import { CartItemCard } from "./CartItemCard";
+import { CartMergeBanner } from "./CartMergeBanner";
 import { CartPriceSummary } from "./CartPriceSummary";
 import { useCart } from "./CartProvider";
 import { EmptyCartState } from "./EmptyCartState";
@@ -19,10 +20,13 @@ export function CartDrawer(): React.JSX.Element {
     isMutating,
     mutatingAction,
     lastError,
+    mergeState,
     drawerOpen,
     closeDrawer,
     clearError,
+    dismissMergeState,
     refreshCart,
+    retryGuestCartMerge,
     updateItemQuantity,
     removeItem,
   } = useCart();
@@ -87,6 +91,16 @@ export function CartDrawer(): React.JSX.Element {
       }
     >
       <div className="space-y-4" data-slot="cart-drawer-body">
+        <CartMergeBanner
+          mergeState={mergeState}
+          isRetrying={mutatingAction?.type === "MERGE"}
+          showReviewLink={mergeState.status === "MERGED_WITH_WARNINGS"}
+          onRetry={() => {
+            void retryGuestCartMerge();
+          }}
+          onDismiss={dismissMergeState}
+          onNavigate={closeDrawer}
+        />
         <CartIssueBanner
           cartStatus={cartStatus}
           lastError={lastError}

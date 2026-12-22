@@ -240,6 +240,11 @@ export function validatePublicBffRoute(
           `${normalizedMethod} is not permitted on this route.`,
         );
       }
+    } else if (sub.length === 1 && sub[0] === "merge") {
+      expectedMethod = "POST";
+      category = "cartMutation";
+      backendPath = "/api/v1/cart/merge";
+      maxBodyBytes = 0;
     } else {
       return reject(403, "PROXY_ROUTE_FORBIDDEN", "Requested cart route is not permitted.");
     }

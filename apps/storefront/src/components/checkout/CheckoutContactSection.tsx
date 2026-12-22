@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { Badge, Field, Heading, Input, Text } from "@commerceos/ui";
 import type { CheckoutContactFormValues } from "../../lib/checkout/checkout-contract";
 import type {
@@ -44,13 +45,25 @@ export function CheckoutContactSection({
               : "Guest checkout — no account registration required."}
           </Text>
         </div>
-        <Badge tone={isAuthenticated ? "success" : "neutral"}>
-          {isAuthenticated
-            ? authenticatedEmailMasked
-              ? `Signed in (${authenticatedEmailMasked})`
-              : "Signed in shopper"
-            : "Guest checkout"}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          {!isAuthenticated ? (
+            <Link
+              href="/auth/login?next=/checkout"
+              prefetch={false}
+              data-slot="checkout-signin-link"
+              className="text-xs font-medium text-ink underline underline-offset-4 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            >
+              Sign in for saved addresses
+            </Link>
+          ) : null}
+          <Badge tone={isAuthenticated ? "success" : "neutral"}>
+            {isAuthenticated
+              ? authenticatedEmailMasked
+                ? `Signed in (${authenticatedEmailMasked})`
+                : "Signed in shopper"
+              : "Guest checkout"}
+          </Badge>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

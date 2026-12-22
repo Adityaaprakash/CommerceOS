@@ -18,6 +18,7 @@ import {
   validateLoginForm,
   type AuthFieldErrors,
 } from "../../lib/auth/auth-validation";
+import { useCart } from "../cart/CartProvider";
 import { AuthErrorSummary } from "./AuthErrorSummary";
 import { PasswordInput } from "./PasswordInput";
 import { useShopperSession } from "./ShopperSessionProvider";
@@ -37,6 +38,7 @@ export function LoginForm({
 }: LoginFormProps): React.JSX.Element {
   const router = useRouter();
   const { session, setSession } = useShopperSession();
+  const { handlePostLoginCartMerge } = useCart();
   const client = React.useMemo(
     () => (clientFactory ? clientFactory() : createBrowserStorefrontClient()),
     [clientFactory],
@@ -83,6 +85,7 @@ export function LoginForm({
       );
       setPassword("");
       setSession(toSafeShopperSession(response));
+      await handlePostLoginCartMerge(response);
       if (onAuthenticated) {
         await onAuthenticated(response);
       }

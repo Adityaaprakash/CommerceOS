@@ -16,6 +16,7 @@ import { fetchCartItemMediaMapClient, type CartItemMediaMap } from "../../lib/ca
 import { CartCheckoutAction } from "./CartCheckoutAction";
 import { CartIssueBanner } from "./CartIssueBanner";
 import { CartItemCard } from "./CartItemCard";
+import { CartMergeBanner } from "./CartMergeBanner";
 import { CartPriceSummary } from "./CartPriceSummary";
 import { useCart } from "./CartProvider";
 import { EmptyCartState } from "./EmptyCartState";
@@ -36,8 +37,11 @@ export function CartPageView({
     isMutating,
     mutatingAction,
     lastError,
+    mergeState,
     clearError,
+    dismissMergeState,
     refreshCart,
+    retryGuestCartMerge,
     updateItemQuantity,
     removeItem,
     clearCart,
@@ -110,6 +114,15 @@ export function CartPageView({
               </Button>
             ) : null}
           </div>
+
+          <CartMergeBanner
+            mergeState={mergeState}
+            isRetrying={mutatingAction?.type === "MERGE"}
+            onRetry={() => {
+              void retryGuestCartMerge();
+            }}
+            onDismiss={dismissMergeState}
+          />
 
           <CartIssueBanner
             cartStatus={cartStatus}

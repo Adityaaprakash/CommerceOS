@@ -132,6 +132,7 @@ function makeMockClients(options: {
       options.removeCouponFn ??
       vi.fn(async () => makeCartResponse({ version: 4, appliedCouponCode: undefined })),
     clearCart: vi.fn(async () => initialDto),
+    mergeGuestCart: vi.fn(async () => initialDto),
   };
 
   const checkoutClient: BrowserCheckoutClient = {

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import type { CartResponse } from "@commerceos/api-client";
+import type { CartResponse, SessionResponse } from "@commerceos/api-client";
 import { createBrowserCartClient, type BrowserCartClient } from "../../lib/cart/cart-client";
 import {
   EMPTY_CART_BOOTSTRAP,
@@ -14,6 +14,15 @@ import {
   type CartSnapshot,
 } from "../../lib/cart/cart-contract";
 import { classifyCartError, type CartErrorSummary } from "../../lib/cart/cart-errors";
+import {
+  IDLE_CART_MERGE_STATE,
+  classifyCartMergeOutcome,
+  classifyMergedCartWarnings,
+  clearPendingCartMergeNotice,
+  readPendingCartMergeNotice,
+  recordPendingCartMergeNotice,
+  type CartMergeBannerState,
+} from "../../lib/cart/cart-merge";
 import {
   InMemoryCsrfManager,
   notifyPeerTabsCartInvalidated,
@@ -29,6 +38,7 @@ export type CartMutationType =
   | "APPLY_COUPON"
   | "REMOVE_COUPON"
   | "CLEAR"
+  | "MERGE"
   | "REFRESH";
 
 export interface CartMutatingAction {
@@ -50,12 +60,16 @@ export interface CartContextValue {
   readonly isMutating: boolean;
   readonly mutatingAction: CartMutatingAction | null;
   readonly lastError: CartErrorSummary | null;
+  readonly mergeState: CartMergeBannerState;
   readonly drawerOpen: boolean;
   readonly openDrawer: () => void;
   readonly closeDrawer: () => void;
   readonly clearError: () => void;
+  readonly dismissMergeState: () => void;
   readonly refreshCart: () => Promise<CartSnapshot | null>;
   readonly applyAuthoritativeCartResponse: (dto: CartResponse) => CartSnapshot;
+  readonly handlePostLoginCartMerge: (sessionResponse: SessionResponse) => Promise<void>;
+  readonly retryGuestCartMerge: () => Promise<CartMutationOutcome>;
   readonly addToCart: (handoff: Phase8ECartHandoff) => Promise<CartMutationOutcome>;
   readonly updateItemQuantity: (itemId: string, quantity: number) => Promise<CartMutationOutcome>;
   readonly removeItem: (itemId: string) => Promise<CartMutationOutcome>;
@@ -87,6 +101,7 @@ export function CartProvider({
   const { session } = useShopperSession();
   const [clientOverride, setClientOverride] = React.useState<CartClientOverride | null>(null);
   const [mutatingAction, setMutatingAction] = React.useState<CartMutatingAction | null>(null);
+  const [mergeState, setMergeState] = React.useState<CartMergeBannerState>(IDLE_CART_MERGE_STATE);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
 
   const client = React.useMemo(
@@ -101,9 +116,16 @@ export function CartProvider({
     return csrfManagerRef.current;
   }, []);
 
+  const sessionIdentityKey =
+    session.status === "AUTHENTICATED"
+      ? `AUTH:${session.shopper.displayName}:${session.shopper.emailMasked ?? ""}`
+      : session.status;
+
   const mutationInFlightRef = React.useRef(false);
+  const mergeInFlightRef = React.useRef(false);
   const snapshotSeqRef = React.useRef(0);
-  const lastAuthStatusRef = React.useRef(session.status);
+  const authEpochRef = React.useRef(0);
+  const lastAuthIdentityRef = React.useRef(sessionIdentityKey);
 
   const activeOverride =
     clientOverride && clientOverride.base === initialCart ? clientOverride : null;
@@ -153,17 +175,18 @@ export function CartProvider({
   );
 
   const fetchAndCommitCart = React.useCallback(async (): Promise<CartSnapshot | null> => {
+    const epoch = authEpochRef.current;
     const seq = ++snapshotSeqRef.current;
     try {
       const dto = await client.getCart();
-      if (seq < snapshotSeqRef.current) {
+      if (epoch !== authEpochRef.current || seq < snapshotSeqRef.current) {
         return null;
       }
       const snapshot = adaptCartResponse(dto);
       commitSnapshot(snapshot, seq, null);
       return snapshot;
     } catch (error) {
-      if (seq < snapshotSeqRef.current) {
+      if (epoch !== authEpochRef.current || seq < snapshotSeqRef.current) {
         return null;
       }
       const classified = classifyCartError(error);
@@ -192,13 +215,41 @@ export function CartProvider({
     };
   }, [initialCart.needsCookieClear, fetchAndCommitCart]);
 
-  // Reset CSRF cache & refresh cart when shopper authentication status changes (e.g., sign out).
+  // Restore ephemeral non-PII merge status notices across SPA redirects (e.g. /auth/login -> /cart)
   React.useEffect(() => {
-    if (lastAuthStatusRef.current === session.status) {
+    if (!sessionIdentityKey.startsWith("AUTH:")) {
       return;
     }
-    lastAuthStatusRef.current = session.status;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) {
+        return;
+      }
+      const pending = readPendingCartMergeNotice(sessionIdentityKey);
+      if (pending.status !== "NOT_REQUIRED") {
+        setMergeState((prev) => (prev.status === "NOT_REQUIRED" ? pending : prev));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionIdentityKey]);
+
+  // Reset CSRF cache, fence in-flight responses, clear merge notices on sign-out/switch, and refresh cart.
+  React.useEffect(() => {
+    if (lastAuthIdentityRef.current === sessionIdentityKey) {
+      return;
+    }
+    const previousIdentity = lastAuthIdentityRef.current;
+    lastAuthIdentityRef.current = sessionIdentityKey;
+    authEpochRef.current += 1;
     getCsrfManager().reset();
+
+    if (!sessionIdentityKey.startsWith("AUTH:") || previousIdentity.startsWith("AUTH:")) {
+      clearPendingCartMergeNotice();
+      setMergeState(IDLE_CART_MERGE_STATE);
+    }
+
     let cancelled = false;
     void Promise.resolve().then(async () => {
       if (!cancelled) {
@@ -208,12 +259,12 @@ export function CartProvider({
     return () => {
       cancelled = true;
     };
-  }, [session.status, fetchAndCommitCart, getCsrfManager]);
+  }, [sessionIdentityKey, fetchAndCommitCart, getCsrfManager]);
 
   // Reconcile on non-sensitive peer-tab invalidation signals.
   React.useEffect(() => {
     return subscribePeerTabsCartInvalidated(() => {
-      if (!mutationInFlightRef.current) {
+      if (!mutationInFlightRef.current && !mergeInFlightRef.current) {
         void fetchAndCommitCart();
       }
     });
@@ -240,6 +291,7 @@ export function CartProvider({
         };
       }
 
+      const epoch = authEpochRef.current;
       mutationInFlightRef.current = true;
       setMutatingAction(action);
       const csrfManager = getCsrfManager();
@@ -260,12 +312,18 @@ export function CartProvider({
           }
         }
 
+        if (epoch !== authEpochRef.current) {
+          return { ok: false, cart: null, error: null, reconciled: false };
+        }
         const seq = ++snapshotSeqRef.current;
         const snapshot = adaptCartResponse(dto);
         commitSnapshot(snapshot, seq, null);
         notifyPeerTabsCartInvalidated();
         return { ok: true, cart: snapshot, error: null, reconciled: false };
       } catch (error) {
+        if (epoch !== authEpochRef.current) {
+          return { ok: false, cart: null, error: null, reconciled: false };
+        }
         const classified = classifyCartError(error);
         let reconciled = false;
         let currentCart = cart;
@@ -375,8 +433,145 @@ export function CartProvider({
     );
   }, [executeMutation]);
 
+  const retryGuestCartMerge = React.useCallback(async (): Promise<CartMutationOutcome> => {
+    if (mergeInFlightRef.current || mutationInFlightRef.current) {
+      return {
+        ok: false,
+        cart,
+        error: null,
+        reconciled: false,
+      };
+    }
+
+    const epoch = authEpochRef.current;
+    mergeInFlightRef.current = true;
+    mutationInFlightRef.current = true;
+    setMutatingAction({ type: "MERGE" });
+    setMergeState({ status: "MERGING", warnings: [], message: null });
+    const csrfManager = getCsrfManager();
+
+    try {
+      let csrfToken = await csrfManager.getToken(client);
+      let dto: CartResponse;
+      try {
+        dto = await client.mergeGuestCart(csrfToken);
+      } catch (err) {
+        const firstCheck = classifyCartError(err);
+        if (firstCheck.kind === "CSRF_INVALID") {
+          csrfManager.reset();
+          csrfToken = await csrfManager.getToken(client, true);
+          dto = await client.mergeGuestCart(csrfToken);
+        } else {
+          throw err;
+        }
+      }
+
+      if (epoch !== authEpochRef.current) {
+        return { ok: false, cart: null, error: null, reconciled: false };
+      }
+      const seq = ++snapshotSeqRef.current;
+      const snapshot = adaptCartResponse(dto);
+      commitSnapshot(snapshot, seq, null);
+      const nextMergeState = classifyMergedCartWarnings(snapshot.warnings, true);
+      recordPendingCartMergeNotice(lastAuthIdentityRef.current, nextMergeState);
+      setMergeState(nextMergeState);
+      notifyPeerTabsCartInvalidated();
+      return { ok: true, cart: snapshot, error: null, reconciled: false };
+    } catch (error) {
+      if (epoch !== authEpochRef.current) {
+        return { ok: false, cart: null, error: null, reconciled: false };
+      }
+      const classified = classifyCartError(error);
+      let currentCart = cart;
+      let reconciled = false;
+
+      if (classified.kind === "AMBIGUOUS_NETWORK" || classified.kind === "VERSION_CONFLICT") {
+        // Reconcile authoritative account cart before allowing another merge retry
+        const refreshed = await fetchAndCommitCart();
+        if (epoch !== authEpochRef.current) {
+          return { ok: false, cart: null, error: null, reconciled: false };
+        }
+        reconciled = refreshed !== null;
+        currentCart = refreshed;
+        const unknownState: CartMergeBannerState = {
+          status: "OUTCOME_UNKNOWN",
+          warnings: [],
+          message:
+            "The connection interrupted while combining your bags. Check your bag status before trying again.",
+        };
+        recordPendingCartMergeNotice(lastAuthIdentityRef.current, unknownState);
+        setMergeState(unknownState);
+      } else if (classified.kind === "EXPIRED_SESSION") {
+        csrfManager.reset();
+        setCartSnapshotState("EXPIRED", EMPTY_CART_SNAPSHOT, classified);
+        const expiredState: CartMergeBannerState = {
+          status: "TERMINAL_ERROR",
+          warnings: [],
+          message: "Your session expired. Sign in again to combine your shopping bag.",
+        };
+        clearPendingCartMergeNotice();
+        setMergeState(expiredState);
+        currentCart = EMPTY_CART_SNAPSHOT;
+        reconciled = true;
+      } else {
+        const retryState: CartMergeBannerState = {
+          status: "RETRY_REQUIRED",
+          warnings: [],
+          message: classified.message,
+        };
+        recordPendingCartMergeNotice(lastAuthIdentityRef.current, retryState);
+        setMergeState(retryState);
+      }
+      return { ok: false, cart: currentCart, error: classified, reconciled };
+    } finally {
+      mergeInFlightRef.current = false;
+      mutationInFlightRef.current = false;
+      setMutatingAction(null);
+    }
+  }, [cart, client, commitSnapshot, fetchAndCommitCart, getCsrfManager, setCartSnapshotState]);
+
+  const handlePostLoginCartMerge = React.useCallback(
+    async (sessionResponse: SessionResponse): Promise<void> => {
+      if (sessionResponse.authenticated !== true || sessionResponse.audience !== "SHOPPER") {
+        return;
+      }
+      const displayName =
+        typeof sessionResponse.displayName === "string" &&
+        sessionResponse.displayName.trim().length > 0
+          ? sessionResponse.displayName.trim()
+          : "Account";
+      const emailMasked =
+        typeof sessionResponse.emailMasked === "string" &&
+        sessionResponse.emailMasked.trim().length > 0
+          ? sessionResponse.emailMasked.trim()
+          : "";
+      const nextIdentityKey = `AUTH:${displayName}:${emailMasked}`;
+      lastAuthIdentityRef.current = nextIdentityKey;
+      authEpochRef.current += 1;
+      getCsrfManager().reset();
+
+      const classifiedMerge = classifyCartMergeOutcome(sessionResponse.cartMerge);
+      if (classifiedMerge.status === "RETRY_REQUIRED") {
+        recordPendingCartMergeNotice(nextIdentityKey, classifiedMerge);
+        setMergeState(classifiedMerge);
+        await retryGuestCartMerge();
+        return;
+      }
+
+      recordPendingCartMergeNotice(nextIdentityKey, classifiedMerge);
+      setMergeState(classifiedMerge);
+      await fetchAndCommitCart();
+      notifyPeerTabsCartInvalidated();
+    },
+    [fetchAndCommitCart, getCsrfManager, retryGuestCartMerge],
+  );
+
   const openDrawer = React.useCallback(() => setDrawerOpen(true), []);
   const closeDrawer = React.useCallback(() => setDrawerOpen(false), []);
+  const dismissMergeState = React.useCallback(() => {
+    clearPendingCartMergeNotice();
+    setMergeState(IDLE_CART_MERGE_STATE);
+  }, []);
   const clearError = React.useCallback(() => {
     setCartSnapshotState(cartStatus, cart, null);
   }, [cart, cartStatus, setCartSnapshotState]);
@@ -391,12 +586,16 @@ export function CartProvider({
       isMutating: mutatingAction !== null,
       mutatingAction,
       lastError,
+      mergeState,
       drawerOpen,
       openDrawer,
       closeDrawer,
       clearError,
+      dismissMergeState,
       refreshCart: fetchAndCommitCart,
       applyAuthoritativeCartResponse,
+      handlePostLoginCartMerge,
+      retryGuestCartMerge,
       addToCart,
       updateItemQuantity,
       removeItem,
@@ -410,12 +609,16 @@ export function CartProvider({
       totalUnits,
       mutatingAction,
       lastError,
+      mergeState,
       drawerOpen,
       openDrawer,
       closeDrawer,
       clearError,
+      dismissMergeState,
       fetchAndCommitCart,
       applyAuthoritativeCartResponse,
+      handlePostLoginCartMerge,
+      retryGuestCartMerge,
       addToCart,
       updateItemQuantity,
       removeItem,
@@ -438,12 +641,21 @@ export function useCart(): CartContextValue {
       isMutating: false,
       mutatingAction: null,
       lastError: null,
+      mergeState: IDLE_CART_MERGE_STATE,
       drawerOpen: false,
       openDrawer: () => undefined,
       closeDrawer: () => undefined,
       clearError: () => undefined,
+      dismissMergeState: () => undefined,
       refreshCart: async () => EMPTY_CART_SNAPSHOT,
       applyAuthoritativeCartResponse: adaptCartResponse,
+      handlePostLoginCartMerge: async () => undefined,
+      retryGuestCartMerge: async () => ({
+        ok: false,
+        cart: EMPTY_CART_SNAPSHOT,
+        error: null,
+        reconciled: false,
+      }),
       addToCart: async () => ({
         ok: false,
         cart: EMPTY_CART_SNAPSHOT,

@@ -50,6 +50,7 @@ export interface BrowserCartClient {
   ): Promise<CartResponse>;
   removeCoupon(csrfToken: string, signal?: AbortSignal): Promise<CartResponse>;
   clearCart(csrfToken: string, signal?: AbortSignal): Promise<CartResponse>;
+  mergeGuestCart(csrfToken: string, signal?: AbortSignal): Promise<CartResponse>;
 }
 
 const DEFAULT_CART_TIMEOUT_MS = 8000;
@@ -245,6 +246,16 @@ export function createBrowserCartClient(options: BrowserCartClientOptions = {}):
         "/cart",
         createCredentialedRequestInit({
           method: "DELETE",
+          csrfToken,
+        }),
+        signal,
+      );
+    },
+    mergeGuestCart(csrfToken: string, signal?: AbortSignal): Promise<CartResponse> {
+      return executeRequest<CartResponse>(
+        "/cart/merge",
+        createCredentialedRequestInit({
+          method: "POST",
           csrfToken,
         }),
         signal,
