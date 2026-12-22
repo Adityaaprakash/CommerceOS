@@ -5,11 +5,16 @@ import {
   generateCspNonce,
   isHttpsRequest,
 } from "./lib/security/csp";
+import {
+  resolveMiddlewareRobotsTag,
+  resolvePublicIndexingAllowedFromEnv,
+} from "./lib/seo/indexing-policy";
 
 export function proxy(request: NextRequest) {
   const nonce = generateCspNonce();
   const isDev = process.env.NODE_ENV === "development";
   const isHttps = isHttpsRequest(request.headers, request.nextUrl.protocol);
+  const allowPublicIndexing = resolvePublicIndexingAllowedFromEnv(process.env);
 
   const pathname = request.nextUrl.pathname;
   const allowRazorpayCheckout = pathname === "/checkout" || pathname.startsWith("/checkout/");
@@ -30,12 +35,18 @@ export function proxy(request: NextRequest) {
     },
   });
 
+  const robotsTag = resolveMiddlewareRobotsTag({
+    pathname,
+    searchParams: request.nextUrl.searchParams,
+    allowPublicIndexing,
+  });
+
   applyStorefrontPageSecurityHeaders(response.headers, {
     nonce,
     isDev,
     isHttps,
     allowRazorpayCheckout,
-    isNoIndex: true,
+    robotsTag,
     referrerPolicy: isSensitiveAuthTokenRoute ? "no-referrer" : "strict-origin-when-cross-origin",
   });
 
@@ -43,5 +54,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|sitemap\\.xml|robots\\.txt).*)"],
 };

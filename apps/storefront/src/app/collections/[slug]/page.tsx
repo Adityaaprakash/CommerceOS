@@ -9,6 +9,10 @@ import { resolveStorefrontBrandName } from "../../../lib/navigation/storefront-n
 import { resolvePageStyleDelivery } from "../../../lib/security/csp";
 import { resolveRequestScheme } from "../../../lib/security/csrf";
 import { resolveSsrCartState } from "../../../lib/cart/cart-server";
+import {
+  buildPublicRouteMetadata,
+  buildUnavailableStorefrontMetadata,
+} from "../../../lib/seo/metadata";
 import { buildCatalogFacetModel } from "../../../lib/storefront/catalog-filters";
 import { fetchCatalogProducts } from "../../../lib/storefront/catalog-products";
 import { DEFAULT_CATALOG_SORT } from "../../../lib/storefront/catalog-state";
@@ -25,26 +29,26 @@ export interface CollectionDetailPageProps {
   readonly searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export async function generateMetadata({ params }: CollectionDetailPageProps): Promise<Metadata> {
-  const { slug: rawSlug } = await params;
+export async function generateMetadata({
+  params,
+  searchParams,
+}: CollectionDetailPageProps): Promise<Metadata> {
+  const [{ slug: rawSlug }, resolvedSearchParams, requestHeaders] = await Promise.all([
+    params,
+    searchParams ?? Promise.resolve(undefined),
+    headers(),
+  ]);
   const safeSlug = normalizeContentSlug(rawSlug);
-  const requestHeaders = await headers();
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+  const env = loadServerStorefrontEnv();
+  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders, env });
 
   if (bootstrap.status === "UNAVAILABLE" || !safeSlug) {
     notFound();
   }
   if (bootstrap.status === "UPSTREAM_ERROR") {
-    return {
-      title: "Storefront Temporarily Unavailable",
-      robots: {
-        index: false,
-        follow: false,
-      },
-    };
+    return buildUnavailableStorefrontMetadata();
   }
 
-  const env = loadServerStorefrontEnv();
   const detail = await fetchPublishedCollectionDetail({ headers: requestHeaders, env }, safeSlug, {
     limit: 1,
   });
@@ -55,23 +59,19 @@ export async function generateMetadata({ params }: CollectionDetailPageProps): P
 
   if (detail.status === "OK") {
     const brand = resolveStorefrontBrandName(bootstrap.config);
-    return {
-      title: `${detail.collection.title} | ${brand}`,
+    return buildPublicRouteMetadata({
+      bootstrap,
+      env,
+      requestHeaders,
+      routeKind: "COLLECTION_DETAIL",
+      canonicalPath: `/collections/${detail.collection.slug}`,
+      query: resolvedSearchParams,
+      pageTitle: `${detail.collection.title} | ${brand}`,
       description: detail.collection.description ?? `${detail.collection.title} from ${brand}.`,
-      robots: {
-        index: false,
-        follow: false,
-      },
-    };
+    });
   }
 
-  return {
-    title: "Storefront Temporarily Unavailable",
-    robots: {
-      index: false,
-      follow: false,
-    },
-  };
+  return buildUnavailableStorefrontMetadata();
 }
 
 export default async function CollectionDetailPage({

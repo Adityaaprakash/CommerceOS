@@ -137,6 +137,8 @@ describe("Storefront environment and server-only boundaries (8A.1)", () => {
 
     expect(cfg).toEqual({
       nodeEnv: "production",
+      deploymentEnv: "production",
+      allowPublicIndexing: true,
       backendOrigin: "https://api.internal:8443",
       internalHmacSecret: VALID_TEST_SECRET,
       baseDomain: "commerceos.in",

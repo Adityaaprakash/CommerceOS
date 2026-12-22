@@ -188,7 +188,12 @@ describe("Phase 8D.1 /products/[slug] SSR route, metadata, availability & 404/ou
     const metadata = await generateMetadata({
       params: Promise.resolve({ slug: "meridian-track-shell-jacket" }),
     });
-    expect(metadata.title).toBe("Meridian Track Shell Jacket | Kitroom Apparel");
+    expect(metadata.title).toEqual({
+      absolute: "Meridian Track Shell Jacket | Kitroom Apparel",
+    });
+    expect(metadata.alternates?.canonical).toBe(
+      "http://kitroom.commerceos.local:3000/products/meridian-track-shell-jacket",
+    );
     expect(metadata.robots).toEqual({ index: false, follow: false });
 
     const tree = await ProductDetailPage({

@@ -8,44 +8,63 @@ import { loadServerStorefrontEnv } from "../lib/config/env.server";
 import { resolvePageStyleDelivery } from "../lib/security/csp";
 import { resolveRequestScheme } from "../lib/security/csrf";
 import { resolveSsrCartState } from "../lib/cart/cart-server";
-import { fetchStorefrontHomepage } from "../lib/storefront/content";
+import {
+  buildPublicRouteMetadata,
+  buildUnavailableStorefrontMetadata,
+  resolveBrandAndTagline,
+  sanitizeSeoText,
+} from "../lib/seo/metadata";
+import { fetchPublishedStorefrontPage, fetchStorefrontHomepage } from "../lib/storefront/content";
 import { resolveStorefrontBootstrap } from "../lib/tenant/bootstrap";
 import { resolveSsrShopperSession } from "../lib/tenant/session-resolver";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const requestHeaders = await headers();
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+export interface HomePageProps {
+  readonly searchParams?: Promise<Readonly<Record<string, string | string[] | undefined>>>;
+}
+
+export async function generateMetadata({ searchParams }: HomePageProps = {}): Promise<Metadata> {
+  const [resolvedSearchParams, requestHeaders] = await Promise.all([
+    searchParams ?? Promise.resolve(undefined),
+    headers(),
+  ]);
+  const env = loadServerStorefrontEnv();
+  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders, env });
 
   if (bootstrap.status === "UNAVAILABLE") {
     notFound();
   }
 
-  if (bootstrap.status === "PUBLISHED") {
-    const brand =
-      bootstrap.config.theme?.settings?.brandName?.trim() ||
-      bootstrap.config.merchant?.displayName?.trim() ||
-      "Storefront";
-    const description =
-      bootstrap.config.theme?.settings?.footer?.tagline?.trim() || `${brand} storefront`;
-    return {
-      title: brand,
-      description,
-      robots: {
-        index: false,
-        follow: false,
-      },
-    };
+  if (bootstrap.status === "UPSTREAM_ERROR") {
+    return buildUnavailableStorefrontMetadata();
   }
 
-  return {
-    title: "Storefront Temporarily Unavailable",
-    robots: {
-      index: false,
-      follow: false,
-    },
-  };
+  const { brand, tagline } = resolveBrandAndTagline(bootstrap.config);
+  let seoTitle: string | null = null;
+  let seoDescription: string | null = null;
+
+  const hasHomePage = (bootstrap.config.publishedPageSlugs ?? []).some(
+    (s) => s?.trim().toLowerCase() === "home",
+  );
+  if (hasHomePage) {
+    const homePage = await fetchPublishedStorefrontPage({ headers: requestHeaders, env }, "home");
+    if (homePage.status === "OK") {
+      seoTitle = sanitizeSeoText(homePage.page.seo?.title, 120);
+      seoDescription = sanitizeSeoText(homePage.page.seo?.description, 160);
+    }
+  }
+
+  return buildPublicRouteMetadata({
+    bootstrap,
+    env,
+    requestHeaders,
+    routeKind: "HOME",
+    canonicalPath: "/",
+    query: resolvedSearchParams,
+    pageTitle: seoTitle ?? (tagline ? `${brand} — ${tagline}` : brand),
+    description: seoDescription ?? tagline ?? `Official online storefront for ${brand}.`,
+  });
 }
 
 export default async function StorefrontHomePage() {

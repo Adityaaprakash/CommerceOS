@@ -1,7 +1,10 @@
 export type ServerAppEnv = "development" | "test" | "production";
+export type StorefrontDeploymentEnv = "development" | "test" | "preview" | "production";
 
 export interface ServerStorefrontEnv {
   readonly nodeEnv: ServerAppEnv;
+  readonly deploymentEnv?: StorefrontDeploymentEnv;
+  readonly allowPublicIndexing?: boolean;
   readonly backendOrigin: string;
   readonly internalHmacSecret: string | null;
   readonly baseDomain: string;
@@ -145,6 +148,43 @@ function parseTrustedProxyHosts(raw: string | undefined): readonly string[] {
     .filter((entry) => entry.length > 0);
 }
 
+function parseDeploymentEnv(
+  source: Readonly<Record<string, string | undefined>>,
+  nodeEnv: ServerAppEnv,
+): StorefrontDeploymentEnv {
+  const raw = source.STOREFRONT_DEPLOYMENT_ENV?.trim().toLowerCase();
+  if (raw) {
+    if (raw === "development" || raw === "test" || raw === "preview" || raw === "production") {
+      return raw;
+    }
+    throw new Error(
+      "STOREFRONT_DEPLOYMENT_ENV must be 'development', 'test', 'preview', or 'production'.",
+    );
+  }
+  if (source.VERCEL_ENV?.trim().toLowerCase() === "preview") {
+    return "preview";
+  }
+  return nodeEnv;
+}
+
+function parseAllowPublicIndexing(
+  source: Readonly<Record<string, string | undefined>>,
+  nodeEnv: ServerAppEnv,
+  deploymentEnv: StorefrontDeploymentEnv,
+): boolean {
+  const raw = source.STOREFRONT_PUBLIC_INDEXING?.trim().toLowerCase();
+  if (raw) {
+    if (raw === "true") {
+      return deploymentEnv !== "preview";
+    }
+    if (raw === "false") {
+      return false;
+    }
+    throw new Error("STOREFRONT_PUBLIC_INDEXING must be 'true' or 'false'.");
+  }
+  return nodeEnv === "production" && deploymentEnv === "production";
+}
+
 /**
  * Loads and validates server-only storefront configuration.
  * Never logs or echoes secret values in errors or diagnostics.
@@ -155,6 +195,8 @@ export function loadServerStorefrontEnv(
   assertServerRuntime("loadServerStorefrontEnv");
 
   const nodeEnv = parseNodeEnv(source.NODE_ENV);
+  const deploymentEnv = parseDeploymentEnv(source, nodeEnv);
+  const allowPublicIndexing = parseAllowPublicIndexing(source, nodeEnv, deploymentEnv);
   const backendOrigin = parseBackendOrigin(source.STOREFRONT_BACKEND_ORIGIN, nodeEnv);
   const internalHmacSecret = parseBase64HmacSecret(
     source.COMMERCEOS_TENANCY_INTERNAL_HMAC_SECRET,
@@ -171,6 +213,8 @@ export function loadServerStorefrontEnv(
 
   return {
     nodeEnv,
+    deploymentEnv,
+    allowPublicIndexing,
     backendOrigin,
     internalHmacSecret,
     baseDomain,

@@ -1,0 +1,98 @@
+{
+  "checkpoint": "8G.1",
+  "verifiedAt": "2026-12-22T15:56:28.244Z",
+  "cspViolations": 0,
+  "consoleErrors": 0,
+  "persistentDbPreserved": {
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "flyway": 61
+  },
+  "journeys": {
+    "G01": {
+      "status": "PASS",
+      "title": "Kitroom Apparel — Technical sportswear and field apparel. Fictional demonstration store.",
+      "canonical": "http://kitroom.commerceos.local:3119/",
+      "robots": "index, follow"
+    },
+    "G02": {
+      "status": "PASS",
+      "title": "Loomcraft Goods — Small-batch woven canvas carry goods and table linens. Fictional demo.",
+      "canonical": "http://loomcraft.commerceos.local:3119/",
+      "robots": "index, follow"
+    },
+    "G03": {
+      "status": "PASS",
+      "title": "Meridian Track Shell Jacket | Kitroom Apparel",
+      "canonical": "http://kitroom.commerceos.local:3119/products/meridian-track-shell-jacket"
+    },
+    "G04": {
+      "status": "PASS",
+      "title": "Field Essentials | Kitroom Apparel",
+      "canonical": "http://kitroom.commerceos.local:3119/collections/field-essentials"
+    },
+    "G05": {
+      "status": "PASS",
+      "slug": "about",
+      "title": "About Kitroom Apparel",
+      "canonical": "http://kitroom.commerceos.local:3119/pages/about"
+    },
+    "G06": {
+      "status": "PASS",
+      "untrustedForwardedIgnored": true
+    },
+    "G07": {
+      "status": "PASS",
+      "unknownHostStatus": 404,
+      "tenantOverrideStatus": 404
+    },
+    "G08": {
+      "status": "PASS",
+      "searchRobots": "noindex, follow",
+      "canonicalOmitted": true
+    },
+    "G09": {
+      "status": "PASS",
+      "strippedCanonical": "http://kitroom.commerceos.local:3119/products/meridian-track-shell-jacket",
+      "cursorNoindex": true
+    },
+    "G10": {
+      "status": "PASS",
+      "kitUrlCount": 41,
+      "loomUrlCount": 14
+    },
+    "G11": {
+      "status": "PASS",
+      "paginatedPublishedProducts": 30
+    },
+    "G12": {
+      "status": "PASS",
+      "draftsAndArchivedExcluded": true
+    },
+    "G13": {
+      "status": "PASS",
+      "privateRoutesExcluded": true
+    },
+    "G17": {
+      "status": "PASS",
+      "varyHeader": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Host, Accept-Encoding"
+    },
+    "G14": {
+      "status": "PASS",
+      "kitSitemapRef": "http://kitroom.commerceos.local:3119/sitemap.xml"
+    },
+    "G15": {
+      "status": "PASS",
+      "privateRoutesChecked": 10
+    },
+    "G16": {
+      "status": "PASS",
+      "verified404Count": 7
+    },
+    "G18": {
+      "status": "PASS",
+      "previewDisallowedAll": true
+    }
+  }
+}

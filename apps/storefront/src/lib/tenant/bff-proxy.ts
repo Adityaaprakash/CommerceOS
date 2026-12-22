@@ -195,6 +195,7 @@ function baseNoStoreHeaders(): Headers {
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
   headers.set("X-Frame-Options", "DENY");
   headers.set("Cross-Origin-Resource-Policy", "same-origin");
+  headers.set("X-Robots-Tag", "noindex, nofollow");
   return headers;
 }
 
@@ -1032,6 +1033,7 @@ export async function handleStorefrontBffRequest(
         }
         resHeaders.set("Content-Type", upstreamType);
         resHeaders.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+        resHeaders.delete("X-Robots-Tag");
         const bodyBytes = await upstream.arrayBuffer();
         return new Response(bodyBytes, { status: 200, headers: resHeaders });
       }

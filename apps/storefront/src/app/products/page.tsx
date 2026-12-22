@@ -9,6 +9,11 @@ import { resolveStorefrontBrandName } from "../../lib/navigation/storefront-navi
 import { resolvePageStyleDelivery } from "../../lib/security/csp";
 import { resolveRequestScheme } from "../../lib/security/csrf";
 import { resolveSsrCartState } from "../../lib/cart/cart-server";
+import {
+  buildPublicRouteMetadata,
+  buildUnavailableStorefrontMetadata,
+  resolveBrandAndTagline,
+} from "../../lib/seo/metadata";
 import { buildCatalogFacetModel } from "../../lib/storefront/catalog-filters";
 import { fetchCatalogProducts } from "../../lib/storefront/catalog-products";
 import { parseCatalogSearchParams } from "../../lib/storefront/catalog-url";
@@ -22,12 +27,15 @@ export interface ProductsPageProps {
   readonly searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export async function generateMetadata({ searchParams }: ProductsPageProps): Promise<Metadata> {
+export async function generateMetadata({
+  searchParams,
+}: ProductsPageProps = {}): Promise<Metadata> {
   const [resolvedSearchParams, requestHeaders] = await Promise.all([
     searchParams ? searchParams : Promise.resolve({}),
     headers(),
   ]);
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+  const env = loadServerStorefrontEnv();
+  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders, env });
 
   if (bootstrap.status === "UNAVAILABLE") {
     notFound();
@@ -36,28 +44,27 @@ export async function generateMetadata({ searchParams }: ProductsPageProps): Pro
   const parsedUrl = parseCatalogSearchParams(resolvedSearchParams);
   const query = parsedUrl.state.q;
 
-  if (bootstrap.status === "PUBLISHED") {
-    const brand = resolveStorefrontBrandName(bootstrap.config);
-    const description =
-      bootstrap.config.theme?.settings?.footer?.tagline?.trim() ||
-      `Browse published products from ${brand}.`;
-    return {
-      title: query ? `Search: ${query} — ${brand}` : `Catalog — ${brand}`,
-      description,
-      robots: {
-        index: false,
-        follow: false,
-      },
-    };
+  if (bootstrap.status === "UPSTREAM_ERROR") {
+    return buildUnavailableStorefrontMetadata(query ? `Search: ${query}` : "Catalog");
   }
 
-  return {
-    title: query ? `Search: ${query}` : "Catalog",
-    robots: {
-      index: false,
-      follow: false,
-    },
-  };
+  const { brand, tagline } = resolveBrandAndTagline(bootstrap.config);
+  const description = query
+    ? `Search results for "${query}" from ${brand}.`
+    : tagline
+      ? `Browse published products from ${brand}. ${tagline}`
+      : `Browse published products from ${brand}.`;
+
+  return buildPublicRouteMetadata({
+    bootstrap,
+    env,
+    requestHeaders,
+    routeKind: "PRODUCTS_INDEX",
+    canonicalPath: "/products",
+    query: resolvedSearchParams,
+    pageTitle: query ? `Search: ${query} | ${brand}` : `Catalog | ${brand}`,
+    description,
+  });
 }
 
 export default async function StorefrontProductsPage({ searchParams }: ProductsPageProps) {

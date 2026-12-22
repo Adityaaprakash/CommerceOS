@@ -7,6 +7,7 @@ export interface StorefrontCspOptions {
 
 export interface StorefrontSecurityHeaderOptions extends StorefrontCspOptions {
   readonly isNoIndex?: boolean;
+  readonly robotsTag?: string | null;
   readonly referrerPolicy?: "strict-origin-when-cross-origin" | "no-referrer";
 }
 
@@ -100,7 +101,9 @@ export function applyStorefrontPageSecurityHeaders(
     headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   }
 
-  if (options.isNoIndex) {
+  if (typeof options.robotsTag === "string" && options.robotsTag.trim().length > 0) {
+    headers.set("X-Robots-Tag", options.robotsTag.trim());
+  } else if (options.isNoIndex) {
     headers.set("X-Robots-Tag", "noindex, nofollow");
   }
 

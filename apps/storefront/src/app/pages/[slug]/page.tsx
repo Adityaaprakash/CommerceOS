@@ -12,6 +12,11 @@ import {
 import { resolvePageStyleDelivery } from "../../../lib/security/csp";
 import { resolveRequestScheme } from "../../../lib/security/csrf";
 import { resolveSsrCartState } from "../../../lib/cart/cart-server";
+import {
+  buildPublicRouteMetadata,
+  buildUnavailableStorefrontMetadata,
+  extractPlainTextFromRichText,
+} from "../../../lib/seo/metadata";
 import { fetchStorefrontContentPage } from "../../../lib/storefront/pages";
 import { normalizeContentSlug } from "../../../lib/storefront/presentation";
 import { resolveStorefrontBootstrap } from "../../../lib/tenant/bootstrap";
@@ -21,27 +26,29 @@ export const dynamic = "force-dynamic";
 
 export interface ContentPageProps {
   readonly params: Promise<{ readonly slug: string }>;
+  readonly searchParams?: Promise<Readonly<Record<string, string | string[] | undefined>>>;
 }
 
-export async function generateMetadata({ params }: ContentPageProps): Promise<Metadata> {
-  const [{ slug: rawSlug }, requestHeaders] = await Promise.all([params, headers()]);
+export async function generateMetadata({
+  params,
+  searchParams,
+}: ContentPageProps): Promise<Metadata> {
+  const [{ slug: rawSlug }, resolvedSearchParams, requestHeaders] = await Promise.all([
+    params,
+    searchParams ?? Promise.resolve(undefined),
+    headers(),
+  ]);
   const safeSlug = normalizeContentSlug(rawSlug);
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+  const env = loadServerStorefrontEnv();
+  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders, env });
 
   if (bootstrap.status === "UNAVAILABLE" || !safeSlug || safeSlug === "home") {
     notFound();
   }
   if (bootstrap.status === "UPSTREAM_ERROR") {
-    return {
-      title: "Storefront Temporarily Unavailable",
-      robots: {
-        index: false,
-        follow: false,
-      },
-    };
+    return buildUnavailableStorefrontMetadata();
   }
 
-  const env = loadServerStorefrontEnv();
   const pageResult = await fetchStorefrontContentPage(
     { headers: requestHeaders, env },
     safeSlug,
@@ -54,24 +61,23 @@ export async function generateMetadata({ params }: ContentPageProps): Promise<Me
 
   if (pageResult.status === "OK") {
     const brand = resolveStorefrontBrandName(bootstrap.config);
-    return {
-      title: pageResult.page.seoTitle ?? `${pageResult.page.title} | ${brand}`,
+    const bodyExcerpt = extractPlainTextFromRichText(pageResult.page.richText, 160);
+    return buildPublicRouteMetadata({
+      bootstrap,
+      env,
+      requestHeaders,
+      routeKind: "CONTENT_PAGE",
+      canonicalPath: `/pages/${pageResult.page.slug}`,
+      query: resolvedSearchParams,
+      pageTitle: pageResult.page.seoTitle ?? `${pageResult.page.title} | ${brand}`,
       description:
-        pageResult.page.seoDescription ?? `${pageResult.page.title} published by ${brand}.`,
-      robots: {
-        index: false,
-        follow: false,
-      },
-    };
+        pageResult.page.seoDescription ??
+        bodyExcerpt ??
+        `${pageResult.page.title} published by ${brand}.`,
+    });
   }
 
-  return {
-    title: "Storefront Temporarily Unavailable",
-    robots: {
-      index: false,
-      follow: false,
-    },
-  };
+  return buildUnavailableStorefrontMetadata();
 }
 
 export default async function StorefrontContentPage({ params }: ContentPageProps) {

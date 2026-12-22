@@ -9,6 +9,11 @@ import { resolveStorefrontBrandName } from "../../../lib/navigation/storefront-n
 import { resolvePageStyleDelivery } from "../../../lib/security/csp";
 import { resolveRequestScheme } from "../../../lib/security/csrf";
 import { resolveSsrCartState } from "../../../lib/cart/cart-server";
+import {
+  buildPublicRouteMetadata,
+  buildUnavailableStorefrontMetadata,
+  extractPlainTextFromRichText,
+} from "../../../lib/seo/metadata";
 import { normalizeContentSlug } from "../../../lib/storefront/presentation";
 import { fetchPublishedProductDetail } from "../../../lib/storefront/product-detail";
 import { resolveStorefrontBootstrap } from "../../../lib/tenant/bootstrap";
@@ -38,25 +43,26 @@ function readSingleQueryParam(
   return null;
 }
 
-export async function generateMetadata({ params }: ProductDetailPageProps): Promise<Metadata> {
-  const [{ slug: rawSlug }, requestHeaders] = await Promise.all([params, headers()]);
+export async function generateMetadata({
+  params,
+  searchParams,
+}: ProductDetailPageProps): Promise<Metadata> {
+  const [{ slug: rawSlug }, resolvedSearchParams, requestHeaders] = await Promise.all([
+    params,
+    searchParams ?? Promise.resolve(undefined),
+    headers(),
+  ]);
   const safeSlug = normalizeContentSlug(rawSlug);
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+  const env = loadServerStorefrontEnv();
+  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders, env });
 
   if (bootstrap.status === "UNAVAILABLE" || !safeSlug) {
     notFound();
   }
   if (bootstrap.status === "UPSTREAM_ERROR") {
-    return {
-      title: "Storefront Temporarily Unavailable",
-      robots: {
-        index: false,
-        follow: false,
-      },
-    };
+    return buildUnavailableStorefrontMetadata();
   }
 
-  const env = loadServerStorefrontEnv();
   const detail = await fetchPublishedProductDetail({ headers: requestHeaders, env }, safeSlug);
 
   if (detail.status === "UNAVAILABLE" || detail.status === "NOT_FOUND") {
@@ -65,25 +71,23 @@ export async function generateMetadata({ params }: ProductDetailPageProps): Prom
 
   if (detail.status === "OK") {
     const brand = resolveStorefrontBrandName(bootstrap.config);
-    return {
-      title: `${detail.product.title} | ${brand}`,
-      description: detail.product.description
-        ? detail.product.description.slice(0, 160)
-        : `${detail.product.title} from ${brand}.`,
-      robots: {
-        index: false,
-        follow: false,
-      },
-    };
+    const richExcerpt = extractPlainTextFromRichText(detail.product.descriptionDocument, 160);
+    const description =
+      richExcerpt ?? detail.product.description ?? `${detail.product.title} from ${brand}.`;
+
+    return buildPublicRouteMetadata({
+      bootstrap,
+      env,
+      requestHeaders,
+      routeKind: "PRODUCT_DETAIL",
+      canonicalPath: `/products/${detail.product.slug}`,
+      query: resolvedSearchParams,
+      pageTitle: `${detail.product.title} | ${brand}`,
+      description,
+    });
   }
 
-  return {
-    title: "Storefront Temporarily Unavailable",
-    robots: {
-      index: false,
-      follow: false,
-    },
-  };
+  return buildUnavailableStorefrontMetadata();
 }
 
 export default async function ProductDetailPage({ params, searchParams }: ProductDetailPageProps) {

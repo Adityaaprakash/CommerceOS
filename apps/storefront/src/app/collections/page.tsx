@@ -9,43 +9,52 @@ import { resolveStorefrontBrandName } from "../../lib/navigation/storefront-navi
 import { resolvePageStyleDelivery } from "../../lib/security/csp";
 import { resolveRequestScheme } from "../../lib/security/csrf";
 import { resolveSsrCartState } from "../../lib/cart/cart-server";
+import {
+  buildPublicRouteMetadata,
+  buildUnavailableStorefrontMetadata,
+  resolveBrandAndTagline,
+} from "../../lib/seo/metadata";
 import { fetchPublishedCollections } from "../../lib/storefront/collections";
 import { resolveStorefrontBootstrap } from "../../lib/tenant/bootstrap";
 import { resolveSsrShopperSession } from "../../lib/tenant/session-resolver";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const requestHeaders = await headers();
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+export interface CollectionsIndexPageProps {
+  readonly searchParams?: Promise<Readonly<Record<string, string | string[] | undefined>>>;
+}
+
+export async function generateMetadata({
+  searchParams,
+}: CollectionsIndexPageProps = {}): Promise<Metadata> {
+  const [resolvedSearchParams, requestHeaders] = await Promise.all([
+    searchParams ?? Promise.resolve(undefined),
+    headers(),
+  ]);
+  const env = loadServerStorefrontEnv();
+  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders, env });
 
   if (bootstrap.status === "UNAVAILABLE") {
     notFound();
   }
 
-  if (bootstrap.status === "PUBLISHED") {
-    const brand = resolveStorefrontBrandName(bootstrap.config);
-    return {
-      title: `Collections | ${brand}`,
-      description: `Browse published collections from ${brand}.`,
-      robots: {
-        index: false,
-        follow: false,
-      },
-    };
+  if (bootstrap.status === "UPSTREAM_ERROR") {
+    return buildUnavailableStorefrontMetadata();
   }
 
-  return {
-    title: "Storefront Temporarily Unavailable",
-    robots: {
-      index: false,
-      follow: false,
-    },
-  };
-}
-
-export interface CollectionsIndexPageProps {
-  readonly searchParams?: Promise<{ readonly cursor?: string | string[] }>;
+  const { brand, tagline } = resolveBrandAndTagline(bootstrap.config);
+  return buildPublicRouteMetadata({
+    bootstrap,
+    env,
+    requestHeaders,
+    routeKind: "COLLECTIONS_INDEX",
+    canonicalPath: "/collections",
+    query: resolvedSearchParams,
+    pageTitle: `Collections | ${brand}`,
+    description: tagline
+      ? `Browse published collections from ${brand}. ${tagline}`
+      : `Browse published collections from ${brand}.`,
+  });
 }
 
 export default async function CollectionsIndexPage({ searchParams }: CollectionsIndexPageProps) {
