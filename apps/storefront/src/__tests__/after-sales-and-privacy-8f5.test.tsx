@@ -256,6 +256,52 @@ describe("Phase 8F.5 cancellations, returns, evidence & DPDP privacy flows", () 
     expect(screen.queryByRole("link", { name: /Download/i })).toBeNull();
   });
 
+  it("renders persisted evidence after reload without exposing storage internals and fetches signed URLs only on demand", async () => {
+    const client = makeAfterSalesClient();
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    const persisted: ReturnResponse = {
+      ...RETURN_REQUESTED,
+      evidence: [
+        {
+          id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          contentType: "image/png",
+          sizeBytes: 2048,
+          status: "APPROVED",
+          downloadable: true,
+          createdAt: "2026-12-21T09:30:00Z",
+        },
+        {
+          id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          contentType: "application/pdf",
+          sizeBytes: 4096,
+          status: "REJECTED",
+          downloadable: false,
+          createdAt: "2026-12-21T09:31:00Z",
+        },
+      ],
+    };
+    const { container } = render(
+      <ReturnDetailView
+        order={ORDER_DELIVERED}
+        initialReturn={persisted}
+        exchanges={[]}
+        clientFactory={() => client}
+      />,
+    );
+    const list = container.querySelector('[data-slot="return-persisted-evidence"]');
+    expect(list).not.toBeNull();
+    expect(screen.getByText(/Scan passed\. Private file approved\./i)).toBeVisible();
+    expect(screen.getByText(/Not approved by the malware scanner/i)).toBeVisible();
+    expect(container.innerHTML).not.toMatch(/objectKey|quarantineKey|sha256|sig=/i);
+    expect(client.downloadEvidence).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("button", { name: /Get secure download/i })).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /Get secure download/i }));
+    await waitFor(() => expect(client.downloadEvidence).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(openSpy).toHaveBeenCalledTimes(1));
+    openSpy.mockRestore();
+  });
+
   it("requires confirmation dialog for DPDP DELETE erasure explaining statutory retention", async () => {
     const client = makePrivacyClient();
     render(

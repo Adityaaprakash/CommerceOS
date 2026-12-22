@@ -5,6 +5,7 @@ import com.commerceos.inventory.application.ReturnInventoryPort.ReturnDispositio
 import com.commerceos.orders.application.OrderReturnDtos.CreateReturnRequest;
 import com.commerceos.orders.application.OrderReturnDtos.InspectReturnRequest;
 import com.commerceos.orders.application.OrderReturnDtos.ReceiveReturnRequest;
+import com.commerceos.orders.application.OrderReturnDtos.ReturnEvidenceView;
 import com.commerceos.orders.application.OrderReturnDtos.ReturnLineRequest;
 import com.commerceos.orders.application.OrderReturnDtos.ReturnLineView;
 import com.commerceos.orders.application.OrderReturnDtos.ReturnResponse;
@@ -149,7 +150,8 @@ public class OrderReturnService implements OrderReturnRtoPort {
             orderPaymentAccessPort.authorizeAndInspectForPayment(
                     actor, tenantId, orderId, guestOrderTokens, Duration.ZERO, false);
             return returnRepository.findByOrderId(tenantId, orderId).stream()
-                    .map(request -> view(request, returnRepository.findItems(tenantId, request.id()), false))
+                    .map(request -> withEvidence(
+                            tenantId, view(request, returnRepository.findItems(tenantId, request.id()), false)))
                     .toList();
         });
     }
@@ -765,6 +767,31 @@ public class OrderReturnService implements OrderReturnRtoPort {
                 request.resolutionReference(),
                 replay,
                 request.createdAt(),
-                request.updatedAt());
+                request.updatedAt(),
+                List.of());
+    }
+
+    private ReturnResponse withEvidence(UUID tenantId, ReturnResponse response) {
+        List<ReturnEvidenceView> evidence = returnRepository.listEvidenceSummaries(tenantId, response.id()).stream()
+                .map(e -> new ReturnEvidenceView(
+                        e.id(),
+                        e.contentType(),
+                        e.sizeBytes(),
+                        e.status(),
+                        "APPROVED".equals(e.status()),
+                        e.createdAt()))
+                .toList();
+        return new ReturnResponse(
+                response.id(),
+                response.orderId(),
+                response.reason(),
+                response.requestedResolution(),
+                response.status(),
+                response.items(),
+                response.resolutionReference(),
+                response.idempotentReplay(),
+                response.createdAt(),
+                response.updatedAt(),
+                evidence);
     }
 }

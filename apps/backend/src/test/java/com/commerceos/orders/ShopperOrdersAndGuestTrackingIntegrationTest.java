@@ -94,6 +94,9 @@ class ShopperOrdersAndGuestTrackingIntegrationTest {
     private StringRedisTemplate redisTemplate;
 
     @Autowired
+    private GuestTrackingGrantStore grantStore;
+
+    @Autowired
     private JdbcClient jdbcClient;
 
     @Autowired
@@ -351,8 +354,83 @@ class ShopperOrdersAndGuestTrackingIntegrationTest {
                 .getContentAsString();
     }
 
+    @Test
+    void guestOtpVerifierIsKeyedBoundAtomicAndSingleUse() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        String email = "otp.guard@example.test";
+        String key = GuestTrackingGrantStore.otpKey(tenantId, orderId);
+
+        // 1. Stored verifier is keyed: it is NOT the old unkeyed SHA-256 of the context string.
+        grantStore.storeOtpChallenge(tenantId, orderId, email, "123456");
+        String stored = redisTemplate.opsForValue().get(key);
+        String unkeyed = java.util.HexFormat.of()
+                .formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(("guest-track-otp|" + tenantId + "|" + orderId + "|" + email + "|123456")
+                                .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        org.assertj.core.api.Assertions.assertThat(stored)
+                .doesNotContain("123456")
+                .doesNotContain(unkeyed);
+        org.assertj.core.api.Assertions.assertThat(stored).endsWith(":0");
+
+        // 2. Binding: wrong tenant / order / email never verify and cannot burn another challenge's attempts.
+        org.assertj.core.api.Assertions.assertThat(
+                        grantStore.verifyAndConsumeOtp(UUID.randomUUID(), orderId, email, "123456"))
+                .isFalse();
+        org.assertj.core.api.Assertions.assertThat(
+                        grantStore.verifyAndConsumeOtp(tenantId, orderId, "other@example.test", "123456"))
+                .isFalse();
+        org.assertj.core.api.Assertions.assertThat(stored.substring(stored.indexOf(':') + 1))
+                .isEqualTo("0");
+
+        // 3. Concurrent correct verification: exactly one winner (single use), replay rejected.
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+        try {
+            java.util.List<java.util.concurrent.Future<Boolean>> results = new java.util.ArrayList<>();
+            for (int i = 0; i < 8; i++) {
+                results.add(pool.submit(() -> grantStore.verifyAndConsumeOtp(tenantId, orderId, email, "123456")));
+            }
+            long winners = 0;
+            for (java.util.concurrent.Future<Boolean> f : results) {
+                if (Boolean.TRUE.equals(f.get())) {
+                    winners++;
+                }
+            }
+            org.assertj.core.api.Assertions.assertThat(winners).isEqualTo(1L);
+        } finally {
+            pool.shutdownNow();
+        }
+        org.assertj.core.api.Assertions.assertThat(grantStore.verifyAndConsumeOtp(tenantId, orderId, email, "123456"))
+                .isFalse();
+
+        // 4. Concurrent wrong guesses cannot exceed the attempt limit; the correct code is dead afterwards.
+        grantStore.storeOtpChallenge(tenantId, orderId, email, "654321");
+        java.util.concurrent.ExecutorService guessers = java.util.concurrent.Executors.newFixedThreadPool(12);
+        try {
+            java.util.List<java.util.concurrent.Future<Boolean>> wrong = new java.util.ArrayList<>();
+            for (int i = 0; i < 12; i++) {
+                String guess = String.format("%06d", 100000 + i);
+                wrong.add(guessers.submit(() -> grantStore.verifyAndConsumeOtp(tenantId, orderId, email, guess)));
+            }
+            for (java.util.concurrent.Future<Boolean> f : wrong) {
+                org.assertj.core.api.Assertions.assertThat(f.get()).isFalse();
+            }
+        } finally {
+            guessers.shutdownNow();
+        }
+        org.assertj.core.api.Assertions.assertThat(redisTemplate.hasKey(key)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(grantStore.verifyAndConsumeOtp(tenantId, orderId, email, "654321"))
+                .isFalse();
+
+        // 5. Expired challenge cannot be revived by verification.
+        grantStore.storeOtpChallenge(tenantId, orderId, email, "222222");
+        redisTemplate.delete(key);
+        org.assertj.core.api.Assertions.assertThat(grantStore.verifyAndConsumeOtp(tenantId, orderId, email, "222222"))
+                .isFalse();
+    }
+
     private void seedDeterministicOtp(UUID tenantId, UUID orderId, String email, String otp) {
-        String otpHash = GuestTrackingGrantStore.hashChallenge(tenantId, orderId, email, otp);
+        String otpHash = grantStore.hashChallenge(tenantId, orderId, email, otp);
         redisTemplate.opsForValue().set(GuestTrackingGrantStore.otpKey(tenantId, orderId), otpHash + ":0");
     }
 

@@ -26,6 +26,36 @@ import { formatOrderTimestamp, sanitizeSignedDocumentUrl } from "../../lib/order
 const ALLOWED_EVIDENCE_TYPES = new Set(["image/jpeg", "image/png", "application/pdf"]);
 const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
 
+function formatEvidenceTypeLabel(contentType: string | undefined): string {
+  switch (contentType) {
+    case "image/jpeg":
+      return "JPEG photo";
+    case "image/png":
+      return "PNG image";
+    case "application/pdf":
+      return "PDF document";
+    default:
+      return "Evidence file";
+  }
+}
+
+function formatEvidenceSize(bytes: number): string {
+  return bytes >= 1024 * 1024
+    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function formatEvidenceStatusMessage(status: string | undefined): string {
+  switch (status) {
+    case "APPROVED":
+      return "Scan passed. Private file approved.";
+    case "REJECTED":
+      return "Not approved by the malware scanner. This file can never be downloaded.";
+    default:
+      return "Upload not yet verified by the malware scanner.";
+  }
+}
+
 interface SessionEvidenceEntry {
   readonly evidenceId: string;
   readonly fileName: string;
@@ -64,6 +94,7 @@ export function ReturnDetailView({
   } | null>(null);
   const [evidenceEntries, setEvidenceEntries] = React.useState<readonly SessionEvidenceEntry[]>([]);
   const [uploading, setUploading] = React.useState(false);
+  const [downloadingId, setDownloadingId] = React.useState<string | null>(null);
 
   const badge = formatReturnStatusBadge(returnReq.status);
   const canWithdraw = returnReq.status === "REQUESTED";
@@ -102,6 +133,34 @@ export function ReturnDetailView({
       });
     } finally {
       setBusy(false);
+    }
+  }
+
+  const sessionEvidenceIds = new Set(evidenceEntries.map((e) => e.evidenceId));
+  const persistedEvidence = (returnReq.evidence ?? []).filter(
+    (ev) => ev.id && !sessionEvidenceIds.has(ev.id),
+  );
+
+  async function handlePersistedDownload(evidenceId: string) {
+    setDownloadingId(evidenceId);
+    try {
+      const dl = await client.downloadEvidence(evidenceId);
+      const safeUrl = sanitizeSignedDocumentUrl(dl.url, allowLoopbackHttpDownload);
+      if (!safeUrl) {
+        throw new Error("Unsafe download destination.");
+      }
+      window.open(safeUrl, "_blank", "noopener,noreferrer");
+    } catch (error) {
+      setFeedback({
+        tone: "warning",
+        title: "Evidence download unavailable",
+        message:
+          error instanceof StorefrontApiError
+            ? error.detail
+            : "This evidence file could not be opened right now.",
+      });
+    } finally {
+      setDownloadingId(null);
     }
   }
 
@@ -292,6 +351,44 @@ export function ReturnDetailView({
             ) : null}
           </div>
         </Field>
+        {persistedEvidence.length > 0 ? (
+          <ul className="space-y-2 text-xs" data-slot="return-persisted-evidence">
+            {persistedEvidence.map((ev) => (
+              <li
+                key={ev.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-border bg-surface-subtle p-3"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <p className="font-medium text-ink">
+                    {formatEvidenceTypeLabel(ev.contentType)}
+                    {ev.sizeBytes ? ` · ${formatEvidenceSize(ev.sizeBytes)}` : ""}
+                  </p>
+                  <p className="text-ink-muted">
+                    {formatEvidenceStatusMessage(ev.status)}
+                    {ev.createdAt ? ` · Uploaded ${formatOrderTimestamp(ev.createdAt)}` : ""}
+                  </p>
+                </div>
+                {ev.downloadable ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={downloadingId === ev.id}
+                    onClick={() => ev.id && void handlePersistedDownload(ev.id)}
+                    data-slot="persisted-evidence-download-btn"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Get secure download</span>
+                  </Button>
+                ) : (
+                  <Badge tone={ev.status === "REJECTED" ? "warning" : "neutral"}>
+                    {ev.status === "REJECTED" ? "Not approved" : "Awaiting scan"}
+                  </Badge>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {evidenceEntries.length > 0 ? (
           <ul className="space-y-2 text-xs">
             {evidenceEntries.map((ev, idx) => (

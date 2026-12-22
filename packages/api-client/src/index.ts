@@ -89,6 +89,7 @@ export type {
   ResolvedSizeGuideDto,
   ReturnEvidenceDownloadResponse,
   ReturnEvidenceUploadResponse,
+  ReturnEvidenceView,
   ReturnLineRequest,
   ReturnLineView,
   ReturnResponse,

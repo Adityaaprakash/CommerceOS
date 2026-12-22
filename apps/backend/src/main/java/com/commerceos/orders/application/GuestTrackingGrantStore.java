@@ -1,5 +1,6 @@
 package com.commerceos.orders.application;
 
+import com.commerceos.orders.internal.persistence.OrderCursorCodec;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import java.nio.charset.StandardCharsets;
@@ -8,16 +9,25 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 /**
- * Redis-backed ephemeral store for hashed guest order tracking OTP challenges, resend cooldowns,
- * and short-lived verified guest tracking grants without mutating checkout DB access hashes.
+ * Redis-backed ephemeral store for keyed (HMAC-SHA256) guest order tracking OTP challenges, resend
+ * cooldowns, and short-lived verified guest tracking grants without mutating checkout DB access
+ * hashes.
+ *
+ * <p>The six-digit OTP is never stored in plaintext or as an unkeyed digest: the stored verifier is
+ * {@code HMAC-SHA256(server-secret, domain|tenant|order|email|otp)} so exposed Redis contents cannot
+ * be brute-forced offline without the server-managed secret. Verification, attempt accounting and
+ * single-use consumption execute inside one atomic Redis script, so concurrent callers cannot exceed
+ * the attempt limit or consume the same challenge twice.
  */
 @Component
 public class GuestTrackingGrantStore {
@@ -25,15 +35,47 @@ public class GuestTrackingGrantStore {
     private static final Duration OTP_TTL = Duration.ofMinutes(10);
     private static final Duration RESEND_COOLDOWN = Duration.ofSeconds(60);
     public static final Duration TRACKING_GRANT_TTL = Duration.ofMinutes(30);
-    private static final int MAX_OTP_ATTEMPTS = 5;
+    static final int MAX_OTP_ATTEMPTS = 5;
     private static final Pattern HEX64 = Pattern.compile("^[0-9a-f]{64}$");
     private static final HexFormat HEX = HexFormat.of();
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private final ObjectProvider<StringRedisTemplate> redisProvider;
+    /**
+     * Atomically verifies, counts attempts and consumes. Returns 1 only for the single winning
+     * caller presenting the correct verifier; every other outcome returns 0 and invalidates the
+     * challenge once the attempt limit is reached.
+     */
+    private static final DefaultRedisScript<Long> VERIFY_SCRIPT = new DefaultRedisScript<>("""
+            local v = redis.call('GET', KEYS[1])
+            if not v then return 0 end
+            local sep = string.find(v, ':', 1, true)
+            if not sep then redis.call('DEL', KEYS[1]) return 0 end
+            local stored = string.sub(v, 1, sep - 1)
+            local attempts = tonumber(string.sub(v, sep + 1))
+            local maxAttempts = tonumber(ARGV[2])
+            if (not attempts) or attempts >= maxAttempts then
+              redis.call('DEL', KEYS[1])
+              return 0
+            end
+            if stored == ARGV[1] then
+              redis.call('DEL', KEYS[1])
+              return 1
+            end
+            attempts = attempts + 1
+            if attempts >= maxAttempts then
+              redis.call('DEL', KEYS[1])
+            else
+              redis.call('SET', KEYS[1], stored .. ':' .. attempts, 'KEEPTTL')
+            end
+            return 0
+            """, Long.class);
 
-    public GuestTrackingGrantStore(ObjectProvider<StringRedisTemplate> redisProvider) {
+    private final ObjectProvider<StringRedisTemplate> redisProvider;
+    private final OrderCursorCodec keyedCodec;
+
+    public GuestTrackingGrantStore(ObjectProvider<StringRedisTemplate> redisProvider, OrderCursorCodec keyedCodec) {
         this.redisProvider = Objects.requireNonNull(redisProvider, "redisProvider must not be null");
+        this.keyedCodec = Objects.requireNonNull(keyedCodec, "keyedCodec must not be null");
     }
 
     public String generateSixDigitOtp() {
@@ -49,52 +91,16 @@ public class GuestTrackingGrantStore {
 
     public void storeOtpChallenge(UUID tenantId, UUID orderId, String normalizedEmail, String rawOtp) {
         StringRedisTemplate redis = requireRedis();
-        String hash = hashChallenge(tenantId, orderId, normalizedEmail, rawOtp);
-        redis.opsForValue().set(otpKey(tenantId, orderId), hash + ":0", OTP_TTL);
+        String verifier = hashChallenge(tenantId, orderId, normalizedEmail, rawOtp);
+        redis.opsForValue().set(otpKey(tenantId, orderId), verifier + ":0", OTP_TTL);
     }
 
     public boolean verifyAndConsumeOtp(UUID tenantId, UUID orderId, String normalizedEmail, String rawOtp) {
         StringRedisTemplate redis = requireRedis();
-        String key = otpKey(tenantId, orderId);
-        String stored = redis.opsForValue().get(key);
-        if (stored == null || stored.isBlank()) {
-            return false;
-        }
-        int sep = stored.indexOf(':');
-        if (sep <= 0 || sep >= stored.length() - 1) {
-            redis.delete(key);
-            return false;
-        }
-        String storedHash = stored.substring(0, sep);
-        int attempts;
-        try {
-            attempts = Integer.parseInt(stored.substring(sep + 1));
-        } catch (NumberFormatException ex) {
-            redis.delete(key);
-            return false;
-        }
-        if (attempts >= MAX_OTP_ATTEMPTS) {
-            redis.delete(key);
-            return false;
-        }
-        String candidateHash = hashChallenge(tenantId, orderId, normalizedEmail, rawOtp);
-        boolean matched = MessageDigest.isEqual(
-                storedHash.getBytes(StandardCharsets.UTF_8), candidateHash.getBytes(StandardCharsets.UTF_8));
-        if (matched) {
-            // Single-use atomic consume (delete returns true only for the winning concurrent caller).
-            return Boolean.TRUE.equals(redis.delete(key));
-        }
-        int nextAttempts = attempts + 1;
-        if (nextAttempts >= MAX_OTP_ATTEMPTS) {
-            redis.delete(key);
-        } else {
-            Long remainingSeconds = redis.getExpire(key);
-            Duration ttl = remainingSeconds != null && remainingSeconds > 1L
-                    ? Duration.ofSeconds(remainingSeconds)
-                    : Duration.ofMinutes(1);
-            redis.opsForValue().set(key, storedHash + ":" + nextAttempts, ttl);
-        }
-        return false;
+        String candidate = hashChallenge(tenantId, orderId, normalizedEmail, rawOtp);
+        Long result = redis.execute(
+                VERIFY_SCRIPT, List.of(otpKey(tenantId, orderId)), candidate, Integer.toString(MAX_OTP_ATTEMPTS));
+        return Long.valueOf(1L).equals(result);
     }
 
     public String issueTrackingGrant(UUID tenantId, UUID orderId) {
@@ -121,8 +127,10 @@ public class GuestTrackingGrantStore {
         return (tenantId + ":" + orderId).equals(val);
     }
 
-    public static String hashChallenge(UUID tenantId, UUID orderId, String normalizedEmail, String rawOtp) {
-        return sha256Hex("guest-track-otp|" + tenantId + "|" + orderId + "|" + normalizedEmail + "|" + rawOtp);
+    /** Keyed, domain-separated, tenant/order/email-bound OTP verifier (HMAC-SHA256 hex). */
+    public String hashChallenge(UUID tenantId, UUID orderId, String normalizedEmail, String rawOtp) {
+        return keyedCodec.hmacGuestHex(
+                "guest-track-otp-v2|" + tenantId + "|" + orderId + "|" + normalizedEmail + "|" + rawOtp);
     }
 
     public static String otpKey(UUID tenantId, UUID orderId) {

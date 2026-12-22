@@ -7678,6 +7678,32 @@
         },
         "type": "object"
       },
+      "ReturnEvidenceView": {
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "downloadable": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ReturnLineRequest": {
         "properties": {
           "orderItemId": {
@@ -7735,6 +7761,12 @@
           "createdAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnEvidenceView"
+            },
+            "type": "array"
           },
           "id": {
             "format": "uuid",

@@ -2924,6 +2924,15 @@ export type ReturnEvidenceUploadResponse = {
   url?: string;
 };
 
+export type ReturnEvidenceView = {
+  contentType?: string;
+  createdAt?: string;
+  downloadable?: boolean;
+  id?: string;
+  sizeBytes?: number;
+  status?: string;
+};
+
 export type ReturnLineRequest = {
   orderItemId: string;
   quantity?: number;
@@ -2942,6 +2951,7 @@ export type ReturnLineView = {
 
 export type ReturnResponse = {
   createdAt?: string;
+  evidence?: Array<ReturnEvidenceView>;
   id?: string;
   idempotentReplay?: boolean;
   items?: Array<ReturnLineView>;

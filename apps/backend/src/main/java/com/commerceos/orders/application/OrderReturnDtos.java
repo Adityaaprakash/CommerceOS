@@ -65,6 +65,10 @@ public final class OrderReturnDtos {
 
     public record ReturnEvidenceDownloadResponse(String url, Instant expiresAt) {}
 
+    /** Customer-safe persisted evidence metadata; never exposes storage keys, hashes or scanner internals. */
+    public record ReturnEvidenceView(
+            UUID id, String contentType, long sizeBytes, String status, boolean downloadable, Instant createdAt) {}
+
     public record ReturnResponse(
             UUID id,
             UUID orderId,
@@ -75,5 +79,6 @@ public final class OrderReturnDtos {
             String resolutionReference,
             boolean idempotentReplay,
             Instant createdAt,
-            Instant updatedAt) {}
+            Instant updatedAt,
+            List<ReturnEvidenceView> evidence) {}
 }

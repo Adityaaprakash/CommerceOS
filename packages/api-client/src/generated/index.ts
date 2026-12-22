@@ -764,6 +764,7 @@ export type {
   RetryMergeResponses,
   ReturnEvidenceDownloadResponse,
   ReturnEvidenceUploadResponse,
+  ReturnEvidenceView,
   ReturnLineRequest,
   ReturnLineView,
   ReturnResponse,

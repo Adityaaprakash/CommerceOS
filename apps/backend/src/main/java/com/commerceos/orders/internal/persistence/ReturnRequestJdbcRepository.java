@@ -51,6 +51,9 @@ public class ReturnRequestJdbcRepository {
             String status,
             String uploadedBy) {}
 
+    public record ReturnEvidenceSummary(
+            UUID id, String contentType, long sizeBytes, String status, Instant createdAt) {}
+
     public ReturnRequestJdbcRepository(JdbcClient jdbcClient, TenantTransactionExecutor tenantTxExecutor) {
         this.jdbcClient = Objects.requireNonNull(jdbcClient, "jdbcClient must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
@@ -536,6 +539,27 @@ public class ReturnRequestJdbcRepository {
                 .param("expectedContentType", evidence.expectedContentType())
                 .param("expectedSizeBytes", evidence.expectedSizeBytes())
                 .update();
+    }
+
+    public List<ReturnEvidenceSummary> listEvidenceSummaries(UUID tenantId, UUID requestId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, expected_content_type, expected_size_bytes, status, created_at
+                        FROM public.return_evidence
+                        WHERE tenant_id = :tenantId AND return_request_id = :requestId
+                        ORDER BY created_at ASC, id ASC
+                        """)
+                .param("tenantId", tenantId)
+                .param("requestId", requestId)
+                .query((rs, rowNum) -> new ReturnEvidenceSummary(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("expected_content_type"),
+                        rs.getLong("expected_size_bytes"),
+                        rs.getString("status"),
+                        rs.getObject("created_at", java.time.OffsetDateTime.class)
+                                .toInstant()))
+                .list();
     }
 
     public Optional<ReturnEvidenceRecord> findEvidence(UUID tenantId, UUID evidenceId) {

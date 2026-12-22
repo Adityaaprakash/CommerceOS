@@ -213,6 +213,9 @@ class ReturnEvidenceSecurityAndClamAvIntegrationTest {
         assertThat(fetchEvidenceRow(tenantId, evidenceId).objectKey())
                 .isEqualTo("return-evidence/approved/" + tenantId + "/" + requestId + "/" + evidenceId);
 
+        // Persisted evidence metadata is retrievable (PENDING_SCAN, not downloadable) and leaks no storage internals.
+        assertEvidenceListing(kit, shopperA, ord, evidenceId, "PENDING_SCAN", false);
+
         // Unscanned / un-uploaded evidence cannot complete (404) or download (409).
         suite.mockMvc()
                 .perform(shopperMutate(
@@ -265,6 +268,10 @@ class ReturnEvidenceSecurityAndClamAvIntegrationTest {
         assertThat(approved.status()).isEqualTo("APPROVED");
         assertThat(approved.sha256()).isEqualTo(sha256Hex(cleanJpeg));
         assertQuarantineAbsent(quarantineKey);
+        assertEvidenceListing(kit, shopperA, ord, evidenceId, "APPROVED", true);
+        suite.mockMvc()
+                .perform(shopperGet("/api/v1/account/returns/orders/" + ord.orderId(), kit, shopperB))
+                .andExpect(status().isNotFound());
         assertThat(MEDIA_INFRA
                         .anonymousGetObject(MediaTestContainers.MEDIA_BUCKET, approved.objectKey())
                         .statusCode())
@@ -944,6 +951,34 @@ class ReturnEvidenceSecurityAndClamAvIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsString(body));
         return suite.applySignedInternalHeaders(base, method, path, store.primaryHost());
+    }
+
+    private void assertEvidenceListing(
+            StoreFixture store,
+            ShopperSessionFixture shopper,
+            PlacedOrder ord,
+            UUID evidenceId,
+            String status,
+            boolean downloadable)
+            throws Exception {
+        String body = suite.mockMvc()
+                .perform(shopperGet("/api/v1/account/returns/orders/" + ord.orderId(), store, shopper))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        JsonNode evidence = jsonMapper.readTree(body).path(0).path("evidence");
+        assertThat(evidence.size()).isEqualTo(1);
+        JsonNode row = evidence.path(0);
+        assertThat(row.path("id").asString()).isEqualTo(evidenceId.toString());
+        assertThat(row.path("status").asString()).isEqualTo(status);
+        assertThat(row.path("downloadable").asBoolean()).isEqualTo(downloadable);
+        assertThat(row.path("contentType").asString()).isEqualTo("image/jpeg");
+        assertThat(body)
+                .doesNotContain("objectKey")
+                .doesNotContain("quarantineKey")
+                .doesNotContain("sha256");
     }
 
     private MockHttpServletRequestBuilder shopperGet(String path, StoreFixture store, ShopperSessionFixture session)
