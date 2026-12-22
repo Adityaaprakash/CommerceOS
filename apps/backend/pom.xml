@@ -32,6 +32,8 @@
         <aws-sdk.version>2.46.7</aws-sdk.version>
         <twelvemonkeys.version>3.12.0</twelvemonkeys.version>
         <pdfbox.version>3.0.8</pdfbox.version>
+        <!-- Security pin for CVE-2026-118028 (tomcat-embed-core 11.0.27 -> 11.0.29) -->
+        <tomcat.version>11.0.29</tomcat.version>
     </properties>
 
     <dependencyManagement>
