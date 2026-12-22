@@ -28,6 +28,7 @@ import {
 } from "../../lib/checkout/payment-polling";
 import { CheckoutPendingPaymentPoller } from "./CheckoutPendingPaymentPoller";
 import { CheckoutPrepaidPaymentPanel } from "./CheckoutPrepaidPaymentPanel";
+import { useShopperSession } from "../auth/ShopperSessionProvider";
 
 export interface CheckoutConfirmationViewProps {
   readonly brandName: string;
@@ -75,6 +76,7 @@ export function CheckoutConfirmationView({
     initialResult.status === "AUTHORIZED" ? initialResult.order : null,
   );
   const [forceRetryMode, setForceRetryMode] = React.useState(false);
+  const { session } = useShopperSession();
 
   const order = liveOrder;
 
@@ -102,11 +104,26 @@ export function CheckoutConfirmationView({
                 Authoritative order and payment status verified directly with the CommerceOS server.
               </Text>
             </div>
-            <Button asChild variant="outline" size="sm">
-              <Link href="/products" prefetch={false}>
-                Continue shopping
-              </Link>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {order?.orderId && session.status === "AUTHENTICATED" ? (
+                <Button asChild variant="outline" size="sm">
+                  <Link href={`/account/orders/${order.orderId}`} prefetch={false}>
+                    View in my orders
+                  </Link>
+                </Button>
+              ) : (
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/track" prefetch={false}>
+                    Track order later
+                  </Link>
+                </Button>
+              )}
+              <Button asChild variant="outline" size="sm">
+                <Link href="/products" prefetch={false}>
+                  Continue shopping
+                </Link>
+              </Button>
+            </div>
           </div>
 
           {initialResult.status === "INVALID_ORDER_ID" ||

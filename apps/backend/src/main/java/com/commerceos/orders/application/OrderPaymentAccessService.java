@@ -24,12 +24,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
  * Enforces storefront shopper/guest ownership verification and live inventory/coupon hold
- * checks inside tenant transactions before payment initiation or verification.
+ * checks inside tenant transactions before payment initiation, verification, or order reads.
  */
 @Service
 public class OrderPaymentAccessService implements OrderPaymentAccessPort {
@@ -42,6 +43,7 @@ public class OrderPaymentAccessService implements OrderPaymentAccessPort {
     private final CustomerReadFacade customerReadFacade;
     private final InventoryReservationPort inventoryReservationPort;
     private final TenantTransactionExecutor tenantTxExecutor;
+    private final ObjectProvider<GuestTrackingGrantStore> trackingGrantStoreProvider;
     private final boolean secureCookie;
 
     public OrderPaymentAccessService(
@@ -50,6 +52,7 @@ public class OrderPaymentAccessService implements OrderPaymentAccessPort {
             CustomerReadFacade customerReadFacade,
             InventoryReservationPort inventoryReservationPort,
             TenantTransactionExecutor tenantTxExecutor,
+            ObjectProvider<GuestTrackingGrantStore> trackingGrantStoreProvider,
             @Value("${commerceos.auth.cookie.secure:true}") boolean secureCookie) {
         this.orderRepository = Objects.requireNonNull(orderRepository, "orderRepository must not be null");
         this.orderPlacementPort = Objects.requireNonNull(orderPlacementPort, "orderPlacementPort must not be null");
@@ -57,6 +60,8 @@ public class OrderPaymentAccessService implements OrderPaymentAccessPort {
         this.inventoryReservationPort =
                 Objects.requireNonNull(inventoryReservationPort, "inventoryReservationPort must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
+        this.trackingGrantStoreProvider =
+                Objects.requireNonNull(trackingGrantStoreProvider, "trackingGrantStoreProvider must not be null");
         this.secureCookie = secureCookie;
     }
 
@@ -119,6 +124,21 @@ public class OrderPaymentAccessService implements OrderPaymentAccessPort {
     }
 
     @Override
+    public AuthorizedOrderReadContext authorizeOrderRead(
+            AuthenticatedActor actor, UUID tenantId, UUID orderId, List<String> rawGuestOrderTokens) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(orderId, "orderId must not be null");
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            Instant dbNow = orderRepository.dbClockNow(tenantId);
+            Order order = orderRepository
+                    .findById(tenantId, orderId)
+                    .orElseThrow(() -> CommerceOsException.notFound("Order was not found."));
+            String actorScope = resolveVerifiedOwnerScope(actor, tenantId, order, rawGuestOrderTokens, dbNow);
+            return new AuthorizedOrderReadContext(order, actorScope, dbNow);
+        });
+    }
+
+    @Override
     public Optional<Order> findOrderWithinTenant(UUID tenantId, UUID orderId) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(orderId, "orderId must not be null");
@@ -154,12 +174,23 @@ public class OrderPaymentAccessService implements OrderPaymentAccessPort {
         if (order.ownershipType() != OrderOwnershipType.GUEST || rawGuestTokens == null || rawGuestTokens.isEmpty()) {
             throw CommerceOsException.notFound("Order was not found.");
         }
-        for (String token : rawGuestTokens) {
-            if (orderPlacementPort.verifyGuestOrderToken(tenantId, order, token, dbNow)) {
-                return "guest:" + order.id();
-            }
+        if (matchesAnyGuestToken(tenantId, order, rawGuestTokens, dbNow)) {
+            return "guest:" + order.id();
         }
         throw CommerceOsException.notFound("Order was not found.");
+    }
+
+    private boolean matchesAnyGuestToken(UUID tenantId, Order order, List<String> rawGuestTokens, Instant dbNow) {
+        GuestTrackingGrantStore trackingGrantStore = trackingGrantStoreProvider.getIfAvailable();
+        for (String token : rawGuestTokens) {
+            if (orderPlacementPort.verifyGuestOrderToken(tenantId, order, token, dbNow)) {
+                return true;
+            }
+            if (trackingGrantStore != null && trackingGrantStore.matchesTrackingGrant(tenantId, order.id(), token)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private HoldStatus evaluateHoldStatus(UUID tenantId, Order order, Instant dbNow, Duration minHold) {

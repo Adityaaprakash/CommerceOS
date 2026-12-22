@@ -20,6 +20,8 @@ public class FulfilmentSecurityConfigurer {
         return http ->
                 http.authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.POST, "/api/v1/webhooks/shipping/*")
                         .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/track/orders/*/shipments")
+                        .permitAll()
                         .requestMatchers(
                                 "/api/v1/merchant/shipments",
                                 "/api/v1/merchant/shipments/**",

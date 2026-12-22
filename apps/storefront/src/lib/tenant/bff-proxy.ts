@@ -86,6 +86,8 @@ const ALLOWED_UPDATE_ADDRESS_BODY_KEYS = new Set([
   "country",
   "defaultFlag",
 ]);
+const ALLOWED_TRACKING_CHALLENGE_BODY_KEYS = new Set(["orderNumber", "email"]);
+const ALLOWED_TRACKING_VERIFY_BODY_KEYS = new Set(["orderNumber", "email", "code"]);
 const ALLOWED_CALLBACK_STATUS_VALUES = new Set(["captured", "authorized", "failed"]);
 const HEX64_SIGNATURE_RE = /^[0-9a-f]{64}$/i;
 const STRICT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -654,6 +656,54 @@ export async function handleStorefrontBffRequest(
       }
       bodyText = bodyRead.body;
     }
+  } else if (routeCheck.category === "guestTrackingMutation") {
+    const originCheck = validateStorefrontMutationOrigin(request.headers, expectedOrigin);
+    if (!originCheck.ok) {
+      return jsonErrorResponse(403, originCheck.code, originCheck.detail);
+    }
+    csrfHeaderToken = extractCsrfHeaderToken(request.headers);
+    if (!csrfHeaderToken) {
+      return jsonErrorResponse(403, "CSRF_INVALID", "Missing or invalid CSRF token.");
+    }
+    const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+    if (!contentType.includes("application/json")) {
+      return jsonErrorResponse(415, "UNSUPPORTED_MEDIA_TYPE", "JSON content type is required.");
+    }
+    const bodyRead = await readBoundedTextBody(request, routeCheck.maxBodyBytes);
+    if (!bodyRead.ok) {
+      return bodyRead.response;
+    }
+    let parsedTrackBody: unknown;
+    try {
+      parsedTrackBody = JSON.parse(bodyRead.body) as unknown;
+    } catch {
+      return jsonErrorResponse(400, "INVALID_REQUEST_BODY", "Tracking request must be valid JSON.");
+    }
+    if (
+      typeof parsedTrackBody !== "object" ||
+      parsedTrackBody === null ||
+      Array.isArray(parsedTrackBody)
+    ) {
+      return jsonErrorResponse(
+        400,
+        "INVALID_REQUEST_BODY",
+        "Tracking request must be a JSON object.",
+      );
+    }
+    const allowedTrackKeys =
+      routeCheck.backendPath === "/api/v1/track/challenges"
+        ? ALLOWED_TRACKING_CHALLENGE_BODY_KEYS
+        : ALLOWED_TRACKING_VERIFY_BODY_KEYS;
+    for (const key of Object.keys(parsedTrackBody as Record<string, unknown>)) {
+      if (!allowedTrackKeys.has(key)) {
+        return jsonErrorResponse(
+          400,
+          "UNEXPECTED_REQUEST_FIELD",
+          `Unexpected field in tracking request: ${key}`,
+        );
+      }
+    }
+    bodyText = bodyRead.body;
   } else if (routeCheck.category === "authMutation") {
     const originCheck = validateStorefrontMutationOrigin(request.headers, expectedOrigin);
     if (!originCheck.ok) {
@@ -750,7 +800,9 @@ export async function handleStorefrontBffRequest(
     routeCheck.category === "paymentVerificationMutation" ||
     routeCheck.category === "paymentCallbackRedirect" ||
     routeCheck.category === "shopperAccountRead" ||
-    routeCheck.category === "shopperAccountMutation";
+    routeCheck.category === "shopperAccountMutation" ||
+    routeCheck.category === "guestTrackingRead" ||
+    routeCheck.category === "guestTrackingMutation";
   const isCredentialedRoute = isAuthRoute || isCartRoute || isCheckoutOrAccountRoute;
   const rawIncomingCookie = request.headers.get("cookie");
   const hadSessionCookie = hasShopperSessionCookie(rawIncomingCookie);
@@ -776,7 +828,8 @@ export async function handleStorefrontBffRequest(
       routeCheck.category === "checkoutOrderMutation" ||
       routeCheck.category === "paymentInitiationMutation" ||
       routeCheck.category === "paymentVerificationMutation" ||
-      routeCheck.category === "shopperAccountMutation"
+      routeCheck.category === "shopperAccountMutation" ||
+      routeCheck.category === "guestTrackingMutation"
     ) {
       outboundHeaders.set("Origin", expectedOrigin);
       if (csrfHeaderToken) {

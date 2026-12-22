@@ -26,7 +26,9 @@ export type ProxyRouteCategory =
   | "paymentVerificationMutation"
   | "paymentCallbackRedirect"
   | "shopperAccountRead"
-  | "shopperAccountMutation";
+  | "shopperAccountMutation"
+  | "guestTrackingRead"
+  | "guestTrackingMutation";
 
 export type ProxyHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -60,6 +62,7 @@ const PRODUCTS_QUERY_KEYS = new Set([
   "inStock",
 ]);
 const PAGINATED_QUERY_KEYS = new Set(["cursor", "limit"]);
+const INVOICE_QUERY_KEYS = new Set(["shipmentId"]);
 const SUGGEST_QUERY_KEYS = new Set(["q", "limit"]);
 const SERVICEABILITY_QUERY_KEYS = new Set(["postalCode"]);
 const EMPTY_QUERY_KEYS = new Set<string>();
@@ -358,8 +361,74 @@ export function validatePublicBffRoute(
           `${normalizedMethod} is not permitted on this route.`,
         );
       }
+    } else if (sub.length === 1 && sub[0] === "orders") {
+      expectedMethod = "GET";
+      category = "shopperAccountRead";
+      backendPath = "/api/v1/account/orders";
+      allowedQueryKeys = PAGINATED_QUERY_KEYS;
+    } else if (sub.length === 2 && sub[0] === "orders") {
+      const orderId = sub[1]!;
+      if (!UUID_RE.test(orderId)) {
+        return reject(400, "INVALID_ORDER_ID", "Invalid order identifier.");
+      }
+      expectedMethod = "GET";
+      category = "shopperAccountRead";
+      backendPath = `/api/v1/account/orders/${orderId.toLowerCase()}`;
+    } else if (
+      sub.length === 3 &&
+      sub[0] === "orders" &&
+      (sub[2] === "shipments" ||
+        sub[2] === "payments" ||
+        sub[2] === "invoice" ||
+        sub[2] === "invoices" ||
+        sub[2] === "credit-notes")
+    ) {
+      const orderId = sub[1]!;
+      if (!UUID_RE.test(orderId)) {
+        return reject(400, "INVALID_ORDER_ID", "Invalid order identifier.");
+      }
+      expectedMethod = "GET";
+      category = "shopperAccountRead";
+      backendPath = `/api/v1/account/orders/${orderId.toLowerCase()}/${sub[2]}`;
+      if (sub[2] === "invoice") {
+        allowedQueryKeys = INVOICE_QUERY_KEYS;
+      }
     } else {
       return reject(403, "PROXY_ROUTE_FORBIDDEN", "Requested account route is not permitted.");
+    }
+  } else if (namespace === "track") {
+    if (sub.length === 1 && sub[0] === "challenges") {
+      expectedMethod = "POST";
+      category = "guestTrackingMutation";
+      backendPath = "/api/v1/track/challenges";
+      maxBodyBytes = 1_024;
+    } else if (sub.length === 1 && sub[0] === "verify") {
+      expectedMethod = "POST";
+      category = "guestTrackingMutation";
+      backendPath = "/api/v1/track/verify";
+      maxBodyBytes = 1_024;
+    } else if (sub.length === 2 && sub[0] === "orders") {
+      const orderId = sub[1]!;
+      if (!UUID_RE.test(orderId)) {
+        return reject(400, "INVALID_ORDER_ID", "Invalid order identifier.");
+      }
+      expectedMethod = "GET";
+      category = "guestTrackingRead";
+      backendPath = `/api/v1/track/orders/${orderId.toLowerCase()}`;
+    } else if (
+      sub.length === 3 &&
+      sub[0] === "orders" &&
+      (sub[2] === "shipments" || sub[2] === "payments")
+    ) {
+      const orderId = sub[1]!;
+      if (!UUID_RE.test(orderId)) {
+        return reject(400, "INVALID_ORDER_ID", "Invalid order identifier.");
+      }
+      expectedMethod = "GET";
+      category = "guestTrackingRead";
+      backendPath = `/api/v1/track/orders/${orderId.toLowerCase()}/${sub[2]}`;
+    } else {
+      return reject(403, "PROXY_ROUTE_FORBIDDEN", "Requested tracking route is not permitted.");
     }
   } else if (namespace === "auth") {
     if (sub.length === 0) {

@@ -8273,6 +8273,660 @@
         },
         "type": "object"
       },
+      "ShopperOrderAddonView": {
+        "properties": {
+          "addonCode": {
+            "type": "string"
+          },
+          "addonId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inputValue": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "pricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "taxPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "enum": ["TEXT", "NUMBER", "OPTION_COMPONENT"],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ShopperOrderAddressView": {
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "recipientName": {
+            "type": "string"
+          },
+          "stateCode": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ShopperOrderDetailResponse": {
+        "properties": {
+          "cancelledAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "cgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codFeePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "completedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "confirmedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "couponCode": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "deliveryAddress": {
+            "$ref": "#/components/schemas/ShopperOrderAddressView"
+          },
+          "discountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "exceptionFlag": {
+            "type": "boolean"
+          },
+          "grandTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "igstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ShopperOrderLineView"
+            },
+            "type": "array"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "ownershipType": {
+            "enum": ["ACCOUNT", "GUEST", "ANONYMIZED"],
+            "type": "string"
+          },
+          "paymentMethod": {
+            "enum": ["PREPAID", "COD"],
+            "type": "string"
+          },
+          "sgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shippingDiscountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shippingPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "PENDING_PAYMENT",
+              "CONFIRMED",
+              "PROCESSING",
+              "COMPLETED",
+              "CANCELLED",
+              "EXPIRED",
+              "RTO_RETURNED"
+            ],
+            "type": "string"
+          },
+          "statusHistory": {
+            "items": {
+              "$ref": "#/components/schemas/ShopperOrderStatusEventView"
+            },
+            "type": "array"
+          },
+          "subtotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxablePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "utgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ShopperOrderItemPreview": {
+        "properties": {
+          "lineTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "optionSignature": {
+            "type": "string"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ShopperOrderLineView": {
+        "properties": {
+          "addonUnitTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "addons": {
+            "items": {
+              "$ref": "#/components/schemas/ShopperOrderAddonView"
+            },
+            "type": "array"
+          },
+          "cancelledQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "configuredUnitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deliveredQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "discountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hasAddons": {
+            "type": "boolean"
+          },
+          "itemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lineTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "optionSignature": {
+            "type": "string"
+          },
+          "orderedQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "productSlug": {
+            "type": "string"
+          },
+          "refundedQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "replacementQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "returnedQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "shippedQty": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "taxPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxablePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ShopperOrderPageResponse": {
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ShopperOrderSummaryView"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ShopperOrderPaymentSummaryResponse": {
+        "properties": {
+          "capturedAmountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codCollectedAmountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codCollectionStatus": {
+            "enum": ["DUE", "COLLECTED", "RECONCILED", "FAILED", "RETURNED"],
+            "type": "string"
+          },
+          "codExpectedAmountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "pendingRefundAmountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundedAmountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refunds": {
+            "items": {
+              "$ref": "#/components/schemas/ShopperRefundView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ShopperOrderStatusEventView": {
+        "properties": {
+          "newStatus": {
+            "enum": [
+              "PENDING_PAYMENT",
+              "CONFIRMED",
+              "PROCESSING",
+              "COMPLETED",
+              "CANCELLED",
+              "EXPIRED",
+              "RTO_RETURNED"
+            ],
+            "type": "string"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "priorStatus": {
+            "enum": [
+              "PENDING_PAYMENT",
+              "CONFIRMED",
+              "PROCESSING",
+              "COMPLETED",
+              "CANCELLED",
+              "EXPIRED",
+              "RTO_RETURNED"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ShopperOrderSummaryView": {
+        "properties": {
+          "codFeePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "discountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "exceptionFlag": {
+            "type": "boolean"
+          },
+          "grandTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "itemPreviews": {
+            "items": {
+              "$ref": "#/components/schemas/ShopperOrderItemPreview"
+            },
+            "type": "array"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "ownershipType": {
+            "enum": ["ACCOUNT", "GUEST", "ANONYMIZED"],
+            "type": "string"
+          },
+          "paymentMethod": {
+            "enum": ["PREPAID", "COD"],
+            "type": "string"
+          },
+          "shippingDiscountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shippingPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "PENDING_PAYMENT",
+              "CONFIRMED",
+              "PROCESSING",
+              "COMPLETED",
+              "CANCELLED",
+              "EXPIRED",
+              "RTO_RETURNED"
+            ],
+            "type": "string"
+          },
+          "subtotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxablePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalUnits": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ShopperRefundView": {
+        "properties": {
+          "amountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cancellationRequestId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "resolvedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "returnRequestId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sourceType": {
+            "enum": [
+              "SYSTEM_LATE_CAPTURE",
+              "SYSTEM_CANCELLATION",
+              "EXTERNAL_PROVIDER",
+              "RETURN_OBLIGATION",
+              "RETURN_FALLBACK",
+              "CANCELLATION_REQUEST",
+              "MERCHANT_MANUAL"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": ["REQUESTED", "SUBMITTED", "SUCCEEDED", "FAILED"],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ShopperShipmentItemView": {
+        "properties": {
+          "orderItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ShopperShipmentResponse": {
+        "properties": {
+          "carrier": {
+            "type": "string"
+          },
+          "deliveredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "invoiceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ShopperShipmentItemView"
+            },
+            "type": "array"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "packedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "provider": {
+            "enum": ["SHIPROCKET"],
+            "type": "string"
+          },
+          "shippedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "DRAFT",
+              "PACKED",
+              "SHIPPED",
+              "DELIVERED",
+              "DELIVERY_EXCEPTION",
+              "RTO",
+              "RETURNED_TO_ORIGIN"
+            ],
+            "type": "string"
+          },
+          "trackingEvents": {
+            "items": {
+              "$ref": "#/components/schemas/ShopperTrackingEventView"
+            },
+            "type": "array"
+          },
+          "trackingNumber": {
+            "type": "string"
+          },
+          "trackingUrl": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ShopperTrackingEventView": {
+        "properties": {
+          "activitySummary": {
+            "type": "string"
+          },
+          "mappedState": {
+            "enum": [
+              "DRAFT",
+              "PACKED",
+              "SHIPPED",
+              "DELIVERED",
+              "DELIVERY_EXCEPTION",
+              "RTO",
+              "RETURNED_TO_ORIGIN"
+            ],
+            "type": "string"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "SizeGuideMeasurementsDto": {
         "description": "Domain-neutral tabular measurement definition.",
         "properties": {
@@ -9200,6 +9854,62 @@
           }
         },
         "required": ["code"],
+        "type": "object"
+      },
+      "TrackingChallengeRequest": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "maxLength": 320,
+            "minLength": 0,
+            "type": "string"
+          },
+          "orderNumber": {
+            "maxLength": 40,
+            "minLength": 0,
+            "pattern": "^[A-Za-z0-9-]+$",
+            "type": "string"
+          }
+        },
+        "required": ["email", "orderNumber"],
+        "type": "object"
+      },
+      "TrackingChallengeResponse": {
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "resendCooldownSeconds": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "TrackingVerifyRequest": {
+        "properties": {
+          "code": {
+            "minLength": 1,
+            "pattern": "^[0-9]{6}$",
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "maxLength": 320,
+            "minLength": 0,
+            "type": "string"
+          },
+          "orderNumber": {
+            "maxLength": 40,
+            "minLength": 0,
+            "pattern": "^[A-Za-z0-9-]+$",
+            "type": "string"
+          }
+        },
+        "required": ["code", "email", "orderNumber"],
         "type": "object"
       },
       "UpdateAddonRequest": {
@@ -10199,6 +10909,74 @@
         "tags": ["Shopper Account"]
       }
     },
+    "/api/v1/account/orders": {
+      "get": {
+        "operationId": "listOrders_1",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopperOrderPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List orders owned by the authenticated shopper with keyset pagination",
+        "tags": ["Shopper Orders"]
+      }
+    },
+    "/api/v1/account/orders/{orderId}": {
+      "get": {
+        "operationId": "getOrderDetail_1",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopperOrderDetailResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve immutable order snapshot details for an owned shopper order",
+        "tags": ["Shopper Orders"]
+      }
+    },
     "/api/v1/account/orders/{orderId}/cancellation-requests": {
       "post": {
         "operationId": "requestCancellation",
@@ -10344,6 +11122,69 @@
         },
         "summary": "List all sequential dispatch invoices issued for a customer-owned order",
         "tags": ["Shopper Order Invoices"]
+      }
+    },
+    "/api/v1/account/orders/{orderId}/payments": {
+      "get": {
+        "operationId": "getShopperPaymentSummary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopperOrderPaymentSummaryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve payment, COD collection, and refund status for an authenticated shopper order",
+        "tags": ["Shopper Order Payments"]
+      }
+    },
+    "/api/v1/account/orders/{orderId}/shipments": {
+      "get": {
+        "operationId": "listShopperShipments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ShopperShipmentResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List shipments and tracking events for an authenticated shopper order",
+        "tags": ["Shopper Shipments"]
       }
     },
     "/api/v1/account/privacy-requests": {
@@ -18940,6 +19781,157 @@
         "tags": ["storefront-serviceability-controller"]
       }
     },
+    "/api/v1/track/challenges": {
+      "post": {
+        "operationId": "requestChallenge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackingChallengeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackingChallengeResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Initiate a non-enumerating 6-digit OTP verification challenge for a guest order",
+        "tags": ["Guest Order Tracking"]
+      }
+    },
+    "/api/v1/track/orders/{orderId}": {
+      "get": {
+        "operationId": "getTrackedGuestOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopperOrderDetailResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve immutable order details using a verified scoped guest order cookie",
+        "tags": ["Guest Order Tracking"]
+      }
+    },
+    "/api/v1/track/orders/{orderId}/payments": {
+      "get": {
+        "operationId": "getTrackedGuestPaymentSummary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopperOrderPaymentSummaryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Retrieve payment, COD collection, and refund status for a verified guest order cookie",
+        "tags": ["Shopper Order Payments"]
+      }
+    },
+    "/api/v1/track/orders/{orderId}/shipments": {
+      "get": {
+        "operationId": "listTrackedGuestShipments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ShopperShipmentResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List shipments and tracking events for a verified guest order cookie",
+        "tags": ["Shopper Shipments"]
+      }
+    },
+    "/api/v1/track/verify": {
+      "post": {
+        "operationId": "verifyChallenge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackingVerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopperOrderDetailResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Verify a single-use tracking OTP and issue a scoped HttpOnly guest order cookie",
+        "tags": ["Guest Order Tracking"]
+      }
+    },
     "/api/v1/webhooks/commerce-payments/{connectionRef}": {
       "post": {
         "operationId": "receiveWebhook_1",
@@ -19043,12 +20035,80 @@
       "name": "Merchant Fulfilment"
     },
     {
-      "description": "Tenant-scoped order listing and immutable order snapshot views",
-      "name": "Merchant Orders"
-    },
-    {
       "description": "Razorpay signature verification and redirect callback handling",
       "name": "Payment Verification"
+    },
+    {
+      "description": "Encrypted merchant gateway configuration and health verification",
+      "name": "Merchant Payment Integrations"
+    },
+    {
+      "description": "Authenticated Shiprocket tracking webhook ingestion",
+      "name": "Shipping Webhooks"
+    },
+    {
+      "description": "Authenticated shopper customer profile, delivery addresses, and DPDP privacy workflows",
+      "name": "Shopper Account"
+    },
+    {
+      "description": "Domain-neutral attribute and option-value management APIs",
+      "name": "Merchant Attributes"
+    },
+    {
+      "description": "Secure quarantine upload and sanitized product image APIs",
+      "name": "Merchant Media"
+    },
+    {
+      "description": "Domain-neutral merchant catalog management APIs",
+      "name": "Merchant Products"
+    },
+    {
+      "description": "Customer-owned order cancellation requests",
+      "name": "Shopper Order Cancellations"
+    },
+    {
+      "description": "Customer-owned order history and immutable detail views",
+      "name": "Shopper Orders"
+    },
+    {
+      "description": "Customer-owned dispatched order invoice access",
+      "name": "Shopper Order Invoices"
+    },
+    {
+      "description": "Domain-neutral SKU variant, option combination, and pricing APIs",
+      "name": "Merchant Variants"
+    },
+    {
+      "description": "Tenant-scoped India GST tax rate rules and lifecycle management",
+      "name": "Merchant Tax Rules"
+    },
+    {
+      "description": "Domain-neutral generic catalog add-on definitions",
+      "name": "Merchant Add-Ons"
+    },
+    {
+      "description": "Sanitized order payment and refund exception visibility",
+      "name": "Merchant Financial Exceptions"
+    },
+    {
+      "description": "Manually curated ordered collection lifecycle APIs",
+      "name": "Merchant Collections"
+    },
+    {
+      "description": "Domain-neutral reusable size-guide template APIs",
+      "name": "Merchant Size Guides"
+    },
+    {
+      "description": "Storefront checkout payment attempt initiation and gateway handshake",
+      "name": "Checkout Payments"
+    },
+    {
+      "description": "Customer-owned post-delivery return requests",
+      "name": "Shopper Returns"
+    },
+    {
+      "description": "Tenant-scoped order listing and immutable order snapshot views",
+      "name": "Merchant Orders"
     },
     {
       "description": "Inspect equal-price return exchanges and replacement orders",
@@ -19071,24 +20131,12 @@
       "name": "Checkout Orders"
     },
     {
-      "description": "Encrypted merchant gateway configuration and health verification",
-      "name": "Merchant Payment Integrations"
-    },
-    {
-      "description": "Authenticated Shiprocket tracking webhook ingestion",
-      "name": "Shipping Webhooks"
-    },
-    {
       "description": "Identity, session, and workspace discovery endpoints",
       "name": "Authentication"
     },
     {
-      "description": "Authenticated shopper customer profile, delivery addresses, and DPDP privacy workflows",
-      "name": "Shopper Account"
-    },
-    {
-      "description": "Domain-neutral attribute and option-value management APIs",
-      "name": "Merchant Attributes"
+      "description": "Verified OTP challenge and scoped guest order access",
+      "name": "Guest Order Tracking"
     },
     {
       "description": "Raw-body HMAC Razorpay webhook ingestion",
@@ -19099,14 +20147,6 @@
       "name": "Merchant Categories"
     },
     {
-      "description": "Secure quarantine upload and sanitized product image APIs",
-      "name": "Merchant Media"
-    },
-    {
-      "description": "Domain-neutral merchant catalog management APIs",
-      "name": "Merchant Products"
-    },
-    {
       "description": "Workspace membership, RBAC roles, extra grants, and staff invitations",
       "name": "Merchant Staff"
     },
@@ -19115,12 +20155,12 @@
       "name": "Merchant Cancellations"
     },
     {
-      "description": "Tenant-scoped customer directory and DPDP privacy request administration",
-      "name": "Merchant Customers"
+      "description": "Customer-owned payment, COD collection, and refund visibility",
+      "name": "Shopper Order Payments"
     },
     {
-      "description": "Customer-owned order cancellation requests",
-      "name": "Shopper Order Cancellations"
+      "description": "Tenant-scoped customer directory and DPDP privacy request administration",
+      "name": "Merchant Customers"
     },
     {
       "description": "Server-authoritative 10-minute checkout quote calculation and persistence",
@@ -19155,14 +20195,6 @@
       "name": "Merchant Returns"
     },
     {
-      "description": "Customer-owned dispatched order invoice access",
-      "name": "Shopper Order Invoices"
-    },
-    {
-      "description": "Domain-neutral SKU variant, option combination, and pricing APIs",
-      "name": "Merchant Variants"
-    },
-    {
       "description": "Tenant-scoped integer-paise financial KPI summaries and UTC/Asia-Kolkata daily trends",
       "name": "Merchant Analytics"
     },
@@ -19171,8 +20203,8 @@
       "name": "Authentication"
     },
     {
-      "description": "Tenant-scoped India GST tax rate rules and lifecycle management",
-      "name": "Merchant Tax Rules"
+      "description": "Customer-owned shipment status and tracking timelines",
+      "name": "Shopper Shipments"
     },
     {
       "description": "Immutable financial invoice retrieval and signed PDF downloads",
@@ -19191,32 +20223,8 @@
       "name": "Public Storefront"
     },
     {
-      "description": "Domain-neutral generic catalog add-on definitions",
-      "name": "Merchant Add-Ons"
-    },
-    {
       "description": "Leased Shiprocket order creation, courier serviceability, AWB assignment, and pickup",
       "name": "Merchant Shiprocket Fulfilment"
-    },
-    {
-      "description": "Sanitized order payment and refund exception visibility",
-      "name": "Merchant Financial Exceptions"
-    },
-    {
-      "description": "Manually curated ordered collection lifecycle APIs",
-      "name": "Merchant Collections"
-    },
-    {
-      "description": "Domain-neutral reusable size-guide template APIs",
-      "name": "Merchant Size Guides"
-    },
-    {
-      "description": "Storefront checkout payment attempt initiation and gateway handshake",
-      "name": "Checkout Payments"
-    },
-    {
-      "description": "Customer-owned post-delivery return requests",
-      "name": "Shopper Returns"
     },
     {
       "description": "Tenant-scoped inventory balances, stock movements, manual adjustments, thresholds, and locations",

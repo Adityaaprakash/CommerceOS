@@ -667,6 +667,46 @@ public class OrderJdbcRepository {
                 .optional();
     }
 
+    public Optional<Order> findByDisplayNumber(UUID tenantId, String displayNumber) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        if (displayNumber == null || displayNumber.isBlank()) {
+            return Optional.empty();
+        }
+        return jdbcClient
+                .sql("SELECT "
+                        + ORDER_COLUMNS
+                        + " FROM public.orders WHERE tenant_id = :tenantId"
+                        + " AND upper(display_number) = upper(:displayNumber)")
+                .param("tenantId", tenantId)
+                .param("displayNumber", displayNumber.trim())
+                .query(this::mapOrder)
+                .optional();
+    }
+
+    public List<Order> listShopperOrders(UUID tenantId, UUID customerId, DecodedCursor cursor, int limitPlusOne) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + ORDER_COLUMNS + """
+                        FROM public.orders
+                        WHERE tenant_id = :tenantId
+                          AND customer_id = :customerId
+                          AND historical_customer_excluded = false
+                          AND (
+                              CAST(:cursorCreatedAt AS timestamptz) IS NULL
+                              OR (created_at, id) < (:cursorCreatedAt, CAST(:cursorId AS uuid))
+                          )
+                        ORDER BY created_at DESC, id DESC
+                        LIMIT :limit
+                        """)
+                .param("tenantId", tenantId)
+                .param("customerId", customerId)
+                .param("cursorCreatedAt", cursor == null ? null : utc(cursor.timestamp()))
+                .param("cursorId", cursor == null ? null : cursor.id())
+                .param("limit", limitPlusOne)
+                .query(this::mapOrder)
+                .list();
+    }
+
     public List<OrderItem> findItemsByOrderId(UUID tenantId, UUID orderId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient

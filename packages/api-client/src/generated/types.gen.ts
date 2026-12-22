@@ -3139,6 +3139,233 @@ export type ShiprocketServiceabilityResponse = {
   weightKg?: number;
 };
 
+export type ShopperOrderAddonView = {
+  addonCode?: string;
+  addonId?: string;
+  inputValue?: string;
+  label?: string;
+  pricePaise?: number;
+  quantity?: number;
+  taxPaise?: number;
+  type?: "TEXT" | "NUMBER" | "OPTION_COMPONENT";
+};
+
+export type ShopperOrderAddressView = {
+  city?: string;
+  country?: string;
+  line1?: string;
+  line2?: string;
+  phone?: string;
+  postalCode?: string;
+  recipientName?: string;
+  stateCode?: string;
+};
+
+export type ShopperOrderDetailResponse = {
+  cancelledAt?: string;
+  cgstPaise?: number;
+  codFeePaise?: number;
+  completedAt?: string;
+  confirmedAt?: string;
+  couponCode?: string;
+  createdAt?: string;
+  currency?: string;
+  deliveryAddress?: ShopperOrderAddressView;
+  discountPaise?: number;
+  exceptionFlag?: boolean;
+  grandTotalPaise?: number;
+  igstPaise?: number;
+  items?: Array<ShopperOrderLineView>;
+  orderId?: string;
+  orderNumber?: string;
+  ownershipType?: "ACCOUNT" | "GUEST" | "ANONYMIZED";
+  paymentMethod?: "PREPAID" | "COD";
+  sgstPaise?: number;
+  shippingDiscountPaise?: number;
+  shippingPaise?: number;
+  status?:
+    | "PENDING_PAYMENT"
+    | "CONFIRMED"
+    | "PROCESSING"
+    | "COMPLETED"
+    | "CANCELLED"
+    | "EXPIRED"
+    | "RTO_RETURNED";
+  statusHistory?: Array<ShopperOrderStatusEventView>;
+  subtotalPaise?: number;
+  taxPaise?: number;
+  taxablePaise?: number;
+  updatedAt?: string;
+  utgstPaise?: number;
+};
+
+export type ShopperOrderItemPreview = {
+  lineTotalPaise?: number;
+  optionSignature?: string;
+  productId?: string;
+  quantity?: number;
+  sku?: string;
+  title?: string;
+  variantId?: string;
+};
+
+export type ShopperOrderLineView = {
+  addonUnitTotalPaise?: number;
+  addons?: Array<ShopperOrderAddonView>;
+  cancelledQty?: number;
+  configuredUnitPricePaise?: number;
+  deliveredQty?: number;
+  discountPaise?: number;
+  hasAddons?: boolean;
+  itemId?: string;
+  lineTotalPaise?: number;
+  optionSignature?: string;
+  orderedQty?: number;
+  productId?: string;
+  productSlug?: string;
+  refundedQty?: number;
+  replacementQty?: number;
+  returnedQty?: number;
+  shippedQty?: number;
+  sku?: string;
+  taxPaise?: number;
+  taxablePaise?: number;
+  title?: string;
+  unitPricePaise?: number;
+  variantId?: string;
+};
+
+export type ShopperOrderPageResponse = {
+  hasMore?: boolean;
+  items?: Array<ShopperOrderSummaryView>;
+  nextCursor?: string;
+};
+
+export type ShopperOrderPaymentSummaryResponse = {
+  capturedAmountPaise?: number;
+  codCollectedAmountPaise?: number;
+  codCollectionStatus?: "DUE" | "COLLECTED" | "RECONCILED" | "FAILED" | "RETURNED";
+  codExpectedAmountPaise?: number;
+  currency?: string;
+  orderId?: string;
+  paymentStatus?: string;
+  pendingRefundAmountPaise?: number;
+  refundedAmountPaise?: number;
+  refunds?: Array<ShopperRefundView>;
+};
+
+export type ShopperOrderStatusEventView = {
+  newStatus?:
+    | "PENDING_PAYMENT"
+    | "CONFIRMED"
+    | "PROCESSING"
+    | "COMPLETED"
+    | "CANCELLED"
+    | "EXPIRED"
+    | "RTO_RETURNED";
+  occurredAt?: string;
+  priorStatus?:
+    | "PENDING_PAYMENT"
+    | "CONFIRMED"
+    | "PROCESSING"
+    | "COMPLETED"
+    | "CANCELLED"
+    | "EXPIRED"
+    | "RTO_RETURNED";
+  reason?: string;
+};
+
+export type ShopperOrderSummaryView = {
+  codFeePaise?: number;
+  createdAt?: string;
+  currency?: string;
+  discountPaise?: number;
+  exceptionFlag?: boolean;
+  grandTotalPaise?: number;
+  itemPreviews?: Array<ShopperOrderItemPreview>;
+  orderId?: string;
+  orderNumber?: string;
+  ownershipType?: "ACCOUNT" | "GUEST" | "ANONYMIZED";
+  paymentMethod?: "PREPAID" | "COD";
+  shippingDiscountPaise?: number;
+  shippingPaise?: number;
+  status?:
+    | "PENDING_PAYMENT"
+    | "CONFIRMED"
+    | "PROCESSING"
+    | "COMPLETED"
+    | "CANCELLED"
+    | "EXPIRED"
+    | "RTO_RETURNED";
+  subtotalPaise?: number;
+  taxPaise?: number;
+  taxablePaise?: number;
+  totalUnits?: number;
+  updatedAt?: string;
+};
+
+export type ShopperRefundView = {
+  amountPaise?: number;
+  cancellationRequestId?: string;
+  createdAt?: string;
+  currency?: string;
+  id?: string;
+  reference?: string;
+  resolvedAt?: string;
+  returnRequestId?: string;
+  sourceType?:
+    | "SYSTEM_LATE_CAPTURE"
+    | "SYSTEM_CANCELLATION"
+    | "EXTERNAL_PROVIDER"
+    | "RETURN_OBLIGATION"
+    | "RETURN_FALLBACK"
+    | "CANCELLATION_REQUEST"
+    | "MERCHANT_MANUAL";
+  status?: "REQUESTED" | "SUBMITTED" | "SUCCEEDED" | "FAILED";
+};
+
+export type ShopperShipmentItemView = {
+  orderItemId?: string;
+  quantity?: number;
+};
+
+export type ShopperShipmentResponse = {
+  carrier?: string;
+  deliveredAt?: string;
+  id?: string;
+  invoiceId?: string;
+  invoiceNumber?: string;
+  items?: Array<ShopperShipmentItemView>;
+  orderId?: string;
+  packedAt?: string;
+  provider?: "SHIPROCKET";
+  shippedAt?: string;
+  state?:
+    | "DRAFT"
+    | "PACKED"
+    | "SHIPPED"
+    | "DELIVERED"
+    | "DELIVERY_EXCEPTION"
+    | "RTO"
+    | "RETURNED_TO_ORIGIN";
+  trackingEvents?: Array<ShopperTrackingEventView>;
+  trackingNumber?: string;
+  trackingUrl?: string;
+};
+
+export type ShopperTrackingEventView = {
+  activitySummary?: string;
+  mappedState?:
+    | "DRAFT"
+    | "PACKED"
+    | "SHIPPED"
+    | "DELIVERED"
+    | "DELIVERY_EXCEPTION"
+    | "RTO"
+    | "RETURNED_TO_ORIGIN";
+  occurredAt?: string;
+};
+
 /**
  * Domain-neutral tabular measurement definition.
  */
@@ -3542,6 +3769,23 @@ export type ThemeSettings = {
  */
 export type TotpCodeRequest = {
   code: string;
+};
+
+export type TrackingChallengeRequest = {
+  email: string;
+  orderNumber: string;
+};
+
+export type TrackingChallengeResponse = {
+  accepted?: boolean;
+  message?: string;
+  resendCooldownSeconds?: number;
+};
+
+export type TrackingVerifyRequest = {
+  code: string;
+  email: string;
+  orderNumber: string;
 };
 
 /**
@@ -3970,6 +4214,43 @@ export type UpdateAddressResponses = {
 
 export type UpdateAddressResponse = UpdateAddressResponses[keyof UpdateAddressResponses];
 
+export type ListOrders1Data = {
+  body?: never;
+  path?: never;
+  query?: {
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v1/account/orders";
+};
+
+export type ListOrders1Responses = {
+  /**
+   * OK
+   */
+  200: ShopperOrderPageResponse;
+};
+
+export type ListOrders1Response = ListOrders1Responses[keyof ListOrders1Responses];
+
+export type GetOrderDetail1Data = {
+  body?: never;
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/orders/{orderId}";
+};
+
+export type GetOrderDetail1Responses = {
+  /**
+   * OK
+   */
+  200: ShopperOrderDetailResponse;
+};
+
+export type GetOrderDetail1Response = GetOrderDetail1Responses[keyof GetOrderDetail1Responses];
+
 export type RequestCancellationData = {
   body: CreateCancellationRequest;
   headers: {
@@ -4050,6 +4331,44 @@ export type ListShopperOrderInvoicesResponses = {
 
 export type ListShopperOrderInvoicesResponse =
   ListShopperOrderInvoicesResponses[keyof ListShopperOrderInvoicesResponses];
+
+export type GetShopperPaymentSummaryData = {
+  body?: never;
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/orders/{orderId}/payments";
+};
+
+export type GetShopperPaymentSummaryResponses = {
+  /**
+   * OK
+   */
+  200: ShopperOrderPaymentSummaryResponse;
+};
+
+export type GetShopperPaymentSummaryResponse =
+  GetShopperPaymentSummaryResponses[keyof GetShopperPaymentSummaryResponses];
+
+export type ListShopperShipmentsData = {
+  body?: never;
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/account/orders/{orderId}/shipments";
+};
+
+export type ListShopperShipmentsResponses = {
+  /**
+   * OK
+   */
+  200: Array<ShopperShipmentResponse>;
+};
+
+export type ListShopperShipmentsResponse =
+  ListShopperShipmentsResponses[keyof ListShopperShipmentsResponses];
 
 export type ListPrivacyRequestsData = {
   body?: never;
@@ -8243,6 +8562,95 @@ export type CheckResponses = {
 };
 
 export type CheckResponse = CheckResponses[keyof CheckResponses];
+
+export type RequestChallengeData = {
+  body: TrackingChallengeRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/track/challenges";
+};
+
+export type RequestChallengeResponses = {
+  /**
+   * OK
+   */
+  200: TrackingChallengeResponse;
+};
+
+export type RequestChallengeResponse = RequestChallengeResponses[keyof RequestChallengeResponses];
+
+export type GetTrackedGuestOrderData = {
+  body?: never;
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/track/orders/{orderId}";
+};
+
+export type GetTrackedGuestOrderResponses = {
+  /**
+   * OK
+   */
+  200: ShopperOrderDetailResponse;
+};
+
+export type GetTrackedGuestOrderResponse =
+  GetTrackedGuestOrderResponses[keyof GetTrackedGuestOrderResponses];
+
+export type GetTrackedGuestPaymentSummaryData = {
+  body?: never;
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/track/orders/{orderId}/payments";
+};
+
+export type GetTrackedGuestPaymentSummaryResponses = {
+  /**
+   * OK
+   */
+  200: ShopperOrderPaymentSummaryResponse;
+};
+
+export type GetTrackedGuestPaymentSummaryResponse =
+  GetTrackedGuestPaymentSummaryResponses[keyof GetTrackedGuestPaymentSummaryResponses];
+
+export type ListTrackedGuestShipmentsData = {
+  body?: never;
+  path: {
+    orderId: string;
+  };
+  query?: never;
+  url: "/api/v1/track/orders/{orderId}/shipments";
+};
+
+export type ListTrackedGuestShipmentsResponses = {
+  /**
+   * OK
+   */
+  200: Array<ShopperShipmentResponse>;
+};
+
+export type ListTrackedGuestShipmentsResponse =
+  ListTrackedGuestShipmentsResponses[keyof ListTrackedGuestShipmentsResponses];
+
+export type VerifyChallengeData = {
+  body: TrackingVerifyRequest;
+  path?: never;
+  query?: never;
+  url: "/api/v1/track/verify";
+};
+
+export type VerifyChallengeResponses = {
+  /**
+   * OK
+   */
+  200: ShopperOrderDetailResponse;
+};
+
+export type VerifyChallengeResponse = VerifyChallengeResponses[keyof VerifyChallengeResponses];
 
 export type ReceiveWebhook1Data = {
   body?: never;

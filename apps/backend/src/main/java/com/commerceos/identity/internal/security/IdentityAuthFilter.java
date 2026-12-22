@@ -71,6 +71,7 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
                         && !path.startsWith("/api/v1/platform")
                         && !isCartPath(path)
                         && !isCheckoutPath(path)
+                        && !isTrackPath(path)
                         && !isPaymentsVerifyPath(path));
     }
 
@@ -80,6 +81,10 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
 
     private static boolean isCheckoutPath(String path) {
         return "/api/v1/checkout".equals(path) || path.startsWith("/api/v1/checkout/");
+    }
+
+    private static boolean isTrackPath(String path) {
+        return "/api/v1/track".equals(path) || path.startsWith("/api/v1/track/");
     }
 
     private static boolean isPaymentsVerifyPath(String path) {
@@ -196,6 +201,7 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
         if (path.startsWith("/api/v1/account")
                 || isCartPath(path)
                 || isCheckoutPath(path)
+                || isTrackPath(path)
                 || isPaymentsVerifyPath(path)) {
             return AuthAudience.SHOPPER;
         }

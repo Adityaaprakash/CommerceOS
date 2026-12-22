@@ -112,6 +112,33 @@ export function AccountDashboardView({
             ) : null}
           </div>
         </section>
+
+        <section
+          aria-labelledby="account-orders-summary-heading"
+          className="flex flex-col justify-between gap-4 rounded-[8px] border border-border bg-surface p-5 sm:p-6 md:col-span-2"
+        >
+          <Stack gap="sm">
+            <Heading as="h2" variant="section" id="account-orders-summary-heading">
+              Orders &amp; tracking
+            </Heading>
+            <Text variant="muted" className="max-w-prose text-sm">
+              Review past purchases, check shipment status and split deliveries, and download
+              private GST invoices.
+            </Text>
+          </Stack>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link href="/account/orders" prefetch={false}>
+                View orders
+              </Link>
+            </Button>
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/track" prefetch={false}>
+                Track a guest order
+              </Link>
+            </Button>
+          </div>
+        </section>
       </div>
     </div>
   );

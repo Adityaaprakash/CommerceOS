@@ -26,9 +26,14 @@ public interface OrderPaymentAccessPort {
             Duration minimumRemainingHold,
             boolean lockOrderForShare);
 
+    AuthorizedOrderReadContext authorizeOrderRead(
+            AuthenticatedActor actor, UUID tenantId, UUID orderId, List<String> rawGuestOrderTokens);
+
     Optional<Order> findOrderWithinTenant(UUID tenantId, UUID orderId);
 
     Optional<Order> lockOrderByIdForUpdate(UUID tenantId, UUID orderId);
+
+    record AuthorizedOrderReadContext(Order order, String actorScope, Instant dbNow) {}
 
     record PayableOrderContext(
             Order order,

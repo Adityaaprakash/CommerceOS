@@ -61,9 +61,8 @@ describe("Phase 8F.3 account BFF allowlist, If-Match, strict field validation & 
     }
 
     for (const segs of [
-      ["v1", "account", "orders"],
-      ["v1", "account", "orders", VALID_ID],
       ["v1", "account", "returns"],
+      ["v1", "account", "orders", VALID_ID, "cancellation-requests"],
       ["v1", "account", "privacy-requests"],
       ["v1", "account", "privacy-requests", VALID_ID, "export"],
     ]) {

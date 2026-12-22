@@ -39,7 +39,9 @@ public class PaymentsSecurityConfigurer {
         PaymentCallbackTenantResolutionFilter callbackFilter =
                 new PaymentCallbackTenantResolutionFilter(trustedTenantContextPort, exceptionResolver);
         return http -> http.addFilterBefore(callbackFilter, AnonymousAuthenticationFilter.class)
-                .authorizeHttpRequests(auth -> auth.requestMatchers(
+                .authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.GET, "/api/v1/track/orders/*/payments")
+                        .permitAll()
+                        .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/v1/checkout/orders/*/payment-attempts",
                                 "/api/v1/payments/verify",
