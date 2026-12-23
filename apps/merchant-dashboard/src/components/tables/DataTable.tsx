@@ -33,7 +33,7 @@ export function DataTableToolbar({
     >
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         {onSearchChange ? (
-          <div className="relative min-w-0 flex-1 sm:max-w-xs">
+          <div className="relative w-full basis-full sm:min-w-[220px] sm:flex-1 sm:basis-auto sm:max-w-xs">
             <label htmlFor={inputId} className="sr-only">
               {searchLabel}
             </label>

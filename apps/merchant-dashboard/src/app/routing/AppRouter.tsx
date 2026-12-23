@@ -1,6 +1,10 @@
-import { type ReactNode, useMemo } from "react";
+import { lazy, type ReactNode, Suspense, useMemo } from "react";
 import { Route, Routes, useNavigate } from "react-router";
-import { AccessDeniedState, RouteNotFoundState } from "../../components/feedback/FoundationStates";
+import {
+  AccessDeniedState,
+  AppLoadingState,
+  RouteNotFoundState,
+} from "../../components/feedback/FoundationStates";
 import {
   AccessUnavailablePage,
   ForgotPasswordPage,
@@ -25,6 +29,12 @@ import {
   MERCHANT_MODULE_ROUTES,
   MERCHANT_PUBLIC_ROUTES,
 } from "./routes";
+
+const ProductsListPage = lazy(() =>
+  import("../../features/catalog/pages/ProductsListPage").then((m) => ({
+    default: m.ProductsListPage,
+  })),
+);
 
 function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) {
   const { identity, logout, isSigningOut, logoutError, clearLogoutError } = useMerchantAuth();
@@ -108,19 +118,33 @@ export function AppRouter() {
           </ProtectedMerchantShell>
         }
       />
-      {MERCHANT_MODULE_ROUTES.filter((r) => r.id !== "overview").map((route) => (
-        <Route
-          key={route.id}
-          path={route.path}
-          element={
-            <ProtectedMerchantShell>
-              <RequireRoutePermission routeId={route.id}>
-                <PlaceholderModulePage route={route} />
-              </RequireRoutePermission>
-            </ProtectedMerchantShell>
-          }
-        />
-      ))}
+      {MERCHANT_MODULE_ROUTES.filter((r) => r.id !== "overview" && r.id !== "products").map(
+        (route) => (
+          <Route
+            key={route.id}
+            path={route.path}
+            element={
+              <ProtectedMerchantShell>
+                <RequireRoutePermission routeId={route.id}>
+                  <PlaceholderModulePage route={route} />
+                </RequireRoutePermission>
+              </ProtectedMerchantShell>
+            }
+          />
+        ),
+      )}
+      <Route
+        path="/products"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="products">
+              <Suspense fallback={<AppLoadingState label="Loading products…" />}>
+                <ProductsListPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
       <Route
         path={MERCHANT_ACCESS_DENIED_ROUTE}
         element={
