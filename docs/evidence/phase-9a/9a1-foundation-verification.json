@@ -1,0 +1,24 @@
+{
+  "checkpoint": "9A.1",
+  "marker": "LIVE_9A1_FOUNDATION_OK",
+  "verifiedAt": "2026-12-23T10:37:24.891Z",
+  "apiBoundary": {
+    "sessionStatus": 200,
+    "sessionAudience": "MERCHANT",
+    "sessionAuthenticated": false,
+    "csrfStatus": 200,
+    "csrfAudience": "MERCHANT",
+    "csrfHeaderName": "X-CSRF-Token",
+    "hasCsrfToken": true
+  },
+  "storageClean": true,
+  "distSecretScanClean": true,
+  "consoleErrors": 0,
+  "persistentDbUnchanged": {
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "merchantUsers": 0,
+    "flyway": 61
+  }
+}

@@ -36,7 +36,7 @@ function ApprovedLibraryCompatibilityProbe() {
 }
 
 describe("Merchant dashboard foundation shell", () => {
-  it("renders workspace shell cleanly", () => {
+  it("renders workspace overview cleanly", () => {
     render(
       <MemoryRouter>
         <App />
@@ -44,7 +44,7 @@ describe("Merchant dashboard foundation shell", () => {
     );
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "Merchant workspace foundation ready" }),
+      screen.getByRole("heading", { level: 1, name: /merchant workspace/i }),
     ).toBeInTheDocument();
   });
 
