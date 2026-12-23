@@ -1,0 +1,90 @@
+{
+  "checkpoint": "8G.6",
+  "marker": "LIVE_8G6_CLOSURE_ACCEPTANCE_OK",
+  "verifiedAt": "2026-12-23T08:09:12.971Z",
+  "cloneOrdersPersisted": 3,
+  "consoleErrors": 0,
+  "cspViolations": 0,
+  "persistentDbUnchanged": {
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "flyway": 61
+  },
+  "journeys": {
+    "A": {
+      "status": "PASS",
+      "kitroomAndLoomcraftIsolated": true
+    },
+    "B": {
+      "status": "PASS",
+      "unknownHostStatus": 404
+    },
+    "D": {
+      "status": "PASS",
+      "crossTenantCollection404": true
+    },
+    "F": {
+      "status": "PASS",
+      "draftProductExcludedAnd404": true
+    },
+    "P": {
+      "status": "PASS",
+      "defaultDenyBff": true,
+      "spoofedHeadersIgnored": true,
+      "strictNonceCspNoUnsafe": true,
+      "razorpayScopedToCheckoutOnly": true,
+      "devPreview404": true
+    },
+    "C": {
+      "status": "PASS",
+      "sortNoIndex": true
+    },
+    "E": {
+      "status": "PASS",
+      "productJsonLd": true,
+      "ogImageStatus": 200
+    },
+    "G": {
+      "status": "PASS",
+      "readableVariantLabel": true
+    },
+    "H": {
+      "status": "PASS",
+      "guestOrderStatus": 201,
+      "replayAfterGuestCartClearStatus": 401,
+      "duplicatePrevented": true
+    },
+    "J": {
+      "status": "PASS",
+      "forgedPaymentStatusIgnored": true
+    },
+    "I": {
+      "status": "PASS",
+      "codStatus": "CONFIRMED"
+    },
+    "N": {
+      "status": "PASS",
+      "hmacOtpVerified": true,
+      "guestInvoiceBlocked403": true
+    },
+    "K": {
+      "status": "PASS",
+      "guestCartMergedOnLogin": true
+    },
+    "L": {
+      "status": "PASS",
+      "unauthRedirect307": true,
+      "addressCreatedAndRendered": true
+    },
+    "M": {
+      "status": "PASS",
+      "orderDetailAndReadableLabels": true
+    },
+    "O": {
+      "status": "PASS",
+      "cancellationStatus": 200,
+      "privacyRendered": true
+    }
+  }
+}
