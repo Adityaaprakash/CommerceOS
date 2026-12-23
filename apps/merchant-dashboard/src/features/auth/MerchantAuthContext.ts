@@ -3,6 +3,8 @@ import type { GenericAcceptedResponse } from "@commerceos/api-client";
 import type { MerchantAuthState, MerchantLogoutResult } from "./auth-types";
 
 export interface MerchantAuthContextValue extends MerchantAuthState {
+  readonly authEpoch: number;
+  getCurrentAuthEpoch(): number;
   refreshSession(): Promise<void>;
   login(email: string, password: string): Promise<MerchantAuthState["status"]>;
   verifyMfaChallenge(code: string): Promise<MerchantAuthState["status"]>;

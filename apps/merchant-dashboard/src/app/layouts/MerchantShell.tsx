@@ -1,5 +1,6 @@
 import * as React from "react";
 import { useLocation } from "react-router";
+import type { MerchantWorkspaceSummary } from "@commerceos/api-client";
 import { Alert, cn, Drawer } from "@commerceos/ui";
 import { MerchantTopBar } from "../../components/layout/MerchantTopBar";
 import { MerchantSidebar } from "../../components/navigation/MerchantSidebar";
@@ -9,6 +10,12 @@ import type { MerchantModuleRoute } from "../routing/routes";
 export interface MerchantShellProps {
   readonly children: React.ReactNode;
   readonly workspaceLabel?: string;
+  readonly workspaces?: readonly MerchantWorkspaceSummary[];
+  readonly activeWorkspace?: MerchantWorkspaceSummary | null;
+  readonly switchingWorkspace?: boolean;
+  readonly onSelectWorkspace?: (tenantId: string) => void;
+  readonly switchError?: string | null;
+  readonly onDismissSwitchError?: () => void;
   readonly displayName?: string;
   readonly emailMasked?: string;
   readonly mfaEnabled?: boolean;
@@ -22,6 +29,12 @@ export interface MerchantShellProps {
 export function MerchantShell({
   children,
   workspaceLabel,
+  workspaces,
+  activeWorkspace,
+  switchingWorkspace,
+  onSelectWorkspace,
+  switchError,
+  onDismissSwitchError,
   displayName,
   emailMasked,
   mfaEnabled,
@@ -94,6 +107,10 @@ export function MerchantShell({
         <MerchantTopBar
           currentPageLabel={currentPageLabel}
           workspaceLabel={workspaceLabel}
+          workspaces={workspaces}
+          activeWorkspace={activeWorkspace}
+          switchingWorkspace={switchingWorkspace}
+          onSelectWorkspace={onSelectWorkspace}
           mobileNavOpen={mobileNavOpen}
           onOpenMobileNav={() => setMobileNavOpen(true)}
           displayName={displayName}
@@ -117,6 +134,24 @@ export function MerchantShell({
                     <button
                       type="button"
                       onClick={onDismissLogoutError}
+                      className="text-xs font-medium underline underline-offset-4"
+                    >
+                      Dismiss
+                    </button>
+                  ) : null}
+                </div>
+              </Alert>
+            </div>
+          ) : null}
+          {switchError ? (
+            <div className="mb-4">
+              <Alert tone="warning" title="Workspace notice">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{switchError}</span>
+                  {onDismissSwitchError ? (
+                    <button
+                      type="button"
+                      onClick={onDismissSwitchError}
                       className="text-xs font-medium underline underline-offset-4"
                     >
                       Dismiss

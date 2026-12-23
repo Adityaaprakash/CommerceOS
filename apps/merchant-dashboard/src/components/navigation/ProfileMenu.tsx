@@ -99,12 +99,12 @@ export function ProfileMenu({
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex min-h-10 max-w-[14rem] items-center gap-2 rounded-[6px] border border-border bg-surface px-2.5 text-sm font-medium text-ink transition-colors hover:border-border-hover hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:max-w-[16rem]"
+        className="inline-flex min-h-10 max-w-[10rem] items-center gap-2 rounded-[6px] border border-border bg-surface px-2 text-sm font-medium text-ink transition-colors hover:border-border-hover hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:max-w-[16rem] sm:px-2.5"
       >
         <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-ink">
           <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
-        <span className="truncate">{displayName}</span>
+        <span className="sr-only truncate sm:not-sr-only">{displayName}</span>
         <ChevronDown
           className={cn(
             "h-3.5 w-3.5 shrink-0 text-ink-muted transition-transform",

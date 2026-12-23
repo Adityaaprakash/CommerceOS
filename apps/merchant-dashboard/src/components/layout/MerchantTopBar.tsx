@@ -1,9 +1,15 @@
-import { Menu, Store } from "lucide-react";
+import { Menu } from "lucide-react";
+import type { MerchantWorkspaceSummary } from "@commerceos/api-client";
 import { ProfileMenu } from "../navigation/ProfileMenu";
+import { WorkspaceSwitcher } from "../navigation/WorkspaceSwitcher";
 
 export interface MerchantTopBarProps {
   readonly currentPageLabel: string;
   readonly workspaceLabel?: string;
+  readonly workspaces?: readonly MerchantWorkspaceSummary[];
+  readonly activeWorkspace?: MerchantWorkspaceSummary | null;
+  readonly switchingWorkspace?: boolean;
+  readonly onSelectWorkspace?: (tenantId: string) => void;
   readonly mobileNavOpen: boolean;
   readonly onOpenMobileNav: () => void;
   readonly displayName?: string;
@@ -16,6 +22,10 @@ export interface MerchantTopBarProps {
 export function MerchantTopBar({
   currentPageLabel,
   workspaceLabel = "Workspace pending sign-in",
+  workspaces = [],
+  activeWorkspace = null,
+  switchingWorkspace = false,
+  onSelectWorkspace,
   mobileNavOpen,
   onOpenMobileNav,
   displayName,
@@ -27,9 +37,9 @@ export function MerchantTopBar({
   return (
     <header
       data-slot="merchant-topbar"
-      className="sticky top-0 z-20 flex h-[var(--cos-topbar-height)] shrink-0 items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur-sm sm:px-6"
+      className="sticky top-0 z-20 flex h-[var(--cos-topbar-height)] shrink-0 items-center justify-between gap-2 border-b border-border bg-surface/95 px-3 backdrop-blur-sm sm:gap-3 sm:px-6"
     >
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <button
           type="button"
           onClick={onOpenMobileNav}
@@ -41,17 +51,17 @@ export function MerchantTopBar({
           <Menu className="h-4 w-4" aria-hidden="true" />
         </button>
 
-        <div className="min-w-0">
+        <div className="hidden min-w-0 sm:block">
           <p className="truncate text-sm font-semibold text-ink">{currentPageLabel}</p>
         </div>
 
-        <span
-          className="hidden max-w-[16rem] items-center gap-1.5 rounded-[6px] border border-border bg-surface-subtle px-2.5 py-1 text-xs font-medium text-ink-muted md:inline-flex"
-          title={workspaceLabel}
-        >
-          <Store className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
-          <span className="truncate">{workspaceLabel}</span>
-        </span>
+        <WorkspaceSwitcher
+          workspaces={workspaces}
+          activeWorkspace={activeWorkspace}
+          fallbackLabel={workspaceLabel}
+          switching={switchingWorkspace}
+          onSelectWorkspace={onSelectWorkspace}
+        />
       </div>
 
       <div className="flex shrink-0 items-center gap-2">

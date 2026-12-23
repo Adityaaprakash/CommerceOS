@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { MerchantWorkspaceSummary, SessionResponse } from "@commerceos/api-client";
+import type { SessionResponse } from "@commerceos/api-client";
 import { useMerchantRuntime } from "../../app/providers/MerchantRuntimeContext";
 import {
   getMerchantErrorMessage,
@@ -40,23 +40,11 @@ function classifyAuthenticatedStatus(session: SessionResponse): MerchantAuthStat
   return "authenticated";
 }
 
-function formatWorkspaceLabel(workspaces: readonly MerchantWorkspaceSummary[]): string {
-  if (workspaces.length === 0) {
-    return "No workspace assigned";
-  }
-  const first = workspaces[0];
-  const primaryName = first?.name?.trim() || first?.slug?.trim() || "Assigned workspace";
-  if (workspaces.length === 1) {
-    return primaryName;
-  }
-  return `${primaryName} (+${workspaces.length - 1})`;
-}
-
 const INITIAL_AUTH_STATE: MerchantAuthState = {
   status: "initializing",
   identity: null,
   workspaces: [],
-  workspaceLabel: "Loading workspace…",
+  workspaceLabel: "Workspace pending",
   logoutError: null,
   accessError: null,
   isSigningOut: false,
@@ -71,13 +59,23 @@ function isOutageError(error: MerchantApiError): boolean {
 }
 
 export function MerchantAuthProvider({ children }: { readonly children: ReactNode }) {
-  const { apiClient, csrfManager, setApiErrorHandler } = useMerchantRuntime();
+  const { apiClient, csrfManager, subscribeApiError, setActiveTenantId } = useMerchantRuntime();
   const queryClient = useQueryClient();
   const [state, setState] = useState<MerchantAuthState>(INITIAL_AUTH_STATE);
+  const [authEpoch, setAuthEpoch] = useState(0);
 
   const authEpochRef = useRef(0);
   const statusRef = useRef<MerchantAuthStatus>("initializing");
   const sessionCheckInFlightRef = useRef<Promise<void> | null>(null);
+
+  const bumpAuthEpoch = useCallback(() => {
+    const next = authEpochRef.current + 1;
+    authEpochRef.current = next;
+    setAuthEpoch(next);
+    return next;
+  }, []);
+
+  const getCurrentAuthEpoch = useCallback(() => authEpochRef.current, []);
 
   const commitState = useCallback((next: MerchantAuthState) => {
     statusRef.current = next.status;
@@ -92,64 +90,14 @@ export function MerchantAuthProvider({ children }: { readonly children: ReactNod
   }, [apiClient, csrfManager]);
 
   const purgeClientSessionData = useCallback(() => {
+    setActiveTenantId(null);
     void queryClient.cancelQueries();
     queryClient.clear();
     csrfManager.reset();
-  }, [csrfManager, queryClient]);
-
-  const loadWorkspacesSafely = useCallback(
-    async (epoch: number) => {
-      try {
-        const res = await apiClient.listAuthorizedWorkspaces();
-        if (epoch !== authEpochRef.current) {
-          return;
-        }
-        const list = res.workspaces ?? [];
-        setState((prev) => {
-          if (epoch !== authEpochRef.current || prev.status !== "authenticated") {
-            return prev;
-          }
-          return {
-            ...prev,
-            workspaces: list,
-            workspaceLabel: formatWorkspaceLabel(list),
-          };
-        });
-      } catch (error) {
-        if (epoch !== authEpochRef.current) {
-          return;
-        }
-        if (isMerchantApiError(error) && error.kind === "UNAUTHENTICATED") {
-          authEpochRef.current += 1;
-          purgeClientSessionData();
-          commitState({
-            status: "session_expired",
-            identity: null,
-            workspaces: [],
-            workspaceLabel: "Session expired",
-            logoutError: null,
-            accessError: null,
-            isSigningOut: false,
-          });
-          return;
-        }
-        setState((prev) => {
-          if (epoch !== authEpochRef.current || prev.status !== "authenticated") {
-            return prev;
-          }
-          return {
-            ...prev,
-            workspaces: [],
-            workspaceLabel: "Workspace unavailable",
-          };
-        });
-      }
-    },
-    [apiClient, commitState, purgeClientSessionData],
-  );
+  }, [csrfManager, queryClient, setActiveTenantId]);
 
   const applyAuthenticatedSession = useCallback(
-    (session: SessionResponse, epoch: number): MerchantAuthStatus => {
+    (session: SessionResponse): MerchantAuthStatus => {
       const nextStatus = classifyAuthenticatedStatus(session);
       if (session.csrfToken) {
         csrfManager.setToken(session.csrfToken);
@@ -164,12 +112,9 @@ export function MerchantAuthProvider({ children }: { readonly children: ReactNod
         accessError: null,
         isSigningOut: false,
       });
-      if (nextStatus === "authenticated") {
-        void loadWorkspacesSafely(epoch);
-      }
       return nextStatus;
     },
-    [commitState, csrfManager, loadWorkspacesSafely],
+    [commitState, csrfManager],
   );
 
   const runSessionCheck = useCallback(
@@ -186,14 +131,14 @@ export function MerchantAuthProvider({ children }: { readonly children: ReactNod
             return;
           }
           if (session.authenticated && session.audience === "MERCHANT") {
-            applyAuthenticatedSession(session, epoch);
+            applyAuthenticatedSession(session);
             return;
           }
           if (session.csrfToken) {
             csrfManager.setToken(session.csrfToken);
           }
           if (triggeredByUnauthorized) {
-            authEpochRef.current += 1;
+            bumpAuthEpoch();
             purgeClientSessionData();
           }
           commitState({
@@ -214,7 +159,7 @@ export function MerchantAuthProvider({ children }: { readonly children: ReactNod
           }
           if (isMerchantApiError(error) && error.kind === "UNAUTHENTICATED") {
             if (triggeredByUnauthorized) {
-              authEpochRef.current += 1;
+              bumpAuthEpoch();
               purgeClientSessionData();
             }
             commitState({
@@ -258,7 +203,14 @@ export function MerchantAuthProvider({ children }: { readonly children: ReactNod
       sessionCheckInFlightRef.current = promise;
       return promise;
     },
-    [apiClient, applyAuthenticatedSession, commitState, csrfManager, purgeClientSessionData],
+    [
+      apiClient,
+      applyAuthenticatedSession,
+      bumpAuthEpoch,
+      commitState,
+      csrfManager,
+      purgeClientSessionData,
+    ],
   );
 
   useEffect(() => {
@@ -266,35 +218,32 @@ export function MerchantAuthProvider({ children }: { readonly children: ReactNod
   }, [runSessionCheck]);
 
   useEffect(() => {
-    setApiErrorHandler((error) => {
+    return subscribeApiError((error) => {
       const current = statusRef.current;
       if (current === "initializing" || current === "anonymous" || current === "session_expired") {
         return;
       }
       if (error.kind === "UNAUTHENTICATED") {
         void runSessionCheck(true);
-      } else if (error.kind === "MFA_VERIFICATION_REQUIRED") {
-        void runSessionCheck(false);
-      } else if (error.kind === "MFA_ENROLL_REQUIRED") {
+      } else if (
+        error.kind === "MFA_VERIFICATION_REQUIRED" ||
+        error.kind === "MFA_ENROLL_REQUIRED"
+      ) {
         void runSessionCheck(false);
       }
     });
-    return () => {
-      setApiErrorHandler(null);
-    };
-  }, [runSessionCheck, setApiErrorHandler]);
+  }, [runSessionCheck, subscribeApiError]);
 
   const login = useCallback<MerchantAuthContextValue["login"]>(
     async (email, password) => {
-      const epoch = authEpochRef.current + 1;
-      authEpochRef.current = epoch;
+      const epoch = bumpAuthEpoch();
       try {
         const csrf = await ensureCsrf();
         const session = await apiClient.login({ email: email.trim(), password }, csrf);
         if (epoch !== authEpochRef.current) {
           return statusRef.current;
         }
-        return applyAuthenticatedSession(session, epoch);
+        return applyAuthenticatedSession(session);
       } catch (error) {
         if (isMerchantApiError(error) && error.kind === "CSRF_INVALID") {
           csrfManager.reset();
@@ -302,20 +251,19 @@ export function MerchantAuthProvider({ children }: { readonly children: ReactNod
         throw error;
       }
     },
-    [apiClient, applyAuthenticatedSession, csrfManager, ensureCsrf],
+    [apiClient, applyAuthenticatedSession, bumpAuthEpoch, csrfManager, ensureCsrf],
   );
 
   const verifyMfaChallenge = useCallback<MerchantAuthContextValue["verifyMfaChallenge"]>(
     async (code) => {
-      const epoch = authEpochRef.current + 1;
-      authEpochRef.current = epoch;
+      const epoch = bumpAuthEpoch();
       try {
         const csrf = await ensureCsrf();
         const session = await apiClient.verifyMfaChallenge({ code: code.trim() }, csrf);
         if (epoch !== authEpochRef.current) {
           return statusRef.current;
         }
-        return applyAuthenticatedSession(session, epoch);
+        return applyAuthenticatedSession(session);
       } catch (error) {
         if (isMerchantApiError(error) && error.kind === "CSRF_INVALID") {
           csrfManager.reset();
@@ -323,20 +271,19 @@ export function MerchantAuthProvider({ children }: { readonly children: ReactNod
         throw error;
       }
     },
-    [apiClient, applyAuthenticatedSession, csrfManager, ensureCsrf],
+    [apiClient, applyAuthenticatedSession, bumpAuthEpoch, csrfManager, ensureCsrf],
   );
 
   const recoverMfa = useCallback<MerchantAuthContextValue["recoverMfa"]>(
     async (recoveryCode) => {
-      const epoch = authEpochRef.current + 1;
-      authEpochRef.current = epoch;
+      const epoch = bumpAuthEpoch();
       try {
         const csrf = await ensureCsrf();
         const session = await apiClient.recoverMfa({ recoveryCode: recoveryCode.trim() }, csrf);
         if (epoch !== authEpochRef.current) {
           return statusRef.current;
         }
-        return applyAuthenticatedSession(session, epoch);
+        return applyAuthenticatedSession(session);
       } catch (error) {
         if (isMerchantApiError(error) && error.kind === "CSRF_INVALID") {
           csrfManager.reset();
@@ -344,7 +291,7 @@ export function MerchantAuthProvider({ children }: { readonly children: ReactNod
         throw error;
       }
     },
-    [apiClient, applyAuthenticatedSession, csrfManager, ensureCsrf],
+    [apiClient, applyAuthenticatedSession, bumpAuthEpoch, csrfManager, ensureCsrf],
   );
 
   const logout = useCallback<
@@ -354,7 +301,7 @@ export function MerchantAuthProvider({ children }: { readonly children: ReactNod
     try {
       const csrf = await ensureCsrf();
       await apiClient.logout(csrf);
-      authEpochRef.current += 1;
+      bumpAuthEpoch();
       purgeClientSessionData();
       commitState({
         status: "anonymous",
@@ -368,7 +315,7 @@ export function MerchantAuthProvider({ children }: { readonly children: ReactNod
       return { ok: true };
     } catch (error) {
       if (isMerchantApiError(error) && error.kind === "UNAUTHENTICATED") {
-        authEpochRef.current += 1;
+        bumpAuthEpoch();
         purgeClientSessionData();
         commitState({
           status: "anonymous",
@@ -388,7 +335,7 @@ export function MerchantAuthProvider({ children }: { readonly children: ReactNod
       setState((prev) => ({ ...prev, isSigningOut: false, logoutError: message }));
       return { ok: false, error: isMerchantApiError(error) ? error : undefined };
     }
-  }, [apiClient, commitState, csrfManager, ensureCsrf, purgeClientSessionData]);
+  }, [apiClient, bumpAuthEpoch, commitState, csrfManager, ensureCsrf, purgeClientSessionData]);
 
   const requestPasswordReset = useCallback<MerchantAuthContextValue["requestPasswordReset"]>(
     async (email) => {
@@ -461,6 +408,8 @@ export function MerchantAuthProvider({ children }: { readonly children: ReactNod
   const contextValue = useMemo<MerchantAuthContextValue>(
     () => ({
       ...state,
+      authEpoch,
+      getCurrentAuthEpoch,
       refreshSession,
       login,
       verifyMfaChallenge,
@@ -474,6 +423,8 @@ export function MerchantAuthProvider({ children }: { readonly children: ReactNod
     }),
     [
       state,
+      authEpoch,
+      getCurrentAuthEpoch,
       refreshSession,
       login,
       verifyMfaChallenge,

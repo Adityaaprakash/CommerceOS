@@ -4,15 +4,18 @@
  * workspace switches can deterministically cancel and purge prior-tenant caches without touching
  * unrelated global keys, and logout can clear `merchantQueryKeys.all` completely.
  */
+export const MERCHANT_TENANT_QUERY_PREFIX = ["merchant", "tenant"] as const;
+
 export const merchantQueryKeys = {
   all: ["merchant"] as const,
+  tenantRoot: MERCHANT_TENANT_QUERY_PREFIX,
   auth: {
     all: ["merchant", "auth"] as const,
     session: () => ["merchant", "auth", "session"] as const,
     workspaces: () => ["merchant", "auth", "workspaces"] as const,
   },
   tenant: (tenantId: string) => {
-    const scope = ["merchant", "tenant", tenantId] as const;
+    const scope = [...MERCHANT_TENANT_QUERY_PREFIX, tenantId] as const;
     return {
       all: scope,
       overview: () => [...scope, "overview"] as const,
@@ -35,3 +38,7 @@ export const merchantQueryKeys = {
     };
   },
 } as const;
+
+export function isTenantScopedQueryKey(queryKey: readonly unknown[]): boolean {
+  return queryKey[0] === "merchant" && queryKey[1] === "tenant";
+}

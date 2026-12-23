@@ -13,6 +13,9 @@ import {
 } from "../../features/auth/AuthPages";
 import { useMerchantAuth } from "../../features/auth/MerchantAuthContext";
 import { RedirectIfAuthenticated, RequireMerchantAuth } from "../../features/auth/RouteGuards";
+import { useMerchantWorkspace } from "../../features/workspace/WorkspaceContext";
+import { RequireMerchantWorkspace } from "../../features/workspace/WorkspaceGuards";
+import { formatWorkspaceDisplayName } from "../../features/workspace/workspace-routing";
 import { OverviewPage, PlaceholderModulePage } from "../../pages/MerchantPages";
 import { MerchantShell } from "../layouts/MerchantShell";
 import {
@@ -22,30 +25,47 @@ import {
 } from "./routes";
 
 function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) {
-  const { identity, workspaceLabel, logout, isSigningOut, logoutError, clearLogoutError } =
-    useMerchantAuth();
+  const { identity, logout, isSigningOut, logoutError, clearLogoutError } = useMerchantAuth();
+  const {
+    status: workspaceStatus,
+    workspaces,
+    activeWorkspace,
+    switchError,
+    selectWorkspace,
+    clearSwitchError,
+  } = useMerchantWorkspace();
   const navigate = useNavigate();
 
   return (
     <RequireMerchantAuth>
-      <MerchantShell
-        workspaceLabel={workspaceLabel}
-        displayName={identity?.displayName}
-        emailMasked={identity?.emailMasked ?? undefined}
-        mfaEnabled={identity?.mfaEnabled}
-        signingOut={isSigningOut}
-        logoutError={logoutError}
-        onDismissLogoutError={clearLogoutError}
-        onSignOut={() => {
-          void logout().then((res) => {
-            if (res.ok) {
-              navigate(MERCHANT_PUBLIC_ROUTES.login, { replace: true });
-            }
-          });
-        }}
-      >
-        {children}
-      </MerchantShell>
+      <RequireMerchantWorkspace>
+        <MerchantShell
+          workspaceLabel={formatWorkspaceDisplayName(activeWorkspace)}
+          workspaces={workspaces}
+          activeWorkspace={activeWorkspace}
+          switchingWorkspace={workspaceStatus === "switching"}
+          onSelectWorkspace={(tenantId) => {
+            void selectWorkspace(tenantId);
+          }}
+          switchError={switchError}
+          onDismissSwitchError={clearSwitchError}
+          displayName={identity?.displayName}
+          emailMasked={identity?.emailMasked ?? undefined}
+          mfaEnabled={identity?.mfaEnabled}
+          signingOut={isSigningOut}
+          logoutError={logoutError}
+          onDismissLogoutError={clearLogoutError}
+          onSignOut={() => {
+            void logout().then((res) => {
+              if (res.ok) {
+                navigate(MERCHANT_PUBLIC_ROUTES.login, { replace: true });
+              }
+            });
+          }}
+        >
+          {children}
+        </MerchantShell>
+      </RequireMerchantWorkspace>
     </RequireMerchantAuth>
   );
 }

@@ -14,7 +14,9 @@ export interface MerchantRuntimeContextValue {
   readonly config: MerchantRuntimeConfig;
   readonly apiClient: MerchantApiClient;
   readonly csrfManager: CsrfManager;
-  readonly setApiErrorHandler: (handler: MerchantApiErrorHandler | null) => void;
+  readonly subscribeApiError: (handler: MerchantApiErrorHandler) => () => void;
+  readonly setActiveTenantId: (tenantId: string | null) => void;
+  readonly getActiveTenantId: () => string | null;
 }
 
 export const MerchantRuntimeContext = createContext<MerchantRuntimeContextValue | null>(null);

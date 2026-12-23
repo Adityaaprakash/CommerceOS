@@ -10,6 +10,7 @@ import {
   type MfaRecoveryRequest,
   type MfaStepUpResponse,
   type PasswordResetRequest,
+  type ProductPageResponse,
   type SessionResponse,
   type TotpCodeRequest,
   type VerifyEmailRequest,
@@ -36,7 +37,6 @@ export interface MerchantRequestOptions {
   readonly body?: unknown;
   readonly csrfToken?: string;
   readonly includeTenantHeader?: boolean;
-  readonly tenantIdOverride?: string;
   readonly ifMatchVersion?: number | string;
   readonly idempotencyKey?: string;
   readonly signal?: AbortSignal;
@@ -139,13 +139,33 @@ export interface MerchantApiClient {
     signal?: AbortSignal,
   ): Promise<MfaStepUpResponse>;
   listAuthorizedWorkspaces(signal?: AbortSignal): Promise<WorkspaceListResponse>;
+  listMerchantProducts(
+    params?: { readonly limit?: number; readonly cursor?: string },
+    signal?: AbortSignal,
+  ): Promise<ProductPageResponse>;
+}
+
+const INVITATION_ACCEPT_PATH = "/merchant/staff/invitations/accept";
+
+function isTenantScopedMerchantPath(path: string): boolean {
+  const pathname = path.split("?")[0] ?? path;
+  if (pathname === INVITATION_ACCEPT_PATH) {
+    return false;
+  }
+  return pathname === "/merchant" || pathname.startsWith("/merchant/");
+}
+
+function isAuthEndpointPath(path: string): boolean {
+  const pathname = path.split("?")[0] ?? path;
+  return pathname === "/auth" || pathname.startsWith("/auth/");
 }
 
 /**
  * Merchant-specific typed HTTP boundary reusing `@commerceos/api-client` request builders and
  * generated DTOs. Enforces `credentials: "include"`, `cache: "no-store"`, AbortSignal cancellation,
- * in-memory CSRF propagation, and controlled workspace header injection (prepared for Phase 9A.4).
- * Never persists credentials or tokens in browser storage and never retries mutations automatically.
+ * in-memory CSRF propagation, and controlled active-tenant `X-Tenant-Id` injection bound strictly
+ * to the workspace provider. Never persists credentials or tokens in browser storage and never
+ * retries mutations automatically.
  */
 export function createMerchantApiClient(options: MerchantApiClientOptions): MerchantApiClient {
   const apiConfig = createApiClientConfig({ baseUrl: options.baseUrl });
@@ -159,9 +179,28 @@ export function createMerchantApiClient(options: MerchantApiClientOptions): Merc
     const resolvedCsrf = isSafeMethod
       ? undefined
       : (reqOpts.csrfToken ?? options.getCsrfToken?.() ?? undefined);
-    const resolvedTenantId =
-      reqOpts.tenantIdOverride ??
-      (reqOpts.includeTenantHeader ? (options.getActiveTenantId?.() ?? undefined) : undefined);
+
+    const requiresTenant =
+      Boolean(reqOpts.includeTenantHeader) || isTenantScopedMerchantPath(safePath);
+    let resolvedTenantId: string | undefined;
+    if (requiresTenant && !isAuthEndpointPath(safePath)) {
+      const candidate = options.getActiveTenantId?.()?.trim() ?? "";
+      if (!candidate) {
+        const missingTenantError = new MerchantApiError({
+          kind: "TENANT_CONTEXT_INVALID",
+          status: 400,
+          code: "TENANT_SELECTION_REQUIRED",
+          title: "Workspace selection required",
+          detail: "Select an active merchant workspace before making this request.",
+          retryable: false,
+        });
+        if (!reqOpts.suppressErrorHook) {
+          options.onApiError?.(missingTenantError, safePath, reqOpts.method);
+        }
+        throw missingTenantError;
+      }
+      resolvedTenantId = candidate;
+    }
 
     const requestInit = createCredentialedRequestInit({
       method: reqOpts.method,
@@ -347,5 +386,20 @@ export function createMerchantApiClient(options: MerchantApiClientOptions): Merc
         method: "GET",
         signal,
       }),
+    listMerchantProducts: (params, signal) => {
+      const search = new URLSearchParams();
+      if (params?.limit !== undefined) {
+        search.set("limit", String(params.limit));
+      }
+      if (params?.cursor) {
+        search.set("cursor", params.cursor);
+      }
+      const qs = search.toString();
+      return request<ProductPageResponse>(qs ? `/merchant/products?${qs}` : "/merchant/products", {
+        method: "GET",
+        includeTenantHeader: true,
+        signal,
+      });
+    },
   };
 }

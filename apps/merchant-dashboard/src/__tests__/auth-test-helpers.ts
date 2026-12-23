@@ -58,6 +58,7 @@ export function createMockMerchantApiClient(
     confirmMfaEnrollment: vi.fn(),
     stepUpMfa: vi.fn(),
     listAuthorizedWorkspaces: vi.fn(async () => WORKSPACE_LIST_FIXTURE),
+    listMerchantProducts: vi.fn(async () => ({ items: [], hasMore: false })),
     ...overrides,
   };
 }

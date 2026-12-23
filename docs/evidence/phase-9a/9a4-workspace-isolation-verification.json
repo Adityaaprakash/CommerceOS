@@ -1,0 +1,55 @@
+{
+  "checkpoint": "9A.4",
+  "marker": "LIVE_9A4_WORKSPACE_ISOLATION_OK",
+  "verifiedAt": "2026-12-23T12:55:21.037Z",
+  "tenantsVerified": ["kitroom", "loomcraft"],
+  "productCounts": {
+    "kitroom": 7,
+    "loomcraft": 5,
+    "overlap": 0
+  },
+  "checks": {
+    "multiTenantExplicitSelection": true,
+    "noTenantUuidLabelsInUi": true,
+    "switcherDesktopAndMobile": true,
+    "missingTenantHeaderRejected": {
+      "status": 400,
+      "code": "TENANT_SELECTION_REQUIRED"
+    },
+    "singleTenantAutoSelected": true,
+    "crossTenantRejected403": {
+      "status": 403,
+      "code": "MEMBERSHIP_REQUIRED"
+    },
+    "revokedMembershipBlocked": true,
+    "zeroWebStorageEntries": true
+  },
+  "axe": [
+    {
+      "label": "workspace-selection-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "loomcraft-shell-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    }
+  ],
+  "persistentDbUnchanged": {
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "merchantUsers": 0,
+    "memberships": 0,
+    "flyway": 61
+  },
+  "screenshots": [
+    "docs/evidence/phase-9a/9a4-workspace-switcher-desktop.png",
+    "docs/evidence/phase-9a/9a4-workspace-switcher-mobile.png",
+    "docs/evidence/phase-9a/9a4-kitroom-workspace.png",
+    "docs/evidence/phase-9a/9a4-loomcraft-workspace.png"
+  ]
+}
