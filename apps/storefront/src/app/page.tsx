@@ -17,8 +17,11 @@ import {
   sanitizeSeoText,
 } from "../lib/seo/metadata";
 import { buildOrganizationJsonLd, buildWebSiteJsonLd } from "../lib/seo/structured-data";
-import { fetchPublishedStorefrontPage, fetchStorefrontHomepage } from "../lib/storefront/content";
-import { resolveStorefrontBootstrap } from "../lib/tenant/bootstrap";
+import { fetchStorefrontHomepage } from "../lib/storefront/content";
+import {
+  getCachedPublishedStorefrontPage,
+  getCachedStorefrontBootstrap,
+} from "../lib/storefront/request-cache";
 import { resolveSsrShopperSession } from "../lib/tenant/session-resolver";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +36,7 @@ export async function generateMetadata({ searchParams }: HomePageProps = {}): Pr
     headers(),
   ]);
   const env = loadServerStorefrontEnv();
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders, env });
+  const bootstrap = await getCachedStorefrontBootstrap();
 
   if (bootstrap.status === "UNAVAILABLE") {
     notFound();
@@ -51,7 +54,7 @@ export async function generateMetadata({ searchParams }: HomePageProps = {}): Pr
     (s) => s?.trim().toLowerCase() === "home",
   );
   if (hasHomePage) {
-    const homePage = await fetchPublishedStorefrontPage({ headers: requestHeaders, env }, "home");
+    const homePage = await getCachedPublishedStorefrontPage("home");
     if (homePage.status === "OK") {
       seoTitle = sanitizeSeoText(homePage.page.seo?.title, 120);
       seoDescription = sanitizeSeoText(homePage.page.seo?.description, 160);
@@ -72,7 +75,7 @@ export async function generateMetadata({ searchParams }: HomePageProps = {}): Pr
 
 export default async function StorefrontHomePage() {
   const requestHeaders = await headers();
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+  const bootstrap = await getCachedStorefrontBootstrap();
 
   if (bootstrap.status === "UNAVAILABLE") {
     notFound();

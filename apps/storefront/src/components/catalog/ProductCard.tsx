@@ -22,6 +22,7 @@ export function ProductCard({ product, priorityImage = false }: ProductCardProps
           alt={product.primaryImage?.alt ?? product.title}
           ratio="4/5"
           loading={priorityImage ? "eager" : "lazy"}
+          fetchPriority={priorityImage ? "high" : "auto"}
           className="transition-colors duration-200 group-hover:border-border-hover"
         />
 

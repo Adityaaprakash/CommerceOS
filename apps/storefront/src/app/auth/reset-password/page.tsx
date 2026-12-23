@@ -8,14 +8,13 @@ import { AuthLayout } from "../../../components/auth/AuthLayout";
 import { ResetPasswordForm } from "../../../components/auth/ResetPasswordForm";
 import { resolveStorefrontBrandName } from "../../../lib/navigation/storefront-navigation";
 import { resolvePageStyleDelivery } from "../../../lib/security/csp";
-import { resolveStorefrontBootstrap } from "../../../lib/tenant/bootstrap";
+import { getCachedStorefrontBootstrap } from "../../../lib/storefront/request-cache";
 import { resolveStorefrontShellContext } from "../../../lib/storefront/ssr-shell";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const requestHeaders = await headers();
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+  const bootstrap = await getCachedStorefrontBootstrap();
   if (bootstrap.status === "UNAVAILABLE") {
     notFound();
   }

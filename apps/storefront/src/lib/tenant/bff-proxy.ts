@@ -1033,6 +1033,11 @@ export async function handleStorefrontBffRequest(
         }
         resHeaders.set("Content-Type", upstreamType);
         resHeaders.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+        // Public catalog media is immutable-by-UUID per tenant Host; keep it private (never shared CDN)
+        // with a short 60s browser TTL to avoid duplicate fetches on PDP thumbnails and repeat navigation.
+        resHeaders.set("Cache-Control", "private, max-age=60");
+        resHeaders.delete("Pragma");
+        resHeaders.set("Vary", "Host");
         resHeaders.delete("X-Robots-Tag");
         const bodyBytes = await upstream.arrayBuffer();
         return new Response(bodyBytes, { status: 200, headers: resHeaders });

@@ -11,14 +11,13 @@ import { resolveSsrCheckoutAccountState } from "../../lib/checkout/checkout-serv
 import { resolveStorefrontBrandName } from "../../lib/navigation/storefront-navigation";
 import { resolvePageStyleDelivery } from "../../lib/security/csp";
 import { resolveRequestScheme } from "../../lib/security/csrf";
-import { resolveStorefrontBootstrap } from "../../lib/tenant/bootstrap";
+import { getCachedStorefrontBootstrap } from "../../lib/storefront/request-cache";
 import { resolveSsrShopperSession } from "../../lib/tenant/session-resolver";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const requestHeaders = await headers();
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+  const bootstrap = await getCachedStorefrontBootstrap();
 
   if (bootstrap.status === "UNAVAILABLE") {
     notFound();
@@ -46,7 +45,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function StorefrontCheckoutPage() {
   const requestHeaders = await headers();
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+  const bootstrap = await getCachedStorefrontBootstrap();
 
   if (bootstrap.status === "UNAVAILABLE") {
     notFound();

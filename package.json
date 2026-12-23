@@ -13,6 +13,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:a11y": "pnpm --filter @commerceos/storefront test:a11y",
+    "test:perf": "pnpm --filter @commerceos/storefront test:perf",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

@@ -19,7 +19,7 @@ import {
 } from "../../lib/seo/metadata";
 import { buildBreadcrumbJsonLd } from "../../lib/seo/structured-data";
 import { fetchPublishedCollections } from "../../lib/storefront/collections";
-import { resolveStorefrontBootstrap } from "../../lib/tenant/bootstrap";
+import { getCachedStorefrontBootstrap } from "../../lib/storefront/request-cache";
 import { resolveSsrShopperSession } from "../../lib/tenant/session-resolver";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +36,7 @@ export async function generateMetadata({
     headers(),
   ]);
   const env = loadServerStorefrontEnv();
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders, env });
+  const bootstrap = await getCachedStorefrontBootstrap();
 
   if (bootstrap.status === "UNAVAILABLE") {
     notFound();
@@ -68,7 +68,7 @@ export default async function CollectionsIndexPage({ searchParams }: Collections
     ? resolvedParams.cursor[0]
     : resolvedParams?.cursor;
 
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+  const bootstrap = await getCachedStorefrontBootstrap();
   if (bootstrap.status === "UNAVAILABLE") {
     notFound();
   }

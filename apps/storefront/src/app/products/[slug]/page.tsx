@@ -18,8 +18,10 @@ import {
 } from "../../../lib/seo/metadata";
 import { buildBreadcrumbJsonLd, buildProductJsonLd } from "../../../lib/seo/structured-data";
 import { normalizeContentSlug } from "../../../lib/storefront/presentation";
-import { fetchPublishedProductDetail } from "../../../lib/storefront/product-detail";
-import { resolveStorefrontBootstrap } from "../../../lib/tenant/bootstrap";
+import {
+  getCachedPublishedProductDetail,
+  getCachedStorefrontBootstrap,
+} from "../../../lib/storefront/request-cache";
 import { resolveSsrShopperSession } from "../../../lib/tenant/session-resolver";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +59,7 @@ export async function generateMetadata({
   ]);
   const safeSlug = normalizeContentSlug(rawSlug);
   const env = loadServerStorefrontEnv();
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders, env });
+  const bootstrap = await getCachedStorefrontBootstrap();
 
   if (bootstrap.status === "UNAVAILABLE" || !safeSlug) {
     notFound();
@@ -66,7 +68,7 @@ export async function generateMetadata({
     return buildUnavailableStorefrontMetadata();
   }
 
-  const detail = await fetchPublishedProductDetail({ headers: requestHeaders, env }, safeSlug);
+  const detail = await getCachedPublishedProductDetail(safeSlug);
 
   if (detail.status === "UNAVAILABLE" || detail.status === "NOT_FOUND") {
     notFound();
@@ -101,7 +103,7 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
     headers(),
   ]);
   const safeSlug = normalizeContentSlug(rawSlug);
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+  const bootstrap = await getCachedStorefrontBootstrap();
 
   if (bootstrap.status === "UNAVAILABLE" || !safeSlug) {
     notFound();
@@ -133,7 +135,7 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
       scheme,
       env,
     }),
-    fetchPublishedProductDetail({ headers: requestHeaders, env }, safeSlug),
+    getCachedPublishedProductDetail(safeSlug),
   ]);
 
   if (productResult.status === "UNAVAILABLE" || productResult.status === "NOT_FOUND") {

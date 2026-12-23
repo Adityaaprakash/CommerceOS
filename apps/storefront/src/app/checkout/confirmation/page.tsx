@@ -11,14 +11,13 @@ import { loadServerStorefrontEnv } from "../../../lib/config/env.server";
 import { resolveStorefrontBrandName } from "../../../lib/navigation/storefront-navigation";
 import { resolvePageStyleDelivery } from "../../../lib/security/csp";
 import { resolveRequestScheme } from "../../../lib/security/csrf";
-import { resolveStorefrontBootstrap } from "../../../lib/tenant/bootstrap";
+import { getCachedStorefrontBootstrap } from "../../../lib/storefront/request-cache";
 import { resolveSsrShopperSession } from "../../../lib/tenant/session-resolver";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const requestHeaders = await headers();
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+  const bootstrap = await getCachedStorefrontBootstrap();
 
   if (bootstrap.status === "UNAVAILABLE") {
     notFound();
@@ -50,7 +49,7 @@ export default async function CheckoutConfirmationPage({
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const requestHeaders = await headers();
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+  const bootstrap = await getCachedStorefrontBootstrap();
 
   if (bootstrap.status === "UNAVAILABLE") {
     notFound();

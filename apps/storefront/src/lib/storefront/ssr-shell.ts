@@ -2,7 +2,7 @@ import type { StorefrontConfigResponse } from "@commerceos/api-client";
 import type { SsrShopperSession } from "../auth/session-types";
 import { assertServerRuntime, loadServerStorefrontEnv } from "../config/env.server";
 import { resolveRequestScheme } from "../security/csrf";
-import { resolveStorefrontBootstrap } from "../tenant/bootstrap";
+import { getCachedStorefrontBootstrap } from "./request-cache";
 import { resolveSsrShopperSession } from "../tenant/session-resolver";
 
 assertServerRuntime("apps/storefront/src/lib/storefront/ssr-shell");
@@ -25,7 +25,7 @@ export async function resolveStorefrontShellContext(
 ): Promise<StorefrontShellContextResult> {
   assertServerRuntime("resolveStorefrontShellContext");
 
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+  const bootstrap = await getCachedStorefrontBootstrap();
   if (bootstrap.status === "UNAVAILABLE") {
     return { status: "UNAVAILABLE" };
   }

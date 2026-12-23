@@ -73,6 +73,7 @@ export function ProductGallery({ productTitle, images }: ProductGalleryProps) {
             alt={activeImage.alt}
             ratio="4/5"
             loading={safeIndex === 0 ? "eager" : "lazy"}
+            fetchPriority={safeIndex === 0 ? "high" : "auto"}
             className="transition-colors duration-200 group-hover:border-border-hover"
           />
           <span className="pointer-events-none absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/92 px-3 py-1.5 text-xs font-medium text-ink shadow-xs">

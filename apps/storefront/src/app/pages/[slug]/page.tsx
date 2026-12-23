@@ -20,9 +20,11 @@ import {
   extractPlainTextFromRichText,
 } from "../../../lib/seo/metadata";
 import { buildBreadcrumbJsonLd } from "../../../lib/seo/structured-data";
-import { fetchStorefrontContentPage } from "../../../lib/storefront/pages";
 import { normalizeContentSlug } from "../../../lib/storefront/presentation";
-import { resolveStorefrontBootstrap } from "../../../lib/tenant/bootstrap";
+import {
+  getCachedStorefrontBootstrap,
+  getCachedStorefrontContentPage,
+} from "../../../lib/storefront/request-cache";
 import { resolveSsrShopperSession } from "../../../lib/tenant/session-resolver";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +45,7 @@ export async function generateMetadata({
   ]);
   const safeSlug = normalizeContentSlug(rawSlug);
   const env = loadServerStorefrontEnv();
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders, env });
+  const bootstrap = await getCachedStorefrontBootstrap();
 
   if (bootstrap.status === "UNAVAILABLE" || !safeSlug || safeSlug === "home") {
     notFound();
@@ -52,11 +54,7 @@ export async function generateMetadata({
     return buildUnavailableStorefrontMetadata();
   }
 
-  const pageResult = await fetchStorefrontContentPage(
-    { headers: requestHeaders, env },
-    safeSlug,
-    bootstrap.config,
-  );
+  const pageResult = await getCachedStorefrontContentPage(safeSlug, bootstrap.config);
 
   if (pageResult.status === "UNAVAILABLE" || pageResult.status === "NOT_FOUND") {
     notFound();
@@ -87,7 +85,7 @@ export async function generateMetadata({
 export default async function StorefrontContentPage({ params }: ContentPageProps) {
   const [{ slug: rawSlug }, requestHeaders] = await Promise.all([params, headers()]);
   const safeSlug = normalizeContentSlug(rawSlug);
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+  const bootstrap = await getCachedStorefrontBootstrap();
 
   if (bootstrap.status === "UNAVAILABLE" || !safeSlug || safeSlug === "home") {
     notFound();
@@ -119,7 +117,7 @@ export default async function StorefrontContentPage({ params }: ContentPageProps
       scheme,
       env,
     }),
-    fetchStorefrontContentPage({ headers: requestHeaders, env }, safeSlug, bootstrap.config),
+    getCachedStorefrontContentPage(safeSlug, bootstrap.config),
   ]);
 
   if (pageResult.status === "UNAVAILABLE" || pageResult.status === "NOT_FOUND") {

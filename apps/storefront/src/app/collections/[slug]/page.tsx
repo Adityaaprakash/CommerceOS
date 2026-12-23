@@ -20,9 +20,11 @@ import { buildCatalogFacetModel } from "../../../lib/storefront/catalog-filters"
 import { fetchCatalogProducts } from "../../../lib/storefront/catalog-products";
 import { DEFAULT_CATALOG_SORT } from "../../../lib/storefront/catalog-state";
 import { parseCatalogSearchParams } from "../../../lib/storefront/catalog-url";
-import { fetchPublishedCollectionDetail } from "../../../lib/storefront/collections";
 import { normalizeContentSlug } from "../../../lib/storefront/presentation";
-import { resolveStorefrontBootstrap } from "../../../lib/tenant/bootstrap";
+import {
+  getCachedPublishedCollectionDetail,
+  getCachedStorefrontBootstrap,
+} from "../../../lib/storefront/request-cache";
 import { resolveSsrShopperSession } from "../../../lib/tenant/session-resolver";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +45,7 @@ export async function generateMetadata({
   ]);
   const safeSlug = normalizeContentSlug(rawSlug);
   const env = loadServerStorefrontEnv();
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders, env });
+  const bootstrap = await getCachedStorefrontBootstrap();
 
   if (bootstrap.status === "UNAVAILABLE" || !safeSlug) {
     notFound();
@@ -52,9 +54,12 @@ export async function generateMetadata({
     return buildUnavailableStorefrontMetadata();
   }
 
-  const detail = await fetchPublishedCollectionDetail({ headers: requestHeaders, env }, safeSlug, {
-    limit: 1,
-  });
+  const parsedMetaUrl = parseCatalogSearchParams(resolvedSearchParams ?? {});
+  const metaCursor =
+    parsedMetaUrl.state.collection && parsedMetaUrl.state.collection !== safeSlug
+      ? ""
+      : (parsedMetaUrl.state.cursor ?? "");
+  const detail = await getCachedPublishedCollectionDetail(safeSlug, 12, metaCursor);
 
   if (detail.status === "UNAVAILABLE" || detail.status === "NOT_FOUND") {
     notFound();
@@ -90,7 +95,7 @@ export default async function CollectionDetailPage({
   ]);
 
   const safeSlug = normalizeContentSlug(rawSlug);
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+  const bootstrap = await getCachedStorefrontBootstrap();
 
   if (bootstrap.status === "UNAVAILABLE" || !safeSlug) {
     notFound();
@@ -150,10 +155,7 @@ export default async function CollectionDetailPage({
     const [session, initialCart, detailResult] = await Promise.all([
       sessionPromise,
       cartPromise,
-      fetchPublishedCollectionDetail({ headers: requestHeaders, env }, safeSlug, {
-        cursor: discoveryState.cursor,
-        limit: 12,
-      }),
+      getCachedPublishedCollectionDetail(safeSlug, 12, discoveryState.cursor ?? ""),
     ]);
 
     if (detailResult.status === "UNAVAILABLE" || detailResult.status === "NOT_FOUND") {
@@ -205,9 +207,7 @@ export default async function CollectionDetailPage({
   const [session, initialCart, detailResult, productsResult] = await Promise.all([
     sessionPromise,
     cartPromise,
-    fetchPublishedCollectionDetail({ headers: requestHeaders, env }, safeSlug, {
-      limit: 1,
-    }),
+    getCachedPublishedCollectionDetail(safeSlug, 12, discoveryState.cursor ?? ""),
     fetchCatalogProducts({ headers: requestHeaders, env }, discoveryState),
   ]);
 

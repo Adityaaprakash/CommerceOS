@@ -14,13 +14,12 @@ import { buildLoginUrlWithNext } from "../../../../../lib/auth/auth-redirects";
 import { resolveSsrCartState } from "../../../../../lib/cart/cart-server";
 import { resolveStorefrontBrandName } from "../../../../../lib/navigation/storefront-navigation";
 import { resolvePageStyleDelivery } from "../../../../../lib/security/csp";
-import { resolveStorefrontBootstrap } from "../../../../../lib/tenant/bootstrap";
+import { getCachedStorefrontBootstrap } from "../../../../../lib/storefront/request-cache";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const requestHeaders = await headers();
-  const bootstrap = await resolveStorefrontBootstrap({ headers: requestHeaders });
+  const bootstrap = await getCachedStorefrontBootstrap();
   if (bootstrap.status === "UNAVAILABLE") {
     notFound();
   }

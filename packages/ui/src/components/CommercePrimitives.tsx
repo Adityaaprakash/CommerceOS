@@ -68,6 +68,8 @@ export interface MediaFrameProps {
   readonly alt: string;
   readonly ratio?: "4/5" | "1/1" | "16/9";
   readonly loading?: "eager" | "lazy";
+  readonly fetchPriority?: "high" | "low" | "auto";
+  readonly decoding?: "async" | "sync" | "auto";
   readonly className?: string;
 }
 
@@ -82,6 +84,8 @@ export function MediaFrame({
   alt,
   ratio = "4/5",
   loading = "lazy",
+  fetchPriority,
+  decoding,
   className,
 }: MediaFrameProps): React.JSX.Element {
   return (
@@ -94,7 +98,14 @@ export function MediaFrame({
       )}
     >
       {src ? (
-        <img src={src} alt={alt} loading={loading} className="h-full w-full object-cover" />
+        <img
+          src={src}
+          alt={alt}
+          loading={loading}
+          fetchPriority={fetchPriority}
+          decoding={decoding ?? (loading === "lazy" ? "async" : "auto")}
+          className="h-full w-full object-cover"
+        />
       ) : (
         <div
           className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center text-ink-muted"

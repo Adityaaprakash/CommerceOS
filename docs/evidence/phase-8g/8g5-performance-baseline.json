@@ -1,0 +1,621 @@
+{
+  "checkpoint": "8G.5",
+  "mode": "baseline",
+  "marker": "LIVE_8G5_BASELINE_CAPTURED",
+  "verifiedAt": "2026-12-23T07:26:09.631Z",
+  "runner": "next start (NODE_ENV=production) + disposable PostgreSQL + Redis DB 12 + real MinIO",
+  "methodologyNote": "Controlled lab measurements (Chromium headless, 4x CDP CPU throttling at 390x844 mobile viewport, loopback network, median of 3 warmed runs per route). Real-user production field Core Web Vitals require post-launch traffic (not claimed here).",
+  "buildChunks": {
+    "totalJsBytes": 1598985,
+    "chunkCount": 40,
+    "largestChunks": [
+      {
+        "file": "3hjyn4w43d3r6.js",
+        "bytes": 247275
+      },
+      {
+        "file": "3105lmh0rdpv6.js",
+        "bytes": 229047
+      },
+      {
+        "file": "0mfy9y5nhz6sx.js",
+        "bytes": 169442
+      },
+      {
+        "file": "0cz1d0mv5g_q7.js",
+        "bytes": 112594
+      },
+      {
+        "file": "2hizav-q99o3r.js",
+        "bytes": 58018
+      },
+      {
+        "file": "1oums0ih9gqyl.js",
+        "bytes": 53026
+      },
+      {
+        "file": "14i0llfv9jhtf.js",
+        "bytes": 47831
+      },
+      {
+        "file": "2h2i1pqqunt20.js",
+        "bytes": 38758
+      },
+      {
+        "file": "32egnmitbvsj3.js",
+        "bytes": 38200
+      },
+      {
+        "file": "0r48nvhb_tl_s.js",
+        "bytes": 35872
+      }
+    ]
+  },
+  "searchDebounceCheck": {
+    "searchSuggestCalls": 1,
+    "passed": true
+  },
+  "totalDuplicateSsrBackendCallsAcross14Routes": 33,
+  "desktopReferencePdp": {
+    "ttfbMs": 118.8,
+    "fcpMs": 284,
+    "lcpMs": 284,
+    "cls": 0,
+    "jsTransferBytes": 0,
+    "totalTransferBytes": 110524,
+    "ssrBackendCallsTotal": 12
+  },
+  "gates": {
+    "lcpAllUnder2500Ms": true,
+    "clsAllUnder010": true,
+    "inpAllUnder200Ms": false,
+    "razorpayScopedZeroInitialHits": true,
+    "noStorePreservedAllRoutes": false,
+    "zeroBrokenImages": true,
+    "searchDebounced": true,
+    "zeroConsoleErrors": true,
+    "zeroCspViolations": true
+  },
+  "consoleErrors": [],
+  "cspViolations": [],
+  "persistentDbUnchanged": {
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "flyway": 61
+  },
+  "routes": {
+    "kitroom-home": {
+      "tenant": "kitroom",
+      "route": "/",
+      "docStatus": 200,
+      "cacheControl": "no-store, private, max-age=0",
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+      "razorpayHits": 0,
+      "runs": 3,
+      "medianTtfbMs": 146.3,
+      "medianFcpMs": 392,
+      "medianLcpMs": 392,
+      "medianCls": 0,
+      "medianInpLabMs": 144,
+      "medianTbtMs": 355,
+      "medianLongTasks": 5,
+      "medianTotalTransferBytes": 98531,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 464,
+      "medianImgTransferBytes": 84590,
+      "medianRequestCount": 18,
+      "duplicateBrowserRequests": [],
+      "ssrBackendCallsTotal": 12,
+      "ssrBackendCallCounts": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/cart": 1,
+        "GET /api/v1/storefront/pages/home": 1,
+        "GET /api/v1/storefront/collections": 1,
+        "GET /api/v1/storefront/products": 1,
+        "GET /api/v1/storefront/media/2fae8aa5-ca81-34d2-9e74-5b61f8c58efd": 1,
+        "GET /api/v1/storefront/media/dc04c850-329c-3781-89a8-f7b9cec30d57": 1,
+        "GET /api/v1/storefront/media/d4973d31-b3fb-3f5a-895e-f5009f1a6e4f": 1,
+        "GET /api/v1/storefront/media/e41c82b9-f10d-324d-85a5-f2ceeea115f7": 1,
+        "GET /api/v1/storefront/media/095ca52a-9e39-336b-a11f-4add834ccf37": 1
+      },
+      "ssrDuplicateBackendCalls": {
+        "GET /api/v1/storefront/config": 3
+      },
+      "imageAudit": null
+    },
+    "kitroom-products": {
+      "tenant": "kitroom",
+      "route": "/products",
+      "docStatus": 200,
+      "cacheControl": "no-store, private, max-age=0",
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+      "razorpayHits": 0,
+      "runs": 3,
+      "medianTtfbMs": 122,
+      "medianFcpMs": 340,
+      "medianLcpMs": 340,
+      "medianCls": 0,
+      "medianInpLabMs": 184,
+      "medianTbtMs": 349,
+      "medianLongTasks": 4,
+      "medianTotalTransferBytes": 99780,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 464,
+      "medianImgTransferBytes": 84590,
+      "medianRequestCount": 20,
+      "duplicateBrowserRequests": [],
+      "ssrBackendCallsTotal": 11,
+      "ssrBackendCallCounts": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/cart": 1,
+        "GET /api/v1/storefront/products": 1,
+        "GET /api/v1/storefront/collections": 1,
+        "GET /api/v1/storefront/media/2fae8aa5-ca81-34d2-9e74-5b61f8c58efd": 1,
+        "GET /api/v1/storefront/media/dc04c850-329c-3781-89a8-f7b9cec30d57": 1,
+        "GET /api/v1/storefront/media/d4973d31-b3fb-3f5a-895e-f5009f1a6e4f": 1,
+        "GET /api/v1/storefront/media/e41c82b9-f10d-324d-85a5-f2ceeea115f7": 1,
+        "GET /api/v1/storefront/media/095ca52a-9e39-336b-a11f-4add834ccf37": 1
+      },
+      "ssrDuplicateBackendCalls": {
+        "GET /api/v1/storefront/config": 3
+      },
+      "imageAudit": {
+        "total": 5,
+        "broken": 0,
+        "eagerCount": 2,
+        "lazyCount": 3,
+        "fetchPriorityHighCount": 0
+      }
+    },
+    "kitroom-collections": {
+      "tenant": "kitroom",
+      "route": "/collections",
+      "docStatus": 200,
+      "cacheControl": "no-store, private, max-age=0",
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+      "razorpayHits": 0,
+      "runs": 3,
+      "medianTtfbMs": 101.9,
+      "medianFcpMs": 280,
+      "medianLcpMs": 280,
+      "medianCls": 0,
+      "medianInpLabMs": 280,
+      "medianTbtMs": 387,
+      "medianLongTasks": 4,
+      "medianTotalTransferBytes": 12384,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 464,
+      "medianImgTransferBytes": 0,
+      "medianRequestCount": 15,
+      "duplicateBrowserRequests": [],
+      "ssrBackendCallsTotal": 5,
+      "ssrBackendCallCounts": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/cart": 1,
+        "GET /api/v1/storefront/collections": 1
+      },
+      "ssrDuplicateBackendCalls": {
+        "GET /api/v1/storefront/config": 3
+      },
+      "imageAudit": null
+    },
+    "kitroom-collection-detail": {
+      "tenant": "kitroom",
+      "route": "/collections/field-essentials",
+      "docStatus": 200,
+      "cacheControl": "no-store, private, max-age=0",
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+      "razorpayHits": 0,
+      "runs": 3,
+      "medianTtfbMs": 119.1,
+      "medianFcpMs": 388,
+      "medianLcpMs": 388,
+      "medianCls": 0,
+      "medianInpLabMs": 192,
+      "medianTbtMs": 410,
+      "medianLongTasks": 4,
+      "medianTotalTransferBytes": 99946,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 464,
+      "medianImgTransferBytes": 84590,
+      "medianRequestCount": 20,
+      "duplicateBrowserRequests": [],
+      "ssrBackendCallsTotal": 11,
+      "ssrBackendCallCounts": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/cart": 1,
+        "GET /api/v1/storefront/collections/field-essentials": 2,
+        "GET /api/v1/storefront/media/095ca52a-9e39-336b-a11f-4add834ccf37": 1,
+        "GET /api/v1/storefront/media/dc04c850-329c-3781-89a8-f7b9cec30d57": 1,
+        "GET /api/v1/storefront/media/2fae8aa5-ca81-34d2-9e74-5b61f8c58efd": 1,
+        "GET /api/v1/storefront/media/e41c82b9-f10d-324d-85a5-f2ceeea115f7": 1,
+        "GET /api/v1/storefront/media/d4973d31-b3fb-3f5a-895e-f5009f1a6e4f": 1
+      },
+      "ssrDuplicateBackendCalls": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/storefront/collections/field-essentials": 2
+      },
+      "imageAudit": {
+        "total": 5,
+        "broken": 0,
+        "eagerCount": 2,
+        "lazyCount": 3,
+        "fetchPriorityHighCount": 0
+      }
+    },
+    "kitroom-pdp": {
+      "tenant": "kitroom",
+      "route": "/products/meridian-track-shell-jacket",
+      "docStatus": 200,
+      "cacheControl": "no-store, private, max-age=0",
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+      "razorpayHits": 0,
+      "runs": 3,
+      "medianTtfbMs": 116.9,
+      "medianFcpMs": 452,
+      "medianLcpMs": 452,
+      "medianCls": 0,
+      "medianInpLabMs": 232,
+      "medianTbtMs": 561,
+      "medianLongTasks": 5,
+      "medianTotalTransferBytes": 110510,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 464,
+      "medianImgTransferBytes": 93174,
+      "medianRequestCount": 21,
+      "duplicateBrowserRequests": [
+        {
+          "url": "http://kitroom.commerceos.local:3124/api/v1/storefront/media/dc04c850-329c-3781-89a8-f7b9cec30d57",
+          "count": 2
+        }
+      ],
+      "ssrBackendCallsTotal": 11,
+      "ssrBackendCallCounts": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/storefront/products/meridian-track-shell-jacket": 2,
+        "GET /api/v1/cart": 1,
+        "GET /api/v1/storefront/media/dc04c850-329c-3781-89a8-f7b9cec30d57": 2,
+        "GET /api/v1/storefront/media/df5a72aa-9c5f-3fe8-b3a7-2df45ea977e0": 1,
+        "GET /api/v1/storefront/media/148b85a6-86bb-39be-a77a-6d1053a551d2": 1,
+        "GET /api/v1/storefront/media/59d02a52-3c6d-393f-926c-655e1f1e29ea": 1
+      },
+      "ssrDuplicateBackendCalls": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/storefront/products/meridian-track-shell-jacket": 2,
+        "GET /api/v1/storefront/media/dc04c850-329c-3781-89a8-f7b9cec30d57": 2
+      },
+      "imageAudit": {
+        "total": 5,
+        "broken": 0,
+        "eagerCount": 1,
+        "lazyCount": 4,
+        "fetchPriorityHighCount": 0
+      }
+    },
+    "kitroom-cart": {
+      "tenant": "kitroom",
+      "route": "/cart",
+      "docStatus": 200,
+      "cacheControl": "no-store, private, max-age=0",
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+      "razorpayHits": 0,
+      "runs": 3,
+      "medianTtfbMs": 136.6,
+      "medianFcpMs": 444,
+      "medianLcpMs": 532,
+      "medianCls": 0,
+      "medianInpLabMs": 176,
+      "medianTbtMs": 341,
+      "medianLongTasks": 6,
+      "medianTotalTransferBytes": 31245,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 464,
+      "medianImgTransferBytes": 19027,
+      "medianRequestCount": 16,
+      "duplicateBrowserRequests": [],
+      "ssrBackendCallsTotal": 6,
+      "ssrBackendCallCounts": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/cart": 1,
+        "GET /api/v1/storefront/products/meridian-track-shell-jacket": 1,
+        "GET /api/v1/storefront/media/148b85a6-86bb-39be-a77a-6d1053a551d2": 1
+      },
+      "ssrDuplicateBackendCalls": {
+        "GET /api/v1/storefront/config": 3
+      },
+      "imageAudit": null
+    },
+    "kitroom-checkout": {
+      "tenant": "kitroom",
+      "route": "/checkout",
+      "docStatus": 200,
+      "cacheControl": "no-store, private, max-age=0",
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+      "razorpayHits": 0,
+      "runs": 3,
+      "medianTtfbMs": 143.1,
+      "medianFcpMs": 424,
+      "medianLcpMs": 424,
+      "medianCls": 0,
+      "medianInpLabMs": 360,
+      "medianTbtMs": 587,
+      "medianLongTasks": 4,
+      "medianTotalTransferBytes": 33809,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 464,
+      "medianImgTransferBytes": 19027,
+      "medianRequestCount": 18,
+      "duplicateBrowserRequests": [],
+      "ssrBackendCallsTotal": 6,
+      "ssrBackendCallCounts": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/cart": 1,
+        "GET /api/v1/storefront/products/meridian-track-shell-jacket": 1,
+        "GET /api/v1/storefront/media/148b85a6-86bb-39be-a77a-6d1053a551d2": 1
+      },
+      "ssrDuplicateBackendCalls": {
+        "GET /api/v1/storefront/config": 3
+      },
+      "imageAudit": null
+    },
+    "kitroom-login": {
+      "tenant": "kitroom",
+      "route": "/auth/login",
+      "docStatus": 200,
+      "cacheControl": "no-store, private, max-age=0",
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+      "razorpayHits": 0,
+      "runs": 3,
+      "medianTtfbMs": 47.7,
+      "medianFcpMs": 236,
+      "medianLcpMs": 236,
+      "medianCls": 0,
+      "medianInpLabMs": 328,
+      "medianTbtMs": 435,
+      "medianLongTasks": 4,
+      "medianTotalTransferBytes": 10777,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 464,
+      "medianImgTransferBytes": 0,
+      "medianRequestCount": 16,
+      "duplicateBrowserRequests": [],
+      "ssrBackendCallsTotal": 3,
+      "ssrBackendCallCounts": {
+        "GET /api/v1/storefront/config": 3
+      },
+      "ssrDuplicateBackendCalls": {
+        "GET /api/v1/storefront/config": 3
+      },
+      "imageAudit": null
+    },
+    "kitroom-account": {
+      "tenant": "kitroom",
+      "route": "/account",
+      "docStatus": 200,
+      "cacheControl": "no-store, private, max-age=0",
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+      "razorpayHits": 0,
+      "runs": 3,
+      "medianTtfbMs": 129.4,
+      "medianFcpMs": 368,
+      "medianLcpMs": 368,
+      "medianCls": 0,
+      "medianInpLabMs": 128,
+      "medianTbtMs": 213,
+      "medianLongTasks": 4,
+      "medianTotalTransferBytes": 12683,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 464,
+      "medianImgTransferBytes": 0,
+      "medianRequestCount": 15,
+      "duplicateBrowserRequests": [],
+      "ssrBackendCallsTotal": 7,
+      "ssrBackendCallCounts": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/auth/session": 1,
+        "GET /api/v1/account/profile": 1,
+        "GET /api/v1/account/addresses": 1,
+        "GET /api/v1/cart": 1
+      },
+      "ssrDuplicateBackendCalls": {
+        "GET /api/v1/storefront/config": 3
+      },
+      "imageAudit": null
+    },
+    "kitroom-order-detail": {
+      "tenant": "kitroom",
+      "route": "/account/orders/[orderId]",
+      "docStatus": 200,
+      "cacheControl": "no-store, private, max-age=0",
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+      "razorpayHits": 0,
+      "runs": 3,
+      "medianTtfbMs": 267.4,
+      "medianFcpMs": 532,
+      "medianLcpMs": 532,
+      "medianCls": 0,
+      "medianInpLabMs": 224,
+      "medianTbtMs": 270,
+      "medianLongTasks": 4,
+      "medianTotalTransferBytes": 13725,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 464,
+      "medianImgTransferBytes": 0,
+      "medianRequestCount": 16,
+      "duplicateBrowserRequests": [],
+      "ssrBackendCallsTotal": 13,
+      "ssrBackendCallCounts": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/auth/session": 1,
+        "GET /api/v1/account/orders/e4eb3b0e-b903-48cc-8099-af5c80d65fee": 1,
+        "GET /api/v1/account/orders/e4eb3b0e-b903-48cc-8099-af5c80d65fee/shipments": 1,
+        "GET /api/v1/account/orders/e4eb3b0e-b903-48cc-8099-af5c80d65fee/payments": 1,
+        "GET /api/v1/account/orders/e4eb3b0e-b903-48cc-8099-af5c80d65fee/invoices": 1,
+        "GET /api/v1/account/orders/e4eb3b0e-b903-48cc-8099-af5c80d65fee/credit-notes": 1,
+        "GET /api/v1/account/orders/e4eb3b0e-b903-48cc-8099-af5c80d65fee/cancellation-requests": 1,
+        "GET /api/v1/account/returns/orders/e4eb3b0e-b903-48cc-8099-af5c80d65fee": 1,
+        "GET /api/v1/account/returns/orders/e4eb3b0e-b903-48cc-8099-af5c80d65fee/exchanges": 1,
+        "GET /api/v1/cart": 1
+      },
+      "ssrDuplicateBackendCalls": {
+        "GET /api/v1/storefront/config": 3
+      },
+      "imageAudit": null
+    },
+    "loomcraft-home": {
+      "tenant": "loomcraft",
+      "route": "/",
+      "docStatus": 200,
+      "cacheControl": "no-store, private, max-age=0",
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+      "razorpayHits": 0,
+      "runs": 3,
+      "medianTtfbMs": 101,
+      "medianFcpMs": 360,
+      "medianLcpMs": 360,
+      "medianCls": 0,
+      "medianInpLabMs": 136,
+      "medianTbtMs": 345,
+      "medianLongTasks": 6,
+      "medianTotalTransferBytes": 80995,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 460,
+      "medianImgTransferBytes": 67923,
+      "medianRequestCount": 17,
+      "duplicateBrowserRequests": [],
+      "ssrBackendCallsTotal": 10,
+      "ssrBackendCallCounts": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/storefront/pages/home": 1,
+        "GET /api/v1/storefront/collections": 1,
+        "GET /api/v1/storefront/products": 1,
+        "GET /api/v1/storefront/media/6f881a9d-1b1e-3bea-8c87-7ba9eb2104ba": 1,
+        "GET /api/v1/storefront/media/3c38482d-5273-37ab-8b2a-eeaa099414dc": 1,
+        "GET /api/v1/storefront/media/c1b98504-090a-39c9-8cce-b9cfe1be4821": 1,
+        "GET /api/v1/storefront/media/bb2a4dac-3f0a-3737-a500-b95bcb3570f8": 1
+      },
+      "ssrDuplicateBackendCalls": {
+        "GET /api/v1/storefront/config": 3
+      },
+      "imageAudit": null
+    },
+    "loomcraft-products": {
+      "tenant": "loomcraft",
+      "route": "/products",
+      "docStatus": 200,
+      "cacheControl": "no-store, private, max-age=0",
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+      "razorpayHits": 0,
+      "runs": 3,
+      "medianTtfbMs": 93.1,
+      "medianFcpMs": 340,
+      "medianLcpMs": 340,
+      "medianCls": 0,
+      "medianInpLabMs": 192,
+      "medianTbtMs": 388,
+      "medianLongTasks": 4,
+      "medianTotalTransferBytes": 82264,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 460,
+      "medianImgTransferBytes": 67923,
+      "medianRequestCount": 19,
+      "duplicateBrowserRequests": [],
+      "ssrBackendCallsTotal": 9,
+      "ssrBackendCallCounts": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/storefront/products": 1,
+        "GET /api/v1/storefront/collections": 1,
+        "GET /api/v1/storefront/media/6f881a9d-1b1e-3bea-8c87-7ba9eb2104ba": 1,
+        "GET /api/v1/storefront/media/3c38482d-5273-37ab-8b2a-eeaa099414dc": 1,
+        "GET /api/v1/storefront/media/c1b98504-090a-39c9-8cce-b9cfe1be4821": 1,
+        "GET /api/v1/storefront/media/bb2a4dac-3f0a-3737-a500-b95bcb3570f8": 1
+      },
+      "ssrDuplicateBackendCalls": {
+        "GET /api/v1/storefront/config": 3
+      },
+      "imageAudit": {
+        "total": 4,
+        "broken": 0,
+        "eagerCount": 2,
+        "lazyCount": 2,
+        "fetchPriorityHighCount": 0
+      }
+    },
+    "loomcraft-collection-detail": {
+      "tenant": "loomcraft",
+      "route": "/collections/natural-canvas",
+      "docStatus": 200,
+      "cacheControl": "no-store, private, max-age=0",
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+      "razorpayHits": 0,
+      "runs": 3,
+      "medianTtfbMs": 88.3,
+      "medianFcpMs": 324,
+      "medianLcpMs": 324,
+      "medianCls": 0,
+      "medianInpLabMs": 216,
+      "medianTbtMs": 428,
+      "medianLongTasks": 4,
+      "medianTotalTransferBytes": 82448,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 460,
+      "medianImgTransferBytes": 67923,
+      "medianRequestCount": 19,
+      "duplicateBrowserRequests": [],
+      "ssrBackendCallsTotal": 9,
+      "ssrBackendCallCounts": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/storefront/collections/natural-canvas": 2,
+        "GET /api/v1/storefront/media/3c38482d-5273-37ab-8b2a-eeaa099414dc": 1,
+        "GET /api/v1/storefront/media/c1b98504-090a-39c9-8cce-b9cfe1be4821": 1,
+        "GET /api/v1/storefront/media/6f881a9d-1b1e-3bea-8c87-7ba9eb2104ba": 1,
+        "GET /api/v1/storefront/media/bb2a4dac-3f0a-3737-a500-b95bcb3570f8": 1
+      },
+      "ssrDuplicateBackendCalls": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/storefront/collections/natural-canvas": 2
+      },
+      "imageAudit": null
+    },
+    "loomcraft-pdp": {
+      "tenant": "loomcraft",
+      "route": "/products/indigo-workshop-apron",
+      "docStatus": 200,
+      "cacheControl": "no-store, private, max-age=0",
+      "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+      "razorpayHits": 0,
+      "runs": 3,
+      "medianTtfbMs": 103.7,
+      "medianFcpMs": 508,
+      "medianLcpMs": 508,
+      "medianCls": 0,
+      "medianInpLabMs": 448,
+      "medianTbtMs": 555,
+      "medianLongTasks": 4,
+      "medianTotalTransferBytes": 32481,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 460,
+      "medianImgTransferBytes": 17495,
+      "medianRequestCount": 17,
+      "duplicateBrowserRequests": [],
+      "ssrBackendCallsTotal": 6,
+      "ssrBackendCallCounts": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/storefront/products/indigo-workshop-apron": 2,
+        "GET /api/v1/storefront/media/6f881a9d-1b1e-3bea-8c87-7ba9eb2104ba": 1
+      },
+      "ssrDuplicateBackendCalls": {
+        "GET /api/v1/storefront/config": 3,
+        "GET /api/v1/storefront/products/indigo-workshop-apron": 2
+      },
+      "imageAudit": {
+        "total": 1,
+        "broken": 0,
+        "eagerCount": 1,
+        "lazyCount": 0,
+        "fetchPriorityHighCount": 0
+      }
+    }
+  }
+}
