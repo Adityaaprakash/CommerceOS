@@ -1,0 +1,97 @@
+{
+  "checkpoint": "9A.2",
+  "marker": "LIVE_9A2_SHELL_OK",
+  "verifiedAt": "2026-12-23T11:04:40.186Z",
+  "viewports": [
+    {
+      "width": 320,
+      "height": 640,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 360,
+      "height": 800,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "horizontalOverflow": false
+    }
+  ],
+  "axe": [
+    {
+      "label": "desktop-overview-1440",
+      "totalViolations": 0,
+      "critical": 0,
+      "serious": 0,
+      "moderateOrMinor": []
+    },
+    {
+      "label": "desktop-collapsed-1280",
+      "totalViolations": 0,
+      "critical": 0,
+      "serious": 0,
+      "moderateOrMinor": []
+    },
+    {
+      "label": "desktop-orders-placeholder",
+      "totalViolations": 0,
+      "critical": 0,
+      "serious": 0,
+      "moderateOrMinor": []
+    },
+    {
+      "label": "mobile-overview-390",
+      "totalViolations": 0,
+      "critical": 0,
+      "serious": 0,
+      "moderateOrMinor": []
+    },
+    {
+      "label": "mobile-drawer-360",
+      "totalViolations": 0,
+      "critical": 0,
+      "serious": 0,
+      "moderateOrMinor": []
+    }
+  ],
+  "escapeFocusRestore": {
+    "profileMenu": true,
+    "mobileDrawer": true
+  },
+  "reducedMotionTransition": "1e-05s",
+  "storageClean": true,
+  "consoleErrors": 0,
+  "screenshots": [
+    "docs/evidence/phase-9a/9a2-shell-desktop.png",
+    "docs/evidence/phase-9a/9a2-navigation-collapsed.png",
+    "docs/evidence/phase-9a/9a2-shell-mobile.png",
+    "docs/evidence/phase-9a/9a2-navigation-drawer.png"
+  ]
+}

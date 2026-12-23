@@ -1,7 +1,6 @@
 import { Route, Routes } from "react-router";
-import { AppShell, Badge } from "@commerceos/ui";
-import { Store } from "lucide-react";
 import { AccessDeniedState, RouteNotFoundState } from "../../components/feedback/FoundationStates";
+import { MerchantShell } from "../layouts/MerchantShell";
 import { OverviewPage, PlaceholderModulePage } from "../../pages/MerchantPages";
 import { FoundationAuthPlaceholderPage } from "../../pages/FoundationAuthPlaceholderPage";
 import {
@@ -9,23 +8,6 @@ import {
   MERCHANT_MODULE_ROUTES,
   MERCHANT_PUBLIC_ROUTES,
 } from "./routes";
-
-function TemporaryFoundationLayout({ children }: { readonly children: React.ReactNode }) {
-  return (
-    <AppShell
-      brandName="CommerceOS Merchant"
-      environmentLabel="Phase 9A.1 Foundation"
-      headerAction={
-        <Badge tone="neutral">
-          <Store className="h-3.5 w-3.5" aria-hidden="true" />
-          Merchant Workspace
-        </Badge>
-      }
-    >
-      {children}
-    </AppShell>
-  );
-}
 
 export function AppRouter() {
   return (
@@ -86,6 +68,15 @@ export function AppRouter() {
         }
       />
       <Route
+        path={MERCHANT_PUBLIC_ROUTES.mfaEnroll}
+        element={
+          <FoundationAuthPlaceholderPage
+            title="MFA enrollment required"
+            description="Mandatory MFA enrollment gate reserved for Phase 9A.3 / 9A.5."
+          />
+        }
+      />
+      <Route
         path={MERCHANT_PUBLIC_ROUTES.sessionExpired}
         element={
           <FoundationAuthPlaceholderPage
@@ -104,13 +95,13 @@ export function AppRouter() {
         }
       />
 
-      {/* Authenticated route structure (shell delivered in 9A.2, guards in 9A.3) */}
+      {/* Operational dashboard shell routes (guards delivered in 9A.3) */}
       <Route
         path="/"
         element={
-          <TemporaryFoundationLayout>
+          <MerchantShell>
             <OverviewPage />
-          </TemporaryFoundationLayout>
+          </MerchantShell>
         }
       />
       {MERCHANT_MODULE_ROUTES.filter((r) => r.id !== "overview").map((route) => (
@@ -118,26 +109,26 @@ export function AppRouter() {
           key={route.id}
           path={route.path}
           element={
-            <TemporaryFoundationLayout>
+            <MerchantShell>
               <PlaceholderModulePage route={route} />
-            </TemporaryFoundationLayout>
+            </MerchantShell>
           }
         />
       ))}
       <Route
         path={MERCHANT_ACCESS_DENIED_ROUTE}
         element={
-          <TemporaryFoundationLayout>
+          <MerchantShell>
             <AccessDeniedState />
-          </TemporaryFoundationLayout>
+          </MerchantShell>
         }
       />
       <Route
         path="*"
         element={
-          <TemporaryFoundationLayout>
+          <MerchantShell>
             <RouteNotFoundState />
-          </TemporaryFoundationLayout>
+          </MerchantShell>
         }
       />
     </Routes>

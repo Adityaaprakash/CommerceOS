@@ -1,3 +1,10 @@
 @import "@commerceos/ui/tokens.css";
 @source "../../../packages/ui/src";
 @source "../";
+
+:root {
+  /* Merchant operational layout tokens (independent of storefront tenant themes) */
+  --cos-sidebar-width: 15.5rem;
+  --cos-sidebar-collapsed-width: 4.5rem;
+  --cos-topbar-height: 3.75rem;
+}
