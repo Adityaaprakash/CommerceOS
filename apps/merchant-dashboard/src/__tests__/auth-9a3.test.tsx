@@ -185,7 +185,9 @@ describe("Phase 9A.3 — merchant auth, CSRF lifecycle, guards, and error handli
     });
     renderAppWithClient(enrollClient, "/orders");
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: /mfa enrollment required/i })).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: /set up two-step verification/i }),
+      ).toBeInTheDocument();
     });
     expect(screen.queryByRole("heading", { name: "Orders" })).toBeNull();
   });

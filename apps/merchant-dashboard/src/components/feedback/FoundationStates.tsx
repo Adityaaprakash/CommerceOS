@@ -38,16 +38,18 @@ export function RouteNotFoundState({
 }
 
 export function AccessDeniedState({
+  title = "Access denied",
   description = "You do not have permission to access this resource.",
   homeHref = "/",
 }: {
+  readonly title?: string;
   readonly description?: string;
   readonly homeHref?: string;
 }) {
   return (
     <EmptyState
       icon={<ShieldOff className="h-6 w-6 text-warning" aria-hidden="true" />}
-      title="Access denied"
+      title={title}
       description={description}
       action={
         <Button asChild variant="outline" size="md">

@@ -3,6 +3,7 @@ import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { AppErrorBoundary } from "../../components/feedback/ErrorBoundary";
 import { createCsrfManager } from "../../features/auth/csrf-manager";
 import { MerchantAuthProvider } from "../../features/auth/MerchantAuthProvider";
+import { StepUpProvider } from "../../features/mfa/StepUpProvider";
 import { WorkspaceProvider } from "../../features/workspace/WorkspaceProvider";
 import { createMerchantApiClient, type MerchantApiClient } from "../../lib/api/merchant-client";
 import { loadMerchantRuntimeConfig, type MerchantRuntimeConfig } from "../../lib/config/env";
@@ -113,7 +114,9 @@ export function AppProviders({
       <MerchantRuntimeContext.Provider value={runtimeValue}>
         <QueryClientProvider client={queryClient}>
           <MerchantAuthProvider>
-            <WorkspaceProvider>{children}</WorkspaceProvider>
+            <WorkspaceProvider>
+              <StepUpProvider>{children}</StepUpProvider>
+            </WorkspaceProvider>
           </MerchantAuthProvider>
         </QueryClientProvider>
       </MerchantRuntimeContext.Provider>

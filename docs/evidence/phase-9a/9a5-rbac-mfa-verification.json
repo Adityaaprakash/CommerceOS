@@ -1,0 +1,60 @@
+{
+  "checkpoint": "9A.5",
+  "marker": "LIVE_9A5_RBAC_MFA_OK",
+  "verifiedAt": "2026-12-23T13:32:15.464Z",
+  "checks": {
+    "ownerMandatoryMfaEnrollFlow": true,
+    "localOfflineQrPngDataUrl": true,
+    "invalidTotpRejected": true,
+    "recoveryCodesShownOnceZeroStorage": true,
+    "ownerFullNavigation": true,
+    "stepUpRequired403Enforced": {
+      "status": 403,
+      "code": "MFA_STEP_UP_REQUIRED"
+    },
+    "stepUpVerifiedAndRecoveryRegenerated": {
+      "stepUpStatus": 200,
+      "regenStatus": 200
+    },
+    "mfaLoginChallengeEnforced": true,
+    "fulfilmentNavigationAndDirectRouteDenied": true,
+    "backendSettingsDenied403ForFulfilment": 403,
+    "financeNavigationVerified": true,
+    "crossWorkspaceDifferentRolesVerified": true
+  },
+  "axe": [
+    {
+      "label": "mfa-enroll-intro-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "owner-navigation-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "access-denied-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    }
+  ],
+  "persistentDbUnchanged": {
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "merchantUsers": 0,
+    "memberships": 0,
+    "flyway": 61
+  },
+  "screenshots": [
+    "docs/evidence/phase-9a/9a5-mfa-enrollment-sanitized.png",
+    "docs/evidence/phase-9a/9a5-owner-navigation.png",
+    "docs/evidence/phase-9a/9a5-fulfilment-navigation.png",
+    "docs/evidence/phase-9a/9a5-finance-navigation.png",
+    "docs/evidence/phase-9a/9a5-access-denied.png"
+  ]
+}

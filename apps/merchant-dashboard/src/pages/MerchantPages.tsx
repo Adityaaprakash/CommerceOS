@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { ArrowRight, Store } from "lucide-react";
 import { Link } from "react-router";
 import { Badge, Button, EmptyState } from "@commerceos/ui";
@@ -8,8 +9,15 @@ import {
   MERCHANT_NAV_GROUPS,
   type MerchantModuleRoute,
 } from "../app/routing/routes";
+import { createPermissionEvaluator } from "../features/permissions/permissions";
+import { useMerchantWorkspace } from "../features/workspace/WorkspaceContext";
 
 export function OverviewPage() {
+  const { status, activeWorkspace } = useMerchantWorkspace();
+  const evaluator = useMemo(
+    () => createPermissionEvaluator(activeWorkspace, status === "ready"),
+    [activeWorkspace, status],
+  );
   const operationalGroups = MERCHANT_NAV_GROUPS.filter((group) => group.id !== "overview");
 
   return (
@@ -22,11 +30,16 @@ export function OverviewPage() {
 
       <SurfaceCard
         title="Workspace directory"
-        description="No live sales, order, or customer metrics are displayed here before backend module integration."
+        description="No live sales, order, or customer metrics are displayed here before backend module integration. Only sections permitted for your workspace role are listed."
       >
         <div className="space-y-6">
           {operationalGroups.map((group) => {
-            const routes = MERCHANT_MODULE_ROUTES.filter((route) => route.group === group.id);
+            const routes = MERCHANT_MODULE_ROUTES.filter(
+              (route) => route.group === group.id && evaluator.canAccessRoute(route.id),
+            );
+            if (routes.length === 0) {
+              return null;
+            }
             return (
               <section key={group.id} aria-labelledby={`overview-group-${group.id}`}>
                 <h3

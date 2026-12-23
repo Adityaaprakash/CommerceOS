@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Route, Routes, useNavigate } from "react-router";
 import { AccessDeniedState, RouteNotFoundState } from "../../components/feedback/FoundationStates";
 import {
@@ -6,13 +6,15 @@ import {
   ForgotPasswordPage,
   LoginPage,
   MfaChallengePage,
-  MfaEnrollGatePage,
   ResetPasswordPage,
   SessionExpiredPage,
   VerifyEmailPage,
 } from "../../features/auth/AuthPages";
 import { useMerchantAuth } from "../../features/auth/MerchantAuthContext";
 import { RedirectIfAuthenticated, RequireMerchantAuth } from "../../features/auth/RouteGuards";
+import { MfaEnrollWizard } from "../../features/mfa/MfaEnrollWizard";
+import { createPermissionEvaluator } from "../../features/permissions/permissions";
+import { RequireRoutePermission } from "../../features/permissions/PermissionGuards";
 import { useMerchantWorkspace } from "../../features/workspace/WorkspaceContext";
 import { RequireMerchantWorkspace } from "../../features/workspace/WorkspaceGuards";
 import { formatWorkspaceDisplayName } from "../../features/workspace/workspace-routing";
@@ -36,6 +38,11 @@ function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) 
   } = useMerchantWorkspace();
   const navigate = useNavigate();
 
+  const evaluator = useMemo(
+    () => createPermissionEvaluator(activeWorkspace, workspaceStatus === "ready"),
+    [activeWorkspace, workspaceStatus],
+  );
+
   return (
     <RequireMerchantAuth>
       <RequireMerchantWorkspace>
@@ -55,6 +62,7 @@ function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) 
           signingOut={isSigningOut}
           logoutError={logoutError}
           onDismissLogoutError={clearLogoutError}
+          canAccessRoute={(route) => evaluator.canAccessRoute(route.id)}
           onSignOut={() => {
             void logout().then((res) => {
               if (res.ok) {
@@ -87,7 +95,7 @@ export function AppRouter() {
       <Route path={MERCHANT_PUBLIC_ROUTES.resetPasswordAlias} element={<ResetPasswordPage />} />
       <Route path={MERCHANT_PUBLIC_ROUTES.verifyEmail} element={<VerifyEmailPage />} />
       <Route path={MERCHANT_PUBLIC_ROUTES.challenge} element={<MfaChallengePage />} />
-      <Route path={MERCHANT_PUBLIC_ROUTES.mfaEnroll} element={<MfaEnrollGatePage />} />
+      <Route path={MERCHANT_PUBLIC_ROUTES.mfaEnroll} element={<MfaEnrollWizard />} />
       <Route path={MERCHANT_PUBLIC_ROUTES.sessionExpired} element={<SessionExpiredPage />} />
       <Route path={MERCHANT_PUBLIC_ROUTES.accessUnavailable} element={<AccessUnavailablePage />} />
 
@@ -106,7 +114,9 @@ export function AppRouter() {
           path={route.path}
           element={
             <ProtectedMerchantShell>
-              <PlaceholderModulePage route={route} />
+              <RequireRoutePermission routeId={route.id}>
+                <PlaceholderModulePage route={route} />
+              </RequireRoutePermission>
             </ProtectedMerchantShell>
           }
         />
