@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { Alert, Badge, Button, Divider, PriceDisplay, Stack, Text } from "@commerceos/ui";
+import { formatShopperVariantLabel } from "../../lib/cart/cart-media";
 import type { BrowserCheckoutClient } from "../../lib/checkout/checkout-client";
 import type { OrderPlacementResponse } from "../../lib/checkout/checkout-contract";
 import { isOrderConfirmedOrPaidStatus } from "../../lib/checkout/payment-polling";
@@ -166,7 +167,9 @@ export function CheckoutOrderResultCard({
                     {item.title ?? "Ordered item"}
                   </Text>
                   <Text variant="muted" className="break-words text-xs">
-                    {item.optionSignature ? `${item.optionSignature} · ` : ""}
+                    {formatShopperVariantLabel(item.optionSignature)
+                      ? `${formatShopperVariantLabel(item.optionSignature)} · `
+                      : ""}
                     {item.sku ? `SKU ${item.sku} · ` : ""}Qty {item.quantity ?? 1}
                   </Text>
                   {item.addons && item.addons.length > 0 ? (

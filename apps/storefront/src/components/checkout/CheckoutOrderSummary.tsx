@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Divider, Heading, MediaFrame, PriceDisplay, Stack, Text } from "@commerceos/ui";
 import type { CartSnapshot } from "../../lib/cart/cart-contract";
-import type { CartItemMediaMap } from "../../lib/cart/cart-media";
+import { formatShopperVariantLabel, type CartItemMediaMap } from "../../lib/cart/cart-media";
 import { readMoneyMinor, type CheckoutQuoteResponse } from "../../lib/checkout/checkout-contract";
 import { CartItemConfiguration } from "../cart/CartItemConfiguration";
 
@@ -61,6 +61,10 @@ export function CheckoutOrderSummary({
         <ul className="divide-y divide-border" data-slot="checkout-summary-items">
           {cart.items.map((item) => {
             const media = mediaByItemId[item.itemId];
+            const variantLabel = formatShopperVariantLabel(
+              item.optionSignature,
+              media?.variantLabel,
+            );
             return (
               <li key={item.itemId} className="flex gap-3 py-3 first:pt-0 last:pb-0">
                 <div className="w-14 shrink-0">
@@ -81,7 +85,7 @@ export function CheckoutOrderSummary({
                     />
                   </div>
                   <Text variant="muted" className="text-xs">
-                    {item.optionSignature ? `${item.optionSignature} · ` : ""}Qty {item.quantity}
+                    {variantLabel ? `${variantLabel} · ` : ""}Qty {item.quantity}
                   </Text>
                   <CartItemConfiguration selections={item.selections} />
                 </div>

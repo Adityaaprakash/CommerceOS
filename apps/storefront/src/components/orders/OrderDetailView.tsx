@@ -11,6 +11,7 @@ import type {
   ShopperShipmentResponse,
 } from "@commerceos/api-client";
 import { Alert, Badge, Button, Divider, Heading, Text, formatMinorCurrency } from "@commerceos/ui";
+import { formatShopperVariantLabel } from "../../lib/cart/cart-media";
 import {
   createBrowserOrdersClient,
   type BrowserOrdersClient,
@@ -136,7 +137,9 @@ export function OrderDetailView({
                       <div className="min-w-0 space-y-0.5">
                         <p className="break-words font-medium text-ink">{item.title}</p>
                         <Text variant="muted" className="break-words text-xs">
-                          {item.optionSignature ? `${item.optionSignature} · ` : ""}
+                          {formatShopperVariantLabel(item.optionSignature)
+                            ? `${formatShopperVariantLabel(item.optionSignature)} · `
+                            : ""}
                           SKU {item.sku} · Qty {item.orderedQty}
                         </Text>
                         <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-muted">

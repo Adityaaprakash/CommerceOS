@@ -174,30 +174,51 @@ export function CartProvider({
     [setCartSnapshotState],
   );
 
-  const fetchAndCommitCart = React.useCallback(async (): Promise<CartSnapshot | null> => {
-    const epoch = authEpochRef.current;
-    const seq = ++snapshotSeqRef.current;
-    try {
-      const dto = await client.getCart();
-      if (epoch !== authEpochRef.current || seq < snapshotSeqRef.current) {
+  const fetchAndCommitCart = React.useCallback(
+    async (options?: { readonly preserveError?: boolean }): Promise<CartSnapshot | null> => {
+      const epoch = authEpochRef.current;
+      const seq = ++snapshotSeqRef.current;
+      try {
+        const dto = await client.getCart();
+        if (epoch !== authEpochRef.current || seq < snapshotSeqRef.current) {
+          return null;
+        }
+        const snapshot = adaptCartResponse(dto);
+        if (options?.preserveError) {
+          if (seq < snapshotSeqRef.current) {
+            return null;
+          }
+          snapshotSeqRef.current = seq;
+          setClientOverride((prev) => {
+            const existingError = prev && prev.base === initialCart ? prev.error : null;
+            const retainedError =
+              existingError && existingError.kind !== "AMBIGUOUS_NETWORK" ? existingError : null;
+            return {
+              base: initialCart,
+              status: classifyCartStatus(snapshot),
+              cart: snapshot,
+              error: retainedError,
+            };
+          });
+        } else {
+          commitSnapshot(snapshot, seq, null);
+        }
+        return snapshot;
+      } catch (error) {
+        if (epoch !== authEpochRef.current || seq < snapshotSeqRef.current) {
+          return null;
+        }
+        const classified = classifyCartError(error);
+        if (classified.kind === "EXPIRED_SESSION") {
+          setCartSnapshotState("EXPIRED", EMPTY_CART_SNAPSHOT, null);
+          return EMPTY_CART_SNAPSHOT;
+        }
+        setCartSnapshotState("UNAVAILABLE", null, classified);
         return null;
       }
-      const snapshot = adaptCartResponse(dto);
-      commitSnapshot(snapshot, seq, null);
-      return snapshot;
-    } catch (error) {
-      if (epoch !== authEpochRef.current || seq < snapshotSeqRef.current) {
-        return null;
-      }
-      const classified = classifyCartError(error);
-      if (classified.kind === "EXPIRED_SESSION") {
-        setCartSnapshotState("EXPIRED", EMPTY_CART_SNAPSHOT, null);
-        return EMPTY_CART_SNAPSHOT;
-      }
-      setCartSnapshotState("UNAVAILABLE", null, classified);
-      return null;
-    }
-  }, [client, commitSnapshot, setCartSnapshotState]);
+    },
+    [client, commitSnapshot, initialCart, setCartSnapshotState],
+  );
 
   // Clear expired guest cart cookie cleanly on first client mount if SSR detected a stale cookie.
   React.useEffect(() => {
@@ -261,11 +282,11 @@ export function CartProvider({
     };
   }, [sessionIdentityKey, fetchAndCommitCart, getCsrfManager]);
 
-  // Reconcile on non-sensitive peer-tab invalidation signals.
+  // Reconcile on non-sensitive peer-tab invalidation signals without silently wiping active notices.
   React.useEffect(() => {
     return subscribePeerTabsCartInvalidated(() => {
       if (!mutationInFlightRef.current && !mergeInFlightRef.current) {
-        void fetchAndCommitCart();
+        void fetchAndCommitCart({ preserveError: true });
       }
     });
   }, [fetchAndCommitCart]);
@@ -382,7 +403,7 @@ export function CartProvider({
     async (itemId: string, quantity: number): Promise<CartMutationOutcome> => {
       const version = cart?.version ?? 0;
       if (version < 1) {
-        const refreshed = await fetchAndCommitCart();
+        const refreshed = await fetchAndCommitCart({ preserveError: true });
         const latestVersion = refreshed?.version ?? 0;
         if (latestVersion < 1) {
           const classified = classifyCartError(
@@ -487,7 +508,7 @@ export function CartProvider({
 
       if (classified.kind === "AMBIGUOUS_NETWORK" || classified.kind === "VERSION_CONFLICT") {
         // Reconcile authoritative account cart before allowing another merge retry
-        const refreshed = await fetchAndCommitCart();
+        const refreshed = await fetchAndCommitCart({ preserveError: true });
         if (epoch !== authEpochRef.current) {
           return { ok: false, cart: null, error: null, reconciled: false };
         }

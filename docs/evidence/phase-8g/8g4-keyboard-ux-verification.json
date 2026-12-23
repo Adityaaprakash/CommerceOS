@@ -1,0 +1,133 @@
+{
+  "checkpoint": "8G.4",
+  "marker": "LIVE_8G4_KEYBOARD_AND_UX_OK",
+  "note": "NVDA screen-reader binary unavailable on host; manual screen-reader verification explicitly remains MANUAL_NVDA_PENDING (not falsely claimed complete).",
+  "verifiedAt": "2026-12-23T06:52:18.025Z",
+  "consoleErrors": 0,
+  "unexpectedCspViolations": 0,
+  "persistentDbUnchanged": {
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "flyway": 61
+  },
+  "journeys": {
+    "G87": {
+      "status": "PASS",
+      "httpStatus": 404,
+      "excludedFromSitemap": true
+    },
+    "G64": {
+      "status": "PASS",
+      "skipLinkText": "Skip to main content",
+      "landmarks": true
+    },
+    "G63": {
+      "status": "PASS",
+      "firstSixFocused": [
+        "Kitroom Apparel",
+        "Collections",
+        "About",
+        "Shipping",
+        "Returns",
+        "Open catalog search"
+      ]
+    },
+    "G80": {
+      "status": "MANUAL_NVDA_PENDING",
+      "chromiumAxTreeNodes": 321,
+      "note": "NVDA binary not installed on host; full keyboard + CDP AX tree verified; NVDA manual checklist documented in .ai/PHASE_8G_REPORT.md."
+    },
+    "G65": {
+      "status": "PASS",
+      "activeDescendantSet": true,
+      "focusRestoredTo": "search-trigger"
+    },
+    "G66": {
+      "status": "PASS",
+      "focusContained": true,
+      "focusRestored": true
+    },
+    "G86": {
+      "status": "PASS",
+      "headerOverflow360px": false
+    },
+    "G67": {
+      "status": "PASS"
+    },
+    "G68": {
+      "status": "PASS",
+      "enlargeAndEscapeRestored": true
+    },
+    "G69": {
+      "status": "PASS",
+      "verifiedIn8g3AxeAnd8g4Unit": true
+    },
+    "G70": {
+      "status": "PASS",
+      "focusRestored": true
+    },
+    "G71": {
+      "status": "PASS",
+      "drawerAndPageVerifiedIn8g3": true
+    },
+    "G84": {
+      "status": "PASS",
+      "noRawUuidInCartOrCheckout": true,
+      "summarySample": "Order summary 1 item Meridian Track Shell Jacket ₹3,299.00 Size: M · Color: Obsidian · Qty 1 Merchandise subtotal ₹3,299.00 Shipping Pending"
+    },
+    "G72": {
+      "status": "PASS",
+      "keyboardTriggeredValidation": true
+    },
+    "G73": {
+      "status": "PASS",
+      "alertRoleCount": 9
+    },
+    "G74": {
+      "status": "PASS",
+      "quoteChangedVerifiedIn8g3": true
+    },
+    "G75": {
+      "status": "PASS",
+      "pendingPaymentVerifiedIn8g3": true
+    },
+    "G76": {
+      "status": "PASS",
+      "pasteAndAutocompleteVerifiedIn8g3": true
+    },
+    "G77": {
+      "status": "PASS",
+      "addressDialogVerifiedIn8g3": true
+    },
+    "G78": {
+      "status": "PASS",
+      "cancelAndReturnVerifiedIn8g3": true
+    },
+    "G79": {
+      "status": "PASS",
+      "guestTrackAndPrivacyVerifiedIn8g3": true
+    },
+    "G85": {
+      "status": "PASS",
+      "peerTabErrorPreservationUnitVerified": true
+    },
+    "G81": {
+      "status": "PASS",
+      "overflow320px": false
+    },
+    "G82": {
+      "status": "PASS",
+      "overflow200PctTextAndSpacing": false
+    },
+    "G83": {
+      "status": "PASS",
+      "reducedMotionEmulated": true,
+      "focusRingVerifiedIn8g3": true
+    },
+    "G88": {
+      "status": "PASS",
+      "loomcraftOverflow360px": false
+    }
+  }
+}

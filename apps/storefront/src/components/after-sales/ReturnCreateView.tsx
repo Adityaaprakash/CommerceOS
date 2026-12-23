@@ -15,6 +15,7 @@ import {
 } from "../../lib/after-sales/after-sales-format";
 import { StorefrontApiError } from "../../lib/api/errors";
 import { requireCsrfToken } from "../../lib/auth/auth-validation";
+import { formatShopperVariantLabel } from "../../lib/cart/cart-media";
 
 export interface ReturnCreateViewProps {
   readonly order: ShopperOrderDetailResponse;
@@ -202,7 +203,7 @@ export function ReturnCreateView({
                           [itemId]: e.target.checked ? 1 : 0,
                         }));
                       }}
-                      label={`${item.title ?? "Order item"}${item.optionSignature ? ` (${item.optionSignature})` : ""} — max ${maxQty}`}
+                      label={`${item.title ?? "Order item"}${formatShopperVariantLabel(item.optionSignature) ? ` (${formatShopperVariantLabel(item.optionSignature)})` : ""} — max ${maxQty}`}
                     />
                     {checked ? (
                       <div className="w-24">

@@ -18,6 +18,7 @@ import {
   Text,
   formatMinorCurrency,
 } from "@commerceos/ui";
+import { formatShopperVariantLabel } from "../../lib/cart/cart-media";
 import type { BrowserCheckoutClient } from "../../lib/checkout/checkout-client";
 import type { OrderPlacementResponse } from "../../lib/checkout/checkout-contract";
 import type { SsrOrderConfirmationResult } from "../../lib/checkout/checkout-server";
@@ -346,7 +347,9 @@ function ConfirmationOrderBody({
                     {item.title ?? "Ordered item"}
                   </Text>
                   <Text variant="muted" className="break-words text-xs">
-                    {item.optionSignature ? `${item.optionSignature} · ` : ""}
+                    {formatShopperVariantLabel(item.optionSignature)
+                      ? `${formatShopperVariantLabel(item.optionSignature)} · `
+                      : ""}
                     {item.sku ? `SKU ${item.sku} · ` : ""}Qty {item.quantity ?? 1}
                   </Text>
                   {item.addons && item.addons.length > 0 ? (

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Package } from "lucide-react";
 import type { ShopperOrderPageResponse, ShopperOrderSummaryView } from "@commerceos/api-client";
 import { Alert, Badge, Button, EmptyState, Text, formatMinorCurrency } from "@commerceos/ui";
+import { formatShopperVariantLabel } from "../../lib/cart/cart-media";
 import {
   createBrowserOrdersClient,
   type BrowserOrdersClient,
@@ -112,8 +113,11 @@ export function OrderHistoryView({
                     >
                       <span className="min-w-0 break-words">
                         <span className="font-medium text-ink">{item.title}</span>
-                        {item.optionSignature ? (
-                          <span className="text-xs text-ink-muted"> · {item.optionSignature}</span>
+                        {formatShopperVariantLabel(item.optionSignature) ? (
+                          <span className="text-xs text-ink-muted">
+                            {" "}
+                            · {formatShopperVariantLabel(item.optionSignature)}
+                          </span>
                         ) : null}
                         <span className="text-xs text-ink-muted"> × {item.quantity}</span>
                       </span>

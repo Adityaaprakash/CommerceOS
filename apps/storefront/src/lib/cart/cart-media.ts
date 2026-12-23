@@ -6,9 +6,64 @@ import type { CartItemModel } from "./cart-contract";
 export interface CartItemMedia {
   readonly src: string;
   readonly alt: string;
+  readonly variantLabel?: string | null;
 }
 
 export type CartItemMediaMap = Readonly<Record<string, CartItemMedia>>;
+
+const RAW_INTERNAL_SIG_RE =
+  /(?:^|[;|])\s*(?:attr|val)\s*=|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+export function isRawInternalOptionSignature(raw: string | null | undefined): boolean {
+  if (typeof raw !== "string") {
+    return false;
+  }
+  return RAW_INTERNAL_SIG_RE.test(raw.trim());
+}
+
+/**
+ * Formats authoritative human-readable variant option labels (e.g. `"Color: Slate · Size: M"`)
+ * from an already-fetched `PublicProductDetail` without extra network calls.
+ */
+export function resolveVariantDisplayLabelFromDetail(
+  detail: PublicProductDetail,
+  variantId: string,
+): string | null {
+  const matched = (detail.variants ?? []).find((v) => v.id === variantId);
+  if (!matched || !Array.isArray(matched.options) || matched.options.length === 0) {
+    return null;
+  }
+  const parts = matched.options
+    .map((opt) => {
+      const label = opt.attributeLabel?.trim() || "";
+      const value = opt.valueLabel?.trim() || "";
+      if (label && value) {
+        return `${label}: ${value}`;
+      }
+      return value || label || null;
+    })
+    .filter((part): part is string => Boolean(part));
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+/**
+ * Returns a shopper-safe variant display string, preferring authoritative option labels and
+ * suppressing raw internal UUID/attribute signatures (`attr=<UUID>;val=<UUID>`) or `"default"`.
+ */
+export function formatShopperVariantLabel(
+  optionSignature?: string | null,
+  resolvedLabel?: string | null,
+): string | null {
+  const cleanResolved = resolvedLabel?.trim();
+  if (cleanResolved && !isRawInternalOptionSignature(cleanResolved)) {
+    return cleanResolved;
+  }
+  const cleanSig = optionSignature?.trim();
+  if (!cleanSig || cleanSig.toLowerCase() === "default" || isRawInternalOptionSignature(cleanSig)) {
+    return null;
+  }
+  return cleanSig;
+}
 
 export function resolveMediaFromPublicProductDetail(
   detail: PublicProductDetail,
@@ -19,10 +74,15 @@ export function resolveMediaFromPublicProductDetail(
   const chosen = variantMatch ?? images.find((img) => img.mediaId);
   const fallbackAlt = detail.title?.trim() || "Product image";
   const adapted = adaptStorefrontMedia(chosen, fallbackAlt);
+  const variantLabel = resolveVariantDisplayLabelFromDetail(detail, variantId);
   if (!adapted) {
     return null;
   }
-  return { src: adapted.src, alt: adapted.alt };
+  return {
+    src: adapted.src,
+    alt: adapted.alt,
+    ...(variantLabel ? { variantLabel } : {}),
+  };
 }
 
 /**

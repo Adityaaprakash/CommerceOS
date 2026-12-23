@@ -664,8 +664,10 @@ export function ProductConfigurationShell({
             ) : resolvedVariant ? (
               <div className="space-y-2" data-slot="pdp-single-variant-summary">
                 <Text variant="subtle" className="text-xs">
-                  Standard configuration ({resolvedVariant.optionSignature}) — SKU{" "}
-                  {resolvedVariant.sku}
+                  {resolvedVariant.options.length > 0
+                    ? `Configuration: ${resolvedVariant.options.map((o) => `${o.attributeLabel}: ${o.valueLabel}`).join(" · ")} — `
+                    : "Standard configuration — "}
+                  SKU {resolvedVariant.sku}
                 </Text>
                 {!resolvedVariant.inStock ? (
                   <Text variant="subtle" className="text-xs text-ink-muted">
@@ -679,25 +681,35 @@ export function ProductConfigurationShell({
                   Available configurations
                 </Heading>
                 <ul className="space-y-2" aria-label="Product configurations">
-                  {product.variants.map((variant) => (
-                    <li
-                      key={variant.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-border bg-surface px-3 py-2.5 text-sm"
-                    >
-                      <div className="min-w-0">
-                        <span className="break-words font-medium text-ink">
-                          {variant.optionSignature}
-                        </span>
-                        <span className="ml-2 text-xs text-ink-subtle">SKU {variant.sku}</span>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="cos-tabular font-medium text-ink">
-                          {variant.price.formattedPrice}
-                        </span>
-                        <AvailabilityBadge state={variant.inStock ? "IN_STOCK" : "OUT_OF_STOCK"} />
-                      </div>
-                    </li>
-                  ))}
+                  {product.variants.map((variant) => {
+                    const variantLabel =
+                      variant.options.length > 0
+                        ? variant.options
+                            .map((o) => `${o.attributeLabel}: ${o.valueLabel}`)
+                            .join(" · ")
+                        : `SKU ${variant.sku}`;
+                    return (
+                      <li
+                        key={variant.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-border bg-surface px-3 py-2.5 text-sm"
+                      >
+                        <div className="min-w-0">
+                          <span className="break-words font-medium text-ink">{variantLabel}</span>
+                          {variant.options.length > 0 ? (
+                            <span className="ml-2 text-xs text-ink-subtle">SKU {variant.sku}</span>
+                          ) : null}
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="cos-tabular font-medium text-ink">
+                            {variant.price.formattedPrice}
+                          </span>
+                          <AvailabilityBadge
+                            state={variant.inStock ? "IN_STOCK" : "OUT_OF_STOCK"}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ) : null}

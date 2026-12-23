@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { Badge, MediaFrame, formatMinorCurrency } from "@commerceos/ui";
 import type { CartItemModel } from "../../lib/cart/cart-contract";
-import type { CartItemMedia } from "../../lib/cart/cart-media";
+import { formatShopperVariantLabel, type CartItemMedia } from "../../lib/cart/cart-media";
 import { normalizeContentSlug } from "../../lib/storefront/presentation";
 import { buildProductDetailHref } from "../../lib/storefront/product-presentation";
 import { CartItemConfiguration } from "./CartItemConfiguration";
@@ -50,6 +50,8 @@ export function CartItemCard({
     </Badge>
   ) : null;
 
+  const variantLabel = formatShopperVariantLabel(item.optionSignature, media?.variantLabel);
+
   return (
     <article
       data-slot="cart-item-card"
@@ -91,9 +93,7 @@ export function CartItemCard({
             )}
 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
-              {item.optionSignature ? (
-                <span className="break-words">{item.optionSignature}</span>
-              ) : null}
+              {variantLabel ? <span className="break-words">{variantLabel}</span> : null}
               {item.sku ? <span className="text-ink-subtle">SKU {item.sku}</span> : null}
             </div>
 
