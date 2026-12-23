@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
-import { ShieldAlert, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { Alert, Button, Field, FieldError, FieldLabel, Input } from "@commerceos/ui";
 import { MERCHANT_PUBLIC_ROUTES } from "../../app/routing/routes";
 import { getMerchantErrorMessage, isMerchantApiError } from "../../lib/api/errors";
@@ -621,57 +621,6 @@ export function MfaChallengePage() {
           >
             {isSigningOut ? "Signing out…" : "Sign out"}
           </button>
-        </div>
-      </div>
-    </AuthLayout>
-  );
-}
-
-export function MfaEnrollGatePage() {
-  const { identity, refreshSession, logout, isSigningOut, logoutError } = useMerchantAuth();
-  const navigate = useNavigate();
-
-  return (
-    <AuthLayout
-      title="MFA enrollment required"
-      description="Your merchant role requires multi-factor authentication before operational routes can open."
-    >
-      <div className="space-y-4">
-        <div className="flex items-start gap-2.5 rounded-[6px] border border-border bg-surface-subtle p-3 text-xs leading-relaxed text-ink-muted">
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-          <div>
-            <p className="font-semibold text-ink">
-              {identity?.displayName || "Authenticated merchant"}
-            </p>
-            <p className="mt-0.5">
-              Interactive TOTP enrollment and recovery-code setup are delivered in Phase 9A.5.
-              Operational modules remain blocked until MFA enrollment is completed on the backend.
-            </p>
-          </div>
-        </div>
-
-        {logoutError ? (
-          <Alert tone="danger" title="Sign-out issue">
-            {logoutError}
-          </Alert>
-        ) : null}
-
-        <div className="space-y-2">
-          <Button className="min-h-11 w-full" onClick={() => void refreshSession()}>
-            Re-check session status
-          </Button>
-          <Button
-            variant="outline"
-            className="min-h-11 w-full"
-            loading={isSigningOut}
-            onClick={() => {
-              void logout().then((res) => {
-                if (res.ok) navigate(MERCHANT_PUBLIC_ROUTES.login, { replace: true });
-              });
-            }}
-          >
-            Sign out
-          </Button>
         </div>
       </div>
     </AuthLayout>

@@ -1,0 +1,130 @@
+{
+  "checkpoint": "9A.6",
+  "marker": "LIVE_9A6_FOUNDATION_CLOSURE_OK",
+  "verifiedAt": "2026-12-23T13:59:30.838Z",
+  "distJsBytes": 573038,
+  "distSecretScanClean": true,
+  "viewports": [
+    {
+      "width": 320,
+      "height": 640,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 360,
+      "height": 800,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "horizontalOverflow": false
+    }
+  ],
+  "axe": [
+    {
+      "label": "login-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "forgot-password-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "session-expired-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "workspace-selection-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "permission-required-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "final-desktop-overview-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "final-collapsed-sidebar-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "final-mobile-overview-390",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "final-mobile-drawer-390",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    }
+  ],
+  "crossTenantRoleUnlockOnSwitch": true,
+  "logoutStorageClean": true,
+  "persistentDbUnchanged": {
+    "tenants": 2,
+    "publishedProducts": 9,
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "merchantUsers": 0,
+    "memberships": 0,
+    "flywayOk": 61,
+    "flywayFailed": 0,
+    "forceRls": 80
+  },
+  "reusedPriorLiveEvidence": [
+    "docs/evidence/phase-9a/9a1-foundation-verification.json",
+    "docs/evidence/phase-9a/9a2-shell-verification.json",
+    "docs/evidence/phase-9a/9a3-authentication-verification.json",
+    "docs/evidence/phase-9a/9a4-workspace-isolation-verification.json",
+    "docs/evidence/phase-9a/9a5-rbac-mfa-verification.json"
+  ],
+  "screenshots": [
+    "docs/evidence/phase-9a/9a6-final-dashboard-desktop.png",
+    "docs/evidence/phase-9a/9a6-final-dashboard-mobile.png"
+  ]
+}
