@@ -156,49 +156,12 @@ export function CheckoutOrderSummary({
           ) : null}
 
           {showAuthoritativeQuote ? (
-            <>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-ink-muted">Taxable value</dt>
-                <dd className="font-medium text-ink">
-                  <PriceDisplay amountMinor={taxableMinor} />
-                </dd>
-              </div>
-
-              <div className="space-y-1 rounded-[6px] border border-border bg-surface-subtle p-2.5 text-xs">
-                <div className="flex items-center justify-between gap-2 font-medium text-ink">
-                  <span>
-                    GST ({gst?.supplyType ?? "DOMESTIC"} ·{" "}
-                    {gst?.taxInclusivePricing ? "Tax-inclusive" : "Added to subtotal"})
-                  </span>
-                  <PriceDisplay amountMinor={totalGstMinor} />
-                </div>
-                {gst ? (
-                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-ink-muted">
-                    {readMoneyMinor(gst.cgst) > 0 ? (
-                      <span>
-                        CGST: <PriceDisplay amountMinor={readMoneyMinor(gst.cgst)} />
-                      </span>
-                    ) : null}
-                    {readMoneyMinor(gst.sgst) > 0 ? (
-                      <span>
-                        SGST: <PriceDisplay amountMinor={readMoneyMinor(gst.sgst)} />
-                      </span>
-                    ) : null}
-                    {readMoneyMinor(gst.utgst) > 0 ? (
-                      <span>
-                        UTGST: <PriceDisplay amountMinor={readMoneyMinor(gst.utgst)} />
-                      </span>
-                    ) : null}
-                    {readMoneyMinor(gst.igst) > 0 ? (
-                      <span>
-                        IGST: <PriceDisplay amountMinor={readMoneyMinor(gst.igst)} />
-                      </span>
-                    ) : null}
-                    {totalGstMinor === 0 ? <span>Zero-rated / Exempt GST</span> : null}
-                  </div>
-                ) : null}
-              </div>
-            </>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-ink-muted">Taxable value</dt>
+              <dd className="font-medium text-ink">
+                <PriceDisplay amountMinor={taxableMinor} />
+              </dd>
+            </div>
           ) : (
             <div className="flex items-center justify-between gap-3">
               <dt className="text-ink-muted">Estimated GST</dt>
@@ -208,6 +171,43 @@ export function CheckoutOrderSummary({
             </div>
           )}
         </dl>
+
+        {showAuthoritativeQuote ? (
+          <div className="space-y-1 rounded-[6px] border border-border bg-surface-subtle p-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2 font-medium text-ink">
+              <span>
+                GST ({gst?.supplyType ?? "DOMESTIC"} ·{" "}
+                {gst?.taxInclusivePricing ? "Tax-inclusive" : "Added to subtotal"})
+              </span>
+              <PriceDisplay amountMinor={totalGstMinor} />
+            </div>
+            {gst ? (
+              <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-ink-muted">
+                {readMoneyMinor(gst.cgst) > 0 ? (
+                  <span>
+                    CGST: <PriceDisplay amountMinor={readMoneyMinor(gst.cgst)} />
+                  </span>
+                ) : null}
+                {readMoneyMinor(gst.sgst) > 0 ? (
+                  <span>
+                    SGST: <PriceDisplay amountMinor={readMoneyMinor(gst.sgst)} />
+                  </span>
+                ) : null}
+                {readMoneyMinor(gst.utgst) > 0 ? (
+                  <span>
+                    UTGST: <PriceDisplay amountMinor={readMoneyMinor(gst.utgst)} />
+                  </span>
+                ) : null}
+                {readMoneyMinor(gst.igst) > 0 ? (
+                  <span>
+                    IGST: <PriceDisplay amountMinor={readMoneyMinor(gst.igst)} />
+                  </span>
+                ) : null}
+                {totalGstMinor === 0 ? <span>Zero-rated / Exempt GST</span> : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <Divider />
 

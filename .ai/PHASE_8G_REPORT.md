@@ -1,6 +1,6 @@
 # Phase 8G Report — Storefront SEO, Structured Data, Accessibility & Performance (`8G.1`–`8G.3`)
 
-- **Overall Checkpoint Status:** **`8G.1`** Complete & Remotely Verified (`42864b7`, CI `51102851921` `5/5`); **`8G.2`** Implemented & Locally Verified (ready for commit & remote CI); `8G.3`–`8G.6` remain deferred.
+- **Overall Checkpoint Status:** **`8G.1`** Complete (`42864b7`, CI `51102851921` `5/5`); **`8G.2`** Complete (`d796e20`, CI `51255295911` `5/5`); **`8G.3`** Implemented & Locally Verified (ready for commit & remote CI); `8G.4`–`8G.6` remain deferred.
 - **Starting Baseline:** Phase 8F closure commit `1b52526` (`1b52526cc829de13d414d07b8bda975788afae9b`), remote CI run `51088551568` (`5/5` Passed: Hygiene `12s`, OpenAPI `1m26s`, Frontend `2m10s`, Backend `12m45s`, SCA/SBOM/Trivy `3m20s`), `689/689` backend tests (`128` suites), `239/239` workspace Vitest (`53` files).
 - **Schema & Persistent Data:** **`NOT APPLICABLE — SCHEMA UNCHANGED`** (`V061`, `61` successful migrations, `0` failed, `80` `FORCE RLS` tables).
 
@@ -11,7 +11,8 @@
 | Checkpoint | Implementation | Tests & Verification | Git Commit | Remote CI Run | Status |
 |---|---|---|---|---|---|
 | 8G.1 | Tenant-aware SEO foundation (`lib/seo/{indexing-policy,canonical,metadata,sitemap}.ts`), `env.server.ts` deployment/public-indexing policy (`deploymentEnv`, `allowPublicIndexing`), dynamic `/sitemap.xml` (full cursor-paginated published enumeration, `<sitemapindex>` sharding > `45,000` URLs, `lastmod` strictly from authoritative `publishedAt`, fail-closed `404`/`503`) & `/robots.txt` (RFC 9309 `503` on outage, `Disallow: /` on preview/dev/unavailable, tenant-specific `Sitemap:`), route-aware `proxy.ts` & `bff-proxy.ts` `X-Robots-Tag`, and tenant-branded `generateMetadata` (`title: { absolute }`) across all 6 public routes | Passed (`pnpm openapi:check`, `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` `6/6`, `pnpm lint`, `pnpm test` **`245/245`** across `54` files [`222/222` storefront across `49` files], `pnpm build` `6/6`, `pnpm audit --audit-level=high` [`1 low \| 1 moderate`], `git diff --check`, `LIVE_8G1_ACCEPTANCE_OK` **`G01–G18`** `18/18`, `docs/evidence/phase-8g/8g1-seo-verification.json`, persistent PG untouched at `V061` / `orders=0` / `carts=31` / `shoppers=4`) | `42864b7` | `51102851921` (`5/5` Passed: Hygiene `16s`, OpenAPI `1m22s`, Frontend `1m40s`, Backend `18m54s`, SCA/SBOM/Trivy `3m10s`) | Complete |
-| 8G.2 | Server-side JSON-LD structured data (`lib/seo/structured-data.ts`, `components/seo/JsonLdScript.tsx` without `dangerouslySetInnerHTML`), `extractRequestCspNonce` (`lib/security/csp.ts`), Open Graph & Twitter/X social preview metadata (`lib/seo/metadata.ts`), and wiring across all 6 public routes (`/`, `/products`, `/collections`, `/collections/[slug]`, `/products/[slug]`, `/pages/[slug]`) with exact INR minor-unit formatting, mandatory add-on pricing inclusion, strict public-media validation, and two-layer XSS escaping under nonce CSP | Passed (`pnpm openapi:check`, `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` `6/6`, `pnpm lint`, workspace Vitest **`251/251`** across `55` files [`228/228` storefront across `50` files], `pnpm build` `6/6`, `pnpm audit --audit-level=high` [`1 low \| 1 moderate`], `git diff --check`, `LIVE_8G2_ACCEPTANCE_OK` **`G19–G36`** `18/18`, `docs/evidence/phase-8g/8g2-structured-data-verification.json`, `0` CSP violations, `0` console errors, persistent PG untouched at `V061` / `orders=0` / `carts=31` / `shoppers=4`) | Pending Commit | Pending Push | Locally Verified |
+| 8G.2 | Server-side JSON-LD structured data (`lib/seo/structured-data.ts`, `components/seo/JsonLdScript.tsx` without `dangerouslySetInnerHTML`), `extractRequestCspNonce` (`lib/security/csp.ts`), Open Graph & Twitter/X social preview metadata (`lib/seo/metadata.ts`), and wiring across all 6 public routes (`/`, `/products`, `/collections`, `/collections/[slug]`, `/products/[slug]`, `/pages/[slug]`) with exact INR minor-unit formatting, mandatory add-on pricing inclusion, strict public-media validation, and two-layer XSS escaping under nonce CSP | Passed (`pnpm openapi:check`, `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` `6/6`, `pnpm lint`, workspace Vitest **`251/251`** across `55` files [`228/228` storefront across `50` files], `pnpm build` `6/6`, `pnpm audit --audit-level=high` [`1 low \| 1 moderate`], `git diff --check`, `LIVE_8G2_ACCEPTANCE_OK` **`G19–G36`** `18/18`, `docs/evidence/phase-8g/8g2-structured-data-verification.json`, `0` CSP violations, `0` console errors, persistent PG untouched at `V061` / `orders=0` / `carts=31` / `shoppers=4`) | `d796e20` | `51255295911` (`5/5` Passed: Hygiene `8s`, OpenAPI `1m24s`, Frontend `1m46s`, Backend `13m26s`, SCA/SBOM/Trivy `3m51s`) | Complete |
+| 8G.3 | Repeatable `@axe-core/playwright@4.14.1` harness (`apps/storefront/e2e/accessibility-audit.mjs`, `pnpm test:a11y`), before/after WCAG 2.2 AA audit across `55` real states / `30` unique routes (`Kitroom` + `Loomcraft`, `320px–1440px`), root-cause fixes across 6 components (`SearchSuggestionItem`, `CustomizationSummary`, `ProductSizeGuide`, `ProductVariantSelector`, `CheckoutOrderSummary`, `StorefrontCartIndicator`, `ProductGallery`), `eslint.config.mjs` `apps/**/e2e/**/*.mjs` globals, and regression suite `accessibility-remediations-8g3.test.tsx` | Passed (`pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` `6/6`, `pnpm lint` `0` errors/`0` warnings, workspace Vitest **`256/256`** across `56` files [`233/233` storefront across `51` files; re-verified `11/11` affected cart/a11y tests after final `StorefrontCartIndicator` fix], `pnpm build` `6/6`, `pnpm audit --audit-level=high` [`1 low \| 1 moderate`], `git diff --check`, **`LIVE_8G3_ACCESSIBILITY_OK`** — baseline `0` critical / `24` serious -> final **`0` critical / `0` serious / `0` moderate / `0` minor**, `0` overflows, `0` CSP violations, `0` console errors, `6` inspected screenshots, persistent PG untouched) | Pending Commit | Pending Push | Locally Verified |
 
 ---
 
@@ -98,7 +99,43 @@
 
 ---
 
-## 5. Open Gates & Phase 8G.3 Handoff
+## 5. Checkpoint 8G.3 — Automated Accessibility Audit & Remediation (`G37`–`G62`)
 
-- **Open External & Governance Gates:** `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, India CA/GST & DPDP statutory reviews, `1 low | 1 moderate` transitive npm advisories, and guest lost-response recovery requiring known `orderNumber`.
-- **Next Checkpoint (`8G.3`):** Automated `@axe-core/playwright` accessibility auditing across public, PDP, cart, checkout, auth, account, and guest-tracking routes and interactive states (`Kitroom` + `Loomcraft`, desktop/mobile viewports, `#85858E` / `#2563EB` / `#71717A` contrast), baseline capture, remediation, and zero unresolved critical/serious axe violations (`G37`–`G62`).
+- **Reproducible Harness:** `apps/storefront/e2e/accessibility-audit.mjs` (`@axe-core/playwright@4.14.1`, tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`), wired to root `pnpm test:a11y` and `pnpm --filter @commerceos/storefront test:a11y`. Supports `--mode=baseline` and `--mode=verify` (default, fails on any `critical`/`serious` hit, overflow, paste block, or CSP violation). Uses a disposable PostgreSQL clone (`cos-verify-8g3-pg`), real Spring Boot JAR, Redis DB `15` with ephemeral CSPRNG `COMMERCEOS_ORDERS_GUEST_TOKEN_HMAC_KEY`, real MinIO, and production Next.js.
+- **Coverage Summary:** **`55` total scans** across **`30` unique routes**, **both tenants (`Kitroom` & `Loomcraft`)**, **6 responsive widths (`320x720`, `360x800`, `390x820`, `768x820`, `1024x820`, `1440x900`)**, interactive drawers/dialogs (search autocomplete, mobile filter drawer, mobile nav drawer, size-guide modal, cart drawer, checkout validation & `QUOTE_CHANGED`, address delete dialog, cancellation dialog, privacy `DELETE` confirmation dialog, and real HMAC-SHA256 guest OTP tracking flow).
+- **Before vs After Findings (`docs/evidence/phase-8g/8g3-axe-baseline.json` -> `8g3-axe-final.json`):**
+
+| Metric / Rule | Baseline (`--mode=baseline`) | Final (`--mode=verify`) | Root-Cause Remediation |
+|---|---:|---:|---|
+| `critical` nodes | `0` | **`0`** | — |
+| `serious` nodes | `24` | **`0`** | All 4 root causes fixed below |
+| `moderate` / `minor` nodes | `0` / `0` | **`0` / `0`** | — |
+| `nested-interactive` (WCAG 4.1.2) | `1` | **`0`** | `SearchSuggestionItem.tsx`: removed nested `<button>` inside `<li role="option">` (WAI-ARIA 1.2 combobox pattern) |
+| `color-contrast` (WCAG 1.4.3) | `9` | **`0`** | `CustomizationSummary.tsx`, `ProductSizeGuide.tsx`, `ProductVariantSelector.tsx`: switched `text-ink-subtle` (`#71717A`, `4.39:1–4.47:1` on `surface-subtle`) to `text-ink-muted` (`#52525B`, `7.03:1`) |
+| `definition-list` (WCAG 1.3.1) | `2` | **`0`** | `CheckoutOrderSummary.tsx`: moved GST breakdown `<div>` immediately after `</dl>` so `<dl>` contains strictly `<div><dt/><dd/></div>` rows |
+| `label-content-name-mismatch` (WCAG 2.5.3) | `12` | **`0`** | `ProductGallery.tsx`: aligned visible `"View larger"` & `"Previous"` labels with `aria-label`; `StorefrontCartIndicator.tsx`: removed conflicting `aria-label` override on available cart states using `flex-row-reverse` + spaced `sr-only` text (`"Shopping Bag N items"`), preserving `aria-label="Shopping bag (service unavailable)"` |
+| Horizontal overflow (`320–1440px`) | `0` | **`0`** | Verified across `/`, `/products`, `/products/[slug]`, `/auth/login`, `/account/orders` |
+| CSP / console errors | `0` / `0` | **`0` / `0`** | Strict nonce CSP preserved |
+
+- **Token Contrast Verification (`G57`, exact computed RGB ratios):**
+  - Kitroom: `--cos-border-strong` (`#85858E`) `3.66:1` on `surface` / `3.50:1` on `canvas` / `3.33:1` on `surface-subtle` (PASS `>= 3.0:1`); `--cos-focus` (`#2563EB`) `5.17:1` on `surface` / `4.95:1` on `canvas` (PASS `>= 3.0:1`); `--cos-ink-muted` (`#52525B`) `7.03:1` on `surface-subtle` (PASS `>= 4.5:1`); `--cos-on-accent`/`--cos-accent` `17.93:1`.
+  - Loomcraft: `--cos-border-strong` `3.66:1` / `3.50:1`; `--cos-focus` `5.17:1`; `--cos-on-accent`/`--cos-accent` `17.93:1`.
+  - Note: `--cos-ink-subtle` (`#71717A`) remains `4.83:1` on `#FFFFFF` and `4.62:1` on `#FAFAF8` (allowed) and `4.40:1` on `#F4F4F5` (disallowed — removed from all flagged components).
+- **Accessible Authentication Paste Check (`G49`):**
+  - Login password input (`type="password"`, `autocomplete="current-password"`): `pasteAllowed: true`.
+  - Guest tracking OTP input (`type="text"`, `autocomplete="one-time-code"`): `pasteAllowed: true`.
+- **Journey Status (`G37`–`G62`, `LIVE_8G3_ACCESSIBILITY_OK`):**
+  - `G37`–`G62`: **PASS** (`0` critical, `0` serious, `0` moderate, `0` minor across all 55 scans).
+- **Inspected Visual Evidence (`docs/evidence/phase-8g/`):** `8g3-kitroom-home.png`, `8g3-kitroom-pdp.png`, `8g3-kitroom-checkout.png`, `8g3-kitroom-account.png`, `8g3-kitroom-privacy.png` (confirms visible `2px #2563EB` focus return on `"Request account erasure"` after `Escape`), `8g3-loomcraft-home.png`.
+- **Limitations & Noted Non-Blocking UX Follow-Up for `8G.4`:**
+  - *Automated axe-core scope:* Automated pass proves zero detectable WCAG 2.2 AA violations in tested states, **NOT** full WCAG certification; manual screen-reader (NVDA/VoiceOver) and keyboard walkthroughs remain scheduled for **`8G.4`**.
+  - *Third-party boundary:* External Razorpay Checkout iframe/SDK (`https://checkout.razorpay.com`) cannot load in offline hermetic acceptance; surrounding first-party prepaid/pending-payment/recovery UI was audited directly.
+  - *UX observation (pre-existing `8E.3`, non-a11y):* `8g3-kitroom-checkout.png` renders raw UUID `optionSignature` (`attr=...;val=...`) under the item title in `CheckoutOrderSummary` — logged for `8G.4`/post-8G UX review rather than widening `8G.3` scope.
+  - *CI integration:* Full `pnpm test:a11y` requires Docker + built backend JAR + disposable PostgreSQL/Redis/MinIO and is therefore documented as a clean-checkout command rather than added to the Docker-less frontend CI job.
+
+---
+
+## 6. Open Gates & Phase 8G.4 Handoff
+
+- **Open External & Governance Gates:** `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, India CA/GST & DPDP statutory reviews, `1 low | 1 moderate` transitive npm advisories, guest lost-response recovery requiring known `orderNumber`, and theoretical same-tab `CartProvider` notice collision.
+- **Next Checkpoint (`8G.4`):** Manual keyboard navigation, screen-reader verification, responsive QA across all viewports/states, and review of the noted checkout `optionSignature` display polish. (Phase `8G` is **not** closed until `8G.4`–`8G.6` complete.)

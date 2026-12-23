@@ -12,6 +12,7 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "test:a11y": "pnpm --filter @commerceos/storefront test:a11y",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -19,11 +20,12 @@
     "openapi:check": "node scripts/openapi.mjs --check"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
+    "@next/eslint-plugin-next": "16.4.6",
     "@playwright/test": "1.65.1",
     "@types/node": "22.20.7",
     "eslint": "10.16.0",
-    "@next/eslint-plugin-next": "16.4.6",
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-react-refresh": "0.5.8",
     "globals": "17.14.0",

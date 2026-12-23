@@ -77,7 +77,7 @@ export function ProductGallery({ productTitle, images }: ProductGalleryProps) {
           />
           <span className="pointer-events-none absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/92 px-3 py-1.5 text-xs font-medium text-ink shadow-xs">
             <Expand className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Zoom</span>
+            <span>View larger</span>
           </span>
         </button>
 
@@ -91,7 +91,7 @@ export function ProductGallery({ productTitle, images }: ProductGalleryProps) {
               onClick={() => selectIndex(safeIndex - 1)}
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              <span>Prev</span>
+              <span>Previous</span>
             </Button>
             <span className="text-xs text-ink-muted">
               {safeIndex + 1} / {images.length}

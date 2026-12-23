@@ -29,6 +29,16 @@ export default tseslint.config(
     },
   },
   {
+    files: ["apps/**/e2e/**/*.mjs"],
+    languageOptions: {
+      ecmaVersion: 2023,
+      globals: {
+        ...globals.node,
+        ...globals.browser,
+      },
+    },
+  },
+  {
     files: ["**/*.{ts,tsx}"],
     languageOptions: {
       ecmaVersion: 2023,

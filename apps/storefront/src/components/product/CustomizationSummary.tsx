@@ -44,7 +44,7 @@ export function CustomizationSummary({
       className="space-y-3 rounded-[8px] border border-border bg-surface-subtle/60 p-4 text-sm"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-subtle">
+        <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted">
           Configuration summary
         </h3>
         {previewStatus === "VERIFIED" ? (
@@ -107,7 +107,7 @@ export function CustomizationSummary({
         </div>
 
         {summary.quantity > 1 && !summary.overflow ? (
-          <div className="flex items-baseline justify-between gap-3 text-[11px] text-ink-subtle">
+          <div className="flex items-baseline justify-between gap-3 text-[11px] text-ink-muted">
             <dt>Per unit</dt>
             <dd className="cos-tabular">{formatMinorCurrency(effectiveUnitTotal, "INR")}</dd>
           </div>
@@ -119,7 +119,7 @@ export function CustomizationSummary({
           {serverErrorMessage}
         </p>
       ) : (
-        <p className="text-[11px] text-ink-subtle">
+        <p className="text-[11px] text-ink-muted">
           Final prices, taxes, and stock are revalidated server-side when added to your bag.
         </p>
       )}

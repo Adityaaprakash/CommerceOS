@@ -1,0 +1,984 @@
+{
+  "checkpoint": "8G.3",
+  "mode": "baseline",
+  "marker": "AXE_BASELINE_CAPTURED",
+  "verifiedAt": "2026-12-23T05:44:35.262Z",
+  "wcagTags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+  "scansTotal": 55,
+  "uniqueRoutes": 30,
+  "tenants": ["kitroom", "loomcraft"],
+  "viewportsTested": ["320x720", "360x800", "390x820", "768x820", "1024x820", "1440x900"],
+  "violationNodeCountsByImpact": {
+    "critical": 0,
+    "serious": 24,
+    "moderate": 0,
+    "minor": 0,
+    "unknown": 0
+  },
+  "overflowFailureCount": 0,
+  "overflowFailures": [],
+  "pasteChecks": {
+    "passwordInput": {
+      "found": true,
+      "pasteAllowed": true,
+      "autocomplete": "current-password",
+      "type": "password",
+      "sampleLen": 23
+    },
+    "otpInput": {
+      "found": true,
+      "pasteAllowed": true,
+      "autocomplete": "one-time-code",
+      "type": "text",
+      "sampleLen": 6
+    }
+  },
+  "tokenContrast": {
+    "kitroom": {
+      "borderStrongOnSurface": null,
+      "borderStrongOnCanvas": 3.5,
+      "borderStrongOnSubtle": 3.33,
+      "focusOnSurface": null,
+      "focusOnCanvas": 4.95,
+      "inkMutedOnSubtle": 7.03,
+      "inkSubtleOnSurface": null,
+      "inkSubtleOnCanvas": 4.62,
+      "inkSubtleOnSubtle": 4.4,
+      "onAccentOnAccent": null
+    },
+    "loomcraft": {
+      "borderStrongOnSurface": null,
+      "borderStrongOnCanvas": 3.5,
+      "focusOnSurface": null,
+      "onAccentOnAccent": null
+    }
+  },
+  "cspViolations": 0,
+  "consoleErrors": 0,
+  "thirdPartyBoundaries": [
+    "Razorpay Checkout external iframe/SDK (https://checkout.razorpay.com) cannot load inside offline hermetic acceptance; surrounding first-party prepaid/pending-payment/recovery UI is fully audited."
+  ],
+  "persistentDbUnchanged": {
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "flyway": 61
+  },
+  "ruleSummary": [
+    {
+      "ruleId": "label-content-name-mismatch",
+      "impact": "serious",
+      "description": "Elements must have their visible text as part of their accessible name",
+      "instances": 12,
+      "routes": [
+        "kitroom:/products/aero-training-knit-top(default)",
+        "kitroom:/products/aero-training-knit-top(size-guide-modal-open)",
+        "kitroom:/products/aero-training-knit-top(mobile-sticky-purchase-bar)",
+        "kitroom:/cart(populated)",
+        "kitroom:/cart(cart-drawer-open)",
+        "kitroom:/checkout(default)",
+        "kitroom:/checkout(validation-errors)",
+        "kitroom:/checkout(quote-valid-cod)",
+        "kitroom:/checkout(quote-changed-confirmation)",
+        "loomcraft:/cart(populated)",
+        "loomcraft:/checkout(default)"
+      ]
+    },
+    {
+      "ruleId": "color-contrast",
+      "impact": "serious",
+      "description": "Elements must meet minimum color contrast ratio thresholds",
+      "instances": 9,
+      "routes": [
+        "kitroom:/products/aero-training-knit-top(default)",
+        "kitroom:/products/aero-training-knit-top(size-guide-modal-open)",
+        "kitroom:/products/aero-training-knit-top(mobile-sticky-purchase-bar)"
+      ]
+    },
+    {
+      "ruleId": "definition-list",
+      "impact": "serious",
+      "description": "<dl> elements must only directly contain properly-ordered <dt> and <dd> groups, <script>, <template> or <div> elements",
+      "instances": 2,
+      "routes": [
+        "kitroom:/checkout(quote-valid-cod)",
+        "kitroom:/checkout(quote-changed-confirmation)"
+      ]
+    },
+    {
+      "ruleId": "nested-interactive",
+      "impact": "serious",
+      "description": "Interactive controls must not be nested",
+      "instances": 1,
+      "routes": ["kitroom:/products(search-autocomplete-open)"]
+    }
+  ],
+  "scans": [
+    {
+      "journey": "G37",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G37",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/collections",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G37",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/collections/field-essentials",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G37",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/pages/about",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G40",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/products",
+      "state": "desktop-filters-default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G39",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/products",
+      "state": "search-autocomplete-open",
+      "hasOverflow": false,
+      "violationCount": 1,
+      "totalNodes": 1,
+      "violations": [
+        {
+          "ruleId": "nested-interactive",
+          "impact": "serious",
+          "description": "Interactive controls must not be nested",
+          "wcagTags": ["wcag2a", "wcag412"],
+          "nodeCount": 1,
+          "samples": [
+            {
+              "selector": "#_R_35lfivbH2_-opt-0",
+              "summary": "Fix any of the following: Using a negative tabindex on an element inside an interactive control does not prevent assistive technologies from focusing the element (even with aria-hidden=\"true\")"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "journey": "G38",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/products?q=jacket",
+      "state": "search-results",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G38",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/products?q=zzzznonexistent",
+      "state": "empty-search",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G41",
+      "tenant": "kitroom",
+      "viewport": "360x800",
+      "route": "/products",
+      "state": "mobile-filter-drawer-open",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G59",
+      "tenant": "kitroom",
+      "viewport": "360x800",
+      "route": "/products",
+      "state": "mobile-nav-open",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G42",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/products/aero-training-knit-top",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 2,
+      "totalNodes": 3,
+      "violations": [
+        {
+          "ruleId": "color-contrast",
+          "impact": "serious",
+          "description": "Elements must meet minimum color contrast ratio thresholds",
+          "wcagTags": ["wcag2aa", "wcag143"],
+          "nodeCount": 2,
+          "samples": [
+            {
+              "selector": "h3",
+              "summary": "Fix any of the following: Element has insufficient color contrast of 4.47 (foreground color: #71717a, background color: #f6f6f6, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "selector": ".bg-surface-subtle\\/60 > .text-\\[11px\\].text-ink-subtle",
+              "summary": "Fix any of the following: Element has insufficient color contrast of 4.47 (foreground color: #71717a, background color: #f6f6f6, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+            }
+          ]
+        },
+        {
+          "ruleId": "label-content-name-mismatch",
+          "impact": "serious",
+          "description": "Elements must have their visible text as part of their accessible name",
+          "wcagTags": ["wcag21a", "wcag253"],
+          "nodeCount": 1,
+          "samples": [
+            {
+              "selector": ".group",
+              "summary": "Fix any of the following: Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "journey": "G43",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/products/aero-training-knit-top",
+      "state": "size-guide-modal-open",
+      "hasOverflow": false,
+      "violationCount": 2,
+      "totalNodes": 6,
+      "violations": [
+        {
+          "ruleId": "color-contrast",
+          "impact": "serious",
+          "description": "Elements must meet minimum color contrast ratio thresholds",
+          "wcagTags": ["wcag2aa", "wcag143"],
+          "nodeCount": 5,
+          "samples": [
+            {
+              "selector": ".tracking-\\[0\\.05em\\][scope=\"col\"]:nth-child(1)",
+              "summary": "Fix any of the following: Element has insufficient color contrast of 4.39 (foreground color: #71717a, background color: #f4f4f5, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "selector": ".tracking-\\[0\\.05em\\][scope=\"col\"]:nth-child(2)",
+              "summary": "Fix any of the following: Element has insufficient color contrast of 4.39 (foreground color: #71717a, background color: #f4f4f5, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "selector": ".tracking-\\[0\\.05em\\][scope=\"col\"]:nth-child(3)",
+              "summary": "Fix any of the following: Element has insufficient color contrast of 4.39 (foreground color: #71717a, background color: #f4f4f5, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "selector": "h3",
+              "summary": "Fix any of the following: Element has insufficient color contrast of 4.47 (foreground color: #71717a, background color: #f6f6f6, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "selector": ".bg-surface-subtle\\/60 > .text-\\[11px\\]",
+              "summary": "Fix any of the following: Element has insufficient color contrast of 4.47 (foreground color: #71717a, background color: #f6f6f6, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+            }
+          ]
+        },
+        {
+          "ruleId": "label-content-name-mismatch",
+          "impact": "serious",
+          "description": "Elements must have their visible text as part of their accessible name",
+          "wcagTags": ["wcag21a", "wcag253"],
+          "nodeCount": 1,
+          "samples": [
+            {
+              "selector": ".group",
+              "summary": "Fix any of the following: Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "journey": "G42",
+      "tenant": "kitroom",
+      "viewport": "360x800",
+      "route": "/products/aero-training-knit-top",
+      "state": "mobile-sticky-purchase-bar",
+      "hasOverflow": false,
+      "violationCount": 2,
+      "totalNodes": 4,
+      "violations": [
+        {
+          "ruleId": "color-contrast",
+          "impact": "serious",
+          "description": "Elements must meet minimum color contrast ratio thresholds",
+          "wcagTags": ["wcag2aa", "wcag143"],
+          "nodeCount": 2,
+          "samples": [
+            {
+              "selector": "h3",
+              "summary": "Fix any of the following: Element has insufficient color contrast of 4.47 (foreground color: #71717a, background color: #f6f6f6, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+            },
+            {
+              "selector": ".bg-surface-subtle\\/60 > .text-\\[11px\\].text-ink-subtle",
+              "summary": "Fix any of the following: Element has insufficient color contrast of 4.47 (foreground color: #71717a, background color: #f6f6f6, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+            }
+          ]
+        },
+        {
+          "ruleId": "label-content-name-mismatch",
+          "impact": "serious",
+          "description": "Elements must have their visible text as part of their accessible name",
+          "wcagTags": ["wcag21a", "wcag253"],
+          "nodeCount": 2,
+          "samples": [
+            {
+              "selector": ".group",
+              "summary": "Fix any of the following: Text inside the element is not included in the accessible name"
+            },
+            {
+              "selector": ".mt-3 > .h-9[aria-label=\"Previous product image\"][data-slot=\"button\"]",
+              "summary": "Fix any of the following: Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "journey": "G44",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/cart",
+      "state": "empty",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G44",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/cart",
+      "state": "populated",
+      "hasOverflow": false,
+      "violationCount": 1,
+      "totalNodes": 1,
+      "violations": [
+        {
+          "ruleId": "label-content-name-mismatch",
+          "impact": "serious",
+          "description": "Elements must have their visible text as part of their accessible name",
+          "wcagTags": ["wcag21a", "wcag253"],
+          "nodeCount": 1,
+          "samples": [
+            {
+              "selector": "button[data-slot=\"header-cart-indicator\"]",
+              "summary": "Fix any of the following: Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "journey": "G44",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/cart",
+      "state": "cart-drawer-open",
+      "hasOverflow": false,
+      "violationCount": 1,
+      "totalNodes": 1,
+      "violations": [
+        {
+          "ruleId": "label-content-name-mismatch",
+          "impact": "serious",
+          "description": "Elements must have their visible text as part of their accessible name",
+          "wcagTags": ["wcag21a", "wcag253"],
+          "nodeCount": 1,
+          "samples": [
+            {
+              "selector": "button[data-slot=\"header-cart-indicator\"]",
+              "summary": "Fix any of the following: Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "journey": "G45",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/checkout",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 1,
+      "totalNodes": 1,
+      "violations": [
+        {
+          "ruleId": "label-content-name-mismatch",
+          "impact": "serious",
+          "description": "Elements must have their visible text as part of their accessible name",
+          "wcagTags": ["wcag21a", "wcag253"],
+          "nodeCount": 1,
+          "samples": [
+            {
+              "selector": ".min-w-11",
+              "summary": "Fix any of the following: Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "journey": "G45",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/checkout",
+      "state": "validation-errors",
+      "hasOverflow": false,
+      "violationCount": 1,
+      "totalNodes": 1,
+      "violations": [
+        {
+          "ruleId": "label-content-name-mismatch",
+          "impact": "serious",
+          "description": "Elements must have their visible text as part of their accessible name",
+          "wcagTags": ["wcag21a", "wcag253"],
+          "nodeCount": 1,
+          "samples": [
+            {
+              "selector": ".min-w-11",
+              "summary": "Fix any of the following: Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "journey": "G45",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/checkout",
+      "state": "quote-valid-cod",
+      "hasOverflow": false,
+      "violationCount": 2,
+      "totalNodes": 2,
+      "violations": [
+        {
+          "ruleId": "definition-list",
+          "impact": "serious",
+          "description": "<dl> elements must only directly contain properly-ordered <dt> and <dd> groups, <script>, <template> or <div> elements",
+          "wcagTags": ["wcag2a", "wcag131"],
+          "nodeCount": 1,
+          "samples": [
+            {
+              "selector": ".gap-4.flex-col[data-slot=\"stack\"] > dl",
+              "summary": "Fix all of the following: dl element has direct children that are not allowed: div > div"
+            }
+          ]
+        },
+        {
+          "ruleId": "label-content-name-mismatch",
+          "impact": "serious",
+          "description": "Elements must have their visible text as part of their accessible name",
+          "wcagTags": ["wcag21a", "wcag253"],
+          "nodeCount": 1,
+          "samples": [
+            {
+              "selector": ".min-w-11",
+              "summary": "Fix any of the following: Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "journey": "G46",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/checkout",
+      "state": "quote-changed-confirmation",
+      "hasOverflow": false,
+      "violationCount": 2,
+      "totalNodes": 2,
+      "violations": [
+        {
+          "ruleId": "definition-list",
+          "impact": "serious",
+          "description": "<dl> elements must only directly contain properly-ordered <dt> and <dd> groups, <script>, <template> or <div> elements",
+          "wcagTags": ["wcag2a", "wcag131"],
+          "nodeCount": 1,
+          "samples": [
+            {
+              "selector": ".gap-4.flex-col[data-slot=\"stack\"] > .space-y-2",
+              "summary": "Fix all of the following: dl element has direct children that are not allowed: div > div"
+            }
+          ]
+        },
+        {
+          "ruleId": "label-content-name-mismatch",
+          "impact": "serious",
+          "description": "Elements must have their visible text as part of their accessible name",
+          "wcagTags": ["wcag21a", "wcag253"],
+          "nodeCount": 1,
+          "samples": [
+            {
+              "selector": ".min-w-11",
+              "summary": "Fix any of the following: Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "journey": "G47",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/checkout/confirmation",
+      "state": "prepaid-pending-payment",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G48",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/auth/login",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G48",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/auth/register",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G48",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/auth/verify-email",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G48",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/auth/forgot-password",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G48",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/auth/reset-password",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G48",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/auth/password/reset",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G48",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/auth/login",
+      "state": "invalid-credentials-error",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G53",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/track",
+      "state": "challenge-request-form",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G53",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/track",
+      "state": "otp-verification-form",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G53",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/track",
+      "state": "verified-tracking-detail",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G59",
+      "tenant": "kitroom",
+      "viewport": "320x720",
+      "route": "/",
+      "state": "reflow",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G50",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/account",
+      "state": "dashboard",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G50",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/account/profile",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G51",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/account/addresses/new",
+      "state": "create-form",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G51",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/account/addresses",
+      "state": "list",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G51",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/account/addresses",
+      "state": "delete-dialog-open",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G51",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/account/addresses/90f961ea-97b7-4887-b075-9caee2ba1484/edit",
+      "state": "edit-form",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G47",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/checkout/confirmation",
+      "state": "cod-confirmed",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G52",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/account/orders",
+      "state": "history",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G52",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/account/orders/5545b134-9bfa-47fb-9218-296c8eed93c0",
+      "state": "detail-with-shipment-and-invoice",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G54",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/account/orders/bf2ead03-fc2a-4e73-aeee-e938edd5b53f",
+      "state": "cancel-dialog-open",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G55",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/account/returns/new",
+      "state": "create-form",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G55",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/account/returns/[returnId]",
+      "state": "detail-evidence-controls",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G55",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/account/returns",
+      "state": "index",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G56",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/account/privacy",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G56",
+      "tenant": "kitroom",
+      "viewport": "1440x900",
+      "route": "/account/privacy",
+      "state": "delete-confirmation-dialog-open",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G59",
+      "tenant": "kitroom",
+      "viewport": "360x800",
+      "route": "/account/orders",
+      "state": "mobile-orders",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G60",
+      "tenant": "loomcraft",
+      "viewport": "1440x900",
+      "route": "/",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G60",
+      "tenant": "loomcraft",
+      "viewport": "1440x900",
+      "route": "/products",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G60",
+      "tenant": "loomcraft",
+      "viewport": "1440x900",
+      "route": "/pages/about",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G60",
+      "tenant": "loomcraft",
+      "viewport": "1440x900",
+      "route": "/auth/login",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G60",
+      "tenant": "loomcraft",
+      "viewport": "1440x900",
+      "route": "/account",
+      "state": "dashboard",
+      "hasOverflow": false,
+      "violationCount": 0,
+      "totalNodes": 0,
+      "violations": []
+    },
+    {
+      "journey": "G60",
+      "tenant": "loomcraft",
+      "viewport": "1440x900",
+      "route": "/cart",
+      "state": "populated",
+      "hasOverflow": false,
+      "violationCount": 1,
+      "totalNodes": 1,
+      "violations": [
+        {
+          "ruleId": "label-content-name-mismatch",
+          "impact": "serious",
+          "description": "Elements must have their visible text as part of their accessible name",
+          "wcagTags": ["wcag21a", "wcag253"],
+          "nodeCount": 1,
+          "samples": [
+            {
+              "selector": "button[data-slot=\"header-cart-indicator\"]",
+              "summary": "Fix any of the following: Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "journey": "G60",
+      "tenant": "loomcraft",
+      "viewport": "1440x900",
+      "route": "/checkout",
+      "state": "default",
+      "hasOverflow": false,
+      "violationCount": 1,
+      "totalNodes": 1,
+      "violations": [
+        {
+          "ruleId": "label-content-name-mismatch",
+          "impact": "serious",
+          "description": "Elements must have their visible text as part of their accessible name",
+          "wcagTags": ["wcag21a", "wcag253"],
+          "nodeCount": 1,
+          "samples": [
+            {
+              "selector": ".min-w-11",
+              "summary": "Fix any of the following: Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

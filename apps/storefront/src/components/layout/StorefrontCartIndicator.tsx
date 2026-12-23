@@ -12,27 +12,34 @@ export function StorefrontCartIndicator(): React.JSX.Element {
   const count = typeof totalUnits === "number" ? totalUnits : 0;
   const badgeText = count > 99 ? "99+" : String(count);
 
-  const ariaLabel = isUnavailable
-    ? "Shopping bag (service unavailable)"
-    : isMutating
-      ? `Shopping bag (updating, ${count} ${count === 1 ? "item" : "items"})`
-      : count > 0
-        ? `Shopping bag (${count} ${count === 1 ? "item" : "items"})`
-        : "Shopping bag (empty)";
+  const unavailableLabel = isUnavailable ? "Shopping bag (service unavailable)" : undefined;
+  const srStatusSuffix = isMutating
+    ? `${count === 1 ? "item" : "items"} (updating)`
+    : count > 0
+      ? `${count === 1 ? "item" : "items"}`
+      : "(empty)";
 
   return (
     <Button
       type="button"
       variant="ghost"
       size="md"
-      aria-label={ariaLabel}
+      aria-label={unavailableLabel}
       aria-expanded={drawerOpen}
       data-slot="header-cart-indicator"
       data-cart-status={cartStatus}
       data-cart-count={isUnavailable ? "unknown" : String(count)}
       onClick={openDrawer}
-      className="relative min-h-11 min-w-11 gap-1.5 px-2.5 sm:px-3"
+      className="relative min-h-11 min-w-11 flex-row-reverse gap-1.5 px-2.5 sm:px-3"
     >
+      <span className="sr-only sm:not-sr-only sm:inline sm:text-sm sm:font-medium">
+        {!isUnavailable ? (
+          <>
+            <span className="sr-only">Shopping</span>{" "}
+          </>
+        ) : null}
+        Bag
+      </span>{" "}
       <span className="relative inline-flex items-center justify-center">
         <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
         {isUnavailable ? (
@@ -48,8 +55,8 @@ export function StorefrontCartIndicator(): React.JSX.Element {
             {badgeText}
           </span>
         ) : null}
-      </span>
-      <span className="hidden text-sm font-medium sm:inline">Bag</span>
+      </span>{" "}
+      {!isUnavailable ? <span className="sr-only">{srStatusSuffix}</span> : null}
     </Button>
   );
 }

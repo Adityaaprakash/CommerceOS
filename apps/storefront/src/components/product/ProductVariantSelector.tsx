@@ -114,7 +114,7 @@ export function ProductVariantSelector({
                       option.selected
                         ? "border-ink bg-ink font-semibold text-surface shadow-xs"
                         : isIncompatible
-                          ? "border-dashed border-border/80 bg-surface-subtle/70 text-ink-subtle hover:border-ink-muted hover:text-ink"
+                          ? "border-dashed border-border-strong bg-surface-subtle/70 text-ink-muted hover:border-ink hover:text-ink"
                           : isOos
                             ? "border-border bg-surface-subtle text-ink-muted hover:border-border-hover hover:text-ink"
                             : "border-border bg-surface text-ink hover:border-border-hover hover:bg-surface-subtle/60",
@@ -122,7 +122,7 @@ export function ProductVariantSelector({
                   >
                     <span>{option.valueLabel}</span>
                     {isOos && !option.selected ? (
-                      <span className="ml-1.5 text-[11px] font-normal text-ink-subtle">
+                      <span className="ml-1.5 text-[11px] font-normal text-ink-muted">
                         (Out of stock)
                       </span>
                     ) : null}

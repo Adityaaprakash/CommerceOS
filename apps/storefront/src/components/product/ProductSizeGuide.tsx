@@ -97,7 +97,7 @@ export function ProductSizeGuide({ productTitle, sizeGuide }: ProductSizeGuidePr
                 <tr>
                   <th
                     scope="col"
-                    className="whitespace-nowrap px-3 py-2.5 text-xs font-semibold uppercase tracking-[0.05em] text-ink-subtle"
+                    className="whitespace-nowrap px-3 py-2.5 text-xs font-semibold uppercase tracking-[0.05em] text-ink-muted"
                   >
                     Size
                   </th>
@@ -105,7 +105,7 @@ export function ProductSizeGuide({ productTitle, sizeGuide }: ProductSizeGuidePr
                     <th
                       key={col.key}
                       scope="col"
-                      className="whitespace-nowrap px-3 py-2.5 text-xs font-semibold uppercase tracking-[0.05em] text-ink-subtle"
+                      className="whitespace-nowrap px-3 py-2.5 text-xs font-semibold uppercase tracking-[0.05em] text-ink-muted"
                     >
                       {col.label} ({unit.toLowerCase()})
                     </th>
