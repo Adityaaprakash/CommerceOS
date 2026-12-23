@@ -1,6 +1,6 @@
 # Phase 8G Report — Storefront SEO, Structured Data, Accessibility & Performance (`8G.1`–`8G.3`)
 
-- **Overall Checkpoint Status:** **`8G.1`** Implemented & Locally Verified (ready for commit & remote CI); `8G.2`–`8G.6` remain deferred.
+- **Overall Checkpoint Status:** **`8G.1`** Complete & Remotely Verified (`42864b7`, CI `51102851921` `5/5`); **`8G.2`** Implemented & Locally Verified (ready for commit & remote CI); `8G.3`–`8G.6` remain deferred.
 - **Starting Baseline:** Phase 8F closure commit `1b52526` (`1b52526cc829de13d414d07b8bda975788afae9b`), remote CI run `51088551568` (`5/5` Passed: Hygiene `12s`, OpenAPI `1m26s`, Frontend `2m10s`, Backend `12m45s`, SCA/SBOM/Trivy `3m20s`), `689/689` backend tests (`128` suites), `239/239` workspace Vitest (`53` files).
 - **Schema & Persistent Data:** **`NOT APPLICABLE — SCHEMA UNCHANGED`** (`V061`, `61` successful migrations, `0` failed, `80` `FORCE RLS` tables).
 
@@ -10,7 +10,8 @@
 
 | Checkpoint | Implementation | Tests & Verification | Git Commit | Remote CI Run | Status |
 |---|---|---|---|---|---|
-| 8G.1 | Tenant-aware SEO foundation (`lib/seo/{indexing-policy,canonical,metadata,sitemap}.ts`), `env.server.ts` deployment/public-indexing policy (`deploymentEnv`, `allowPublicIndexing`), dynamic `/sitemap.xml` (full cursor-paginated published enumeration, `<sitemapindex>` sharding > `45,000` URLs, `lastmod` strictly from authoritative `publishedAt`, fail-closed `404`/`503`) & `/robots.txt` (RFC 9309 `503` on outage, `Disallow: /` on preview/dev/unavailable, tenant-specific `Sitemap:`), route-aware `proxy.ts` & `bff-proxy.ts` `X-Robots-Tag`, and tenant-branded `generateMetadata` (`title: { absolute }`) across all 6 public routes | Passed (`pnpm openapi:check`, `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` `6/6`, `pnpm lint`, `pnpm test` **`245/245`** across `54` files [`222/222` storefront across `49` files], `pnpm build` `6/6`, `pnpm audit --audit-level=high` [`1 low \| 1 moderate`], `git diff --check`, `LIVE_8G1_ACCEPTANCE_OK` **`G01–G18`** `18/18`, `docs/evidence/phase-8g/8g1-seo-verification.json`, persistent PG untouched at `V061` / `orders=0` / `carts=31` / `shoppers=4`) | Pending Commit | Pending Push | Locally Verified |
+| 8G.1 | Tenant-aware SEO foundation (`lib/seo/{indexing-policy,canonical,metadata,sitemap}.ts`), `env.server.ts` deployment/public-indexing policy (`deploymentEnv`, `allowPublicIndexing`), dynamic `/sitemap.xml` (full cursor-paginated published enumeration, `<sitemapindex>` sharding > `45,000` URLs, `lastmod` strictly from authoritative `publishedAt`, fail-closed `404`/`503`) & `/robots.txt` (RFC 9309 `503` on outage, `Disallow: /` on preview/dev/unavailable, tenant-specific `Sitemap:`), route-aware `proxy.ts` & `bff-proxy.ts` `X-Robots-Tag`, and tenant-branded `generateMetadata` (`title: { absolute }`) across all 6 public routes | Passed (`pnpm openapi:check`, `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` `6/6`, `pnpm lint`, `pnpm test` **`245/245`** across `54` files [`222/222` storefront across `49` files], `pnpm build` `6/6`, `pnpm audit --audit-level=high` [`1 low \| 1 moderate`], `git diff --check`, `LIVE_8G1_ACCEPTANCE_OK` **`G01–G18`** `18/18`, `docs/evidence/phase-8g/8g1-seo-verification.json`, persistent PG untouched at `V061` / `orders=0` / `carts=31` / `shoppers=4`) | `42864b7` | `51102851921` (`5/5` Passed: Hygiene `16s`, OpenAPI `1m22s`, Frontend `1m40s`, Backend `18m54s`, SCA/SBOM/Trivy `3m10s`) | Complete |
+| 8G.2 | Server-side JSON-LD structured data (`lib/seo/structured-data.ts`, `components/seo/JsonLdScript.tsx` without `dangerouslySetInnerHTML`), `extractRequestCspNonce` (`lib/security/csp.ts`), Open Graph & Twitter/X social preview metadata (`lib/seo/metadata.ts`), and wiring across all 6 public routes (`/`, `/products`, `/collections`, `/collections/[slug]`, `/products/[slug]`, `/pages/[slug]`) with exact INR minor-unit formatting, mandatory add-on pricing inclusion, strict public-media validation, and two-layer XSS escaping under nonce CSP | Passed (`pnpm openapi:check`, `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` `6/6`, `pnpm lint`, workspace Vitest **`251/251`** across `55` files [`228/228` storefront across `50` files], `pnpm build` `6/6`, `pnpm audit --audit-level=high` [`1 low \| 1 moderate`], `git diff --check`, `LIVE_8G2_ACCEPTANCE_OK` **`G19–G36`** `18/18`, `docs/evidence/phase-8g/8g2-structured-data-verification.json`, `0` CSP violations, `0` console errors, persistent PG untouched at `V061` / `orders=0` / `carts=31` / `shoppers=4`) | Pending Commit | Pending Push | Locally Verified |
 
 ---
 
@@ -61,7 +62,43 @@
 
 ---
 
-## 4. Open Gates & Phase 8G.2 Handoff
+## 4. Checkpoint 8G.2 — JSON-LD Structured Data, Social Metadata & CSP Safety
+
+- **Reusable Modules:**
+  - `apps/storefront/src/lib/seo/structured-data.ts`: `formatMinorUnitsDecimal` (exact integer paise -> decimal string, zero floating-point math), `serializeSafeJsonLd` (escapes `<` -> `\u003c`, `>` -> `\u003e`, `&` -> `\u0026`, `U+2028`/`U+2029`), `resolveSafePublicMediaImage` (strict `/api/v1/storefront/media/{uuid}` allowlist via `extractSafeBffMediaPath`), `buildOrganizationJsonLd`, `buildWebSiteJsonLd` (`SearchAction`), `buildBreadcrumbJsonLd` (sequential 1-based canonical URLs), `computeMandatoryAddonFeeMinor`, and `buildProductJsonLd`.
+  - `apps/storefront/src/components/seo/JsonLdScript.tsx`: renders `<script type="application/ld+json" nonce={nonce}>` via React 19 raw-text `<script>` child rendering — **zero `dangerouslySetInnerHTML`**, zero `'unsafe-inline'`, zero `'unsafe-eval'`.
+  - `apps/storefront/src/lib/security/csp.ts`: added `extractRequestCspNonce` reading validated `x-nonce` / `x-csp-nonce` from `src/proxy.ts`.
+  - `apps/storefront/src/lib/seo/metadata.ts`: extended `buildPublicRouteMetadata` with Open Graph (`type`, `siteName`, `locale: "en_IN"`, `url` when canonical emitted, validated public `images`) and Twitter/X (`summary_large_image` when images exist, `summary` fallback otherwise).
+- **Contract Boundaries & Non-Fabrication Guarantees:**
+  - `StorefrontConfigResponse` exposes no tenant logo or default social share image; `Organization.logo`, `sameAs`, and homepage `og:image` are omitted rather than fabricated (`twitter:card = "summary"`).
+  - `Product` emits `brand` strictly when tenant `brandName` is non-blank (removed `"Storefront"` fallback), omits `aggregateRating`, `review`, `gtin`, `mpn`, `priceValidUntil`, `shippingDetails`, and return-policy claims.
+  - Multi-variant products omit top-level `sku` and emit `AggregateOffer` (`lowPrice`, `highPrice`, `offerCount`, `availability`, nested per-variant `Offer` entries). Mandatory `required: true` INR add-on fees are included so unachievable base prices are never advertised; optional add-ons are excluded. Invalid mandatory currency or zero variants omit `offers`.
+  - `PublicCatalogService.java:203` enforces that every live published product has >= 1 `PUBLISHED` image; imageless product fallback (`twitter:card = "summary"`, omitted `image`) is verified via Vitest (`structured-data-8g2.test.ts`), while empty collections and `/` verify the fallback live.
+- **Public Route Wiring & Private Exclusion:**
+  - `/`: `Organization` + `WebSite` (`SearchAction`), `twitter:card = "summary"`.
+  - `/products` & `/collections`: `BreadcrumbList` strictly on canonical clean URLs (omitted on `?q=`, filters, sort, `?cursor=`).
+  - `/collections/[slug]`: `BreadcrumbList` on clean canonical URL + lead collection product `og:image` / `summary_large_image` (or `summary` when empty).
+  - `/products/[slug]`: `BreadcrumbList` + `Product` (`Offer`/`AggregateOffer`) + product gallery `og:image` / `summary_large_image`.
+  - `/pages/[slug]`: `BreadcrumbList` + `og:type = "article"`.
+  - Private routes (`/cart`, `/checkout`, `/account`, `/auth/login`, `/track`), draft/archived slugs (`404`), and cross-tenant slugs (`404`) emit zero JSON-LD.
+- **Live Playwright & HTTP Matrix (`G19`–`G36`, `LIVE_8G2_ACCEPTANCE_OK`, `docs/evidence/phase-8g/8g2-structured-data-verification.json`):**
+  - `G19`/`G20`/`G21` (PASS): Kitroom (`Kitroom Apparel`) & Loomcraft (`Loomcraft Goods`) isolated `Organization` + `WebSite` (`SearchAction` `${origin}/products?q={search_term_string}`).
+  - `G22` (PASS): Canonical 1-based `BreadcrumbList` verified on `/products`, `/collections/field-essentials`, and `/pages/about`; omitted on `/products?q=jacket`.
+  - `G23`/`G24`/`G25`/`G26`/`G28` (PASS): Multi-variant `matchday-custom-kit` (`329900` & `359950` paise) with mandatory `print_name` (`+15000` paise) and optional `print_number` (`+5000` paise excluded) emitted INR `AggregateOffer` `3449.00..3749.50` (`offerCount: 2`), omitted top-level `sku` and unsupported rating/review/GTIN/shipping fields.
+  - `G27` (PASS): Per-variant `InStock` (`KR-MCK-M`) vs `OutOfStock` (`KR-MCK-XL`) and single-variant `OutOfStock` `Offer` (`archive-training-bib`, `KR-ATB-OS`, `499.00`).
+  - `G29` (PASS): Draft (`kitroom-home-match-jersey`) and archived (`archived-legacy-shell`) returned `404` with zero `Product` JSON-LD.
+  - `G30`/`G31`/`G32` (PASS): `meridian-track-shell-jacket` `og:image` served live from MinIO (`HTTP 200`, no `X-Robots-Tag`); `field-essentials` collection emitted `og:image` + `summary_large_image`; `/` and `empty-archive-drop` emitted `summary` fallback with zero fabricated images.
+  - `G33`/`G34` (PASS): Layer 1 `product-presentation.ts` rejected `xss-probe-jersey` `<script>` markup (`404`, zero leaked payload); Layer 2 `delim-probe-jersey` (`<`, `"`, `&`, `'`) escaped to `\u003c`/`\u0026` inside nonced `<script type="application/ld+json">` and round-tripped losslessly; unit test verified `</script>`, `<!--`, `U+2028`/`U+2029` escaping; `0` CSP violations, `0` console errors, no `unsafe-inline`/`unsafe-eval`.
+  - `G35`/`G36` (PASS): Presigned/private/external URLs rejected; `/cart`, `/checkout`, `/account`, `/auth/login`, `/track` emitted zero JSON-LD; cross-tenant `/products/matchday-custom-kit` on Loomcraft returned `404` with zero Kitroom data or JSON-LD.
+- **Verification Counts:**
+  - `pnpm openapi:check`: Passed (`OpenAPI contract and generated TypeScript types match backend specification.`).
+  - `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` (`6/6`), `pnpm lint` (`0` errors/`0` warnings), `pnpm build` (`6/6`), `pnpm audit --audit-level=high` (`0` high/critical; `1 low | 1 moderate`), `git diff --check`: all Passed.
+  - Workspace Vitest: **`251/251`** across **`55`** test files (`api-client` `8/8`, `validation` `7/7`, `ui` `5/5`, `platform-admin` `1/1`, `merchant-dashboard` `2/2`, `storefront` **`228/228`** across **`50`** files — `222` unchanged passed in full run + `6/6` `structured-data-8g2.test.ts` after test-fixture adjustment).
+  - Persistent PostgreSQL untouched: `flyway=61`, `orders=0`, `carts=31`, `shoppers=4`.
+
+---
+
+## 5. Open Gates & Phase 8G.3 Handoff
 
 - **Open External & Governance Gates:** `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, India CA/GST & DPDP statutory reviews, `1 low | 1 moderate` transitive npm advisories, and guest lost-response recovery requiring known `orderNumber`.
-- **Next Checkpoint (`8G.2`):** JSON-LD structured data (`Organization`, `WebSite`, `BreadcrumbList`, `Product` / `Offer` / `AggregateOffer` with minor-unit paise accuracy and customization pricing boundaries), Open Graph & social card metadata, and safe nonce-CSP JSON-LD serialization (`G19`–`G36`).
+- **Next Checkpoint (`8G.3`):** Automated `@axe-core/playwright` accessibility auditing across public, PDP, cart, checkout, auth, account, and guest-tracking routes and interactive states (`Kitroom` + `Loomcraft`, desktop/mobile viewports, `#85858E` / `#2563EB` / `#71717A` contrast), baseline capture, remediation, and zero unresolved critical/serious axe violations (`G37`–`G62`).

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import type { StorefrontConfigResponse } from "@commerceos/api-client";
 import { assertServerRuntime, type ServerStorefrontEnv } from "../config/env.server";
 import { resolveStorefrontBrandName } from "../navigation/storefront-navigation";
+import type { StorefrontMediaModel } from "../storefront/content-types";
+import { extractSafeBffMediaPath } from "../storefront/media";
 import type {
   RichTextBlockNode,
   RichTextDocument,
@@ -22,6 +24,7 @@ assertServerRuntime("apps/storefront/src/lib/seo/metadata");
 
 const MAX_META_TITLE_CHARS = 120;
 const MAX_META_DESCRIPTION_CHARS = 160;
+const MAX_SOCIAL_IMAGES = 4;
 
 export function sanitizeSeoText(raw: string | null | undefined, maxChars: number): string | null {
   if (typeof raw !== "string") {
@@ -34,7 +37,6 @@ export function sanitizeSeoText(raw: string | null | undefined, maxChars: number
   if (collapsed.length <= maxChars) {
     return collapsed;
   }
-  // Slice cleanly by code points so surrogate pairs are never split.
   const codePoints = Array.from(collapsed);
   if (codePoints.length <= maxChars) {
     return collapsed;
@@ -101,6 +103,48 @@ export function buildUnavailableStorefrontMetadata(
   };
 }
 
+interface SocialPreviewImageEntry {
+  readonly url: string;
+  readonly alt: string;
+  readonly width?: number;
+  readonly height?: number;
+  readonly type?: string;
+}
+
+function resolveSocialPreviewImages(
+  trustedOrigin: string,
+  images: readonly (StorefrontMediaModel | null | undefined)[] | undefined,
+  fallbackAlt: string,
+): SocialPreviewImageEntry[] {
+  if (!images || images.length === 0) {
+    return [];
+  }
+  const resolved: SocialPreviewImageEntry[] = [];
+  const seen = new Set<string>();
+  for (const media of images) {
+    if (!media || resolved.length >= MAX_SOCIAL_IMAGES) {
+      continue;
+    }
+    const safePath = extractSafeBffMediaPath(media.src);
+    if (!safePath) {
+      continue;
+    }
+    const url = buildCanonicalUrl(trustedOrigin, safePath);
+    if (seen.has(url)) {
+      continue;
+    }
+    seen.add(url);
+    resolved.push({
+      url,
+      alt: sanitizeSeoText(media.alt, 180) ?? fallbackAlt,
+      ...(typeof media.width === "number" && media.width > 0 ? { width: media.width } : {}),
+      ...(typeof media.height === "number" && media.height > 0 ? { height: media.height } : {}),
+      ...(media.contentType ? { type: media.contentType } : {}),
+    });
+  }
+  return resolved;
+}
+
 export interface BuildPublicRouteMetadataInput {
   readonly bootstrap: PublishedBootstrap;
   readonly env: ServerStorefrontEnv;
@@ -110,6 +154,8 @@ export interface BuildPublicRouteMetadataInput {
   readonly query?: StorefrontQueryParamsInput;
   readonly pageTitle: string;
   readonly description: string;
+  readonly images?: readonly (StorefrontMediaModel | null | undefined)[];
+  readonly openGraphType?: "website" | "article";
 }
 
 export function buildPublicRouteMetadata(input: BuildPublicRouteMetadataInput): Metadata {
@@ -127,12 +173,12 @@ export function buildPublicRouteMetadata(input: BuildPublicRouteMetadataInput): 
     allowPublicIndexing: Boolean(input.env.allowPublicIndexing),
   });
 
-  const cleanTitle =
-    sanitizeSeoText(input.pageTitle, MAX_META_TITLE_CHARS) ??
-    resolveStorefrontBrandName(input.bootstrap.config);
+  const brandName = resolveStorefrontBrandName(input.bootstrap.config);
+  const cleanTitle = sanitizeSeoText(input.pageTitle, MAX_META_TITLE_CHARS) ?? brandName;
   const cleanDescription =
-    sanitizeSeoText(input.description, MAX_META_DESCRIPTION_CHARS) ??
-    `${resolveStorefrontBrandName(input.bootstrap.config)} storefront.`;
+    sanitizeSeoText(input.description, MAX_META_DESCRIPTION_CHARS) ?? `${brandName} storefront.`;
+  const canonicalUrl = buildCanonicalUrl(origin, input.canonicalPath);
+  const socialImages = resolveSocialPreviewImages(origin, input.images, cleanTitle);
 
   return {
     title: { absolute: cleanTitle },
@@ -140,10 +186,25 @@ export function buildPublicRouteMetadata(input: BuildPublicRouteMetadataInput): 
     ...(policy.emitCanonical
       ? {
           alternates: {
-            canonical: buildCanonicalUrl(origin, input.canonicalPath),
+            canonical: canonicalUrl,
           },
         }
       : {}),
+    openGraph: {
+      type: input.openGraphType ?? "website",
+      siteName: brandName,
+      locale: "en_IN",
+      title: cleanTitle,
+      description: cleanDescription,
+      ...(policy.emitCanonical ? { url: canonicalUrl } : {}),
+      ...(socialImages.length > 0 ? { images: socialImages } : {}),
+    },
+    twitter: {
+      card: socialImages.length > 0 ? "summary_large_image" : "summary",
+      title: cleanTitle,
+      description: cleanDescription,
+      ...(socialImages.length > 0 ? { images: socialImages.map((img) => img.url) } : {}),
+    },
     robots: {
       index: policy.index,
       follow: policy.follow,

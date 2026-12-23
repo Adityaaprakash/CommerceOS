@@ -3,17 +3,21 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { ProductsCatalogView } from "../../components/catalog/ProductsCatalogView";
 import { PublishedStorefrontShell } from "../../components/PublishedStorefrontShell";
+import { JsonLdScript } from "../../components/seo/JsonLdScript";
 import { StorefrontServiceErrorView } from "../../components/StorefrontServiceErrorView";
 import { loadServerStorefrontEnv } from "../../lib/config/env.server";
 import { resolveStorefrontBrandName } from "../../lib/navigation/storefront-navigation";
-import { resolvePageStyleDelivery } from "../../lib/security/csp";
+import { extractRequestCspNonce, resolvePageStyleDelivery } from "../../lib/security/csp";
 import { resolveRequestScheme } from "../../lib/security/csrf";
 import { resolveSsrCartState } from "../../lib/cart/cart-server";
+import { resolveTrustedCanonicalOrigin } from "../../lib/seo/canonical";
+import { hasNonCanonicalQueryVariation } from "../../lib/seo/indexing-policy";
 import {
   buildPublicRouteMetadata,
   buildUnavailableStorefrontMetadata,
   resolveBrandAndTagline,
 } from "../../lib/seo/metadata";
+import { buildBreadcrumbJsonLd } from "../../lib/seo/structured-data";
 import { buildCatalogFacetModel } from "../../lib/storefront/catalog-filters";
 import { fetchCatalogProducts } from "../../lib/storefront/catalog-products";
 import { parseCatalogSearchParams } from "../../lib/storefront/catalog-url";
@@ -122,6 +126,19 @@ export default async function StorefrontProductsPage({ searchParams }: ProductsP
     collectionsResult.status === "OK" ? collectionsResult.collections : [],
   );
   const { cspNonce, themeStylesheetHref } = resolvePageStyleDelivery(requestHeaders);
+  const scriptNonce = extractRequestCspNonce(requestHeaders);
+  const emitBreadcrumbJsonLd =
+    productsResult.status === "OK" &&
+    !hasNonCanonicalQueryVariation("PRODUCTS_INDEX", resolvedSearchParams);
+  const breadcrumbJsonLd = emitBreadcrumbJsonLd
+    ? buildBreadcrumbJsonLd({
+        trustedOrigin: resolveTrustedCanonicalOrigin({ bootstrap, env, requestHeaders }),
+        items: [
+          { name: "Home", path: "/" },
+          { name: "Catalog", path: "/products" },
+        ],
+      })
+    : null;
   const brandName = resolveStorefrontBrandName(bootstrap.config);
   const tagline = bootstrap.config.theme?.settings?.footer?.tagline?.trim() || null;
 
@@ -134,6 +151,7 @@ export default async function StorefrontProductsPage({ searchParams }: ProductsP
       cspNonce={cspNonce}
       themeStylesheetHref={themeStylesheetHref}
     >
+      <JsonLdScript nonce={scriptNonce} data={breadcrumbJsonLd} />
       {productsResult.status === "OK" ? (
         <ProductsCatalogView
           brandName={brandName}

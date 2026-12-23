@@ -1,0 +1,115 @@
+{
+  "checkpoint": "8G.2",
+  "marker": "LIVE_8G2_ACCEPTANCE_OK",
+  "verifiedAt": "2026-12-23T05:19:50.140Z",
+  "cspViolations": 0,
+  "consoleErrors": 0,
+  "persistentDbUnchanged": {
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "flyway": 61
+  },
+  "journeys": {
+    "G19": {
+      "status": "PASS",
+      "name": "Kitroom Apparel",
+      "id": "http://kitroom.commerceos.local:3121/#organization"
+    },
+    "G21": {
+      "status": "PASS",
+      "searchTemplate": "http://kitroom.commerceos.local:3121/products?q={search_term_string}"
+    },
+    "G20": {
+      "status": "PASS",
+      "name": "Loomcraft Goods",
+      "id": "http://loomcraft.commerceos.local:3121/#organization"
+    },
+    "G31": {
+      "status": "PASS",
+      "ogImage": "http://kitroom.commerceos.local:3121/api/v1/storefront/media/095ca52a-9e39-336b-a11f-4add834ccf37",
+      "twitterCard": "summary_large_image"
+    },
+    "G22": {
+      "status": "PASS",
+      "verifiedRoutes": ["/products", "/collections/field-essentials", "/pages/about"]
+    },
+    "G23": {
+      "status": "PASS",
+      "product": "Matchday Custom Kit",
+      "url": "http://kitroom.commerceos.local:3121/products/matchday-custom-kit"
+    },
+    "G24": {
+      "status": "PASS",
+      "currency": "INR",
+      "lowPrice": "3449.00",
+      "highPrice": "3749.50"
+    },
+    "G25": {
+      "status": "PASS",
+      "offerCount": 2
+    },
+    "G26": {
+      "status": "PASS",
+      "mandatoryAddonPaise": 15000,
+      "optionalAddonExcludedPaise": 5000,
+      "verifiedRange": "3449.00..3749.50"
+    },
+    "G28": {
+      "status": "PASS",
+      "omittedFields": [
+        "aggregateRating",
+        "review",
+        "gtin",
+        "mpn",
+        "priceValidUntil",
+        "shippingDetails"
+      ]
+    },
+    "G30": {
+      "status": "PASS",
+      "ogImage": "http://kitroom.commerceos.local:3121/api/v1/storefront/media/59d02a52-3c6d-393f-926c-655e1f1e29ea",
+      "mediaStatus": 200,
+      "twitterCard": "summary_large_image"
+    },
+    "G27": {
+      "status": "PASS",
+      "inStockVariant": "KR-MCK-M",
+      "outOfStockVariant": "KR-MCK-XL",
+      "outOfStockSingleSku": "KR-ATB-OS"
+    },
+    "G32": {
+      "status": "PASS",
+      "homepageCard": "summary",
+      "emptyCollectionCard": "summary",
+      "unitTestedImagelessProduct": true
+    },
+    "G29": {
+      "status": "PASS",
+      "excluded": ["kitroom-home-match-jersey", "archived-legacy-shell"]
+    },
+    "G33": {
+      "status": "PASS",
+      "layer1MarkupTitleStatus": 404,
+      "layer2EscapedRoundTrip": true,
+      "injectedScripts": 0,
+      "xssTriggered": false,
+      "unitTestedScriptTagEscape": true
+    },
+    "G34": {
+      "status": "PASS",
+      "cspViolations": 0,
+      "nonceMatched": true,
+      "noUnsafeInlineOrEval": true
+    },
+    "G35": {
+      "status": "PASS",
+      "privateRoutesClean": ["/cart", "/checkout", "/account", "/auth/login", "/track"]
+    },
+    "G36": {
+      "status": "PASS",
+      "loomcraftOrgIsolated": true,
+      "crossTenantSlugStatus": 404
+    }
+  }
+}

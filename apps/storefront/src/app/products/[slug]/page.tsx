@@ -3,17 +3,20 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { ProductDetailView } from "../../../components/product/ProductDetailView";
 import { PublishedStorefrontShell } from "../../../components/PublishedStorefrontShell";
+import { JsonLdScript } from "../../../components/seo/JsonLdScript";
 import { StorefrontServiceErrorView } from "../../../components/StorefrontServiceErrorView";
 import { loadServerStorefrontEnv } from "../../../lib/config/env.server";
 import { resolveStorefrontBrandName } from "../../../lib/navigation/storefront-navigation";
-import { resolvePageStyleDelivery } from "../../../lib/security/csp";
+import { extractRequestCspNonce, resolvePageStyleDelivery } from "../../../lib/security/csp";
 import { resolveRequestScheme } from "../../../lib/security/csrf";
 import { resolveSsrCartState } from "../../../lib/cart/cart-server";
+import { resolveTrustedCanonicalOrigin } from "../../../lib/seo/canonical";
 import {
   buildPublicRouteMetadata,
   buildUnavailableStorefrontMetadata,
   extractPlainTextFromRichText,
 } from "../../../lib/seo/metadata";
+import { buildBreadcrumbJsonLd, buildProductJsonLd } from "../../../lib/seo/structured-data";
 import { normalizeContentSlug } from "../../../lib/storefront/presentation";
 import { fetchPublishedProductDetail } from "../../../lib/storefront/product-detail";
 import { resolveStorefrontBootstrap } from "../../../lib/tenant/bootstrap";
@@ -84,6 +87,7 @@ export async function generateMetadata({
       query: resolvedSearchParams,
       pageTitle: `${detail.product.title} | ${brand}`,
       description,
+      images: detail.product.images,
     });
   }
 
@@ -140,7 +144,22 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
   }
 
   const { cspNonce, themeStylesheetHref } = resolvePageStyleDelivery(requestHeaders);
+  const scriptNonce = extractRequestCspNonce(requestHeaders);
+  const trustedOrigin = resolveTrustedCanonicalOrigin({ bootstrap, env, requestHeaders });
   const brandName = resolveStorefrontBrandName(bootstrap.config);
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd({
+    trustedOrigin,
+    items: [
+      { name: "Home", path: "/" },
+      { name: "Catalog", path: "/products" },
+      { name: productResult.product.title, path: `/products/${productResult.product.slug}` },
+    ],
+  });
+  const productJsonLd = buildProductJsonLd({
+    trustedOrigin,
+    product: productResult.product,
+    brandName,
+  });
 
   return (
     <PublishedStorefrontShell
@@ -151,6 +170,8 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
       cspNonce={cspNonce}
       themeStylesheetHref={themeStylesheetHref}
     >
+      <JsonLdScript nonce={scriptNonce} data={breadcrumbJsonLd} />
+      <JsonLdScript nonce={scriptNonce} data={productJsonLd} />
       <ProductDetailView
         product={productResult.product}
         brandName={brandName}

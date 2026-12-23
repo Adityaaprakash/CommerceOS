@@ -3,16 +3,19 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { CollectionDetailView } from "../../../components/catalog/CollectionDetailView";
 import { PublishedStorefrontShell } from "../../../components/PublishedStorefrontShell";
+import { JsonLdScript } from "../../../components/seo/JsonLdScript";
 import { StorefrontServiceErrorView } from "../../../components/StorefrontServiceErrorView";
 import { loadServerStorefrontEnv } from "../../../lib/config/env.server";
 import { resolveStorefrontBrandName } from "../../../lib/navigation/storefront-navigation";
-import { resolvePageStyleDelivery } from "../../../lib/security/csp";
+import { extractRequestCspNonce, resolvePageStyleDelivery } from "../../../lib/security/csp";
 import { resolveRequestScheme } from "../../../lib/security/csrf";
 import { resolveSsrCartState } from "../../../lib/cart/cart-server";
+import { resolveTrustedCanonicalOrigin } from "../../../lib/seo/canonical";
 import {
   buildPublicRouteMetadata,
   buildUnavailableStorefrontMetadata,
 } from "../../../lib/seo/metadata";
+import { buildBreadcrumbJsonLd } from "../../../lib/seo/structured-data";
 import { buildCatalogFacetModel } from "../../../lib/storefront/catalog-filters";
 import { fetchCatalogProducts } from "../../../lib/storefront/catalog-products";
 import { DEFAULT_CATALOG_SORT } from "../../../lib/storefront/catalog-state";
@@ -59,6 +62,7 @@ export async function generateMetadata({
 
   if (detail.status === "OK") {
     const brand = resolveStorefrontBrandName(bootstrap.config);
+    const leadImage = detail.products[0]?.primaryImage;
     return buildPublicRouteMetadata({
       bootstrap,
       env,
@@ -68,6 +72,7 @@ export async function generateMetadata({
       query: resolvedSearchParams,
       pageTitle: `${detail.collection.title} | ${brand}`,
       description: detail.collection.description ?? `${detail.collection.title} from ${brand}.`,
+      images: leadImage ? [leadImage] : undefined,
     });
   }
 
@@ -139,6 +144,7 @@ export default async function CollectionDetailPage({
     hideCollectionFilter: true,
   });
   const { cspNonce, themeStylesheetHref } = resolvePageStyleDelivery(requestHeaders);
+  const scriptNonce = extractRequestCspNonce(requestHeaders);
 
   if (!hasDiscoveryFiltersOrSort) {
     const [session, initialCart, detailResult] = await Promise.all([
@@ -157,6 +163,20 @@ export default async function CollectionDetailPage({
       return <StorefrontServiceErrorView />;
     }
 
+    const breadcrumbJsonLd = !discoveryState.cursor
+      ? buildBreadcrumbJsonLd({
+          trustedOrigin: resolveTrustedCanonicalOrigin({ bootstrap, env, requestHeaders }),
+          items: [
+            { name: "Home", path: "/" },
+            { name: "Collections", path: "/collections" },
+            {
+              name: detailResult.collection.title,
+              path: `/collections/${detailResult.collection.slug}`,
+            },
+          ],
+        })
+      : null;
+
     return (
       <PublishedStorefrontShell
         config={bootstrap.config}
@@ -166,6 +186,7 @@ export default async function CollectionDetailPage({
         cspNonce={cspNonce}
         themeStylesheetHref={themeStylesheetHref}
       >
+        <JsonLdScript nonce={scriptNonce} data={breadcrumbJsonLd} />
         <CollectionDetailView
           collection={detailResult.collection}
           products={detailResult.products}

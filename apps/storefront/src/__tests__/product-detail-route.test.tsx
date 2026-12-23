@@ -51,6 +51,7 @@ vi.mock("../lib/config/env.server", () => ({
 }));
 
 vi.mock("../lib/security/csp", () => ({
+  extractRequestCspNonce: () => "nonce-8d1-test",
   resolvePageStyleDelivery: () => ({
     cspNonce: "nonce-8d1-test",
     themeStylesheetHref: "/storefront-theme.css",

@@ -132,6 +132,18 @@ export interface PageStyleDelivery {
  * cleanly across initial SSR loads and Next.js RSC soft navigations without inline style
  * violations when per-request nonces rotate.
  */
+export function extractRequestCspNonce(requestHeaders?: Headers): string | undefined {
+  if (!requestHeaders) {
+    return undefined;
+  }
+  const candidate =
+    requestHeaders.get("x-nonce")?.trim() ?? requestHeaders.get("x-csp-nonce")?.trim();
+  if (candidate && VALID_NONCE_RE.test(candidate)) {
+    return candidate;
+  }
+  return undefined;
+}
+
 export function resolvePageStyleDelivery(_requestHeaders?: Headers): PageStyleDelivery {
   return {
     cspNonce: undefined,

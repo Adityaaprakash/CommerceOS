@@ -3,17 +3,21 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { CollectionsIndexView } from "../../components/catalog/CollectionsIndexView";
 import { PublishedStorefrontShell } from "../../components/PublishedStorefrontShell";
+import { JsonLdScript } from "../../components/seo/JsonLdScript";
 import { StorefrontServiceErrorView } from "../../components/StorefrontServiceErrorView";
 import { loadServerStorefrontEnv } from "../../lib/config/env.server";
 import { resolveStorefrontBrandName } from "../../lib/navigation/storefront-navigation";
-import { resolvePageStyleDelivery } from "../../lib/security/csp";
+import { extractRequestCspNonce, resolvePageStyleDelivery } from "../../lib/security/csp";
 import { resolveRequestScheme } from "../../lib/security/csrf";
 import { resolveSsrCartState } from "../../lib/cart/cart-server";
+import { resolveTrustedCanonicalOrigin } from "../../lib/seo/canonical";
+import { hasNonCanonicalQueryVariation } from "../../lib/seo/indexing-policy";
 import {
   buildPublicRouteMetadata,
   buildUnavailableStorefrontMetadata,
   resolveBrandAndTagline,
 } from "../../lib/seo/metadata";
+import { buildBreadcrumbJsonLd } from "../../lib/seo/structured-data";
 import { fetchPublishedCollections } from "../../lib/storefront/collections";
 import { resolveStorefrontBootstrap } from "../../lib/tenant/bootstrap";
 import { resolveSsrShopperSession } from "../../lib/tenant/session-resolver";
@@ -112,6 +116,16 @@ export default async function CollectionsIndexPage({ searchParams }: Collections
   }
 
   const { cspNonce, themeStylesheetHref } = resolvePageStyleDelivery(requestHeaders);
+  const scriptNonce = extractRequestCspNonce(requestHeaders);
+  const breadcrumbJsonLd = !hasNonCanonicalQueryVariation("COLLECTIONS_INDEX", resolvedParams)
+    ? buildBreadcrumbJsonLd({
+        trustedOrigin: resolveTrustedCanonicalOrigin({ bootstrap, env, requestHeaders }),
+        items: [
+          { name: "Home", path: "/" },
+          { name: "Collections", path: "/collections" },
+        ],
+      })
+    : null;
   const brandName = resolveStorefrontBrandName(bootstrap.config);
   const tagline = bootstrap.config.theme?.settings?.footer?.tagline?.trim() || null;
 
@@ -124,6 +138,7 @@ export default async function CollectionsIndexPage({ searchParams }: Collections
       cspNonce={cspNonce}
       themeStylesheetHref={themeStylesheetHref}
     >
+      <JsonLdScript nonce={scriptNonce} data={breadcrumbJsonLd} />
       <CollectionsIndexView
         brandName={brandName}
         tagline={tagline}

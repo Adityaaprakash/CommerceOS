@@ -3,17 +3,20 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { StorefrontHome } from "../components/home/StorefrontHome";
 import { PublishedStorefrontShell } from "../components/PublishedStorefrontShell";
+import { JsonLdScript } from "../components/seo/JsonLdScript";
 import { StorefrontServiceErrorView } from "../components/StorefrontServiceErrorView";
 import { loadServerStorefrontEnv } from "../lib/config/env.server";
-import { resolvePageStyleDelivery } from "../lib/security/csp";
+import { extractRequestCspNonce, resolvePageStyleDelivery } from "../lib/security/csp";
 import { resolveRequestScheme } from "../lib/security/csrf";
 import { resolveSsrCartState } from "../lib/cart/cart-server";
+import { resolveTrustedCanonicalOrigin } from "../lib/seo/canonical";
 import {
   buildPublicRouteMetadata,
   buildUnavailableStorefrontMetadata,
   resolveBrandAndTagline,
   sanitizeSeoText,
 } from "../lib/seo/metadata";
+import { buildOrganizationJsonLd, buildWebSiteJsonLd } from "../lib/seo/structured-data";
 import { fetchPublishedStorefrontPage, fetchStorefrontHomepage } from "../lib/storefront/content";
 import { resolveStorefrontBootstrap } from "../lib/tenant/bootstrap";
 import { resolveSsrShopperSession } from "../lib/tenant/session-resolver";
@@ -120,6 +123,8 @@ export default async function StorefrontHomePage() {
   }
 
   const { cspNonce, themeStylesheetHref } = resolvePageStyleDelivery(requestHeaders);
+  const scriptNonce = extractRequestCspNonce(requestHeaders);
+  const trustedOrigin = resolveTrustedCanonicalOrigin({ bootstrap, env, requestHeaders });
 
   return (
     <PublishedStorefrontShell
@@ -130,6 +135,14 @@ export default async function StorefrontHomePage() {
       cspNonce={cspNonce}
       themeStylesheetHref={themeStylesheetHref}
     >
+      <JsonLdScript
+        nonce={scriptNonce}
+        data={buildOrganizationJsonLd({ trustedOrigin, config: bootstrap.config })}
+      />
+      <JsonLdScript
+        nonce={scriptNonce}
+        data={buildWebSiteJsonLd({ trustedOrigin, config: bootstrap.config })}
+      />
       <StorefrontHome config={bootstrap.config} model={homepage.model} />
     </PublishedStorefrontShell>
   );

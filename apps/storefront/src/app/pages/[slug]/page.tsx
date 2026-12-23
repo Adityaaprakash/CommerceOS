@@ -3,20 +3,23 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { PolicyPageView } from "../../../components/content/PolicyPageView";
 import { PublishedStorefrontShell } from "../../../components/PublishedStorefrontShell";
+import { JsonLdScript } from "../../../components/seo/JsonLdScript";
 import { StorefrontServiceErrorView } from "../../../components/StorefrontServiceErrorView";
 import { loadServerStorefrontEnv } from "../../../lib/config/env.server";
 import {
   buildStorefrontFooterData,
   resolveStorefrontBrandName,
 } from "../../../lib/navigation/storefront-navigation";
-import { resolvePageStyleDelivery } from "../../../lib/security/csp";
+import { extractRequestCspNonce, resolvePageStyleDelivery } from "../../../lib/security/csp";
 import { resolveRequestScheme } from "../../../lib/security/csrf";
 import { resolveSsrCartState } from "../../../lib/cart/cart-server";
+import { resolveTrustedCanonicalOrigin } from "../../../lib/seo/canonical";
 import {
   buildPublicRouteMetadata,
   buildUnavailableStorefrontMetadata,
   extractPlainTextFromRichText,
 } from "../../../lib/seo/metadata";
+import { buildBreadcrumbJsonLd } from "../../../lib/seo/structured-data";
 import { fetchStorefrontContentPage } from "../../../lib/storefront/pages";
 import { normalizeContentSlug } from "../../../lib/storefront/presentation";
 import { resolveStorefrontBootstrap } from "../../../lib/tenant/bootstrap";
@@ -74,6 +77,7 @@ export async function generateMetadata({
         pageResult.page.seoDescription ??
         bodyExcerpt ??
         `${pageResult.page.title} published by ${brand}.`,
+      openGraphType: "article",
     });
   }
 
@@ -126,6 +130,14 @@ export default async function StorefrontContentPage({ params }: ContentPageProps
   }
 
   const { cspNonce, themeStylesheetHref } = resolvePageStyleDelivery(requestHeaders);
+  const scriptNonce = extractRequestCspNonce(requestHeaders);
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd({
+    trustedOrigin: resolveTrustedCanonicalOrigin({ bootstrap, env, requestHeaders }),
+    items: [
+      { name: "Home", path: "/" },
+      { name: pageResult.page.title, path: `/pages/${pageResult.page.slug}` },
+    ],
+  });
   const footerData = buildStorefrontFooterData(bootstrap.config);
 
   return (
@@ -137,6 +149,7 @@ export default async function StorefrontContentPage({ params }: ContentPageProps
       cspNonce={cspNonce}
       themeStylesheetHref={themeStylesheetHref}
     >
+      <JsonLdScript nonce={scriptNonce} data={breadcrumbJsonLd} />
       <PolicyPageView page={pageResult.page} publishedPages={footerData.publishedPages} />
     </PublishedStorefrontShell>
   );
