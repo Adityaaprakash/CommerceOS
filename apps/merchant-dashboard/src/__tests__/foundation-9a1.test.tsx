@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { createMockMerchantApiClient } from "./auth-test-helpers";
 import { AppErrorBoundary } from "../components/feedback/ErrorBoundary";
 import {
   MerchantApiError,
@@ -200,38 +201,43 @@ describe("Phase 9A.1 — merchant foundation, routing, env, API client, and Quer
     expect(kA[2]).not.toBe(kB[2]);
   });
 
-  it("A07/A08/A09: resolves public, module placeholder, access-denied, and not-found routes + error boundary", () => {
+  it("A07/A08/A09: resolves public, module placeholder, access-denied, and not-found routes + error boundary", async () => {
+    const authClient = createMockMerchantApiClient();
+    const unauthClient = createMockMerchantApiClient({
+      getSession: vi.fn(async () => ({ authenticated: false, audience: "MERCHANT" as const })),
+    });
+
     const { unmount: u1 } = render(
       <MemoryRouter initialEntries={["/auth/login"]}>
-        <App />
+        <App apiClient={unauthClient} />
       </MemoryRouter>,
     );
-    expect(screen.getByRole("heading", { name: /merchant sign in/i })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /^sign in$/i })).toBeInTheDocument();
     u1();
 
     const { unmount: u2 } = render(
       <MemoryRouter initialEntries={["/orders"]}>
-        <App />
+        <App apiClient={authClient} />
       </MemoryRouter>,
     );
-    expect(screen.getByRole("heading", { name: "Orders" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Orders" })).toBeInTheDocument();
     expect(screen.getByText(/not implemented yet/i)).toBeInTheDocument();
     u2();
 
     const { unmount: u3 } = render(
       <MemoryRouter initialEntries={["/access-denied"]}>
-        <App />
+        <App apiClient={authClient} />
       </MemoryRouter>,
     );
-    expect(screen.getByRole("heading", { name: /access denied/i })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /access denied/i })).toBeInTheDocument();
     u3();
 
     const { unmount: u4 } = render(
       <MemoryRouter initialEntries={["/nonexistent-route"]}>
-        <App />
+        <App apiClient={authClient} />
       </MemoryRouter>,
     );
-    expect(screen.getByRole("heading", { name: /page not found/i })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /page not found/i })).toBeInTheDocument();
     u4();
 
     const Boom = () => {

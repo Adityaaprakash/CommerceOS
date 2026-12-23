@@ -1,107 +1,83 @@
-import { Route, Routes } from "react-router";
+import { type ReactNode } from "react";
+import { Route, Routes, useNavigate } from "react-router";
 import { AccessDeniedState, RouteNotFoundState } from "../../components/feedback/FoundationStates";
-import { MerchantShell } from "../layouts/MerchantShell";
+import {
+  AccessUnavailablePage,
+  ForgotPasswordPage,
+  LoginPage,
+  MfaChallengePage,
+  MfaEnrollGatePage,
+  ResetPasswordPage,
+  SessionExpiredPage,
+  VerifyEmailPage,
+} from "../../features/auth/AuthPages";
+import { useMerchantAuth } from "../../features/auth/MerchantAuthContext";
+import { RedirectIfAuthenticated, RequireMerchantAuth } from "../../features/auth/RouteGuards";
 import { OverviewPage, PlaceholderModulePage } from "../../pages/MerchantPages";
-import { FoundationAuthPlaceholderPage } from "../../pages/FoundationAuthPlaceholderPage";
+import { MerchantShell } from "../layouts/MerchantShell";
 import {
   MERCHANT_ACCESS_DENIED_ROUTE,
   MERCHANT_MODULE_ROUTES,
   MERCHANT_PUBLIC_ROUTES,
 } from "./routes";
 
+function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) {
+  const { identity, workspaceLabel, logout, isSigningOut, logoutError, clearLogoutError } =
+    useMerchantAuth();
+  const navigate = useNavigate();
+
+  return (
+    <RequireMerchantAuth>
+      <MerchantShell
+        workspaceLabel={workspaceLabel}
+        displayName={identity?.displayName}
+        emailMasked={identity?.emailMasked ?? undefined}
+        mfaEnabled={identity?.mfaEnabled}
+        signingOut={isSigningOut}
+        logoutError={logoutError}
+        onDismissLogoutError={clearLogoutError}
+        onSignOut={() => {
+          void logout().then((res) => {
+            if (res.ok) {
+              navigate(MERCHANT_PUBLIC_ROUTES.login, { replace: true });
+            }
+          });
+        }}
+      >
+        {children}
+      </MerchantShell>
+    </RequireMerchantAuth>
+  );
+}
+
 export function AppRouter() {
   return (
     <Routes>
-      {/* Public authentication route entries (forms delivered in 9A.3) */}
+      {/* Public merchant authentication routes (no self-registration UI) */}
       <Route
         path={MERCHANT_PUBLIC_ROUTES.login}
         element={
-          <FoundationAuthPlaceholderPage
-            title="Merchant sign in"
-            description="Authentication screen entry point reserved for Phase 9A.3."
-          />
+          <RedirectIfAuthenticated>
+            <LoginPage />
+          </RedirectIfAuthenticated>
         }
       />
-      <Route
-        path={MERCHANT_PUBLIC_ROUTES.forgotPassword}
-        element={
-          <FoundationAuthPlaceholderPage
-            title="Password recovery"
-            description="Password reset request screen reserved for Phase 9A.3."
-          />
-        }
-      />
-      <Route
-        path={MERCHANT_PUBLIC_ROUTES.resetPassword}
-        element={
-          <FoundationAuthPlaceholderPage
-            title="Reset password"
-            description="Password reset completion screen reserved for Phase 9A.3."
-          />
-        }
-      />
-      <Route
-        path={MERCHANT_PUBLIC_ROUTES.resetPasswordAlias}
-        element={
-          <FoundationAuthPlaceholderPage
-            title="Reset password"
-            description="Password reset completion screen reserved for Phase 9A.3."
-          />
-        }
-      />
-      <Route
-        path={MERCHANT_PUBLIC_ROUTES.verifyEmail}
-        element={
-          <FoundationAuthPlaceholderPage
-            title="Verify email"
-            description="Email verification screen reserved for Phase 9A.3."
-          />
-        }
-      />
-      <Route
-        path={MERCHANT_PUBLIC_ROUTES.challenge}
-        element={
-          <FoundationAuthPlaceholderPage
-            title="Verification challenge"
-            description="MFA challenge verification screen reserved for Phase 9A.3."
-          />
-        }
-      />
-      <Route
-        path={MERCHANT_PUBLIC_ROUTES.mfaEnroll}
-        element={
-          <FoundationAuthPlaceholderPage
-            title="MFA enrollment required"
-            description="Mandatory MFA enrollment gate reserved for Phase 9A.3 / 9A.5."
-          />
-        }
-      />
-      <Route
-        path={MERCHANT_PUBLIC_ROUTES.sessionExpired}
-        element={
-          <FoundationAuthPlaceholderPage
-            title="Session expired"
-            description="Your session has ended. Sign-in recovery is delivered in Phase 9A.3."
-          />
-        }
-      />
-      <Route
-        path={MERCHANT_PUBLIC_ROUTES.accessUnavailable}
-        element={
-          <FoundationAuthPlaceholderPage
-            title="Access unavailable"
-            description="Workspace access recovery is delivered in Phase 9A.3."
-          />
-        }
-      />
+      <Route path={MERCHANT_PUBLIC_ROUTES.forgotPassword} element={<ForgotPasswordPage />} />
+      <Route path={MERCHANT_PUBLIC_ROUTES.resetPassword} element={<ResetPasswordPage />} />
+      <Route path={MERCHANT_PUBLIC_ROUTES.resetPasswordAlias} element={<ResetPasswordPage />} />
+      <Route path={MERCHANT_PUBLIC_ROUTES.verifyEmail} element={<VerifyEmailPage />} />
+      <Route path={MERCHANT_PUBLIC_ROUTES.challenge} element={<MfaChallengePage />} />
+      <Route path={MERCHANT_PUBLIC_ROUTES.mfaEnroll} element={<MfaEnrollGatePage />} />
+      <Route path={MERCHANT_PUBLIC_ROUTES.sessionExpired} element={<SessionExpiredPage />} />
+      <Route path={MERCHANT_PUBLIC_ROUTES.accessUnavailable} element={<AccessUnavailablePage />} />
 
-      {/* Operational dashboard shell routes (guards delivered in 9A.3) */}
+      {/* Protected merchant operational routes */}
       <Route
         path="/"
         element={
-          <MerchantShell>
+          <ProtectedMerchantShell>
             <OverviewPage />
-          </MerchantShell>
+          </ProtectedMerchantShell>
         }
       />
       {MERCHANT_MODULE_ROUTES.filter((r) => r.id !== "overview").map((route) => (
@@ -109,26 +85,26 @@ export function AppRouter() {
           key={route.id}
           path={route.path}
           element={
-            <MerchantShell>
+            <ProtectedMerchantShell>
               <PlaceholderModulePage route={route} />
-            </MerchantShell>
+            </ProtectedMerchantShell>
           }
         />
       ))}
       <Route
         path={MERCHANT_ACCESS_DENIED_ROUTE}
         element={
-          <MerchantShell>
+          <ProtectedMerchantShell>
             <AccessDeniedState />
-          </MerchantShell>
+          </ProtectedMerchantShell>
         }
       />
       <Route
         path="*"
         element={
-          <MerchantShell>
+          <ProtectedMerchantShell>
             <RouteNotFoundState />
-          </MerchantShell>
+          </ProtectedMerchantShell>
         }
       />
     </Routes>

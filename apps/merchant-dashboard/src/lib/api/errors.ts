@@ -133,7 +133,9 @@ function sanitizeSafeDetail(raw: string | undefined, fallback: string): string {
   if (
     trimmed.length === 0 ||
     trimmed.length > 320 ||
-    /sql|syntax error|stacktrace|exception:|at com\.|jdbc:|password|secret|key_/i.test(trimmed)
+    /sql|syntax error|stacktrace|exception:|at com\.|jdbc:|password\s*=|passwordhash|secret\s*=|api[_-]?key|key_[a-z0-9]/i.test(
+      trimmed,
+    )
   ) {
     return fallback;
   }

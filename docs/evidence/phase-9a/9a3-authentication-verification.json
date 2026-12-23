@@ -1,0 +1,53 @@
+{
+  "checkpoint": "9A.3",
+  "marker": "LIVE_9A3_AUTHENTICATION_OK",
+  "verifiedAt": "2026-12-23T11:36:03.675Z",
+  "checks": {
+    "unauthRedirectNext": true,
+    "noProtectedFlash": true,
+    "invalidCredentialsMessage": true,
+    "emailVerificationTokenStrippedAndAccepted": true,
+    "loginRedirectAndReloadPersistence": true,
+    "httpOnlyCookieUnreadableInJs": true,
+    "zeroWebStorageEntries": true,
+    "missingCsrfLogoutRejected403": {
+      "status": 403,
+      "code": "CSRF_INVALID"
+    },
+    "merchantPlatformBoundaryStatus": 403,
+    "logoutClearedCookieAndBackBlocked": true,
+    "shopperCookieAudienceMismatch403": true,
+    "platformCookieAudienceMismatch403": true,
+    "mfaEnrollRequiredGated": true,
+    "revokedSessionRecoveredToLogin": true,
+    "passwordResetTokenStripped": true
+  },
+  "axe": [
+    {
+      "label": "login-desktop-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "authenticated-orders-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    }
+  ],
+  "persistentDbUnchanged": {
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "merchantUsers": 0,
+    "memberships": 0,
+    "flyway": 61
+  },
+  "screenshots": [
+    "docs/evidence/phase-9a/9a3-login-desktop.png",
+    "docs/evidence/phase-9a/9a3-login-mobile.png",
+    "docs/evidence/phase-9a/9a3-validation-state.png",
+    "docs/evidence/phase-9a/9a3-authenticated-shell.png"
+  ]
+}

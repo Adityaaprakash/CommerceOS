@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useLocation } from "react-router";
-import { cn, Drawer } from "@commerceos/ui";
+import { Alert, cn, Drawer } from "@commerceos/ui";
 import { MerchantTopBar } from "../../components/layout/MerchantTopBar";
 import { MerchantSidebar } from "../../components/navigation/MerchantSidebar";
 import { findActiveMerchantRoute } from "../../components/navigation/nav-config";
@@ -14,6 +14,8 @@ export interface MerchantShellProps {
   readonly mfaEnabled?: boolean;
   readonly onSignOut?: () => void;
   readonly signingOut?: boolean;
+  readonly logoutError?: string | null;
+  readonly onDismissLogoutError?: () => void;
   readonly canAccessRoute?: (route: MerchantModuleRoute) => boolean;
 }
 
@@ -25,6 +27,8 @@ export function MerchantShell({
   mfaEnabled,
   onSignOut,
   signingOut,
+  logoutError,
+  onDismissLogoutError,
   canAccessRoute,
 }: MerchantShellProps) {
   const { pathname } = useLocation();
@@ -104,6 +108,24 @@ export function MerchantShell({
           tabIndex={-1}
           className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8"
         >
+          {logoutError ? (
+            <div className="mb-4">
+              <Alert tone="danger" title="Sign-out could not be completed">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{logoutError}</span>
+                  {onDismissLogoutError ? (
+                    <button
+                      type="button"
+                      onClick={onDismissLogoutError}
+                      className="text-xs font-medium underline underline-offset-4"
+                    >
+                      Dismiss
+                    </button>
+                  ) : null}
+                </div>
+              </Alert>
+            </div>
+          ) : null}
           {children}
         </main>
       </div>

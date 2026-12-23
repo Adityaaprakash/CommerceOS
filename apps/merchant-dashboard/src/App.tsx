@@ -1,9 +1,11 @@
-import { AppProviders } from "./app/providers/AppProviders";
+import { AppProviders, type AppProvidersProps } from "./app/providers/AppProviders";
 import { AppRouter } from "./app/routing/AppRouter";
 
-export function App() {
+export type AppProps = Pick<AppProvidersProps, "config" | "queryClient" | "apiClient">;
+
+export function App({ config, queryClient, apiClient }: AppProps) {
   return (
-    <AppProviders>
+    <AppProviders config={config} queryClient={queryClient} apiClient={apiClient}>
       <AppRouter />
     </AppProviders>
   );

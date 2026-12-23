@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { createMockMerchantApiClient } from "./auth-test-helpers";
 import {
   DataTableContainer,
   DataTableEmptyRow,
@@ -52,14 +53,14 @@ describe("Phase 9A.2 — merchant design system, responsive shell, and operation
     expect(within(nav).getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
   });
 
-  it("A21/A23: toggles desktop sidebar collapse and exposes accessible labels without losing navigation", () => {
+  it("A21/A23: toggles desktop sidebar collapse and exposes accessible labels without losing navigation", async () => {
     render(
       <MemoryRouter initialEntries={["/"]}>
-        <App />
+        <App apiClient={createMockMerchantApiClient()} />
       </MemoryRouter>,
     );
 
-    const collapseBtn = screen.getByRole("button", { name: /collapse navigation sidebar/i });
+    const collapseBtn = await screen.findByRole("button", { name: /collapse navigation sidebar/i });
     expect(collapseBtn).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(collapseBtn);
 
@@ -70,14 +71,14 @@ describe("Phase 9A.2 — merchant design system, responsive shell, and operation
     expect(screen.getByRole("link", { name: "Orders" })).toBeInTheDocument();
   });
 
-  it("A24/A33: opens mobile navigation drawer, closes on Escape, and restores trigger focus", () => {
+  it("A24/A33: opens mobile navigation drawer, closes on Escape, and restores trigger focus", async () => {
     render(
       <MemoryRouter initialEntries={["/"]}>
-        <App />
+        <App apiClient={createMockMerchantApiClient()} />
       </MemoryRouter>,
     );
 
-    const openBtn = screen.getByRole("button", { name: /open navigation menu/i });
+    const openBtn = await screen.findByRole("button", { name: /open navigation menu/i });
     openBtn.focus();
     fireEvent.click(openBtn);
 
@@ -119,22 +120,22 @@ describe("Phase 9A.2 — merchant design system, responsive shell, and operation
     expect(onSignOut).toHaveBeenCalledTimes(1);
   });
 
-  it("A27–A31: renders Overview with zero fabricated KPIs or notification bells and supports operational primitives", () => {
+  it("A27–A31: renders Overview with zero fabricated KPIs or notification bells and supports operational primitives", async () => {
     const onSearch = vi.fn();
     const onConfirm = vi.fn();
     const onClose = vi.fn();
 
     render(
       <MemoryRouter initialEntries={["/"]}>
-        <App />
+        <App apiClient={createMockMerchantApiClient()} />
       </MemoryRouter>,
     );
 
+    expect(
+      await screen.findByText(/No live sales, order, or customer metrics are displayed here/i),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /notification/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/₹\s?\d/)).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/No live sales, order, or customer metrics are displayed here/i),
-    ).toBeInTheDocument();
 
     render(
       <MemoryRouter>

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { create } from "zustand";
 import { App } from "../App";
+import { createMockMerchantApiClient } from "./auth-test-helpers";
 
 const demoSchema = z.object({ label: z.string().min(1) });
 const useLocalUiStore = create<{ open: boolean }>(() => ({ open: false }));
@@ -36,15 +37,15 @@ function ApprovedLibraryCompatibilityProbe() {
 }
 
 describe("Merchant dashboard foundation shell", () => {
-  it("renders workspace overview cleanly", () => {
+  it("renders workspace overview cleanly", async () => {
     render(
       <MemoryRouter>
-        <App />
+        <App apiClient={createMockMerchantApiClient()} />
       </MemoryRouter>,
     );
 
     expect(
-      screen.getByRole("heading", { level: 1, name: /merchant workspace/i }),
+      await screen.findByRole("heading", { level: 1, name: /merchant workspace/i }),
     ).toBeInTheDocument();
   });
 

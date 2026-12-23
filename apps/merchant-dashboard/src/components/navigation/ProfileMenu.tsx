@@ -127,7 +127,7 @@ export function ProfileMenu({
             {emailMasked ? (
               <p className="truncate text-xs text-ink-muted">{emailMasked}</p>
             ) : (
-              <p className="text-xs text-ink-muted">Authentication lifecycle activates in 9A.3.</p>
+              <p className="text-xs text-ink-muted">Merchant account session</p>
             )}
             {typeof mfaEnabled === "boolean" ? (
               <p className="mt-1 inline-flex items-center gap-1 text-xs text-ink-muted">
