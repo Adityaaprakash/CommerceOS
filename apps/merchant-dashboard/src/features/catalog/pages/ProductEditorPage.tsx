@@ -18,6 +18,7 @@ import {
   updateCatalogProduct,
 } from "../api/catalog-api";
 import { formatCatalogTimestamp } from "../catalog-format";
+import { ProductCustomizationSection } from "../components/ProductCustomizationSection";
 import { ProductMetadataForm } from "../components/ProductMetadataForm";
 import { ProductStatusBadge } from "../components/ProductStatusBadge";
 import { ProductTaxonomyPanel } from "../components/ProductTaxonomyPanel";
@@ -56,6 +57,8 @@ export function ProductEditorPage() {
 
   const [activeTab, setActiveTab] = useState<EditorTabId>("details");
   const [detailsDirty, setDetailsDirty] = useState(false);
+  const [customizationDirty, setCustomizationDirty] = useState(false);
+  const hasUnsavedChanges = detailsDirty || customizationDirty;
   const [savingDetails, setSavingDetails] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -79,7 +82,7 @@ export function ProductEditorPage() {
   const isArchived = product?.status === "ARCHIVED";
 
   useEffect(() => {
-    if (!detailsDirty) {
+    if (!hasUnsavedChanges) {
       return;
     }
     const handler = (event: BeforeUnloadEvent) => {
@@ -88,10 +91,10 @@ export function ProductEditorPage() {
     };
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
-  }, [detailsDirty]);
+  }, [hasUnsavedChanges]);
 
   function handleBackNavigation() {
-    if (detailsDirty) {
+    if (hasUnsavedChanges) {
       setLeaveConfirmOpen(true);
       return;
     }
@@ -100,7 +103,10 @@ export function ProductEditorPage() {
 
   function handleTabClick(tabId: EditorTabId) {
     if (tabId === activeTab) return;
-    if (activeTab === "details" && detailsDirty) {
+    if (
+      (activeTab === "details" && detailsDirty) ||
+      (activeTab === "customization" && customizationDirty)
+    ) {
       setPendingTab(tabId);
       return;
     }
@@ -444,16 +450,16 @@ export function ProductEditorPage() {
         />
       ) : null}
 
-      {!isCreateMode && activeTab === "customization" ? (
-        <SurfaceCard
-          title="Customization add-ons"
-          description="Generic TEXT, NUMBER, and stock-backed OPTION_COMPONENT customization bindings arrive in Phase 9B.3."
-        >
-          <Alert tone="info" title="Scheduled for Phase 9B.3">
-            Add-on definitions, validation bounds, product-level overrides, and a safe shopper
-            configuration preview will be enabled in the next checkpoint.
-          </Alert>
-        </SurfaceCard>
+      {!isCreateMode && product?.id && activeTab === "customization" ? (
+        <ProductCustomizationSection
+          tenantId={tenantId}
+          productId={product.id}
+          productVersion={product.version ?? 1}
+          isArchived={isArchived}
+          readOnly={readOnly}
+          onProductVersionChange={handleTaxonomyVersionBump}
+          onDirtyChange={setCustomizationDirty}
+        />
       ) : null}
 
       {!isCreateMode && activeTab === "media" ? (
@@ -504,10 +510,11 @@ export function ProductEditorPage() {
         onConfirm={() => {
           setLeaveConfirmOpen(false);
           setDetailsDirty(false);
+          setCustomizationDirty(false);
           navigate("/products");
         }}
         title="Discard unsaved changes?"
-        description="You have unsaved metadata edits on this product. Leaving will discard them."
+        description="You have unsaved edits on this product. Leaving will discard them."
         confirmLabel="Discard and leave"
         destructive
       />
@@ -519,10 +526,20 @@ export function ProductEditorPage() {
           const next = pendingTab;
           setPendingTab(null);
           setDetailsDirty(false);
+          setCustomizationDirty(false);
+          setBanner(null);
           if (next) setActiveTab(next);
         }}
-        title="Discard unsaved details?"
-        description="Switching tabs will discard your unsaved edits on the Details form."
+        title={
+          activeTab === "details"
+            ? "Discard unsaved details?"
+            : "Discard unsaved customization changes?"
+        }
+        description={
+          activeTab === "details"
+            ? "Switching tabs will discard your unsaved edits on the product details tab."
+            : "Switching tabs will discard your unsaved add-on binding edits on the customization tab."
+        }
         confirmLabel="Discard and switch"
         destructive
       />

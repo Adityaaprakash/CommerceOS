@@ -1,0 +1,131 @@
+{
+  "checkpoint": "9B.3",
+  "marker": "LIVE_9B3_CUSTOMIZATION_EDITOR_OK",
+  "verifiedAt": "2026-12-24T06:58:42.207Z",
+  "checks": [
+    {
+      "id": "B51-B52,B66-B71",
+      "status": "PASS",
+      "detail": "Loaded print_name/print_number/sleeve_patch, normalized \"RAHUL\" -> \"RAHUL\", preserved \"07\", preview total ₹2,298.00"
+    },
+    {
+      "id": "B53",
+      "status": "BLOCKED_BY_EXISTING_ENTITLEMENT",
+      "detail": "POST /api/v1/merchant/addons returned 403 under FailClosedEntitlementChecker (feature_addons_enabled, Phase 10E); honest warning displayed and form values preserved"
+    },
+    {
+      "id": "B54-B57",
+      "status": "PASS",
+      "detail": "Verified immutable code/type on edit and updated print_name price from ₹150.00 to ₹175.00 via real If-Match PATCH"
+    },
+    {
+      "id": "B58-B65",
+      "status": "PASS",
+      "detail": "Reordered bindings (print_number,print_name,sleeve_patch), tightened maxGraphemesOverride=12, saved via If-Match PUT and verified persistence after reload"
+    },
+    {
+      "id": "B72-B73",
+      "status": "PASS",
+      "detail": "Verified free mandatory bag_tag_name (₹0.00) on non-jersey duffel and real 409 INVALID_TRANSITION blocking deactivation while required by PUBLISHED product"
+    },
+    {
+      "id": "B74-SF-COMPAT",
+      "status": "PASS",
+      "detail": "Storefront HMAC preview matched merchant edit: addonUnitDeltaPaise=32400, mandatory missing rejected (422)"
+    },
+    {
+      "id": "B75-B76",
+      "status": "PASS",
+      "detail": "Workspace isolation verified on Loomcraft non-jersey tote; cross-tenant probes blocked (404/404/404); duplicate binding rejected (422)"
+    },
+    {
+      "id": "B77-B78",
+      "status": "PASS",
+      "detail": "FULFILMENT read-only role hid mutation controls and backend rejected PATCH (403) and PUT (403)"
+    }
+  ],
+  "axeChecks": [
+    {
+      "label": "customization-preview-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "addon-definitions-dialog-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "loomcraft-customization-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "customization-mobile-390",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    }
+  ],
+  "viewportChecks": [
+    {
+      "width": 320,
+      "height": 640,
+      "overflow": false
+    },
+    {
+      "width": 360,
+      "height": 800,
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "overflow": false
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "overflow": false
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "overflow": false
+    }
+  ],
+  "consoleErrorCount": 0,
+  "expectedSecurityProbeCount": 8,
+  "pageErrorCount": 0,
+  "persistentDbUnchanged": true,
+  "persistentDbSnapshot": {
+    "tenants": 2,
+    "publishedProducts": 9,
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "merchantUsers": 0,
+    "memberships": 0,
+    "flywayOk": 61,
+    "flywayFailed": 0,
+    "forceRls": 80
+  }
+}
