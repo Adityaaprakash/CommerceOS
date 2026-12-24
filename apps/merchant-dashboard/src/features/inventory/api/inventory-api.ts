@@ -1,0 +1,43 @@
+import type { InventoryItemResponse, InventoryPageResponse } from "@commerceos/api-client";
+import type { MerchantApiClient } from "../../../lib/api/merchant-client";
+
+export interface ListInventoryParams {
+  readonly locationId?: string;
+  readonly variantId?: string;
+  readonly lowStock?: boolean;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+/**
+ * Reads the authoritative balance projection. The inventory contract deliberately uses keyset
+ * pagination and does not expose free-text or lifecycle filters.
+ */
+export function listInventory(
+  apiClient: MerchantApiClient,
+  params: ListInventoryParams = {},
+  signal?: AbortSignal,
+): Promise<InventoryPageResponse> {
+  const search = new URLSearchParams();
+  if (params.locationId) search.set("locationId", params.locationId);
+  if (params.variantId) search.set("variantId", params.variantId);
+  if (params.lowStock !== undefined) search.set("lowStock", String(params.lowStock));
+  if (params.cursor) search.set("cursor", params.cursor);
+  if (params.limit !== undefined) search.set("limit", String(params.limit));
+  const query = search.toString();
+  return apiClient.request<InventoryPageResponse>(
+    query ? `/merchant/inventory?${query}` : "/merchant/inventory",
+    { method: "GET", includeTenantHeader: true, signal },
+  );
+}
+
+export function getInventoryItem(
+  apiClient: MerchantApiClient,
+  inventoryId: string,
+  signal?: AbortSignal,
+): Promise<InventoryItemResponse> {
+  return apiClient.request<InventoryItemResponse>(
+    `/merchant/inventory/${encodeURIComponent(inventoryId)}`,
+    { method: "GET", includeTenantHeader: true, signal },
+  );
+}

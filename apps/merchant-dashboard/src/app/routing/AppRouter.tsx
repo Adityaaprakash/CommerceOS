@@ -54,6 +54,12 @@ const SizeGuidesPage = lazy(() =>
   })),
 );
 
+const InventoryPage = lazy(() =>
+  import("../../features/inventory/pages/InventoryPage").then((m) => ({
+    default: m.InventoryPage,
+  })),
+);
+
 function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) {
   const { identity, logout, isSigningOut, logoutError, clearLogoutError } = useMerchantAuth();
   const {
@@ -141,7 +147,8 @@ export function AppRouter() {
           r.id !== "overview" &&
           r.id !== "products" &&
           r.id !== "collections" &&
-          r.id !== "size-guides",
+          r.id !== "size-guides" &&
+          r.id !== "inventory",
       ).map((route) => (
         <Route
           key={route.id}
@@ -210,6 +217,18 @@ export function AppRouter() {
             <RequireRoutePermission routeId="size-guides">
               <Suspense fallback={<AppLoadingState label="Loading size guides…" />}>
                 <SizeGuidesPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/inventory"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="inventory">
+              <Suspense fallback={<AppLoadingState label="Loading inventory…" />}>
+                <InventoryPage />
               </Suspense>
             </RequireRoutePermission>
           </ProtectedMerchantShell>

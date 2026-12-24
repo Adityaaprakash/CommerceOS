@@ -1,6 +1,6 @@
 # CommerceOS — Current State
 
-Last updated: 2026-12-24 | Baseline: **PHASE 8 (`8A`–`8G`) COMPLETE (`9120c24`/`51298723818` `5/5`)**; **PHASE 9A (`9A.1`–`9A.6`) COMPLETE & CI-VERIFIED (`ca308c1`/`51350378127` `5/5`, `30/30` jobs)**; **PHASE 9B (`9B.1`–`9B.5` CI-VERIFIED `5/5`; `9B.6` CLOSURE LOCALLY VERIFIED)** (`166e84e`/`51381052485`, `669dfb8`/`51525953418`, `49c7a32`/`51531971847`, `be0882f`/`51539855067`, `18bffc7`/`51544907400`; `LIVE_9B6_CATALOG_CLOSURE_OK`, `323/323` workspace Vitest [`70` files; `65/65` merchant], `6/6` builds, `6/6` cross-tenant `404`, `4/4` fail-closed `403` pending Phase 10E, `4/4` axe `0`, `8/8` viewports, persistent PG untouched at `V061`/`61`/`80`/`orders=0`/`merchant_users=0`); see [PHASE_9B_REPORT.md](./PHASE_9B_REPORT.md) | Maintainer: Adityaaprakash
+Last updated: 2026-12-24 | Baseline: **PHASE 8 (`8A`–`8G`) COMPLETE (`9120c24`/`51298723818` `5/5`)**; **PHASE 9A (`9A.1`–`9A.6`) COMPLETE & CI-VERIFIED (`ca308c1`/`51350378127` `5/5`, `30/30` jobs)**; **PHASE 9B (`9B.1`–`9B.6`) COMPLETE & CI-VERIFIED** (`6d22458`/`51549778385` `5/5`); **Phase 9C.1 inventory workspace locally verified and pending its independent commit/remote CI**; see [PHASE_9B_REPORT.md](./PHASE_9B_REPORT.md) and [PHASE_9C_REPORT.md](./PHASE_9C_REPORT.md) | Maintainer: Adityaaprakash
 
 ## 1. Status Summary
 | Item | Current evidence |
