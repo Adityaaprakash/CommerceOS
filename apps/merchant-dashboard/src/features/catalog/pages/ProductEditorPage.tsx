@@ -21,6 +21,7 @@ import { formatCatalogTimestamp } from "../catalog-format";
 import { ProductCustomizationSection } from "../components/ProductCustomizationSection";
 import { ProductMediaSection } from "../components/ProductMediaSection";
 import { ProductMetadataForm } from "../components/ProductMetadataForm";
+import { ProductPublishPanel } from "../components/ProductPublishPanel";
 import { ProductStatusBadge } from "../components/ProductStatusBadge";
 import { ProductTaxonomyPanel } from "../components/ProductTaxonomyPanel";
 import { ProductVariantsSection } from "../components/ProductVariantsSection";
@@ -60,7 +61,8 @@ export function ProductEditorPage() {
   const [detailsDirty, setDetailsDirty] = useState(false);
   const [customizationDirty, setCustomizationDirty] = useState(false);
   const [mediaDirty, setMediaDirty] = useState(false);
-  const hasUnsavedChanges = detailsDirty || customizationDirty || mediaDirty;
+  const [publishDirty, setPublishDirty] = useState(false);
+  const hasUnsavedChanges = detailsDirty || customizationDirty || mediaDirty || publishDirty;
   const [savingDetails, setSavingDetails] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -108,7 +110,8 @@ export function ProductEditorPage() {
     if (
       (activeTab === "details" && detailsDirty) ||
       (activeTab === "customization" && customizationDirty) ||
-      (activeTab === "media" && mediaDirty)
+      (activeTab === "media" && mediaDirty) ||
+      (activeTab === "publish" && publishDirty)
     ) {
       setPendingTab(tabId);
       return;
@@ -477,21 +480,24 @@ export function ProductEditorPage() {
         />
       ) : null}
 
-      {!isCreateMode && activeTab === "publish" ? (
-        <SurfaceCard
-          title="Publication readiness & collections"
-          description="Collections, size-guide template editing, and full publication execution arrive in Phase 9B.5."
-        >
-          <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink-muted">
-            <li>Tax class and ISO 3166-1 alpha-2 country of origin must be set.</li>
-            <li>HSN code is required for REGULAR GST-registered workspaces.</li>
-            <li>
-              At least one active SKU variant with positive shipping weight (grams) is required.
-            </li>
-            <li>At least one approved safe image with descriptive alt text is required (9B.4).</li>
-            <li>All required bound add-ons must be active and available (9B.3).</li>
-          </ul>
-        </SurfaceCard>
+      {!isCreateMode && product?.id && activeTab === "publish" ? (
+        <ProductPublishPanel
+          key={`${tenantId}:${product.id}`}
+          tenantId={tenantId}
+          product={product}
+          isArchived={isArchived}
+          readOnly={readOnly}
+          onProductUpdated={(next) => {
+            queryClient.setQueryData(
+              merchantQueryKeys.tenant(tenantId).productDetail(product.id!),
+              next,
+            );
+            void queryClient.invalidateQueries({
+              queryKey: merchantQueryKeys.tenant(tenantId).products(),
+            });
+          }}
+          onDirtyChange={setPublishDirty}
+        />
       ) : null}
 
       <ConfirmDialog
@@ -515,6 +521,7 @@ export function ProductEditorPage() {
           setDetailsDirty(false);
           setCustomizationDirty(false);
           setMediaDirty(false);
+          setPublishDirty(false);
           navigate("/products");
         }}
         title="Discard unsaved changes?"
@@ -532,6 +539,7 @@ export function ProductEditorPage() {
           setDetailsDirty(false);
           setCustomizationDirty(false);
           setMediaDirty(false);
+          setPublishDirty(false);
           setBanner(null);
           if (next) setActiveTab(next);
         }}
@@ -540,14 +548,18 @@ export function ProductEditorPage() {
             ? "Discard unsaved details?"
             : activeTab === "media"
               ? "Discard unsaved media changes?"
-              : "Discard unsaved customization changes?"
+              : activeTab === "publish"
+                ? "Discard unsaved publishing changes?"
+                : "Discard unsaved customization changes?"
         }
         description={
           activeTab === "details"
             ? "Switching tabs will discard your unsaved edits on the product details tab."
             : activeTab === "media"
               ? "Switching tabs will discard your unsaved upload draft or image edits on the media tab."
-              : "Switching tabs will discard your unsaved add-on binding edits on the customization tab."
+              : activeTab === "publish"
+                ? "Switching tabs will discard your unsaved size-guide selection."
+                : "Switching tabs will discard your unsaved add-on binding edits on the customization tab."
         }
         confirmLabel="Discard and switch"
         destructive

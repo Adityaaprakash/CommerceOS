@@ -1,0 +1,111 @@
+{
+  "checkpoint": "9B.5",
+  "marker": "LIVE_9B5_COLLECTIONS_SIZE_GUIDES_PUBLISHING_OK",
+  "verifiedAt": "2026-12-24T08:22:44.661Z",
+  "checks": [
+    {
+      "id": "B105-B114,B132",
+      "status": "PASS",
+      "detail": "Created, rejected empty publish (422), assigned products, published winter-matchday, verified slug lock & storefront parity (draft excluded, 1 published visible)"
+    },
+    {
+      "id": "B115-B122",
+      "status": "PASS",
+      "detail": "Created domain-neutral Gear Bag Specs (CM) and verified 40 cm -> 15.75 in preview parity without mutating canonical value"
+    },
+    {
+      "id": "B123-B125,B131,B133-B134",
+      "status": "PASS",
+      "detail": "Assigned Gear Bag Specs via If-Match PATCH and verified exact storefront resolvedSizeGuide parity (40 cm)"
+    },
+    {
+      "id": "B135-B136",
+      "status": "PASS",
+      "detail": "Cross-tenant collection GET blocked (404); Loomcraft isolated; FULFILMENT POST rejected (403/403)"
+    }
+  ],
+  "axeChecks": [
+    {
+      "label": "collection-editor-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "size-guide-editor-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "publish-panel-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "collections-mobile-390",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    }
+  ],
+  "viewportChecks": [
+    {
+      "width": 320,
+      "height": 640,
+      "overflow": false
+    },
+    {
+      "width": 360,
+      "height": 800,
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "overflow": false
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "overflow": false
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "overflow": false
+    }
+  ],
+  "consoleErrorCount": 0,
+  "expectedSecurityProbeCount": 4,
+  "pageErrorCount": 0,
+  "persistentDbUnchanged": true,
+  "persistentDbSnapshot": {
+    "tenants": 2,
+    "publishedProducts": 9,
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "merchantUsers": 0,
+    "memberships": 0,
+    "flywayOk": 61,
+    "flywayFailed": 0,
+    "forceRls": 80
+  }
+}

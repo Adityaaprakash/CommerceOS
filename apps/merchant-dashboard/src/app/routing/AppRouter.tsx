@@ -42,6 +42,18 @@ const ProductEditorPage = lazy(() =>
   })),
 );
 
+const CollectionsPage = lazy(() =>
+  import("../../features/catalog/pages/CollectionsPage").then((m) => ({
+    default: m.CollectionsPage,
+  })),
+);
+
+const SizeGuidesPage = lazy(() =>
+  import("../../features/catalog/pages/SizeGuidesPage").then((m) => ({
+    default: m.SizeGuidesPage,
+  })),
+);
+
 function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) {
   const { identity, logout, isSigningOut, logoutError, clearLogoutError } = useMerchantAuth();
   const {
@@ -124,21 +136,25 @@ export function AppRouter() {
           </ProtectedMerchantShell>
         }
       />
-      {MERCHANT_MODULE_ROUTES.filter((r) => r.id !== "overview" && r.id !== "products").map(
-        (route) => (
-          <Route
-            key={route.id}
-            path={route.path}
-            element={
-              <ProtectedMerchantShell>
-                <RequireRoutePermission routeId={route.id}>
-                  <PlaceholderModulePage route={route} />
-                </RequireRoutePermission>
-              </ProtectedMerchantShell>
-            }
-          />
-        ),
-      )}
+      {MERCHANT_MODULE_ROUTES.filter(
+        (r) =>
+          r.id !== "overview" &&
+          r.id !== "products" &&
+          r.id !== "collections" &&
+          r.id !== "size-guides",
+      ).map((route) => (
+        <Route
+          key={route.id}
+          path={route.path}
+          element={
+            <ProtectedMerchantShell>
+              <RequireRoutePermission routeId={route.id}>
+                <PlaceholderModulePage route={route} />
+              </RequireRoutePermission>
+            </ProtectedMerchantShell>
+          }
+        />
+      ))}
       <Route
         path="/products"
         element={
@@ -170,6 +186,30 @@ export function AppRouter() {
             <RequireRoutePermission routeId="products">
               <Suspense fallback={<AppLoadingState label="Loading product editor…" />}>
                 <ProductEditorPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/collections"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="collections">
+              <Suspense fallback={<AppLoadingState label="Loading collections…" />}>
+                <CollectionsPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/size-guides"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="size-guides">
+              <Suspense fallback={<AppLoadingState label="Loading size guides…" />}>
+                <SizeGuidesPage />
               </Suspense>
             </RequireRoutePermission>
           </ProtectedMerchantShell>

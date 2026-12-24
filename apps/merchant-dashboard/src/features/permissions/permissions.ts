@@ -24,6 +24,7 @@ export const MERCHANT_ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission
   orders: { anyOf: ["ORDER_VIEW", "ORDER_FULFILMENT_VIEW"] },
   products: { anyOf: ["CATALOG_READ"] },
   collections: { anyOf: ["CATALOG_READ"] },
+  "size-guides": { anyOf: ["CATALOG_READ"] },
   inventory: { anyOf: ["INVENTORY_MANAGE", "INVENTORY_FULFILMENT_ADJUST"] },
   customers: { anyOf: ["CUSTOMER_VIEW"] },
   returns: {

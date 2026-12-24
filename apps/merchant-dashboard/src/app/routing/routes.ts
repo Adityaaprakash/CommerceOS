@@ -54,7 +54,15 @@ export const MERCHANT_MODULE_ROUTES: readonly MerchantModuleRoute[] = [
     path: "/collections",
     group: "commerce",
     phase: "9B",
-    description: "Storefront collection grouping and publication.",
+    description: "Manually curated storefront collections and publication.",
+  },
+  {
+    id: "size-guides",
+    label: "Size guides",
+    path: "/size-guides",
+    group: "commerce",
+    phase: "9B",
+    description: "Reusable domain-neutral measurement templates and cm/in previews.",
   },
   {
     id: "inventory",

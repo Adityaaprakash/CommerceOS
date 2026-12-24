@@ -103,6 +103,23 @@ export function updateCatalogProduct(
   });
 }
 
+export function publishCatalogProduct(
+  apiClient: MerchantApiClient,
+  productId: string,
+  expectedVersion: number,
+  signal?: AbortSignal,
+): Promise<ProductResponse> {
+  return apiClient.request<ProductResponse>(
+    `/merchant/products/${encodeURIComponent(productId)}/publish`,
+    {
+      method: "POST",
+      includeTenantHeader: true,
+      ifMatchVersion: expectedVersion,
+      signal,
+    },
+  );
+}
+
 export function archiveCatalogProduct(
   apiClient: MerchantApiClient,
   productId: string,
