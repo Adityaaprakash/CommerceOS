@@ -9,8 +9,6 @@ import type { MerchantApiClient } from "../lib/api/merchant-client";
 import { AUTHENTICATED_SESSION_FIXTURE, createMockMerchantApiClient } from "./auth-test-helpers";
 
 const KITROOM_ID = "11111111-1111-4111-8111-111111111111";
-const LOOMCRAFT_ID = "22222222-2222-4222-8222-222222222222";
-
 const KITROOM_INVENTORY = {
   id: "inventory-k-1",
   variantId: "variant-k-1",

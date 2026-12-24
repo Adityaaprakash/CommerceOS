@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { Badge, Button, EmptyState, ErrorState, Select } from "@commerceos/ui";
 import type { InventoryItemResponse } from "@commerceos/api-client";
@@ -94,7 +94,6 @@ function InventoryRow({ item }: { readonly item: InventoryItemResponse }) {
 export function InventoryPage() {
   const { apiClient } = useMerchantRuntime();
   const { activeTenantId, activeWorkspace } = useMerchantWorkspace();
-  const queryClient = useQueryClient();
   const tenantId = activeTenantId ?? "";
   const [lowStock, setLowStock] = useState<"" | "true">("");
   const [pageSize, setPageSize] = useState(20);
@@ -126,7 +125,7 @@ export function InventoryPage() {
     enabled: Boolean(tenantId),
   });
 
-  const items = inventoryQuery.data?.items ?? [];
+  const items = useMemo(() => inventoryQuery.data?.items ?? [], [inventoryQuery.data?.items]);
   const visibleItems = useMemo(
     () => items.filter((item) => matchesInventoryText(item, textFilter)),
     [items, textFilter],
