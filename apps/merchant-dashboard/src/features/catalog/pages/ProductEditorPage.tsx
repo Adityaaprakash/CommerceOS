@@ -19,6 +19,7 @@ import {
 } from "../api/catalog-api";
 import { formatCatalogTimestamp } from "../catalog-format";
 import { ProductCustomizationSection } from "../components/ProductCustomizationSection";
+import { ProductMediaSection } from "../components/ProductMediaSection";
 import { ProductMetadataForm } from "../components/ProductMetadataForm";
 import { ProductStatusBadge } from "../components/ProductStatusBadge";
 import { ProductTaxonomyPanel } from "../components/ProductTaxonomyPanel";
@@ -58,7 +59,8 @@ export function ProductEditorPage() {
   const [activeTab, setActiveTab] = useState<EditorTabId>("details");
   const [detailsDirty, setDetailsDirty] = useState(false);
   const [customizationDirty, setCustomizationDirty] = useState(false);
-  const hasUnsavedChanges = detailsDirty || customizationDirty;
+  const [mediaDirty, setMediaDirty] = useState(false);
+  const hasUnsavedChanges = detailsDirty || customizationDirty || mediaDirty;
   const [savingDetails, setSavingDetails] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -105,7 +107,8 @@ export function ProductEditorPage() {
     if (tabId === activeTab) return;
     if (
       (activeTab === "details" && detailsDirty) ||
-      (activeTab === "customization" && customizationDirty)
+      (activeTab === "customization" && customizationDirty) ||
+      (activeTab === "media" && mediaDirty)
     ) {
       setPendingTab(tabId);
       return;
@@ -462,16 +465,16 @@ export function ProductEditorPage() {
         />
       ) : null}
 
-      {!isCreateMode && activeTab === "media" ? (
-        <SurfaceCard
-          title="Product media"
-          description="Quarantined S3/MinIO uploads, ClamAV malware scanning, and derivative status arrive in Phase 9B.4."
-        >
-          <Alert tone="info" title="Scheduled for Phase 9B.4">
-            Image uploads are intentionally not exposed until the full presigned quarantine upload
-            and scan-polling UI ships in Phase 9B.4.
-          </Alert>
-        </SurfaceCard>
+      {!isCreateMode && product?.id && activeTab === "media" ? (
+        <ProductMediaSection
+          key={`${tenantId}:${product.id}`}
+          tenantId={tenantId}
+          productId={product.id}
+          productStatus={product.status}
+          isArchived={isArchived}
+          readOnly={readOnly}
+          onDirtyChange={setMediaDirty}
+        />
       ) : null}
 
       {!isCreateMode && activeTab === "publish" ? (
@@ -511,6 +514,7 @@ export function ProductEditorPage() {
           setLeaveConfirmOpen(false);
           setDetailsDirty(false);
           setCustomizationDirty(false);
+          setMediaDirty(false);
           navigate("/products");
         }}
         title="Discard unsaved changes?"
@@ -527,18 +531,23 @@ export function ProductEditorPage() {
           setPendingTab(null);
           setDetailsDirty(false);
           setCustomizationDirty(false);
+          setMediaDirty(false);
           setBanner(null);
           if (next) setActiveTab(next);
         }}
         title={
           activeTab === "details"
             ? "Discard unsaved details?"
-            : "Discard unsaved customization changes?"
+            : activeTab === "media"
+              ? "Discard unsaved media changes?"
+              : "Discard unsaved customization changes?"
         }
         description={
           activeTab === "details"
             ? "Switching tabs will discard your unsaved edits on the product details tab."
-            : "Switching tabs will discard your unsaved add-on binding edits on the customization tab."
+            : activeTab === "media"
+              ? "Switching tabs will discard your unsaved upload draft or image edits on the media tab."
+              : "Switching tabs will discard your unsaved add-on binding edits on the customization tab."
         }
         confirmLabel="Discard and switch"
         destructive

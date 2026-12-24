@@ -1,0 +1,104 @@
+{
+  "checkpoint": "9B.4",
+  "marker": "LIVE_9B4_MEDIA_MANAGEMENT_OK",
+  "verifiedAt": "2026-12-24T07:44:48.582Z",
+  "checks": [
+    {
+      "id": "B79-B83,B88,B92-B94,B100",
+      "status": "PASS_WITH_ENTITLEMENT_NOTICE",
+      "detail": "Loaded PUBLISHED/SCANNING/REJECTED states with zero quarantineKey leakage; SVG rejected client-side; POST /merchant/media/uploads returned 403 FailClosedEntitlementChecker (max_storage_mb, Phase 10E) preserving form input"
+    },
+    {
+      "id": "B95-B98",
+      "status": "PASS",
+      "detail": "Reordered first two published images and updated alt text via real If-Match PATCH /merchant/products/{id}/images/{mediaId}"
+    },
+    {
+      "id": "B99",
+      "status": "PASS",
+      "detail": "Single-image PUBLISHED product (Endurance Merino Crew Pair) blocked hiding last approved image with real 422"
+    },
+    {
+      "id": "B101-B103",
+      "status": "PASS",
+      "detail": "Cross-tenant image GET blocked (404); workspace switch to Loomcraft isolated media gallery"
+    },
+    {
+      "id": "B104",
+      "status": "PASS",
+      "detail": "FULFILMENT read-only role hid mutation controls; direct upload initiate rejected (403); 8/8 viewports zero overflow"
+    }
+  ],
+  "axeChecks": [
+    {
+      "label": "media-editor-entitlement-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "media-editor-mobile-390",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    }
+  ],
+  "viewportChecks": [
+    {
+      "width": 320,
+      "height": 640,
+      "overflow": false
+    },
+    {
+      "width": 360,
+      "height": 800,
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "overflow": false
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "overflow": false
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "overflow": false
+    }
+  ],
+  "consoleErrorCount": 0,
+  "expectedSecurityProbeCount": 4,
+  "pageErrorCount": 0,
+  "persistentDbUnchanged": true,
+  "persistentDbSnapshot": {
+    "tenants": 2,
+    "publishedProducts": 9,
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "merchantUsers": 0,
+    "memberships": 0,
+    "flywayOk": 61,
+    "flywayFailed": 0,
+    "forceRls": 80
+  }
+}
