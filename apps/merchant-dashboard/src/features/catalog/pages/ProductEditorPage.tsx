@@ -59,10 +59,12 @@ export function ProductEditorPage() {
 
   const [activeTab, setActiveTab] = useState<EditorTabId>("details");
   const [detailsDirty, setDetailsDirty] = useState(false);
+  const [taxonomyDirty, setTaxonomyDirty] = useState(false);
   const [customizationDirty, setCustomizationDirty] = useState(false);
   const [mediaDirty, setMediaDirty] = useState(false);
   const [publishDirty, setPublishDirty] = useState(false);
-  const hasUnsavedChanges = detailsDirty || customizationDirty || mediaDirty || publishDirty;
+  const hasUnsavedChanges =
+    detailsDirty || taxonomyDirty || customizationDirty || mediaDirty || publishDirty;
   const [savingDetails, setSavingDetails] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -109,6 +111,7 @@ export function ProductEditorPage() {
     if (tabId === activeTab) return;
     if (
       (activeTab === "details" && detailsDirty) ||
+      (activeTab === "taxonomy" && taxonomyDirty) ||
       (activeTab === "customization" && customizationDirty) ||
       (activeTab === "media" && mediaDirty) ||
       (activeTab === "publish" && publishDirty)
@@ -437,17 +440,20 @@ export function ProductEditorPage() {
 
       {!isCreateMode && product?.id && activeTab === "taxonomy" ? (
         <ProductTaxonomyPanel
+          key={`${tenantId}:${product.id}`}
           tenantId={tenantId}
           productId={product.id}
           productVersion={product.version ?? 1}
           isArchived={isArchived}
           readOnly={readOnly}
           onProductVersionChange={handleTaxonomyVersionBump}
+          onDirtyChange={setTaxonomyDirty}
         />
       ) : null}
 
       {!isCreateMode && product?.id && activeTab === "variants" ? (
         <ProductVariantsSection
+          key={`${tenantId}:${product.id}`}
           tenantId={tenantId}
           productId={product.id}
           productSlug={product.slug ?? "sku"}
@@ -458,6 +464,7 @@ export function ProductEditorPage() {
 
       {!isCreateMode && product?.id && activeTab === "customization" ? (
         <ProductCustomizationSection
+          key={`${tenantId}:${product.id}`}
           tenantId={tenantId}
           productId={product.id}
           productVersion={product.version ?? 1}
@@ -519,6 +526,7 @@ export function ProductEditorPage() {
         onConfirm={() => {
           setLeaveConfirmOpen(false);
           setDetailsDirty(false);
+          setTaxonomyDirty(false);
           setCustomizationDirty(false);
           setMediaDirty(false);
           setPublishDirty(false);
@@ -537,6 +545,7 @@ export function ProductEditorPage() {
           const next = pendingTab;
           setPendingTab(null);
           setDetailsDirty(false);
+          setTaxonomyDirty(false);
           setCustomizationDirty(false);
           setMediaDirty(false);
           setPublishDirty(false);
@@ -546,20 +555,24 @@ export function ProductEditorPage() {
         title={
           activeTab === "details"
             ? "Discard unsaved details?"
-            : activeTab === "media"
-              ? "Discard unsaved media changes?"
-              : activeTab === "publish"
-                ? "Discard unsaved publishing changes?"
-                : "Discard unsaved customization changes?"
+            : activeTab === "taxonomy"
+              ? "Discard unsaved taxonomy changes?"
+              : activeTab === "media"
+                ? "Discard unsaved media changes?"
+                : activeTab === "publish"
+                  ? "Discard unsaved publishing changes?"
+                  : "Discard unsaved customization changes?"
         }
         description={
           activeTab === "details"
             ? "Switching tabs will discard your unsaved edits on the product details tab."
-            : activeTab === "media"
-              ? "Switching tabs will discard your unsaved upload draft or image edits on the media tab."
-              : activeTab === "publish"
-                ? "Switching tabs will discard your unsaved size-guide selection."
-                : "Switching tabs will discard your unsaved add-on binding edits on the customization tab."
+            : activeTab === "taxonomy"
+              ? "Switching tabs will discard your unsaved category or attribute selections."
+              : activeTab === "media"
+                ? "Switching tabs will discard your unsaved upload draft or image edits on the media tab."
+                : activeTab === "publish"
+                  ? "Switching tabs will discard your unsaved size-guide selection."
+                  : "Switching tabs will discard your unsaved add-on binding edits on the customization tab."
         }
         confirmLabel="Discard and switch"
         destructive

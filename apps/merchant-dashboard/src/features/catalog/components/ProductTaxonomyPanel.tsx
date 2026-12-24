@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Badge, Button, Checkbox, EmptyState, ErrorState, Skeleton } from "@commerceos/ui";
 import { useMerchantRuntime } from "../../../app/providers/MerchantRuntimeContext";
@@ -27,6 +27,7 @@ export interface ProductTaxonomyPanelProps {
   readonly isArchived: boolean;
   readonly readOnly: boolean;
   readonly onProductVersionChange: (nextVersion: number) => void;
+  readonly onDirtyChange?: (dirty: boolean) => void;
 }
 
 export function ProductTaxonomyPanel({
@@ -36,6 +37,7 @@ export function ProductTaxonomyPanel({
   isArchived,
   readOnly,
   onProductVersionChange,
+  onDirtyChange,
 }: ProductTaxonomyPanelProps) {
   const { apiClient } = useMerchantRuntime();
   const { captureRequestScope, isScopeCurrent, beginPendingMutation } = useMerchantWorkspace();
@@ -108,6 +110,26 @@ export function ProductTaxonomyPanel({
     () => (allAttributesQuery.data?.items ?? []).filter((a) => !a.variantAxis),
     [allAttributesQuery.data?.items],
   );
+
+  const categoriesDirty = useMemo(() => {
+    if (draftCategoryIds === null) return false;
+    return [...draftCategoryIds].sort().join(",") !== [...serverCategoryIds].sort().join(",");
+  }, [draftCategoryIds, serverCategoryIds]);
+
+  const attributesDirty = useMemo(() => {
+    if (draftAttrValueIds === null) return false;
+    return [...draftAttrValueIds].sort().join(",") !== [...serverAttrValueIds].sort().join(",");
+  }, [draftAttrValueIds, serverAttrValueIds]);
+
+  useEffect(() => {
+    onDirtyChange?.(categoriesDirty || attributesDirty);
+  }, [attributesDirty, categoriesDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
 
   function toggleCategory(id: string) {
     const current = new Set(selectedCategoryIds);
@@ -299,7 +321,7 @@ export function ProductTaxonomyPanel({
                   variant="primary"
                   size="sm"
                   loading={savingCats}
-                  disabled={draftCategoryIds === null}
+                  disabled={!categoriesDirty}
                   onClick={() => void saveCategories()}
                 >
                   Save categories
@@ -391,7 +413,7 @@ export function ProductTaxonomyPanel({
                   variant="primary"
                   size="sm"
                   loading={savingAttrs}
-                  disabled={draftAttrValueIds === null}
+                  disabled={!attributesDirty}
                   onClick={() => void saveAttributes()}
                 >
                   Save attributes

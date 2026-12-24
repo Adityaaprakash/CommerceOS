@@ -1,6 +1,6 @@
-# Phase 9B Report — Merchant Catalog Management (`9B.1`–`9B.5`)
+# Phase 9B Report — Merchant Catalog Management (`9B.1`–`9B.6` Complete)
 
-- **Scope:** Checkpoints `9B.1` (product listing, filtering, pagination & status management), `9B.2` (product creation/editing, categories, attributes & variant matrix), `9B.3` (customization add-ons, pricing configuration, validation & preview), `9B.4` (product media upload, processing, ordering, malware-scan feedback & media management), and `9B.5` (collections, size guides, product publishing & storefront synchronization). Stops cleanly before `9B.6` and `9C`.
+- **Scope:** Complete Phase `9B` (`9B.1` product listing, filtering, pagination & archive; `9B.2` product editor, categories, attributes & variant matrix; `9B.3` customization add-ons, pricing & preview; `9B.4` media upload, processing, ordering & malware-scan feedback; `9B.5` collections, size guides, publishing & storefront sync; `9B.6` full catalog integration, unsaved-change protection, security/RBAC/entitlement regression & closure). Stops cleanly before Phase `9C`.
 - **Starting Baseline:** Phase 9A closure commit **`ca308c1`** (`ca308c1ea771755031acc9276f0250a54e852915`), remote CI **`51350378127`** (`5/5` Passed).
 - **Schema & Persistent Data:** **`NOT APPLICABLE — SCHEMA UNCHANGED`** (`V061`, `61` successful migrations, `0` failed, `80` `FORCE RLS` tables, `tenants=2`, `publishedProducts=9`, `orders=0`, `carts=31`, `shoppers=4`, `merchantUsers=0`, `memberships=0`).
 - **Backend Java Changes:** **Zero** — reused existing Phase 3 catalog controllers and security policies untouched.
@@ -15,8 +15,8 @@
 | **9B.2** — Product editor, categories, attributes & variant matrix | `669dfb8` (`669dfb8f1160290242fc6d934c59dd3e0833ebbc`) | [`51525953418`](https://github.com/Adityaaprakash/CommerceOS/actions/runs/51525953418) | **5/5 Passed** (Hygiene `0m8s`, OpenAPI `1m46s`, Frontend `1m53s`, Backend `17m42s`, SCA/SBOM/Trivy `3m16s`) | `LIVE_9B2_PRODUCT_EDITOR_OK` (`9b2-product-editor-verification.json`, `302/302` Vitest [`66` files; `44/44` merchant], `6/6` builds, `5/5` axe `0` total, `8/8` viewports `0` overflow, `A11Y-FOCUS-SCROLL` passed, `ProductEditorPage` `51.44 kB` lazy chunk) |
 | **9B.3** — Customization add-ons, pricing configuration & preview | `49c7a32` (`49c7a320cceacdfd341e0ebe7b8a15efb0171eea`) | [`51531971847`](https://github.com/Adityaaprakash/CommerceOS/actions/runs/51531971847) | **5/5 Passed** (Hygiene `0m10s`, OpenAPI `1m27s`, Frontend `1m52s`, Backend `19m18s`, SCA/SBOM/Trivy `2m44s`) | `LIVE_9B3_CUSTOMIZATION_EDITOR_OK` (`9b3-customization-verification.json`, `309/309` Vitest [`67` files; `51/51` merchant], `6/6` builds, `4/4` axe `0` total, `8/8` viewports `0` overflow, HMAC storefront preview parity, `ProductEditorPage` `93.84 kB` lazy chunk) |
 | **9B.4** — Product media upload, processing, ordering & scan feedback | `be0882f` (`be0882f1dad0b91a195ae5bf53b990b59cf56ce7`) | [`51539855067`](https://github.com/Adityaaprakash/CommerceOS/actions/runs/51539855067) | **5/5 Passed** (Hygiene `0m14s`, OpenAPI `1m38s`, Frontend `2m36s`, Backend `15m10s` [incl. real ClamAV `1.5.5` + `pgsty/silo`], SCA/SBOM/Trivy `3m0s`) | `LIVE_9B4_MEDIA_MANAGEMENT_OK` (`9b4-media-verification.json`, `315/315` Vitest [`68` files; `57/57` merchant], `6/6` builds, `2/2` axe `0` total, `8/8` viewports `0` overflow, `FailClosedEntitlementChecker` `max_storage_mb` `403` preserved) |
-| **9B.5** — Collections, size guides, product publishing & storefront sync | Pending Commit | Pending Push | Locally Verified | `LIVE_9B5_COLLECTIONS_SIZE_GUIDES_PUBLISHING_OK` (`9b5-catalog-publishing-verification.json`, `321/321` Vitest [`69` files; `63/63` merchant], `6/6` builds, `4/4` axe `0` total, `8/8` viewports `0` overflow, real HMAC storefront collection & size-guide parity) |
-| **9B.6** — Full catalog integration, regression & Phase 9B closure | Pending | Pending | Not started | — |
+| **9B.5** — Collections, size guides, product publishing & storefront sync | `18bffc7` (`18bffc70b223122ecc5029623003d8e44652be6a`) | [`51544907400`](https://github.com/Adityaaprakash/CommerceOS/actions/runs/51544907400) | **5/5 Passed** (Hygiene `0m9s`, OpenAPI `1m36s`, Frontend `2m31s`, Backend `19m42s`, SCA/SBOM/Trivy `3m15s`) | `LIVE_9B5_COLLECTIONS_SIZE_GUIDES_PUBLISHING_OK` (`9b5-catalog-publishing-verification.json`, `321/321` Vitest [`69` files; `63/63` merchant], `6/6` builds, `4/4` axe `0` total, `8/8` viewports `0` overflow, real HMAC storefront collection & size-guide parity) |
+| **9B.6** — Full catalog integration, regression & Phase 9B closure | Pending Commit | Pending Push | Locally Verified (Closure) | `LIVE_9B6_CATALOG_CLOSURE_OK` (`9b6-catalog-closure-verification.json`, `323/323` Vitest [`70` files; `65/65` merchant], `6/6` builds, `4/4` axe `0` total, `8/8` viewports `0` overflow, `6/6` cross-tenant `404`, `412` conflict, `4/4` fail-closed `403`, `FULFILMENT` `403`) |
 
 ---
 
@@ -176,3 +176,47 @@ This invariant is enforced by `CatalogFailClosedEntitlementIntegrationTest` and 
 - **Live Acceptance:** `LIVE_9B5_COLLECTIONS_SIZE_GUIDES_PUBLISHING_OK` (`docs/evidence/phase-9b/9b5-catalog-publishing-verification.json`) on disposable PG clone (`55451`) + real Spring Boot JAR (`18090`) + isolated Redis DB `11`: `4/4` axe `0` critical/serious/total, `8/8` viewports (`320`–`1920`) `0` overflow, `0` unexpected console errors (`4` scoped probes), `0` page errors.
 - **Visual Evidence (`docs/evidence/phase-9b/`):** `9b5-collection-editor.png`, `9b5-size-guides-editor.png`, `9b5-publish-readiness.png`, `9b5-collections-mobile.png` (all visually inspected; zero defects).
 - **Persistent DB:** Untouched (`V061`, `61` successful, `0` failed, `80` `FORCE RLS`, `tenants=2`, `publishedProducts=9`, `orders=0`, `carts=31`, `shoppers=4`, `merchantUsers=0`, `memberships=0`).
+- **Remote CI:** Commit `18bffc7` passed remote CI `51544907400` (`5/5`: Hygiene `0m9s`, OpenAPI `1m36s`, Frontend `2m31s`, Backend `19m42s`, SCA/SBOM/Trivy `3m15s`).
+
+---
+
+## 8. Checkpoint 9B.6 Details & Phase 9B Closure
+
+### Targeted Audit & Remediation
+- Read-only static audit across all `21` files under `apps/merchant-dashboard/src/features/catalog/` confirmed: zero `localStorage`/`sessionStorage`, zero `dangerouslySetInnerHTML`/`innerHTML`, zero `apps/storefront` imports, zero raw `fetch(` calls (presigned `XMLHttpRequest` only in `media-api.ts`), checked `BigInt` money math (`catalog-money.ts`, `addon-validation.ts`), and 100% tenant-scoped `merchantQueryKeys.tenant(tenantId)` query keys.
+- Caught and fixed two genuine state-isolation gaps:
+  1. `ProductTaxonomyPanel.tsx` — wired `onDirtyChange` (exact set comparison against server category/attribute baseline + unmount cleanup) and disabled no-op `Save categories` / `Save attributes` buttons when reverted to baseline.
+  2. `ProductEditorPage.tsx` — added explicit `key={\`${tenantId}:${product.id}\`}` on `ProductTaxonomyPanel`, `ProductVariantsSection`, and `ProductCustomizationSection` (matching `ProductMediaSection` and `ProductPublishPanel`), and integrated `taxonomyDirty` into `hasUnsavedChanges`, `beforeunload`, `Back to products`, and contextual tab-switch discard dialogs (`"Discard unsaved taxonomy changes?"`).
+- Added `apps/merchant-dashboard/src/__tests__/catalog-closure-9b6.test.tsx` (`2` integration tests: taxonomy dirty-state guard/revert/save + `ARCHIVED` read-only lock across editor tabs) and `apps/merchant-dashboard/e2e/verify-9b6.mjs`.
+
+### Golden Journeys (`A`–`P`) & `B01`–`B152` Traceability Summary
+| Range / Journey | Status | Evidence Source |
+|---|---|---|
+| `B01`–`B20` (Product listing, status filter, cursor stack, drawer, archive, tenant/RBAC) | `PASS` | `9B.1` (`166e84e`/`51381052485`, `LIVE_9B1_CATALOG_LIST_OK`) + `9B.6` (`9b6-catalog-overview-desktop.png`, `9B6-RBAC`) |
+| `B21`–`B50` (Product editor, categories, attributes, variant editing, matrix, `If-Match`) | `PASS` (`POST /products`, `POST /variants` `BLOCKED_BY_EXISTING_ENTITLEMENT`) | `9B.2` (`669dfb8`/`51525953418`, `LIVE_9B2_PRODUCT_EDITOR_OK`) + `9B.6` (`9B6-DIRTY-GUARD`, `9B6-SECURITY-MATRIX`) |
+| `B51`–`B78` (Customization add-ons, pricing, Unicode/`"07"` preview, HMAC parity) | `PASS` (`POST /addons` `BLOCKED_BY_EXISTING_ENTITLEMENT`; sub-option table `NOT_APPLICABLE_TO_SUPPORTED_CONTRACT`) | `9B.3` (`49c7a32`/`51531971847`, `LIVE_9B3_CUSTOMIZATION_EDITOR_OK`) + `9B.6` |
+| `B79`–`B104` (Media upload hygiene, ClamAV feedback, reorder, alt-text, last-image `422`) | `PASS` (`POST /media/uploads` `BLOCKED_BY_EXISTING_ENTITLEMENT`; real ClamAV IT `PASS_VIA_CI_BACKEND_IT`) | `9B.4` (`be0882f`/`51539855067`, `LIVE_9B4_MEDIA_MANAGEMENT_OK`) + `9B.6` |
+| `B105`–`B136` (Collections, size guides `cm`/`in`, publish violations, HMAC parity) | `PASS` (`B126`–`B130` `PASS_UNIT_AND_UI` due to fail-closed product creation) | `9B.5` (`18bffc7`/`51544907400`, `LIVE_9B5_COLLECTIONS_SIZE_GUIDES_PUBLISHING_OK`) + `9B.6` |
+| `B137`–`B152` (Integrated catalog closure, cross-tenant `6/6`, `412`, `4/4` entitlements, `ARCHIVED` lock, dirty-state protection, axe, `8/8` viewports) | `PASS` | `9B.6` (`catalog-closure-9b6.test.tsx`, `LIVE_9B6_CATALOG_CLOSURE_OK`, `9b6-catalog-closure-verification.json`) |
+
+- **Golden Journeys `A`–`P`:** All supported catalog journeys pass across `9B.1`–`9B.6` live scripts (`verify-9b1.mjs`–`verify-9b6.mjs`) and unit/integration suites. Journeys requiring runtime creation of new `products`, `variants`, `addons`, or `media/uploads` remain honestly marked **`BLOCKED_BY_EXISTING_ENTITLEMENT`** (`FailClosedEntitlementChecker` `403` preserved untouched pending Phase **`10E`**).
+
+### Final Consolidated Verification (`9B.6`)
+- **Frontend Gates:** Prettier clean, peer check clean, TypeScript **`6/6`**, ESLint **`0`** errors/warnings, Vitest **`323/323` across `70` files** (`api-client 8/1`, `validation 7/1`, `ui 5/1`, `platform-admin 1/1`, `merchant-dashboard 65/12`, `storefront 237/54`), production builds **`6/6`**, `pnpm audit --audit-level=high` (`1 low | 1 moderate`), `git diff --check` clean.
+- **Merchant Dashboard Production Bundle Sizes (`vite build`):**
+  - `index`: `593.58 kB` / `181.92 kB` gzip (existing non-blocking Vite `>500 kB` advisory)
+  - `index.css`: `39.19 kB` / `8.07 kB` gzip
+  - `ProductEditorPage`: `114.41 kB` / `29.40 kB` gzip (lazy)
+  - `CollectionsPage`: `15.73 kB` / `5.07 kB` gzip (lazy)
+  - `SizeGuidesPage`: `15.20 kB` / `4.98 kB` gzip (lazy)
+  - `ProductsListPage`: `14.20 kB` / `4.58 kB` gzip (lazy)
+  - `size-guide-validation`: `14.20 kB` / `5.53 kB` gzip
+  - `catalog-format`: `12.36 kB` / `4.74 kB` gzip
+  - `ProductStatusBadge`: `4.06 kB` / `0.84 kB` gzip
+  - `catalog-validation`: `3.38 kB` / `1.27 kB` gzip
+  - `size-guides-api`: `0.62 kB` / `0.31 kB` gzip
+- **Backend Regression Baseline (Unchanged Java/Flyway):** Zero backend Java or Flyway changes across all of Phase `9B` (`9B.1`–`9B.6`). Previous full local backend regression baseline remains **`689/689` across `128` Surefire suites** (`V061`, `61` successful migrations, `80` `FORCE RLS` tables), verified continuously on every push via remote CI `Backend Quality & PostgreSQL Tests` + `OpenAPI Contract & Client Drift` (including real ClamAV `1.5.5` + `pgsty/silo`).
+- **Live Acceptance (`9B.6`):** `LIVE_9B6_CATALOG_CLOSURE_OK` (`docs/evidence/phase-9b/9b6-catalog-closure-verification.json`) on disposable PG clone (`55452`) + real Spring Boot JAR (`18089`) + isolated Redis DB `10`: `4/4` axe `0` critical/serious/total, `8/8` viewports (`320`–`1920`) `0` overflow, `6/6` cross-tenant `404` (`products`, `variants`, `addons`, `images`, `collections`, `size-guides`), stale `If-Match` `412`, `4/4` fail-closed entitlement `403`, storefront cross-tenant `404`, `FULFILMENT` `403`, `0` unexpected console errors (`12` scoped probes), `0` page errors.
+- **Visual Evidence (`docs/evidence/phase-9b/`):** `9b6-catalog-overview-desktop.png`, `9b6-catalog-taxonomy-dirty-dialog.png` (both visually inspected; zero defects).
+- **Persistent DB & Backups:** Untouched (`V061`, `61` successful, `0` failed, `80` `FORCE RLS`, `tenants=2`, `publishedProducts=9`, `orders=0`, `carts=31`, `shoppers=4`, `merchantUsers=0`, `memberships=0`); external SQL backups preserved.
+- **Preserved Open Gates:** `FailClosedEntitlementChecker` runtime billing/quotas (Phase `10E`), `G80` `MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, live notification sender verification, `MAIN_PROTECTED=False`, `R-02`–`R-05` & `R-07`, CA/GST & DPDP reviews, prod infra, `1 low | 1 moderate` npm advisories, field CWV, Razorpay iframe a11y, and guest lost-response recovery.
