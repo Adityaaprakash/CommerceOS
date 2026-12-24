@@ -1,0 +1,127 @@
+{
+  "checkpoint": "9B.2",
+  "marker": "LIVE_9B2_PRODUCT_EDITOR_OK",
+  "verifiedAt": "2026-12-24T06:21:38.630Z",
+  "checks": [
+    {
+      "id": "A11Y-FOCUS-SCROLL",
+      "status": "PASS",
+      "detail": "Back to products stayed visible below sticky topbar (top=123px >= headerBottom=60px, scroll-padding-top=76px)"
+    },
+    {
+      "id": "B23-B28",
+      "status": "PASS",
+      "detail": "New product form validated and surfaced fail-closed 403 entitlement notice cleanly"
+    },
+    {
+      "id": "B29-B34",
+      "status": "PASS",
+      "detail": "Real If-Match PATCH updated product metadata and bumped version"
+    },
+    {
+      "id": "B35-B41",
+      "status": "PASS",
+      "detail": "Created category and generic non-jersey attribute, then assigned both atomically with If-Match"
+    },
+    {
+      "id": "B42-B48",
+      "status": "PASS",
+      "detail": "Real If-Match PATCH updated variant price to exact integer paise (₹1,499.50)"
+    },
+    {
+      "id": "B49-B50",
+      "status": "PASS",
+      "detail": "Cross-tenant product GET blocked (404)"
+    }
+  ],
+  "axeChecks": [
+    {
+      "label": "products-new-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "product-editor-details-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "product-editor-taxonomy-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "product-editor-variants-1440",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    },
+    {
+      "label": "product-editor-variants-390",
+      "critical": 0,
+      "serious": 0,
+      "total": 0
+    }
+  ],
+  "viewportChecks": [
+    {
+      "width": 320,
+      "height": 640,
+      "overflow": false
+    },
+    {
+      "width": 360,
+      "height": 800,
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "overflow": false
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "overflow": false
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "overflow": false
+    }
+  ],
+  "consoleErrorCount": 0,
+  "expectedSecurityProbeCount": 2,
+  "pageErrorCount": 0,
+  "persistentDbUnchanged": true,
+  "persistentDbSnapshot": {
+    "tenants": 2,
+    "publishedProducts": 9,
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "merchantUsers": 0,
+    "memberships": 0,
+    "flywayOk": 61,
+    "flywayFailed": 0,
+    "forceRls": 80
+  }
+}

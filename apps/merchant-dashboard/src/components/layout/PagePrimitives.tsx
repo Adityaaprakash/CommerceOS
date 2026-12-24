@@ -105,7 +105,7 @@ export function SurfaceCard({
             {title ? <h2 className="text-base font-semibold text-ink">{title}</h2> : null}
             {description ? <p className="text-xs text-ink-muted">{description}</p> : null}
           </div>
-          {headerAction ? <div className="shrink-0">{headerAction}</div> : null}
+          {headerAction ? <div className="min-w-0 max-w-full">{headerAction}</div> : null}
         </div>
       ) : null}
       <div className="p-5">{children}</div>

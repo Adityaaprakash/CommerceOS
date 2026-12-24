@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router";
-import { RefreshCw } from "lucide-react";
+import { Link, useSearchParams } from "react-router";
+import { Plus, RefreshCw } from "lucide-react";
 import type { ProductStatus, ProductSummaryResponse } from "@commerceos/api-client";
 import { Alert, Badge, Button, EmptyState, ErrorState, Select } from "@commerceos/ui";
 import { useMerchantRuntime } from "../../../app/providers/MerchantRuntimeContext";
@@ -16,6 +16,7 @@ import {
 } from "../../../components/tables/DataTable";
 import { getMerchantErrorMessage, isMerchantApiError } from "../../../lib/api/errors";
 import { merchantQueryKeys } from "../../../lib/query/query-keys";
+import { createPermissionEvaluator } from "../../permissions/permissions";
 import { PermissionGate } from "../../permissions/PermissionGuards";
 import { useMerchantWorkspace } from "../../workspace/WorkspaceContext";
 import { archiveCatalogProduct, listCatalogProducts } from "../api/catalog-api";
@@ -45,12 +46,17 @@ function normalizePageSize(raw: string | null): number {
 export function ProductsListPage() {
   const { apiClient } = useMerchantRuntime();
   const {
+    status: workspaceStatus,
     activeTenantId,
     activeWorkspace,
     captureRequestScope,
     isScopeCurrent,
     beginPendingMutation,
   } = useMerchantWorkspace();
+  const canWrite = createPermissionEvaluator(
+    activeWorkspace,
+    workspaceStatus === "ready",
+  ).hasPermission("CATALOG_WRITE");
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -275,6 +281,14 @@ export function ProductsListPage() {
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               Refresh
             </Button>
+            <PermissionGate anyOf={["CATALOG_WRITE"]} mode="hide">
+              <Button asChild variant="primary" size="md">
+                <Link to="/products/new">
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add product
+                </Link>
+              </Button>
+            </PermissionGate>
           </div>
         }
       />
@@ -484,10 +498,9 @@ export function ProductsListPage() {
                     className="border-b border-border last:border-b-0 hover:bg-surface-subtle/60"
                   >
                     <td className="min-w-[220px] px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => setInspectedProduct({ tenantId, product })}
-                        className="text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                      <Link
+                        to={`/products/${product.id}`}
+                        className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                       >
                         <span className="block font-medium text-ink hover:underline underline-offset-2">
                           {product.title}
@@ -495,7 +508,7 @@ export function ProductsListPage() {
                         <span className="block break-all font-mono text-xs text-ink-muted">
                           {product.slug}
                         </span>
-                      </button>
+                      </Link>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
                       <ProductStatusBadge status={product.status} />
@@ -517,8 +530,11 @@ export function ProductsListPage() {
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
                       <div className="inline-flex items-center justify-end gap-2">
+                        <Button asChild variant="outline" size="sm">
+                          <Link to={`/products/${product.id}`}>{canWrite ? "Edit" : "View"}</Link>
+                        </Button>
                         <Button
-                          variant="outline"
+                          variant="ghost"
                           size="sm"
                           onClick={() => setInspectedProduct({ tenantId, product })}
                         >
@@ -546,8 +562,7 @@ export function ProductsListPage() {
       </SurfaceCard>
 
       <Alert tone="info" title="Upcoming catalog modules">
-        Product creation, category &amp; attribute management, and variant matrices arrive in Phase
-        9B.2. Customization add-ons arrive in 9B.3, media uploads in 9B.4, and collections, size
+        Customization add-ons arrive in Phase 9B.3, media uploads in 9B.4, and collections, size
         guides, and full publication controls in 9B.5.
       </Alert>
 

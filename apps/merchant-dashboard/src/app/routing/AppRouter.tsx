@@ -36,6 +36,12 @@ const ProductsListPage = lazy(() =>
   })),
 );
 
+const ProductEditorPage = lazy(() =>
+  import("../../features/catalog/pages/ProductEditorPage").then((m) => ({
+    default: m.ProductEditorPage,
+  })),
+);
+
 function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) {
   const { identity, logout, isSigningOut, logoutError, clearLogoutError } = useMerchantAuth();
   const {
@@ -140,6 +146,30 @@ export function AppRouter() {
             <RequireRoutePermission routeId="products">
               <Suspense fallback={<AppLoadingState label="Loading products…" />}>
                 <ProductsListPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/products/new"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="products">
+              <Suspense fallback={<AppLoadingState label="Loading product editor…" />}>
+                <ProductEditorPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/products/:productId"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="products">
+              <Suspense fallback={<AppLoadingState label="Loading product editor…" />}>
+                <ProductEditorPage />
               </Suspense>
             </RequireRoutePermission>
           </ProtectedMerchantShell>

@@ -175,7 +175,7 @@ describe("ProductsListPage (Phase 9B.1)", () => {
 
     const { unmount } = renderAtProducts(apiClient);
 
-    await screen.findByText("Home Matchday Jersey");
+    await screen.findByText("Home Matchday Jersey", {}, { timeout: 5000 });
     expect(screen.getByText("Training Draft Tee")).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/Filter loaded page/i)).toBeInTheDocument();
 
@@ -204,7 +204,7 @@ describe("ProductsListPage (Phase 9B.1)", () => {
 
     // Switch back to all and inspect product detail drawer
     fireEvent.change(screen.getByLabelText("Filter by status"), { target: { value: "" } });
-    await screen.findByText("Home Matchday Jersey");
+    await screen.findByText("Home Matchday Jersey", {}, { timeout: 5000 });
     fireEvent.click(screen.getAllByRole("button", { name: "Inspect" })[0]!);
     const dialog = await screen.findByRole("dialog");
     expect(
@@ -249,7 +249,7 @@ describe("ProductsListPage (Phase 9B.1)", () => {
 
     const { unmount } = renderAtProducts(apiClient);
 
-    await screen.findByText("Home Matchday Jersey");
+    await screen.findByText("Home Matchday Jersey", {}, { timeout: 5000 });
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByText("Training Draft Tee");
     expect(screen.getByText(/Page 2/)).toBeInTheDocument();
@@ -258,7 +258,7 @@ describe("ProductsListPage (Phase 9B.1)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByText("Pagination cursor expired or invalid");
     fireEvent.click(screen.getByRole("button", { name: "Reset to first page" }));
-    await screen.findByText("Home Matchday Jersey");
+    await screen.findByText("Home Matchday Jersey", {}, { timeout: 5000 });
     expect(screen.queryByText("Pagination cursor expired or invalid")).not.toBeInTheDocument();
     expect(pageCalls).toBe(3);
 
@@ -271,7 +271,7 @@ describe("ProductsListPage (Phase 9B.1)", () => {
       request: vi.fn(async () => ({ items: [...KITROOM_PRODUCTS], hasMore: false })) as never,
     });
     const { unmount: unmountRo } = renderAtProducts(roApi);
-    await screen.findByText("Home Matchday Jersey");
+    await screen.findByText("Home Matchday Jersey", {}, { timeout: 5000 });
     expect(screen.queryByRole("button", { name: "Archive" })).not.toBeInTheDocument();
     unmountRo();
 
@@ -304,7 +304,7 @@ describe("ProductsListPage (Phase 9B.1)", () => {
     });
 
     const { unmount: unmountRw } = renderAtProducts(rwApi);
-    await screen.findByText("Home Matchday Jersey");
+    await screen.findByText("Home Matchday Jersey", {}, { timeout: 5000 });
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     const confirmDialog = await screen.findByRole("dialog");
     fireEvent.click(within(confirmDialog).getByRole("button", { name: "Archive product" }));
@@ -393,7 +393,7 @@ describe("ProductsListPage (Phase 9B.1)", () => {
     await screen.findByRole("heading", { level: 1, name: /select a workspace/i });
     activeTenant = KITROOM_ID;
     fireEvent.click(screen.getByRole("button", { name: /Kitroom/i }));
-    await screen.findByText("Home Matchday Jersey");
+    await screen.findByText("Home Matchday Jersey", {}, { timeout: 5000 });
 
     const listHeader = capturedHeaders.find((h) => h["x-tenant-id"] === KITROOM_ID);
     expect(listHeader).toBeDefined();

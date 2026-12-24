@@ -8,3 +8,7 @@
   --cos-sidebar-collapsed-width: 4.5rem;
   --cos-topbar-height: 3.75rem;
 }
+
+html {
+  scroll-padding-top: calc(var(--cos-topbar-height) + 1rem);
+}
