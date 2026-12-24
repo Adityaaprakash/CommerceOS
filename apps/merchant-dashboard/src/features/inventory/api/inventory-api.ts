@@ -1,4 +1,8 @@
-import type { InventoryItemResponse, InventoryPageResponse } from "@commerceos/api-client";
+import type {
+  InventoryItemResponse,
+  InventoryPageResponse,
+  StockMovementPageResponse,
+} from "@commerceos/api-client";
 import type { MerchantApiClient } from "../../../lib/api/merchant-client";
 
 export interface ListInventoryParams {
@@ -40,4 +44,22 @@ export function getInventoryItem(
     `/merchant/inventory/${encodeURIComponent(inventoryId)}`,
     { method: "GET", includeTenantHeader: true, signal },
   );
+}
+
+export function listInventoryMovements(
+  apiClient: MerchantApiClient,
+  inventoryId: string,
+  params: { readonly cursor?: string; readonly limit?: number } = {},
+  signal?: AbortSignal,
+): Promise<StockMovementPageResponse> {
+  const search = new URLSearchParams();
+  if (params.cursor) search.set("cursor", params.cursor);
+  if (params.limit !== undefined) search.set("limit", String(params.limit));
+  const query = search.toString();
+  const path = `/merchant/inventory/${encodeURIComponent(inventoryId)}/movements`;
+  return apiClient.request<StockMovementPageResponse>(query ? `${path}?${query}` : path, {
+    method: "GET",
+    includeTenantHeader: true,
+    signal,
+  });
 }

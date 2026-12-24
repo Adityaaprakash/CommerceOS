@@ -60,6 +60,12 @@ const InventoryPage = lazy(() =>
   })),
 );
 
+const InventoryDetailPage = lazy(() =>
+  import("../../features/inventory/pages/InventoryDetailPage").then((m) => ({
+    default: m.InventoryDetailPage,
+  })),
+);
+
 function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) {
   const { identity, logout, isSigningOut, logoutError, clearLogoutError } = useMerchantAuth();
   const {
@@ -229,6 +235,18 @@ export function AppRouter() {
             <RequireRoutePermission routeId="inventory">
               <Suspense fallback={<AppLoadingState label="Loading inventory…" />}>
                 <InventoryPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/inventory/:inventoryId"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="inventory">
+              <Suspense fallback={<AppLoadingState label="Loading inventory details…" />}>
+                <InventoryDetailPage />
               </Suspense>
             </RequireRoutePermission>
           </ProtectedMerchantShell>

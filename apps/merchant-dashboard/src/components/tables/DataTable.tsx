@@ -90,7 +90,12 @@ export function DataTableContainer({
       )}
     >
       {toolbar}
-      <div className="w-full overflow-x-auto">
+      <div
+        className="w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus"
+        role="region"
+        aria-label={`${caption} scroll area`}
+        tabIndex={0}
+      >
         <table className="w-full border-collapse text-left text-sm">
           <caption className="sr-only">{caption}</caption>
           {children}

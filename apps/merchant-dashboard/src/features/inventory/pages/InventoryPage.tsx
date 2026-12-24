@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { Badge, Button, EmptyState, ErrorState, Select } from "@commerceos/ui";
 import type { InventoryItemResponse } from "@commerceos/api-client";
+import { Link } from "react-router";
 import { PageHeader, SurfaceCard } from "../../../components/layout/PagePrimitives";
 import {
   DataTableContainer,
@@ -53,9 +54,20 @@ function InventoryRow({ item }: { readonly item: InventoryItemResponse }) {
   return (
     <tr className="border-b border-border last:border-b-0 hover:bg-surface-subtle/60">
       <td className="min-w-[220px] px-4 py-3">
-        <span className="block font-medium text-ink">
-          {item.productTitle || "Untitled product"}
-        </span>
+        {item.id ? (
+          <Link
+            to={`/inventory/${item.id}`}
+            className="block rounded-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            <span className="block font-medium text-ink hover:underline underline-offset-2">
+              {item.productTitle || "Untitled product"}
+            </span>
+          </Link>
+        ) : (
+          <span className="block font-medium text-ink">
+            {item.productTitle || "Untitled product"}
+          </span>
+        )}
         <span className="block break-all font-mono text-xs text-ink-muted">
           {item.sku || "SKU unavailable"}
         </span>
@@ -108,8 +120,7 @@ export function InventoryPage() {
 
   const inventoryQuery = useQuery({
     queryKey: [
-      ...merchantQueryKeys.tenant(tenantId).inventory(),
-      "list",
+      ...merchantQueryKeys.tenant(tenantId).inventoryList(),
       { lowStock: lowStock === "true", cursor: currentCursor ?? null, limit: pageSize },
     ] as const,
     queryFn: ({ signal }) =>

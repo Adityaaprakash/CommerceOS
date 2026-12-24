@@ -1,0 +1,46 @@
+{
+  "marker": "LIVE_9C2_INVENTORY_HISTORY_OK",
+  "quarantineFixture": {
+    "status": 200,
+    "deltaOnHand": -1,
+    "deltaQuarantine": 1
+  },
+  "crossTenantDetail": 404,
+  "crossTenantHistory": 404,
+  "authoritativeBalanceMatches": true,
+  "realMovementPagination": true,
+  "widths": [320, 360, 390, 768, 1024, 1280, 1440, 1920],
+  "axeCriticalSerious": 0,
+  "axeTotal": 0,
+  "loomAxeTotal": 0,
+  "keyboardHistoryScroll": true,
+  "directDetailAfterReload": true,
+  "consoleErrors": [],
+  "pageErrors": [],
+  "persistentBefore": {
+    "tenants": 2,
+    "products": 9,
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "users": 0,
+    "memberships": 0,
+    "migrations": 61,
+    "failed": 0,
+    "version": "061",
+    "rls": 80
+  },
+  "persistentAfter": {
+    "tenants": 2,
+    "products": 9,
+    "orders": 0,
+    "carts": 31,
+    "shoppers": 4,
+    "users": 0,
+    "memberships": 0,
+    "migrations": 61,
+    "failed": 0,
+    "version": "061",
+    "rls": 80
+  }
+}
