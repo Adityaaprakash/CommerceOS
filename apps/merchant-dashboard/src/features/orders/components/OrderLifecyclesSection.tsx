@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, ExternalLink } from "lucide-react";
+import { ChevronDown, ChevronUp, ExternalLink, PackagePlus } from "lucide-react";
 import type {
   MerchantCodCollectionView,
   MerchantOrderDetailResponse,
@@ -13,8 +13,15 @@ import { useMerchantRuntime } from "../../../app/providers/MerchantRuntimeContex
 import { SurfaceCard } from "../../../components/layout/PagePrimitives";
 import { getMerchantErrorMessage } from "../../../lib/api/errors";
 import { merchantQueryKeys } from "../../../lib/query/query-keys";
+import { PermissionGate } from "../../permissions/PermissionGuards";
 import { listShipmentTracking } from "../api/orders-api";
-import { formatOrderMoney, formatOrderTimestamp, getSafeTrackingHref } from "../order-format";
+import {
+  computeCommittedQtyByOrderItem,
+  computeEligibleToShipQty,
+  formatOrderMoney,
+  formatOrderTimestamp,
+  getSafeTrackingHref,
+} from "../order-format";
 import {
   CodStatusBadge,
   OrderStatusBadge,
@@ -89,11 +96,17 @@ function ShipmentCard({
   orderId,
   shipment,
   orderItemsById,
+  onPack,
+  onDispatch,
+  onDeliver,
 }: {
   readonly tenantId: string;
   readonly orderId: string;
   readonly shipment: ShipmentResponse;
   readonly orderItemsById: ReadonlyMap<string, MerchantOrderLineView>;
+  readonly onPack?: (shipment: ShipmentResponse) => void;
+  readonly onDispatch?: (shipment: ShipmentResponse) => void;
+  readonly onDeliver?: (shipment: ShipmentResponse) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const trackingHref = getSafeTrackingHref(shipment.trackingUrl);
@@ -151,6 +164,24 @@ function ShipmentCard({
       </ul>
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
+        <PermissionGate anyOf={["ORDER_FULFIL_SHIP"]}>
+          {shipment.state === "DRAFT" && onPack ? (
+            <Button type="button" size="sm" onClick={() => onPack(shipment)}>
+              Pack shipment
+            </Button>
+          ) : null}
+          {shipment.state === "PACKED" && onDispatch ? (
+            <Button type="button" size="sm" onClick={() => onDispatch(shipment)}>
+              Dispatch shipment
+            </Button>
+          ) : null}
+          {(shipment.state === "SHIPPED" || shipment.state === "DELIVERY_EXCEPTION") &&
+          onDeliver ? (
+            <Button type="button" variant="outline" size="sm" onClick={() => onDeliver(shipment)}>
+              Mark delivered
+            </Button>
+          ) : null}
+        </PermissionGate>
         {trackingHref ? (
           <Button asChild variant="outline" size="sm">
             <a href={trackingHref} target="_blank" rel="noopener noreferrer">
@@ -198,6 +229,10 @@ export function OrderLifecyclesSection({
   shipments,
   shipmentsLoading,
   shipmentsError,
+  onCreateShipment,
+  onPackShipment,
+  onDispatchShipment,
+  onDeliverShipment,
 }: {
   readonly tenantId: string;
   readonly order: MerchantOrderDetailResponse;
@@ -212,12 +247,24 @@ export function OrderLifecyclesSection({
   readonly shipments: readonly ShipmentResponse[];
   readonly shipmentsLoading: boolean;
   readonly shipmentsError: unknown;
+  readonly onCreateShipment?: () => void;
+  readonly onPackShipment?: (shipment: ShipmentResponse) => void;
+  readonly onDispatchShipment?: (shipment: ShipmentResponse) => void;
+  readonly onDeliverShipment?: (shipment: ShipmentResponse) => void;
 }) {
   const currency = order.currency ?? "INR";
   const orderItemsById = new Map<string, MerchantOrderLineView>();
   for (const item of order.items ?? []) {
     if (item.itemId) orderItemsById.set(item.itemId, item);
   }
+  const committedByOrderItem = computeCommittedQtyByOrderItem(shipments);
+  const hasEligibleToShip = (order.items ?? []).some(
+    (item) => computeEligibleToShipQty(item, committedByOrderItem) > 0,
+  );
+  const orderEligibleForShipments =
+    (order.status === "CONFIRMED" || order.status === "PROCESSING") &&
+    !order.exceptionFlag &&
+    hasEligibleToShip;
   const history = order.statusHistory ?? [];
   const effectiveCod = codCollection ?? paymentSummary?.codCollection ?? null;
 
@@ -431,6 +478,16 @@ export function OrderLifecyclesSection({
       <SurfaceCard
         title="Shipments & tracking"
         description="Partial or full shipment records and lazy-loaded carrier tracking history."
+        headerAction={
+          canViewFulfilment && orderEligibleForShipments && onCreateShipment ? (
+            <PermissionGate anyOf={["ORDER_FULFIL_SHIP"]}>
+              <Button size="sm" onClick={onCreateShipment}>
+                <PackagePlus className="h-4 w-4" aria-hidden="true" />
+                Create shipment
+              </Button>
+            </PermissionGate>
+          ) : undefined
+        }
       >
         {!canViewFulfilment ? (
           <Alert tone="info" title="Shipment details restricted">
@@ -455,6 +512,9 @@ export function OrderLifecyclesSection({
                 orderId={order.orderId ?? ""}
                 shipment={shipment}
                 orderItemsById={orderItemsById}
+                onPack={onPackShipment}
+                onDispatch={onDispatchShipment}
+                onDeliver={onDeliverShipment}
               />
             ))}
           </ul>

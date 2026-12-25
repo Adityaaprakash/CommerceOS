@@ -1,10 +1,15 @@
 import type {
+  CreateShipmentRequest,
+  DispatchShipmentRequest,
   MerchantCodCollectionView,
   MerchantOrderDetailResponse,
   MerchantOrderPageResponse,
   MerchantOrderSummaryView,
+  OrderInvoiceListResponse,
+  OrderInvoiceResponse,
   OrderPaymentSummaryResponse,
   OrderShipmentsResponse,
+  ShipmentResponse,
   ShipmentTrackingHistoryResponse,
 } from "@commerceos/api-client";
 import { isMerchantApiError } from "../../../lib/api/errors";
@@ -121,6 +126,102 @@ export function listShipmentTracking(
 ): Promise<ShipmentTrackingHistoryResponse> {
   return apiClient.request<ShipmentTrackingHistoryResponse>(
     `/merchant/shipments/${encodeURIComponent(shipmentId)}/tracking`,
+    {
+      method: "GET",
+      includeTenantHeader: true,
+      signal,
+    },
+  );
+}
+
+export function createShipment(
+  apiClient: MerchantApiClient,
+  orderId: string,
+  payload: CreateShipmentRequest,
+  idempotencyKey: string,
+): Promise<ShipmentResponse> {
+  return apiClient.request<ShipmentResponse>(
+    `/merchant/orders/${encodeURIComponent(orderId)}/shipments`,
+    {
+      method: "POST",
+      includeTenantHeader: true,
+      idempotencyKey,
+      body: payload,
+    },
+  );
+}
+
+export function packShipment(
+  apiClient: MerchantApiClient,
+  shipmentId: string,
+  idempotencyKey: string,
+): Promise<ShipmentResponse> {
+  return apiClient.request<ShipmentResponse>(
+    `/merchant/shipments/${encodeURIComponent(shipmentId)}/pack`,
+    {
+      method: "POST",
+      includeTenantHeader: true,
+      idempotencyKey,
+    },
+  );
+}
+
+export function dispatchShipment(
+  apiClient: MerchantApiClient,
+  shipmentId: string,
+  payload: DispatchShipmentRequest | undefined,
+  idempotencyKey: string,
+): Promise<ShipmentResponse> {
+  return apiClient.request<ShipmentResponse>(
+    `/merchant/shipments/${encodeURIComponent(shipmentId)}/dispatch`,
+    {
+      method: "POST",
+      includeTenantHeader: true,
+      idempotencyKey,
+      ...(payload && (payload.carrier || payload.trackingNumber || payload.trackingUrl)
+        ? { body: payload }
+        : {}),
+    },
+  );
+}
+
+export function deliverShipment(
+  apiClient: MerchantApiClient,
+  shipmentId: string,
+  idempotencyKey: string,
+): Promise<ShipmentResponse> {
+  return apiClient.request<ShipmentResponse>(
+    `/merchant/shipments/${encodeURIComponent(shipmentId)}/deliver`,
+    {
+      method: "POST",
+      includeTenantHeader: true,
+      idempotencyKey,
+    },
+  );
+}
+
+export function listOrderInvoices(
+  apiClient: MerchantApiClient,
+  orderId: string,
+  signal?: AbortSignal,
+): Promise<OrderInvoiceListResponse> {
+  return apiClient.request<OrderInvoiceListResponse>(
+    `/merchant/orders/${encodeURIComponent(orderId)}/invoices`,
+    {
+      method: "GET",
+      includeTenantHeader: true,
+      signal,
+    },
+  );
+}
+
+export function getInvoiceById(
+  apiClient: MerchantApiClient,
+  invoiceId: string,
+  signal?: AbortSignal,
+): Promise<OrderInvoiceResponse> {
+  return apiClient.request<OrderInvoiceResponse>(
+    `/merchant/invoices/${encodeURIComponent(invoiceId)}`,
     {
       method: "GET",
       includeTenantHeader: true,

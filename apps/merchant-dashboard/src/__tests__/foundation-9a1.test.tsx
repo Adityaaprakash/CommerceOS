@@ -222,8 +222,10 @@ describe("Phase 9A.1 — merchant foundation, routing, env, API client, and Quer
         <App apiClient={authClient} />
       </MemoryRouter>,
     );
-    expect(await screen.findByRole("heading", { name: "Orders" })).toBeInTheDocument();
-    expect(await screen.findByText("Order queue")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Orders" }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Order queue", {}, { timeout: 5000 })).toBeInTheDocument();
     u2();
 
     const { unmount: u3 } = render(

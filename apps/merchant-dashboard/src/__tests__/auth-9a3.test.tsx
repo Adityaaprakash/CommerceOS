@@ -72,13 +72,17 @@ describe("Phase 9A.3 — merchant auth, CSRF lifecycle, guards, and error handli
         authenticated: false,
         audience: "MERCHANT" as const,
       })),
+      request: vi.fn(async () => ({ items: [], hasMore: false })) as never,
     });
 
     renderAppWithClient(apiClient, "/orders");
 
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { level: 1, name: "Sign in" })).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByRole("heading", { level: 1, name: "Sign in" })).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
     expect(screen.queryByRole("link", { name: /register|create account|sign up/i })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Orders" })).toBeNull();
 

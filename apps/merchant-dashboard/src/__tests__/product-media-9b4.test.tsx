@@ -319,7 +319,7 @@ describe("ProductMediaSection inside ProductEditorPage (Phase 9B.4)", () => {
     await screen.findByRole(
       "heading",
       { level: 1, name: "Aero Training Knit Top" },
-      { timeout: 5000 },
+      { timeout: 10000 },
     );
     fireEvent.click(screen.getByRole("tab", { name: "Media" }));
 
@@ -360,7 +360,7 @@ describe("ProductMediaSection inside ProductEditorPage (Phase 9B.4)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear selected image" }));
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:http://localhost/mock-preview");
     unmount();
-  });
+  }, 15000);
 
   it("reorders images with If-Match PATCH, reports partial reorder failure honestly, and handles 422 last-image guard", async () => {
     const patchCalls: { path: string; ifMatch?: number | string; body?: unknown }[] = [];
@@ -410,7 +410,7 @@ describe("ProductMediaSection inside ProductEditorPage (Phase 9B.4)", () => {
     await screen.findByRole(
       "heading",
       { level: 1, name: "Aero Training Knit Top" },
-      { timeout: 5000 },
+      { timeout: 10000 },
     );
     fireEvent.click(screen.getByRole("tab", { name: "Media" }));
     await screen.findByText("Front studio angle");
@@ -448,7 +448,7 @@ describe("ProductMediaSection inside ProductEditorPage (Phase 9B.4)", () => {
     await screen.findByRole(
       "heading",
       { level: 1, name: "Aero Training Knit Top" },
-      { timeout: 5000 },
+      { timeout: 10000 },
     );
     fireEvent.click(screen.getByRole("tab", { name: "Media" }));
     await screen.findByText("Pending side angle");

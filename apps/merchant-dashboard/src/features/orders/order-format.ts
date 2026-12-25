@@ -1,4 +1,8 @@
-import type { MerchantOrderLineView, MerchantOrderSummaryView } from "@commerceos/api-client";
+import type {
+  MerchantOrderLineView,
+  MerchantOrderSummaryView,
+  ShipmentResponse,
+} from "@commerceos/api-client";
 import { formatMinorInr } from "../catalog/validation/catalog-money";
 import type { OrderPaymentMethodValue, OrderStatusValue } from "./api/orders-api";
 
@@ -269,4 +273,67 @@ export function computeRemainingUnshippedQty(item: MerchantOrderLineView): numbe
   const allocated = item.allocatedQty ?? 0;
   const shipped = item.shippedQty ?? 0;
   return Math.max(0, Math.min(allocated, ordered - cancelled) - shipped);
+}
+
+export function computeCommittedQtyByOrderItem(
+  shipments: readonly ShipmentResponse[],
+): ReadonlyMap<string, number> {
+  const map = new Map<string, number>();
+  for (const shipment of shipments) {
+    for (const si of shipment.items ?? []) {
+      if (!si.orderItemId) continue;
+      map.set(si.orderItemId, (map.get(si.orderItemId) ?? 0) + (si.quantity ?? 0));
+    }
+  }
+  return map;
+}
+
+export function computeEligibleToShipQty(
+  item: MerchantOrderLineView,
+  committedByOrderItem: ReadonlyMap<string, number>,
+): number {
+  const ordered = item.orderedQty ?? 0;
+  const cancelled = item.cancelledQty ?? 0;
+  const allocated = item.allocatedQty ?? 0;
+  const committed = item.itemId ? (committedByOrderItem.get(item.itemId) ?? 0) : 0;
+  const alreadyShipped = item.shippedQty ?? 0;
+  return Math.max(
+    0,
+    Math.min(allocated, ordered - cancelled) - Math.max(committed, alreadyShipped),
+  );
+}
+
+export function validateOptionalHttpsUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!trimmed.startsWith("https://")) {
+    return "Tracking URL must start with https://";
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" ? null : "Tracking URL must start with https://";
+  } catch {
+    return "Enter a valid https:// tracking URL.";
+  }
+}
+
+export function getSafeInvoiceDownloadHref(
+  rawUrl: string | undefined | null,
+  allowLoopbackHttp = false,
+): string | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol === "https:") return parsed.toString();
+    if (
+      allowLoopbackHttp &&
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost")
+    ) {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }

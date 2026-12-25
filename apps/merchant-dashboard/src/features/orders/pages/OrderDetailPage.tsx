@@ -1,6 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, RefreshCw } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router";
+import type { MerchantOrderLineView, ShipmentResponse } from "@commerceos/api-client";
 import { Alert, Badge, Button, ErrorState, Skeleton } from "@commerceos/ui";
 import { useMerchantRuntime } from "../../../app/providers/MerchantRuntimeContext";
 import { PageHeader, SurfaceCard } from "../../../components/layout/PagePrimitives";
@@ -12,18 +14,34 @@ import {
   getOrderCodCollection,
   getOrderDetail,
   getOrderPaymentSummary,
+  listOrderInvoices,
   listOrderShipments,
 } from "../api/orders-api";
+import { CreateShipmentDialog } from "../components/CreateShipmentDialog";
 import { OrderCustomerAddressCard } from "../components/OrderCustomerAddressCard";
 import { OrderFinancialBreakdown } from "../components/OrderFinancialBreakdown";
+import { OrderInvoicesSection } from "../components/OrderInvoicesSection";
 import { OrderItemsSection } from "../components/OrderItemsSection";
 import { OrderLifecyclesSection } from "../components/OrderLifecyclesSection";
 import { OrderStatusBadge, PaymentMethodBadge } from "../components/OrderStatusBadges";
+import {
+  DeliverShipmentDialog,
+  ManualDispatchDialog,
+  PackShipmentDialog,
+} from "../components/ShipmentActionDialogs";
 import { formatOrderTimestamp, sanitizeOrderReturnSearch } from "../order-format";
+
+type ActiveFulfilmentDialog =
+  | { readonly kind: "create" }
+  | { readonly kind: "pack"; readonly shipment: ShipmentResponse }
+  | { readonly kind: "dispatch"; readonly shipment: ShipmentResponse }
+  | { readonly kind: "deliver"; readonly shipment: ShipmentResponse }
+  | null;
 
 export function OrderDetailPage() {
   const { orderId = "" } = useParams<{ orderId: string }>();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const { apiClient } = useMerchantRuntime();
   const { activeTenantId, activeWorkspace, status: workspaceStatus } = useMerchantWorkspace();
   const tenantId = activeTenantId ?? "";
@@ -31,6 +49,9 @@ export function OrderDetailPage() {
   const evaluator = createPermissionEvaluator(activeWorkspace, workspaceStatus === "ready");
   const canViewFinancials = evaluator.hasPermission("ORDER_VIEW");
   const canViewFulfilment = evaluator.hasPermission("ORDER_FULFILMENT_VIEW");
+
+  const [activeDialog, setActiveDialog] = useState<ActiveFulfilmentDialog>(null);
+  const [actionBanner, setActionBanner] = useState<string | null>(null);
 
   const rawReturnState = (location.state as { orderReturnSearch?: unknown } | null)
     ?.orderReturnSearch;
@@ -71,10 +92,34 @@ export function OrderDetailPage() {
     retry: false,
   });
 
+  const invoicesQuery = useQuery({
+    queryKey: [...detailKey, "invoices"] as const,
+    queryFn: ({ signal }) => listOrderInvoices(apiClient, orderId, signal),
+    enabled: Boolean(tenantId && orderId && canViewFinancials && orderQuery.isSuccess),
+    retry: false,
+  });
+
+  const orderItemsById = useMemo(() => {
+    const map = new Map<string, MerchantOrderLineView>();
+    for (const item of orderQuery.data?.items ?? []) {
+      if (item.itemId) map.set(item.itemId, item);
+    }
+    return map;
+  }, [orderQuery.data?.items]);
+
+  async function refreshAfterMutation() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: detailKey }),
+      queryClient.invalidateQueries({ queryKey: merchantQueryKeys.tenant(tenantId).orders() }),
+      queryClient.invalidateQueries({ queryKey: merchantQueryKeys.tenant(tenantId).inventory() }),
+    ]);
+  }
+
   function refreshAll() {
     void orderQuery.refetch();
     if (canViewFinancials) {
       void paymentQuery.refetch();
+      void invoicesQuery.refetch();
       if (isCodOrder) void codQuery.refetch();
     }
     if (canViewFulfilment) {
@@ -87,7 +132,8 @@ export function OrderDetailPage() {
     orderQuery.isFetching ||
     paymentQuery.isFetching ||
     codQuery.isFetching ||
-    shipmentsQuery.isFetching;
+    shipmentsQuery.isFetching ||
+    invoicesQuery.isFetching;
 
   if (orderQuery.isLoading) {
     return (
@@ -167,6 +213,7 @@ export function OrderDetailPage() {
     Boolean(order.anonymizedAt) ||
     Boolean(order.historicalCustomerExcluded) ||
     order.ownershipType === "ANONYMIZED";
+  const shipments = shipmentsQuery.data?.items ?? [];
 
   return (
     <div className="space-y-6">
@@ -193,6 +240,20 @@ export function OrderDetailPage() {
           </div>
         }
       />
+
+      {actionBanner ? (
+        <Alert
+          tone="success"
+          title="Fulfilment updated"
+          action={
+            <Button variant="ghost" size="sm" onClick={() => setActionBanner(null)}>
+              Dismiss
+            </Button>
+          }
+        >
+          {actionBanner}
+        </Alert>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <OrderStatusBadge status={order.status} />
@@ -241,10 +302,62 @@ export function OrderDetailPage() {
         codCollection={codQuery.data}
         codLoading={codQuery.isLoading}
         codError={codQuery.isError ? codQuery.error : null}
-        shipments={shipmentsQuery.data?.items ?? []}
+        shipments={shipments}
         shipmentsLoading={shipmentsQuery.isLoading}
         shipmentsError={shipmentsQuery.isError ? shipmentsQuery.error : null}
+        onCreateShipment={() => setActiveDialog({ kind: "create" })}
+        onPackShipment={(shipment) => setActiveDialog({ kind: "pack", shipment })}
+        onDispatchShipment={(shipment) => setActiveDialog({ kind: "dispatch", shipment })}
+        onDeliverShipment={(shipment) => setActiveDialog({ kind: "deliver", shipment })}
       />
+
+      <OrderInvoicesSection
+        canViewFinancials={canViewFinancials}
+        invoices={invoicesQuery.data?.items ?? []}
+        isLoading={invoicesQuery.isLoading}
+        isError={invoicesQuery.isError}
+        error={invoicesQuery.error}
+        onRetry={() => void invoicesQuery.refetch()}
+      />
+
+      {activeDialog?.kind === "create" ? (
+        <CreateShipmentDialog
+          order={order}
+          existingShipments={shipments}
+          onClose={() => setActiveDialog(null)}
+          onRefresh={refreshAfterMutation}
+          onSuccess={(message) => setActionBanner(message)}
+        />
+      ) : null}
+
+      {activeDialog?.kind === "pack" ? (
+        <PackShipmentDialog
+          shipment={activeDialog.shipment}
+          orderItemsById={orderItemsById}
+          onClose={() => setActiveDialog(null)}
+          onRefresh={refreshAfterMutation}
+          onSuccess={(message) => setActionBanner(message)}
+        />
+      ) : null}
+
+      {activeDialog?.kind === "dispatch" ? (
+        <ManualDispatchDialog
+          shipment={activeDialog.shipment}
+          orderItemsById={orderItemsById}
+          onClose={() => setActiveDialog(null)}
+          onRefresh={refreshAfterMutation}
+          onSuccess={(message) => setActionBanner(message)}
+        />
+      ) : null}
+
+      {activeDialog?.kind === "deliver" ? (
+        <DeliverShipmentDialog
+          shipment={activeDialog.shipment}
+          onClose={() => setActiveDialog(null)}
+          onRefresh={refreshAfterMutation}
+          onSuccess={(message) => setActionBanner(message)}
+        />
+      ) : null}
     </div>
   );
 }

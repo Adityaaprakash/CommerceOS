@@ -128,4 +128,59 @@ Last updated: 2026-12-25 | Baseline entering 9D: **Phase 9C (`9C.1`–`9C.6`) CO
 | D50 | PASS | `webStorageLen === 0`, zero console/page errors, zero PII in URLs/router state. |
 | D51 | PASS | `354/354` Vitest, `6/6` builds, `typecheck`/`lint`/`format`/`peers`/`audit`/`git diff --check` passed, persistent PG untouched (`orders=0`). |
 
-- **Status:** **9D.2 ready for commit, push & remote CI verification.** Phases `9D.3`–`9D.6` and `9E` have not started.
+- **Status:** **9D.2 COMPLETE & CI-VERIFIED (`850cc78` / CI `51761448109` `5/5` Passed: `Workflow, Secret & Repo Hygiene`, `Backend Quality & PostgreSQL Tests`, `OpenAPI Contract & Client Drift`, `Frontend Quality, Types, Tests & Build`, `SCA, SBOM & Container Security`).**
+
+## 9D.3 — Manual Fulfilment, Partial Shipments, Packing, Dispatch & Secure Invoice Downloads
+
+- **Scope:** Implemented full/partial manual shipment creation (`CreateShipmentDialog`), packing without stock deduction or invoice issuance (`PackShipmentDialog`), atomic dispatch deducting base SKU + `OPTION_COMPONENT` allocated stock and issuing sequential ADR-009 invoices (`ManualDispatchDialog`), delivery confirmation without mutating COD state (`DeliverShipmentDialog`), and `ORDER_VIEW`-gated sequential invoice retrieval with fresh on-demand 5-minute presigned PDF downloads (`OrderInvoicesSection`). Zero backend Java or Flyway changes were required.
+- **Files Added / Updated:**
+  - `packages/api-client/src/index.ts` (re-exported `CreateShipmentItemRequest`, `CreateShipmentRequest`, `DispatchShipmentRequest`).
+  - `apps/merchant-dashboard/src/features/orders/api/orders-api.ts` (`createShipment`, `packShipment`, `dispatchShipment`, `deliverShipment`, `listOrderInvoices`, `getInvoiceById` using `MerchantRequestOptions.idempotencyKey`).
+  - `apps/merchant-dashboard/src/features/orders/order-format.ts` (`computeCommittedQtyByOrderItem`, `computeEligibleToShipQty`, `validateOptionalHttpsUrl`, `getSafeInvoiceDownloadHref`).
+  - `apps/merchant-dashboard/src/features/orders/components/CreateShipmentDialog.tsx`, `ShipmentActionDialogs.tsx`, `OrderInvoicesSection.tsx` (allows loopback HTTP presigned URLs **strictly** when `!config.isProduction || hostname is localhost/127.0.0.1`; non-loopback production hosts strictly require `https://`).
+  - `apps/merchant-dashboard/src/features/orders/components/OrderLifecyclesSection.tsx` (wired `ORDER_FULFIL_SHIP`-gated `Create shipment`, `Pack shipment`, `Dispatch shipment`, `Mark delivered` controls via `headerAction` and `PermissionGate`).
+  - `apps/merchant-dashboard/src/features/orders/pages/OrderDetailPage.tsx` (wired `OrderInvoicesSection`, dialog state, action banner, and invalidation of `orderDetail`, `orders`, and `inventory` query caches).
+  - `apps/merchant-dashboard/src/__tests__/manual-fulfilment-9d3.test.tsx` (`3` suites covering conservative quantity math, URL security, partial `create -> pack -> dispatch -> PDF download`, `Idempotency-Key`, `FINANCE` read-only, and uncertain network timeout blind-resubmit block).
+  - Hardened cold `React.lazy` timeouts under parallel `pnpm -r test` load in `auth-9a3.test.tsx`, `foundation-9a1.test.tsx`, `product-editor-9b2.test.tsx`, and `product-media-9b4.test.tsx` (and silenced harmless `undefined` query mock warning in `auth-9a3.test.tsx`).
+  - `apps/merchant-dashboard/e2e/verify-9d3.mjs` & `docs/evidence/phase-9d/9d3-*.png` / `9d3-fulfilment-verification.json`.
+- **Consolidated Local Verification (`task-6886`):**
+  - `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` (`6/6`), `pnpm lint` (`0` errors/warnings), `pnpm audit --audit-level=high` (`0` high/critical; `1 low | 1 moderate` existing), `git diff --check`: all Passed.
+  - `pnpm test`: **`357/357` across `78` files** (`api-client 8/1`, `validation 7/1`, `ui 5/1`, `platform-admin 1/1`, `merchant-dashboard 99/20`, `storefront 237/54`).
+  - `pnpm build`: **`6/6` builds passed** (merchant `index.js 595.90 kB` / `182.41 kB` gzip, lazy `OrderDetailPage 49.25 kB` / `12.66 kB` gzip, lazy `OrdersPage 10.95 kB` / `3.75 kB` gzip, shared `OrderStatusBadges 8.39 kB` / `2.79 kB` gzip).
+- **Live Disposable Acceptance (`apps/merchant-dashboard/e2e/verify-9d3.mjs` -> `LIVE_9D3_MANUAL_FULFILMENT_INVOICING_OK`, isolated PostgreSQL + Redis + MinIO `pgsty/silo`):**
+  - Placed real customized Kitroom COD order (`KR-ATKT-M` qty `2` + `ASHA` + `"07"` + `sleeve_patch` `OPTION_COMPONENT`).
+  - Stock ledger progression:
+    - Before order: SKU `{onHand: 12, reserved: 0, allocated: 0}`, component `{onHand: 25, reserved: 0, allocated: 0}`.
+    - After COD order: SKU `{12, 0, 2}`, component `{25, 0, 2}`.
+    - After `Create shipment` (qty `1`) & `Pack shipment`: SKU `{12, 0, 2}`, component `{25, 0, 2}`, `0` invoices.
+    - After `Dispatch shipment` #1: SKU `{11, 0, 1}`, component `{24, 0, 1}`, sequential `INV-MAIN-00001` (`₹2,407.00`, `PDF: READY`).
+    - Downloaded signed PDF from isolated MinIO -> HTTP `200`, **`%PDF-` magic bytes verified**, `15,408` bytes, never saved to web storage (`webStorageLen === 0`).
+    - After partial shipment #2 (eligible qty showed `1`) -> pack -> dispatch: SKU `{10, 0, 0}`, component `{23, 0, 0}`, `INV-MAIN-00002` (`₹2,298.00`, `PDF: READY`; `₹2,407.00 + ₹2,298.00 === ₹4,705.00` exact paisa reconciliation!).
+  - Rejected direct over-ship `POST` with `409`; cross-tenant Loomcraft shipment/invoice probes returned `404`.
+  - Delivered both shipments via UI -> order `COMPLETED`, **`COD due` unchanged** (`codRemainedDueAfterDelivery: true`).
+  - Verified `FULFILMENT` role fired `0` `/invoices` requests on load (`Invoices restricted`) and received `403` on direct `/invoices`; verified `FINANCE` role saw read-only shipments + `Download PDF`, zero mutate buttons, and received `403` on `POST /shipments`.
+  - Verified `axeViolations: 0` (`wcag2a`/`wcag2aa`/`wcag21aa`/`wcag22aa`), `8/8` responsive viewports (`320..1920`, `overflowWidths=[]`), `6` visually inspected screenshots (`9d3-create-partial-shipment.png`, `9d3-pack-shipment.png`, `9d3-manual-dispatch.png`, `9d3-partial-fulfilment.png`, `9d3-invoice-download.png`, `9d3-mobile-fulfilment.png`), and persistent Compose PG untouched (`V061`, `61`, `80` RLS, `orders=0`, `onHand=135`).
+
+### Acceptance Criteria D52–D89
+
+| Acceptance ID | Outcome | Evidence |
+|---|---|---|
+| D52–D54 | PASS | `CreateShipmentDialog` enforces `ORDER_FULFIL_SHIP`, computes conservative `eligible` qty subtracting committed shipments, and blocks zero/excess/non-integer values. |
+| D55–D57 | PASS | Optional `carrier`, `trackingNumber`, and `https://`-only `trackingUrl` validated; `Idempotency-Key` generated once per submit attempt via `crypto.randomUUID()`. |
+| D58–D60 | PASS | Creating `DRAFT` partial shipment leaves SKU/component stock unchanged and issues `0` invoices (`verify-9d3.mjs`). |
+| D61–D64 | PASS | `PackShipmentDialog` displays customization snapshots (`"07"`, `OPTION_COMPONENT`), moves `DRAFT -> PACKED` & order `-> PROCESSING`, leaves stock & invoices untouched (`verify-9d3.mjs`). |
+| D65–D68 | PASS | `ManualDispatchDialog` sends `Idempotency-Key`, discloses provider rules if linked, atomically deducts exact SKU (`12->11->10`) & component (`25->24->23`) stock, and issues sequential ADR-009 invoices (`INV-MAIN-00001`, `INV-MAIN-00002`). |
+| D69–D70 | PASS | Partial shipment #2 accurately caps eligible quantity at `1`; direct API over-ship rejected with `409` (`verify-9d3.mjs`). |
+| D71–D73 | PASS | `DeliverShipmentDialog` transitions shipments `-> DELIVERED` and order `-> COMPLETED` without modifying COD state (`COD due` preserved). |
+| D74–D76 | PASS | `captureRequestScope` / `isScopeCurrent` / `beginPendingMutation` fence mutations; network/5xx timeout blocks blind resubmit and refreshes order/shipments/inventory (`manual-fulfilment-9d3.test.tsx`). |
+| D77–D80 | PASS | `OrderInvoicesSection` lists sequential invoices, fiscal series, PoS, GST breakdown, and `pdfStatus` (`READY`/`PENDING`/`FAILED`); `Download PDF` fetches a fresh 5-min signed URL on demand, discloses non-revocable bearer TTL, and never stores signed URLs in browser storage (`%PDF-`, `15,408` bytes verified live). |
+| D81–D82 | PASS | Built-SPA loopback HTTP guard allows `http://127.0.0.1` / `localhost` presigned URLs only on loopback origins; non-loopback production hosts strictly require `https://` (`manual-fulfilment-9d3.test.tsx` + `verify-9d3.mjs`). |
+| D83–D85 | PASS | `FULFILMENT` allowed ship/pack/dispatch/deliver with `0` `/invoices` calls & `403` direct API; `FINANCE` read-only with `Download PDF` & `403` `POST /shipments`; cross-tenant Loomcraft shipment & invoice probes return `404`. |
+| D86–D89 | PASS | `0` axe violations (`wcag2a`/`wcag2aa`/`wcag21aa`/`wcag22aa`), `8/8` responsive widths (`0` overflow), `6` screenshots visually inspected, `357/357` Vitest, `6/6` builds, `typecheck`/`lint`/`format`/`peers`/`audit`/`git diff --check` passed, persistent PG untouched. |
+
+### Honest Phase 9D.1–9D.3 Boundaries & Preserved Open Gates
+
+- **Deferred Scope (Not Started):** `9D.4` (Shiprocket courier integration, delivery exceptions, RTO, manual fallback), `9D.5` (COD collection/remittance recording, payment reconciliation & financial permissions), `9D.6` (Phase 9D closure & full backend regression), and `9E`.
+- **Pre-existing Shell Advisory:** `wcag21a` (`label-content-name-mismatch`, `3` nodes) strictly on shared `MerchantSidebar` / `WorkspaceSwitcher` chrome (`0` violations inside `OrdersPage` / `OrderDetailPage` / fulfilment dialogs).
+- **Remaining Open Gates Preserved:** `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP reviews, prod KMS/infra, `1 low | 1 moderate` npm advisories, field Core Web Vitals, Razorpay iframe a11y, and guest lost-response recovery.
+- **Status:** **9D.3 ready for commit, push & remote CI verification.** Phases `9D.4`–`9D.6` and `9E` have not started.

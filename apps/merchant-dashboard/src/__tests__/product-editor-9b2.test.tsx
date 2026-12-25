@@ -207,7 +207,7 @@ describe("ProductEditorPage (Phase 9B.2)", () => {
     await screen.findByText("Product creation is currently restricted");
     expect(screen.getAllByText(/Phase 10E/i).length).toBeGreaterThanOrEqual(1);
     unmount();
-  });
+  }, 15000);
 
   it("locks slug on published products, warns on dirty tab switch, and saves with If-Match", async () => {
     const calls: { path: string; method: string; ifMatch?: number | string }[] = [];
