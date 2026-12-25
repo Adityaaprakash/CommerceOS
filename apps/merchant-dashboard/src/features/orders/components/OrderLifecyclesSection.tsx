@@ -302,6 +302,7 @@ export function OrderLifecyclesSection({
   tenantId,
   order,
   canViewFinancials,
+  canReconcileCod = false,
   canViewFulfilment,
   canManageIntegrations = false,
   shippingConnections = [],
@@ -324,10 +325,13 @@ export function OrderLifecyclesSection({
   onManualFallback,
   onShipmentException,
   onShipmentRto,
+  onRecordCodCollection,
+  onReconcileCodCollection,
 }: {
   readonly tenantId: string;
   readonly order: MerchantOrderDetailResponse;
   readonly canViewFinancials: boolean;
+  readonly canReconcileCod?: boolean;
   readonly canViewFulfilment: boolean;
   readonly canManageIntegrations?: boolean;
   readonly shippingConnections?: readonly ShippingConnectionView[];
@@ -353,6 +357,8 @@ export function OrderLifecyclesSection({
     shipment: ShipmentResponse,
     target: "RTO" | "RETURNED_TO_ORIGIN",
   ) => void;
+  readonly onRecordCodCollection?: (cod: MerchantCodCollectionView) => void;
+  readonly onReconcileCodCollection?: (cod: MerchantCodCollectionView) => void;
 }) {
   const currency = order.currency ?? "INR";
   const orderItemsById = new Map<string, MerchantOrderLineView>();
@@ -467,7 +473,7 @@ export function OrderLifecyclesSection({
             {(paymentSummary?.refunds ?? []).length > 0 ? (
               <div className="border-t border-border pt-3 space-y-2">
                 <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-ink-muted">
-                  Refund records
+                  Refund & exception records
                 </h3>
                 <ul className="space-y-2">
                   {(paymentSummary?.refunds ?? []).map((ref) => (
@@ -483,17 +489,43 @@ export function OrderLifecyclesSection({
                           {ref.executionStage ? (
                             <Badge tone="neutral">{ref.executionStage.replaceAll("_", " ")}</Badge>
                           ) : null}
+                          {ref.exceptionRequired ? <Badge tone="danger">Exception</Badge> : null}
+                          {ref.outcomeUncertainty && ref.outcomeUncertainty !== "NONE" ? (
+                            <Badge tone="warning">
+                              {ref.outcomeUncertainty.replaceAll("_", " ")}
+                            </Badge>
+                          ) : null}
                         </div>
                         <span className="font-mono font-semibold tabular-nums text-ink">
                           {formatOrderMoney(ref.amountPaise, ref.currency ?? currency)}
                         </span>
                       </div>
                       {ref.reason ? <p className="text-ink">{ref.reason}</p> : null}
+                      {ref.providerRefundId || ref.providerRefundStatus ? (
+                        <p className="font-mono text-ink-muted">
+                          {ref.providerRefundId ? `Refund ref: ${ref.providerRefundId}` : ""}
+                          {ref.providerRefundId && ref.providerRefundStatus ? " · " : ""}
+                          {ref.providerRefundStatus ? `Provider: ${ref.providerRefundStatus}` : ""}
+                        </p>
+                      ) : null}
+                      {typeof ref.attempts === "number" && typeof ref.maxAttempts === "number" ? (
+                        <p className="text-ink-muted">
+                          Reconciliation attempts: {ref.attempts}/{ref.maxAttempts}
+                          {ref.lastReconciledAt
+                            ? ` · Last checked ${formatOrderTimestamp(ref.lastReconciledAt)}`
+                            : ""}
+                        </p>
+                      ) : null}
+                      {ref.lastError ? <p className="text-danger">{ref.lastError}</p> : null}
                     </li>
                   ))}
                 </ul>
               </div>
             ) : null}
+            <p className="text-xs text-ink-muted">
+              Pending captures and automatic gateway refunds are reconciled by the background
+              worker. Manual refund execution arrives in Phase 9E.
+            </p>
           </div>
         )}
       </SurfaceCard>
@@ -502,7 +534,7 @@ export function OrderLifecyclesSection({
       {order.paymentMethod === "COD" || effectiveCod ? (
         <SurfaceCard
           title="COD collection ledger"
-          description="Cash-on-delivery obligation state tracked independently from delivery status (read-only)."
+          description="Cash-on-delivery obligation tracked independently from delivery status. Collection requires ORDER_VIEW + step-up MFA; reconciliation requires FINANCE_EXPORT + step-up MFA."
         >
           {!canViewFinancials ? (
             <Alert tone="info" title="COD ledger restricted">
@@ -543,16 +575,34 @@ export function OrderLifecyclesSection({
                     )}
                   </dd>
                 </div>
+                {effectiveCod.collectionEvidence ? (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-ink-muted">Evidence</dt>
+                    <dd className="text-right text-ink">{effectiveCod.collectionEvidence}</dd>
+                  </div>
+                ) : null}
                 {effectiveCod.collectedAt ? (
                   <div className="flex justify-between gap-2">
                     <dt className="text-ink-muted">Collected at</dt>
                     <dd className="text-ink">{formatOrderTimestamp(effectiveCod.collectedAt)}</dd>
                   </div>
                 ) : null}
+                {effectiveCod.collectedBySummary ? (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-ink-muted">Collected by</dt>
+                    <dd className="font-mono text-ink">{effectiveCod.collectedBySummary}</dd>
+                  </div>
+                ) : null}
                 {effectiveCod.reconciledAt ? (
                   <div className="flex justify-between gap-2">
                     <dt className="text-ink-muted">Reconciled at</dt>
                     <dd className="text-ink">{formatOrderTimestamp(effectiveCod.reconciledAt)}</dd>
+                  </div>
+                ) : null}
+                {effectiveCod.reconciledBySummary ? (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-ink-muted">Reconciled by</dt>
+                    <dd className="font-mono text-ink">{effectiveCod.reconciledBySummary}</dd>
                   </div>
                 ) : null}
                 {effectiveCod.remittanceRef ? (
@@ -567,7 +617,42 @@ export function OrderLifecyclesSection({
                     <dd className="text-danger">{effectiveCod.failureReason}</dd>
                   </div>
                 ) : null}
+                {effectiveCod.returnReason ? (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-ink-muted">Return reason</dt>
+                    <dd className="text-ink-muted">{effectiveCod.returnReason}</dd>
+                  </div>
+                ) : null}
               </dl>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {effectiveCod.status === "DUE" && onRecordCodCollection ? (
+                  <PermissionGate anyOf={["ORDER_VIEW"]}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => onRecordCodCollection(effectiveCod)}
+                    >
+                      Record cash collected
+                    </Button>
+                  </PermissionGate>
+                ) : null}
+                {effectiveCod.status === "COLLECTED" && onReconcileCodCollection ? (
+                  <PermissionGate anyOf={["FINANCE_EXPORT"]}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => onReconcileCodCollection(effectiveCod)}
+                    >
+                      Reconcile remittance
+                    </Button>
+                  </PermissionGate>
+                ) : null}
+              </div>
+              {effectiveCod.status === "COLLECTED" && !canReconcileCod ? (
+                <p className="text-xs text-ink-muted">
+                  Remittance reconciliation requires FINANCE_EXPORT permission.
+                </p>
+              ) : null}
               <p className="text-xs text-ink-muted">
                 Delivery confirmation does not mark COD collected or reconciled.
               </p>

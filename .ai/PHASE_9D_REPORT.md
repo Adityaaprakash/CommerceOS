@@ -230,4 +230,47 @@ Last updated: 2026-12-25 | Baseline entering 9D: **Phase 9C (`9C.1`–`9C.6`) CO
 - **Deferred Scope (Not Started):** `9D.5` (COD collection/remittance recording, payment reconciliation & financial RBAC), `9D.6` (shared shell `wcag21a` remediation, full backend regression & Phase 9D closure), `9E`, and `9G` (credential settings forms).
 - **Pre-existing Shell Advisory:** `wcag21a` (`label-content-name-mismatch`, `3` nodes) strictly on shared `MerchantSidebar` / `WorkspaceSwitcher` chrome (slated for `9D.6`).
 - **Remaining Open Gates Preserved:** `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP reviews, prod KMS/infra, `1 low | 1 moderate` npm advisories, field Core Web Vitals, Razorpay iframe a11y, and guest lost-response recovery.
-- **Status:** **9D.4 ready for commit, push & remote CI verification.** Phases `9D.5`–`9D.6` and `9E` have not started.
+- **Status:** **9D.4 COMPLETE & CI-VERIFIED (`411bb56` / CI `51773458954` `5/5` Passed: `Workflow, Secret & Repo Hygiene`, `Backend Quality & PostgreSQL Tests`, `OpenAPI Contract & Client Drift`, `Frontend Quality, Types, Tests & Build`, `SCA, SBOM & Container Security`).**
+
+## 9D.5 — COD Collection, Remittance Reconciliation, Exception Queue & Financial RBAC
+
+- **Scope:** Implemented step-up MFA + `Idempotency-Key` COD cash collection (`CodCollectionDialog`: `DUE -> COLLECTED`, `ORDER_VIEW`) and bank remittance reconciliation (`CodReconciliationDialog`: `COLLECTED -> RECONCILED`, `FINANCE_EXPORT`) reusing `StepUpProvider`, `parseInrToPaise`, and `formatPaiseToInput`; enriched `OrderLifecyclesSection` with refund/exception reconciliation fields, COD audit evidence/actor metadata, and RBAC-gated buttons; added lazy `/orders/reconciliation` (`ReconciliationPage`) with cursor-paginated COD collections ledger (`status` filter, page size, expired-cursor recovery) and real `GET /api/v1/merchant/refunds` payment/refund exception queue; added `ORDER_VIEW`-gated tab bar on `OrdersPage`. Zero backend Java or Flyway modifications were required.
+- **Files Added / Updated:**
+  - `packages/api-client/src/index.ts` (re-exported `MerchantCodCollectionPageResponse`, `MerchantRefundListResponse`, `ReconcileCodCollectionRequest`, `RecordCodCollectionRequest`).
+  - `apps/merchant-dashboard/src/features/orders/api/orders-api.ts` (`listCodCollections`, `recordCodCollection`, `reconcileCodCollection`, `listRefundsAndExceptions`).
+  - `apps/merchant-dashboard/src/features/orders/components/CodActionDialogs.tsx` (`CodCollectionDialog`, `CodReconciliationDialog` with exact-INR verification, `MFA_STEP_UP_REQUIRED` forced step-up recovery preserving `Idempotency-Key`, uncertain-outcome blind-resubmit block, and scope fencing).
+  - `apps/merchant-dashboard/src/features/orders/components/OrderLifecyclesSection.tsx` & `apps/merchant-dashboard/src/features/orders/pages/OrderDetailPage.tsx` (wired COD collect/reconcile dialogs, neutral `{ title, message }` banner, enriched refund reconciliation metadata, and honest `FINANCE_EXPORT` notice for non-finance roles).
+  - `apps/merchant-dashboard/src/features/orders/pages/ReconciliationPage.tsx`, `OrdersPage.tsx`, and `apps/merchant-dashboard/src/app/routing/AppRouter.tsx` (lazy `/orders/reconciliation` route before `/orders/:orderId`, unclipped mobile `<EmptyState>` outside table scroll wrapper).
+  - `apps/merchant-dashboard/src/__tests__/cod-payment-reconciliation-9d5.test.tsx` (`3` suites).
+  - `apps/merchant-dashboard/e2e/verify-9d5.mjs` & `docs/evidence/phase-9d/9d5-*.png` / `9d5-financial-verification.json`.
+- **Consolidated Local Verification (`task-7217`):**
+  - `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` (`6/6`), `pnpm lint` (`0` errors/warnings), `pnpm audit --audit-level=high` (`0` high/critical; `1 low | 1 moderate` existing), `git diff --check`: all Passed.
+  - `pnpm test`: **`362/362` across `80` files** (`api-client 8/1`, `validation 7/1`, `ui 5/1`, `platform-admin 1/1`, `merchant-dashboard 104/22`, `storefront 237/54`).
+  - `pnpm build`: **`6/6` builds passed** (merchant `index.js 596.48 kB` / `182.53 kB` gzip, lazy `OrderDetailPage 73.75 kB` / `18.35 kB` gzip, `ReconciliationPage 11.96 kB` / `3.69 kB` gzip, `OrdersPage 11.36 kB` / `3.88 kB` gzip, `CodActionDialogs 9.13 kB` / `3.34 kB` gzip).
+- **Live Disposable Acceptance (`apps/merchant-dashboard/e2e/verify-9d5.mjs` -> `LIVE_9D5_COD_PAYMENT_RECONCILIATION_OK`, `docs/evidence/phase-9d/9d5-financial-verification.json`):**
+  - Delivered real Kitroom COD order (`expectedPaise: 210800`) via UI and confirmed `COD due` stayed unchanged post-delivery.
+  - Expired `merchant_sessions.mfa_verified_at` (`-20m`): direct `POST /cod-collect` returned **`403 MFA_STEP_UP_REQUIRED`**; clicking `Record cash collected` -> `Confirm cash collected` opened the real **`Verify your identity`** Step-Up MFA modal, accepted a fresh TOTP code (next 30s counter), replayed with the same `Idempotency-Key`, and transitioned `DUE -> COLLECTED`.
+  - Verified duplicate `POST /cod-collect` with a fresh key returned **`409`**; cross-tenant Loomcraft COD probe returned **`403`**.
+  - Verified plain `MANAGER` (no `FINANCE_EXPORT`) saw `"Remittance reconciliation requires FINANCE_EXPORT permission."`, zero `Reconcile remittance` button, and direct `POST /cod-reconcile` returned **`403`**.
+  - Verified `FINANCE` (`ORDER_VIEW` + `FINANCE_EXPORT`) reconciled from `/orders/reconciliation` (`UTR-HDFC-20261225-001`, DB status **`RECONCILED`**) while direct `POST /shipments` with valid `orderItemId` + `Idempotency-Key` returned **`403`**.
+  - Verified `FULFILMENT` visiting `/orders/reconciliation` saw `Access restricted` and fired **`0`** `/cod-collections` or `/merchant/refunds` requests.
+  - Verified `webStorageLen === 0`, `axeViolations: 0` (`wcag2a`/`wcag2aa`/`wcag21aa`/`wcag22aa`), `8/8` responsive viewports (`320..1920`, `overflowWidths=[]`), all `4` `9d5-*.png` screenshots visually inspected (`9d5-cod-collection.png`, `9d5-cod-reconciliation.png`, `9d5-payment-reconciliation-queue.png`, `9d5-financial-mobile.png`), and persistent Compose PG untouched (`V061`, `61`, `80` RLS, `orders=0`, `onHand=135`).
+
+### Acceptance Criteria D121–D154
+
+| Acceptance ID | Outcome | Evidence |
+|---|---|---|
+| D121–D127 | PASS | `CodCollectionDialog` enforces exact BigInt INR equality (`parseInrToPaise`), required `collectionSource` & `collectionEvidence`, optional UTC timestamp `<= now+5m`, and durable `Idempotency-Key`. |
+| D128–D132 | PASS | Real Step-Up MFA enforcement (`403 MFA_STEP_UP_REQUIRED` live + `Verify your identity` TOTP modal recovery preserving `Idempotency-Key`) and uncertain-outcome blind-resubmit block (`cod-payment-reconciliation-9d5.test.tsx`). |
+| D133–D139 | PASS | `CodReconciliationDialog` enforces `FINANCE_EXPORT`, exact collected-amount equality, required `remittanceRef`, `Idempotency-Key`, and transitions `COLLECTED -> RECONCILED` (`dbCodStatus: RECONCILED`). |
+| D140–D144 | PASS | `ReconciliationPage` (`/orders/reconciliation`) provides real cursor-paginated COD collections ledger (`status` filter, page size, expired-cursor recovery) and `GET /api/v1/merchant/refunds` exception queue (renders `TIMEOUT_AMBIGUOUS`, `attempts`, `providerRefundId`, and honest empty state with zero fake rows). |
+| D145 | NOT_APPLICABLE_TO_SUPPORTED_CONTRACT | Backend exposes no manual fake-capture mutation or manual refund initiation trigger inside Phase 9D; background workers reconcile pending captures/gateway refunds, and refund/credit-note UI belongs to Phase 9E. |
+| D146–D150 | PASS | Plain `MANAGER` `403` on reconcile, `FINANCE` `403` on `POST /shipments`, `FULFILMENT` `0` financial queue calls & `Access restricted`, duplicate collect `409`, cross-tenant Loomcraft `403`. |
+| D151–D154 | PASS | `webStorageLen === 0`, `axeViolations === 0`, `8/8` responsive widths (`0` overflow), `4` inspected screenshots (unclipped mobile empty state verified), `362/362` Vitest, `6/6` builds, persistent PG untouched. |
+
+### Honest Phase 9D.5 Boundaries & Preserved Open Gates
+
+- **Deferred Scope (Not Started):** `9D.6` (shared shell `wcag21a` remediation, full `wcag2a`/`wcag2aa`/`wcag21a`/`wcag21aa`/`wcag22aa` regression, focused backend PostgreSQL regression, Golden Journeys `A`–`R` & Phase 9D closure), `9E` (returns inspection, exchanges, manual refund execution, credit notes), and `9G` (credential settings forms).
+- **Pre-existing Shell Advisory:** `wcag21a` (`label-content-name-mismatch`, `3` nodes) strictly on shared `MerchantSidebar` / `WorkspaceSwitcher` chrome (slated for `9D.6`).
+- **Remaining Open Gates Preserved:** `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP reviews, prod KMS/infra, `1 low | 1 moderate` npm advisories, field Core Web Vitals, Razorpay iframe a11y, and guest lost-response recovery.
+- **Status:** **9D.5 ready for commit, push & remote CI verification.** Phase `9D.6` and `9E` have not started.

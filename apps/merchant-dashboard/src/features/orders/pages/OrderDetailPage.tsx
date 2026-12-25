@@ -2,7 +2,11 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, RefreshCw } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router";
-import type { MerchantOrderLineView, ShipmentResponse } from "@commerceos/api-client";
+import type {
+  MerchantCodCollectionView,
+  MerchantOrderLineView,
+  ShipmentResponse,
+} from "@commerceos/api-client";
 import { Alert, Badge, Button, ErrorState, Skeleton } from "@commerceos/ui";
 import { useMerchantRuntime } from "../../../app/providers/MerchantRuntimeContext";
 import { PageHeader, SurfaceCard } from "../../../components/layout/PagePrimitives";
@@ -18,6 +22,7 @@ import {
   listOrderShipments,
   listShippingConnections,
 } from "../api/orders-api";
+import { CodCollectionDialog, CodReconciliationDialog } from "../components/CodActionDialogs";
 import { CreateShipmentDialog } from "../components/CreateShipmentDialog";
 import { OrderCustomerAddressCard } from "../components/OrderCustomerAddressCard";
 import { OrderFinancialBreakdown } from "../components/OrderFinancialBreakdown";
@@ -51,6 +56,8 @@ type ActiveFulfilmentDialog =
       readonly shipment: ShipmentResponse;
       readonly targetState: "RTO" | "RETURNED_TO_ORIGIN";
     }
+  | { readonly kind: "cod-collect"; readonly cod: MerchantCodCollectionView }
+  | { readonly kind: "cod-reconcile"; readonly cod: MerchantCodCollectionView }
   | null;
 
 export function OrderDetailPage() {
@@ -63,11 +70,15 @@ export function OrderDetailPage() {
 
   const evaluator = createPermissionEvaluator(activeWorkspace, workspaceStatus === "ready");
   const canViewFinancials = evaluator.hasPermission("ORDER_VIEW");
+  const canReconcileCod = evaluator.hasPermission("FINANCE_EXPORT");
   const canViewFulfilment = evaluator.hasPermission("ORDER_FULFILMENT_VIEW");
   const canManageIntegrations = evaluator.hasPermission("INTEGRATIONS_MANAGE");
 
   const [activeDialog, setActiveDialog] = useState<ActiveFulfilmentDialog>(null);
-  const [actionBanner, setActionBanner] = useState<string | null>(null);
+  const [actionBanner, setActionBanner] = useState<{
+    readonly title: string;
+    readonly message: string;
+  } | null>(null);
 
   const rawReturnState = (location.state as { orderReturnSearch?: unknown } | null)
     ?.orderReturnSearch;
@@ -269,14 +280,14 @@ export function OrderDetailPage() {
       {actionBanner ? (
         <Alert
           tone="success"
-          title="Fulfilment updated"
+          title={actionBanner.title}
           action={
             <Button variant="ghost" size="sm" onClick={() => setActionBanner(null)}>
               Dismiss
             </Button>
           }
         >
-          {actionBanner}
+          {actionBanner.message}
         </Alert>
       ) : null}
 
@@ -320,6 +331,7 @@ export function OrderDetailPage() {
         tenantId={tenantId}
         order={order}
         canViewFinancials={canViewFinancials}
+        canReconcileCod={canReconcileCod}
         canViewFulfilment={canViewFulfilment}
         canManageIntegrations={canManageIntegrations}
         shippingConnections={shippingConnectionsQuery.data?.connections ?? []}
@@ -344,6 +356,8 @@ export function OrderDetailPage() {
         onShipmentRto={(shipment, targetState) =>
           setActiveDialog({ kind: "rto", shipment, targetState })
         }
+        onRecordCodCollection={(cod) => setActiveDialog({ kind: "cod-collect", cod })}
+        onReconcileCodCollection={(cod) => setActiveDialog({ kind: "cod-reconcile", cod })}
       />
 
       <OrderInvoicesSection
@@ -361,7 +375,7 @@ export function OrderDetailPage() {
           existingShipments={shipments}
           onClose={() => setActiveDialog(null)}
           onRefresh={refreshAfterMutation}
-          onSuccess={(message) => setActionBanner(message)}
+          onSuccess={(message) => setActionBanner({ title: "Fulfilment updated", message })}
         />
       ) : null}
 
@@ -371,7 +385,7 @@ export function OrderDetailPage() {
           orderItemsById={orderItemsById}
           onClose={() => setActiveDialog(null)}
           onRefresh={refreshAfterMutation}
-          onSuccess={(message) => setActionBanner(message)}
+          onSuccess={(message) => setActionBanner({ title: "Fulfilment updated", message })}
         />
       ) : null}
 
@@ -381,7 +395,7 @@ export function OrderDetailPage() {
           orderItemsById={orderItemsById}
           onClose={() => setActiveDialog(null)}
           onRefresh={refreshAfterMutation}
-          onSuccess={(message) => setActionBanner(message)}
+          onSuccess={(message) => setActionBanner({ title: "Fulfilment updated", message })}
         />
       ) : null}
 
@@ -390,7 +404,7 @@ export function OrderDetailPage() {
           shipment={activeDialog.shipment}
           onClose={() => setActiveDialog(null)}
           onRefresh={refreshAfterMutation}
-          onSuccess={(message) => setActionBanner(message)}
+          onSuccess={(message) => setActionBanner({ title: "Fulfilment updated", message })}
         />
       ) : null}
 
@@ -400,7 +414,7 @@ export function OrderDetailPage() {
           isTestOrder={Boolean(order.testOrder)}
           onClose={() => setActiveDialog(null)}
           onRefresh={refreshAfterMutation}
-          onSuccess={(message) => setActionBanner(message)}
+          onSuccess={(message) => setActionBanner({ title: "Fulfilment updated", message })}
         />
       ) : null}
 
@@ -409,7 +423,7 @@ export function OrderDetailPage() {
           shipment={activeDialog.shipment}
           onClose={() => setActiveDialog(null)}
           onRefresh={refreshAfterMutation}
-          onSuccess={(message) => setActionBanner(message)}
+          onSuccess={(message) => setActionBanner({ title: "Fulfilment updated", message })}
         />
       ) : null}
 
@@ -418,7 +432,7 @@ export function OrderDetailPage() {
           shipment={activeDialog.shipment}
           onClose={() => setActiveDialog(null)}
           onRefresh={refreshAfterMutation}
-          onSuccess={(message) => setActionBanner(message)}
+          onSuccess={(message) => setActionBanner({ title: "Fulfilment updated", message })}
         />
       ) : null}
 
@@ -428,7 +442,29 @@ export function OrderDetailPage() {
           targetState={activeDialog.targetState}
           onClose={() => setActiveDialog(null)}
           onRefresh={refreshAfterMutation}
-          onSuccess={(message) => setActionBanner(message)}
+          onSuccess={(message) => setActionBanner({ title: "Fulfilment updated", message })}
+        />
+      ) : null}
+
+      {activeDialog?.kind === "cod-collect" && order.orderId ? (
+        <CodCollectionDialog
+          orderId={order.orderId}
+          orderNumber={order.orderNumber}
+          cod={activeDialog.cod}
+          onClose={() => setActiveDialog(null)}
+          onRefresh={refreshAfterMutation}
+          onSuccess={(message) => setActionBanner({ title: "COD ledger updated", message })}
+        />
+      ) : null}
+
+      {activeDialog?.kind === "cod-reconcile" && order.orderId ? (
+        <CodReconciliationDialog
+          orderId={order.orderId}
+          orderNumber={order.orderNumber}
+          cod={activeDialog.cod}
+          onClose={() => setActiveDialog(null)}
+          onRefresh={refreshAfterMutation}
+          onSuccess={(message) => setActionBanner({ title: "COD ledger updated", message })}
         />
       ) : null}
     </div>

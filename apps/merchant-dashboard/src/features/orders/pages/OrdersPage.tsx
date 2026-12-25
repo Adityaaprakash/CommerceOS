@@ -15,6 +15,7 @@ import {
 import { getMerchantErrorMessage, isMerchantApiError } from "../../../lib/api/errors";
 import { merchantQueryKeys } from "../../../lib/query/query-keys";
 import { formatMinorInr } from "../../catalog/validation/catalog-money";
+import { createPermissionEvaluator } from "../../permissions/permissions";
 import { useMerchantWorkspace } from "../../workspace/WorkspaceContext";
 import { listOrders, type OrderPaymentMethodValue, type OrderStatusValue } from "../api/orders-api";
 import { OrderStatusBadge, PaymentMethodBadge } from "../components/OrderStatusBadges";
@@ -153,10 +154,14 @@ function OrderRow({
 
 export function OrdersPage() {
   const { apiClient } = useMerchantRuntime();
-  const { activeTenantId, activeWorkspace } = useMerchantWorkspace();
+  const { activeTenantId, activeWorkspace, status: workspaceStatus } = useMerchantWorkspace();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const tenantId = activeTenantId ?? "";
+  const canViewFinancials = createPermissionEvaluator(
+    activeWorkspace,
+    workspaceStatus === "ready",
+  ).hasPermission("ORDER_VIEW");
 
   const urlQ = searchParams.get("q") ?? "";
   const urlStatus = searchParams.get("status");
@@ -307,6 +312,17 @@ export function OrdersPage() {
           </Button>
         }
       />
+
+      {canViewFinancials ? (
+        <nav aria-label="Orders views" className="flex flex-wrap gap-2 border-b border-border pb-3">
+          <Button variant="secondary" size="sm" aria-current="page">
+            Orders
+          </Button>
+          <Button asChild variant="ghost" size="sm">
+            <Link to="/orders/reconciliation">COD &amp; reconciliation</Link>
+          </Button>
+        </nav>
+      ) : null}
 
       <SurfaceCard
         title="Order queue"

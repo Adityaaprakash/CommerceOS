@@ -4,14 +4,18 @@ import type {
   CreateShiprocketShipmentRequest,
   DispatchShipmentRequest,
   ManualFallbackRequest,
+  MerchantCodCollectionPageResponse,
   MerchantCodCollectionView,
   MerchantOrderDetailResponse,
   MerchantOrderPageResponse,
   MerchantOrderSummaryView,
+  MerchantRefundListResponse,
   OrderInvoiceListResponse,
   OrderInvoiceResponse,
   OrderPaymentSummaryResponse,
   OrderShipmentsResponse,
+  ReconcileCodCollectionRequest,
+  RecordCodCollectionRequest,
   RecordShipmentExceptionRequest,
   RecordShipmentRtoRequest,
   ShipmentResponse,
@@ -351,6 +355,83 @@ export function switchShipmentToManualFallback(
       method: "POST",
       includeTenantHeader: true,
       body: payload,
+    },
+  );
+}
+
+export type CodCollectionStatusValue = NonNullable<MerchantCodCollectionView["status"]>;
+
+export interface ListCodCollectionsParams {
+  readonly status?: CodCollectionStatusValue;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+export function listCodCollections(
+  apiClient: MerchantApiClient,
+  params: ListCodCollectionsParams = {},
+  signal?: AbortSignal,
+): Promise<MerchantCodCollectionPageResponse> {
+  const search = new URLSearchParams();
+  if (params.status) search.set("status", params.status);
+  if (params.cursor) search.set("cursor", params.cursor);
+  if (params.limit !== undefined) search.set("limit", String(params.limit));
+  const qs = search.toString();
+  return apiClient.request<MerchantCodCollectionPageResponse>(
+    qs ? `/merchant/cod-collections?${qs}` : "/merchant/cod-collections",
+    {
+      method: "GET",
+      includeTenantHeader: true,
+      signal,
+    },
+  );
+}
+
+export function recordCodCollection(
+  apiClient: MerchantApiClient,
+  orderId: string,
+  payload: RecordCodCollectionRequest,
+  idempotencyKey: string,
+): Promise<MerchantCodCollectionView> {
+  return apiClient.request<MerchantCodCollectionView>(
+    `/merchant/orders/${encodeURIComponent(orderId)}/cod-collect`,
+    {
+      method: "POST",
+      includeTenantHeader: true,
+      idempotencyKey,
+      body: payload,
+    },
+  );
+}
+
+export function reconcileCodCollection(
+  apiClient: MerchantApiClient,
+  orderId: string,
+  payload: ReconcileCodCollectionRequest,
+  idempotencyKey: string,
+): Promise<MerchantCodCollectionView> {
+  return apiClient.request<MerchantCodCollectionView>(
+    `/merchant/orders/${encodeURIComponent(orderId)}/cod-reconcile`,
+    {
+      method: "POST",
+      includeTenantHeader: true,
+      idempotencyKey,
+      body: payload,
+    },
+  );
+}
+
+export function listRefundsAndExceptions(
+  apiClient: MerchantApiClient,
+  limit = 50,
+  signal?: AbortSignal,
+): Promise<MerchantRefundListResponse> {
+  return apiClient.request<MerchantRefundListResponse>(
+    `/merchant/refunds?limit=${encodeURIComponent(String(limit))}`,
+    {
+      method: "GET",
+      includeTenantHeader: true,
+      signal,
     },
   );
 }

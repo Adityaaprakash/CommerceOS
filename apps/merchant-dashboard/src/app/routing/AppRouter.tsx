@@ -72,6 +72,12 @@ const OrdersPage = lazy(() =>
   })),
 );
 
+const ReconciliationPage = lazy(() =>
+  import("../../features/orders/pages/ReconciliationPage").then((m) => ({
+    default: m.ReconciliationPage,
+  })),
+);
+
 const OrderDetailPage = lazy(() =>
   import("../../features/orders/pages/OrderDetailPage").then((m) => ({
     default: m.OrderDetailPage,
@@ -248,6 +254,18 @@ export function AppRouter() {
             <RequireRoutePermission routeId="orders">
               <Suspense fallback={<AppLoadingState label="Loading orders…" />}>
                 <OrdersPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/orders/reconciliation"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="orders">
+              <Suspense fallback={<AppLoadingState label="Loading reconciliation…" />}>
+                <ReconciliationPage />
               </Suspense>
             </RequireRoutePermission>
           </ProtectedMerchantShell>
