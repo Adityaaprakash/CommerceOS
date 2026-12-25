@@ -1,5 +1,6 @@
 import { type FormEvent, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
 import type {
   PackageDimensionsDto,
   VariantOptionSelectionRequest,
@@ -25,6 +26,7 @@ import { SurfaceCard } from "../../../components/layout/PagePrimitives";
 import { DataTableContainer, DataTableHeaderCell } from "../../../components/tables/DataTable";
 import { getMerchantErrorMessage, isMerchantApiError } from "../../../lib/api/errors";
 import { merchantQueryKeys } from "../../../lib/query/query-keys";
+import { PermissionGate } from "../../permissions/PermissionGuards";
 import { useMerchantWorkspace } from "../../workspace/WorkspaceContext";
 import {
   createProductVariant,
@@ -512,11 +514,22 @@ export function ProductVariantsSection({
                     </Badge>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-right">
-                    {!disabled ? (
-                      <Button variant="outline" size="sm" onClick={() => openEditModal(variant)}>
-                        Edit
-                      </Button>
-                    ) : null}
+                    <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                      <PermissionGate anyOf={["INVENTORY_MANAGE", "INVENTORY_FULFILMENT_ADJUST"]}>
+                        {variant.id ? (
+                          <Button asChild variant="ghost" size="sm">
+                            <Link to={`/inventory?variantId=${encodeURIComponent(variant.id)}`}>
+                              Inventory
+                            </Link>
+                          </Button>
+                        ) : null}
+                      </PermissionGate>
+                      {!disabled ? (
+                        <Button variant="outline" size="sm" onClick={() => openEditModal(variant)}>
+                          Edit
+                        </Button>
+                      ) : null}
+                    </div>
                   </td>
                 </tr>
               ))}

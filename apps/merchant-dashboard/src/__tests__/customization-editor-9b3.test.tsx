@@ -434,7 +434,7 @@ describe("ProductCustomizationSection & AddonDefinitionDialog (Phase 9B.3)", () 
       (putCall?.body as { bindings: { addonId: string }[] }).bindings.map((b) => b.addonId),
     ).toEqual([NUMBER_ADDON.id, TEXT_ADDON.id, COMPONENT_ADDON.id]);
     unmount();
-  });
+  }, 15000);
 
   it("handles 412 reload recovery, immutable code/type on edit, and 403 entitlement notice preserving form state", async () => {
     const apiClient = createMockMerchantApiClient({

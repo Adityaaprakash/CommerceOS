@@ -279,8 +279,12 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
       const capturedAuthEpoch = getCurrentAuthEpoch();
       const switchEpoch = workspaceEpochRef.current + 1;
       workspaceEpochRef.current = switchEpoch;
+      const shouldSanitizeDuringSwitch =
+        state.status === "access_revoked" ||
+        (activeTenantIdRef.current !== null && activeTenantIdRef.current !== trimmedId);
 
-      // Fence prior workspace immediately so zero old-tenant UI renders under the new selection
+      // Fence prior workspace immediately so zero old-tenant UI renders under the new selection,
+      // and strip tenant-scoped route segments/params before the target tenant mounts on cross-tenant switches.
       commitActiveTenant(null);
       setState((prev) => ({
         ...prev,
@@ -292,6 +296,15 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
         accessError: null,
         tenantStatusHint: null,
       }));
+      const safePathDuringSwitch = resolveSafeWorkspaceRoute(location.pathname, location.search);
+      const currentFullDuringSwitch = `${location.pathname}${location.search}`;
+      if (
+        shouldSanitizeDuringSwitch &&
+        !location.pathname.startsWith("/auth/") &&
+        safePathDuringSwitch !== currentFullDuringSwitch
+      ) {
+        navigate(safePathDuringSwitch, { replace: true });
+      }
 
       await purgeTenantCaches();
       if (

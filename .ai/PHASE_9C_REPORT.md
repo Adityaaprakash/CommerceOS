@@ -104,7 +104,7 @@ The API does not support server-side title/SKU search, stock-status filters beyo
 | C66 | PASS | Two tenant axe checks, eight viewport widths, focus trap and restoration. |
 | C67 | PASS | Persistent before/after snapshots match; no persistent inventory mutation. |
 
-## 9C.4 — Implemented & Locally Verified (Pending Commit, Push & Remote CI)
+## 9C.4 — Complete (`2fd963f` / CI `51740834525` `5/5` Passed)
 
 - **Backend Contract & State Audit:** Inspected `MerchantInventoryController.java`, `InventoryDtos.java`, `InventoryThresholdService.java`, `LowStockAlertPolicy.java`, `LowStockAlertCoordinator.java`, `LowStockOutboxEventHandler.java`, `NotificationEventMappingPolicy.java`, `InventoryItemJdbcRepository.java`, `InventoryBalance.java`, `StockReservationJdbcRepository.java`, and `PermissionPolicy.java`. Confirmed `PATCH /api/v1/merchant/inventory/{inventoryId}/threshold` is supported (requires `If-Match` + `INVENTORY_MANAGE`, validates non-negative `UpdateInventoryThresholdRequest.threshold`, evaluates `LowStockAlertPolicy` inclusive boundary `available <= threshold` and re-arms strictly at `available > threshold`, writes `INVENTORY_THRESHOLD_UPDATED` audit log and emits `inventory.low_stock.v1` outbox event without creating synthetic `stock_movements`). Confirmed `LowStockOutboxEventHandler` acknowledges claims with `notificationDelivery=DEFERRED_TO_PHASE_7D, emailDelivered=false`, `InventoryBalance` calculates `available = onHand - reserved - allocated` without double-subtracting `quarantine`, and individual reservation/allocation lists or manual release endpoints do not exist (`NOT_APPLICABLE_TO_SUPPORTED_CONTRACT`). Zero backend production or schema changes were made.
 - **Implementation:**
@@ -152,4 +152,56 @@ The API does not support server-side title/SKU search, stock-status filters beyo
 | C85 | PASS | `8/8` responsive viewports (`320..1920`) passed with zero horizontal overflow (`9c4-monitoring-mobile.png` inspected). |
 | C86 | PASS | `axe-core` audit passed with `0` critical/serious (`0` total) violations across low-stock list and commitment/quarantine detail states. |
 
-Remaining gates preserved: `G80 MANUAL_NVDA_PENDING`, real Razorpay, Shiprocket and notification sender verification, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST and DPDP reviews, production infrastructure/KMS, existing moderate/low npm advisories, field Core Web Vitals, Razorpay iframe accessibility and guest lost-response recovery. Phase 9C.5–9C.6 and 9D have not started.
+- **Final 9C.4 Closure Evidence:** Committed as `2fd963f` (`feat(merchant-dashboard): implement phase 9c4 low stock monitoring and inventory commitment visibility`), pushed to `origin/main`, and remotely verified via GitHub Actions run `51740834525` (**5/5 jobs passed**: `Workflow, Secret & Repo Hygiene`, `Backend Quality & PostgreSQL Tests`, `OpenAPI Contract & Client Drift`, `Frontend Quality, Types, Tests & Build`, `SCA, SBOM & Container Security`).
+
+## 9C.5 — Implemented & Locally Verified (Pending Commit, Push & Remote CI)
+
+- **Scope & Hardening Summary:** Audited and hardened inventory-wide RBAC across all five merchant roles, cross-tenant workspace-switch route sanitization, catalog-to-inventory operational integration, error/uncertainty recovery, keyboard dialog focus, and responsive security. Zero backend Java or Flyway schema modifications were required.
+- **Role Permission Matrix (Verified Against Live Backend `PermissionPolicy` & UI Guards):**
+  - `OWNER` & `MANAGER`: Full `/inventory` and `/inventory/:id` access, all four adjustment reasons (`RESTOCK`, `COUNT_CORRECTION`, `DAMAGE_WRITE_OFF`, `QUARANTINE_MOVE`), threshold edits (`If-Match` `PATCH /threshold`), and `CATALOG_READ`/`CATALOG_WRITE` bi-directional variant <-> inventory links.
+  - `FULFILMENT`: Sees `Inventory` nav, `/inventory`, `/inventory/:id`, `View product` link, and `Inventory` link on catalog variant rows; `Adjust stock` strictly scoped to `DAMAGE_WRITE_OFF` only; `Edit threshold` hidden (`INVENTORY_MANAGE` absent); direct `RESTOCK` & `PATCH /threshold` return `403`.
+  - `CATALOG`: `Inventory` nav hidden; direct `/inventory` & `/inventory/:id` render `"Permission required"` without issuing API requests; catalog variant rows show `Edit` and hide `Inventory` link; direct API `GET/POST/PATCH` across `/merchant/inventory/**` return `403`.
+  - `FINANCE` & Non-Inventory Extra Grants (`REFUND_INITIATE`, `FINANCE_EXPORT`, `THEME_PUBLISH`): `Inventory` nav hidden; `/inventory` blocked (`"Permission required"`); direct API `/merchant/inventory/**` return `403` (DB constraint `chk_memberships_extra_role` restricts extra grants to `MANAGER`). No fabricated read-only inventory permission exists in the backend (`NOT_APPLICABLE_TO_SUPPORTED_CONTRACT`).
+- **Implementation:**
+  - `apps/merchant-dashboard/src/features/workspace/workspace-routing.ts`: Extended `resolveSafeWorkspaceRoute` to strip `variantId`, `locationId`, and `productId` alongside `cursor`, `after`, and `before`.
+  - `apps/merchant-dashboard/src/features/workspace/WorkspaceProvider.tsx`: Sanitizes prior-tenant routes/params (`shouldSanitizeDuringSwitch`) immediately on `"switching"` during cross-tenant transitions and `"access_revoked"` recovery before mounting target-tenant views, eliminating 1-frame stale parameter fetches while preserving initial deep-link selection flows.
+  - `apps/merchant-dashboard/src/features/catalog/components/ProductVariantsSection.tsx`: Added `<PermissionGate anyOf={["INVENTORY_MANAGE", "INVENTORY_FULFILMENT_ADJUST"]}>` `Inventory` link (`/inventory?variantId=...`) for active and archived variants (with responsive `inline-flex flex-wrap` row actions).
+  - Tests: Added `apps/merchant-dashboard/src/__tests__/inventory-integration-9c5.test.tsx` (`4` test blocks covering RBAC matrix, Catalog `<->` Inventory active/archived links, workspace-switch query sanitization, `403 MEMBERSHIP_REQUIRED` revocation, `401` session expiry, and `429` + `503` uncertain adjustment recovery), stabilized parallel cold-route timing (`15000ms` / `5000ms`) in `customization-editor-9b3.test.tsx` & `inventory-monitoring-9c4.test.tsx`, and added `apps/merchant-dashboard/e2e/verify-9c5.mjs` (also exporting shared disposable stack helpers).
+- **Consolidated Verification (`task-6347` & `task-6352`):**
+  - `pnpm format:check`: Passed (`All matched files use Prettier code style!`).
+  - `pnpm -r peers check`: Passed (`0` issues).
+  - `pnpm typecheck`: `6/6` projects passed.
+  - `pnpm lint`: `0` errors/warnings.
+  - `pnpm test`: **`348/348` across `75` files** (`api-client 8/1`, `validation 7/1`, `ui 5/1`, `platform-admin 1/1`, `merchant-dashboard 90/17`, `storefront 237/54`).
+  - `pnpm build`: **`6/6` builds passed** (merchant `index.js 594.93 kB` / `182.22 kB` gzip, `index.css 39.57 kB` / `8.14 kB` gzip, `ProductEditorPage 114.68 kB` / `29.51 kB` gzip, `InventoryDetailPage 15.53 kB` / `5.09 kB` gzip, `InventoryPage 9.60 kB` / `3.47 kB` gzip).
+  - `pnpm audit --audit-level=high`: Passed (`0` high/critical; `1 low | 1 moderate` existing).
+  - `git diff --check`: Passed.
+  - Live `verify-9c5.mjs` (`LIVE_9C5_INVENTORY_INTEGRATION_SECURITY_OK`, `docs/evidence/phase-9c/9c5-integration-security-verification.json`): Verified all 5 roles against live backend, `catalogApiStatus={list:403,detail:403,adjust:403,threshold:403}`, `financeApiStatus={list:403,threshold:403}`, `fulfilmentApiStatus={restock:403,threshold:403}`, shared SKU `KR-PTKD-40L` multi-tenant isolation & workspace switch URL sanitization, archived variant `Inventory` link, keyboard `Escape` dialog dismissal, `8/8` responsive viewports (`320..1920`, `0` overflow), `axe-core` `0` violations, revoked Loomcraft membership (`Workspace access removed`), `401` session expiry redirect (`Sign in` / `Session expired`), `3` visually inspected PNG captures (`9c5-inventory-catalog-integration.png`, `9c5-inventory-permissions.png`, `9c5-inventory-mobile.png`), zero console/page errors, and persistent PG unchanged (`V061`, `61` migrations, `0` failed, `80` `FORCE RLS`, `stockRows=13`, `onHand=135`, `orders=0`, `users=0`, `memberships=0`).
+
+| Acceptance ID | Outcome | Evidence |
+|---|---|---|
+| C87 | PASS | Live & unit RBAC verified across `OWNER`, `MANAGER`, `FULFILMENT`, `CATALOG`, `FINANCE`. |
+| C88 | PASS | `FULFILMENT` scoped strictly to `DAMAGE_WRITE_OFF` in UI and rejected `403` on `RESTOCK` & `PATCH /threshold`. |
+| C89 | PASS | `CATALOG` sidebar hides `Inventory`, routes show `Permission required`, variant row hides `Inventory` link, API calls return `403`. |
+| C90 | PASS | `FINANCE` sidebar hides `Inventory`, routes block `/inventory`, direct API calls return `403`. |
+| C91 | NOT_APPLICABLE_TO_SUPPORTED_CONTRACT | Backend defines only `INVENTORY_MANAGE` & `INVENTORY_FULFILMENT_ADJUST` (`PermissionPolicy.java`) and restricts `extra_permissions` to `MANAGER`; no read-only inventory role/permission is invented. |
+| C92 | PASS | `MANAGER` vs `OWNER` & `extra_permissions` (`REFUND_INITIATE`, `FINANCE_EXPORT`, `THEME_PUBLISH`) verified via unit tests and live backend RBAC checks. |
+| C93 | PASS | Direct URL navigation to `/inventory` & `/inventory/:id` renders `AccessDeniedState` (`Permission required`) without issuing inventory API fetches. |
+| C94 | PASS | Unauthorized direct HTTP `GET/POST/PATCH` calls on `/merchant/inventory/**` rejected with HTTP `403` across `CATALOG`, `FINANCE`, and disallowed `FULFILMENT` writes. |
+| C95 | PASS | Same-SKU (`KR-PTKD-40L`) Kitroom vs Loomcraft isolation verified in live browser & unit tests with strict `X-Tenant-Id` and zero Kitroom leakage. |
+| C96 | PASS | `resolveSafeWorkspaceRoute` & `WorkspaceProvider` strip `variantId`, `locationId`, `productId`, `cursor`, `after`, `before` before target tenant mounts. |
+| C97 | PASS | Tenant-scoped `merchantQueryKeys.tenant(id).inventory*` caches purged cleanly across workspace switches (`purgeTenantCaches`) and `isScopeCurrent` fencing. |
+| C98 | PASS | Concurrent `access_revoked` (`403 MEMBERSHIP_REQUIRED`) clears active tenant, purges inventory rows, and transitions to `Workspace access removed`. |
+| C99 | PASS | Session expiry (`401 UNAUTHENTICATED`) triggers single-flight session check, purges client caches, and redirects to `/auth/login?...&reason=expired`. |
+| C100 | PASS | `StockAdjustmentDialog` handles `429 RATE_LIMITED` (`retry-after`), `503` uncertain timeout (warning banner + disabled blind resubmit), and `409` conflicts cleanly. |
+| C101 | PASS | Catalog Variant row links to `/inventory?variantId=...` with permission-gated `Inventory` CTA (`OWNER`/`MANAGER`/`FULFILMENT`). |
+| C102 | PASS | `InventoryDetailPage` `View product` navigates cleanly to active catalog editor and archived product variants preserve read-only `Inventory` inspection link. |
+| C103 | PASS | Filtered inventory alert (`Filtered to a specific SKU variant`) includes `Show all variants` recovery back to unfiltered list. |
+| C104 | PASS | Live keyboard `Escape` dialog dismissal & focus management plus button/input accessibility labels verified (`0` axe violations). |
+| C105 | PASS | `8/8` responsive viewports (`320..1920`) passed with zero horizontal overflow (`9c5-inventory-mobile.png` inspected). |
+| C106 | PASS | `axe-core` WCAG 2.0/2.1/2.2 A/AA scan reported `0` violations across catalog-filtered inventory states. |
+| C107 | PASS | Workspace Vitest (`348/348` across `75` files; `90/17` merchant), TypeScript (`6/6`), ESLint (`0`), Prettier, peers, and builds (`6/6`) all passed. |
+| C108 | PASS | Zero `localStorage`/`sessionStorage` persistence of tenant IDs, auth tokens, or inventory authority (`verify-9c5.mjs` & `inventory-integration-9c5.test.tsx`). |
+| C109 | PASS | Persistent Compose PostgreSQL verified untouched before/after (`V061`, `61` migrations, `0` failed, `80` `FORCE RLS`, `stockRows=13`, `onHand=135`, `orders=0`). |
+
+Remaining gates preserved: `G80 MANUAL_NVDA_PENDING`, real Razorpay, Shiprocket and notification sender verification, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST and DPDP reviews, production infrastructure/KMS, existing moderate/low npm advisories, field Core Web Vitals, Razorpay iframe accessibility and guest lost-response recovery. Phase 9C.6 and 9D have not started.

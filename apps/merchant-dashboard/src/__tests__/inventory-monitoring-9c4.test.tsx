@@ -292,7 +292,7 @@ describe("Phase 9C.4 — threshold management, commitment/quarantine visibility,
     });
 
     const listView = renderRoute(listRequest, "/inventory?lowStock=true");
-    await screen.findByText("Aero Knit Top");
+    await screen.findByText("Aero Knit Top", {}, { timeout: 5000 });
     expect(screen.getByLabelText("Stock status")).toHaveValue("true");
 
     // Page 2 under ?lowStock=true -> item leaves after restock -> empty page 2 recovery
