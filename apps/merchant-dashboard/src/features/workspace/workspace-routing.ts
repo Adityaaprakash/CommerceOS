@@ -33,6 +33,10 @@ export function resolveSafeWorkspaceRoute(pathname: string, search = ""): string
   params.delete("variantId");
   params.delete("locationId");
   params.delete("productId");
+  params.delete("orderId");
+  params.delete("shipmentId");
+  params.delete("invoiceId");
+  params.delete("q");
   const nextSearch = params.toString();
   return nextSearch ? `${pathname}?${nextSearch}` : pathname;
 }

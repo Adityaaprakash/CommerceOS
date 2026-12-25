@@ -62,6 +62,8 @@ export type {
   LoginRequest,
   MeasurementColumnDto,
   MeasurementRowDto,
+  MerchantOrderPageResponse,
+  MerchantOrderSummaryView,
   MerchantWorkspaceSummary,
   MfaEnrollConfirmResponse,
   MfaEnrollResponse,

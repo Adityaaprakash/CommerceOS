@@ -201,8 +201,10 @@ describe("Phase 9A.1 — merchant foundation, routing, env, API client, and Quer
     expect(kA[2]).not.toBe(kB[2]);
   });
 
-  it("A07/A08/A09: resolves public, module placeholder, access-denied, and not-found routes + error boundary", async () => {
-    const authClient = createMockMerchantApiClient();
+  it("A07/A08/A09: resolves public, orders workspace, access-denied, and not-found routes + error boundary", async () => {
+    const authClient = createMockMerchantApiClient({
+      request: vi.fn(async () => ({ items: [], hasMore: false })) as never,
+    });
     const unauthClient = createMockMerchantApiClient({
       getSession: vi.fn(async () => ({ authenticated: false, audience: "MERCHANT" as const })),
     });
@@ -221,7 +223,7 @@ describe("Phase 9A.1 — merchant foundation, routing, env, API client, and Quer
       </MemoryRouter>,
     );
     expect(await screen.findByRole("heading", { name: "Orders" })).toBeInTheDocument();
-    expect(screen.getByText(/not implemented yet/i)).toBeInTheDocument();
+    expect(await screen.findByText("Order queue")).toBeInTheDocument();
     u2();
 
     const { unmount: u3 } = render(
