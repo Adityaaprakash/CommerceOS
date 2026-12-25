@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Merchant review, physical receipt and inspection operations for return requests. */
@@ -53,12 +54,15 @@ public class MerchantReturnController {
     }
 
     @GetMapping
-    @Operation(summary = "List return requests in the current workspace")
+    @Operation(summary = "List return requests in the current workspace, optionally filtered by orderId")
     public ResponseEntity<List<ReturnResponse>> list(
-            @AuthenticationPrincipal AuthenticatedActor actor, @RequestHeader("X-Tenant-Id") UUID tenantId) {
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @RequestHeader("X-Tenant-Id") UUID tenantId,
+            @RequestParam(value = "orderId", required = false) UUID orderId) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(returnService.merchantList(actor, TenantRequestHeaders.assertMatchingBoundTenant(tenantId)));
+                .body(returnService.merchantList(
+                        actor, TenantRequestHeaders.assertMatchingBoundTenant(tenantId), orderId));
     }
 
     @GetMapping("/{requestId}")

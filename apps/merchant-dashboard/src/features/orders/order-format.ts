@@ -1,4 +1,5 @@
 import type {
+  MerchantOrderDetailResponse,
   MerchantOrderLineView,
   MerchantOrderSummaryView,
   ShipmentResponse,
@@ -301,6 +302,20 @@ export function computeEligibleToShipQty(
     0,
     Math.min(allocated, ordered - cancelled) - Math.max(committed, alreadyShipped),
   );
+}
+
+export function calculateCancellableQty(
+  item: MerchantOrderLineView,
+  orderStatus?: MerchantOrderDetailResponse["status"],
+): number {
+  const ordered = item.orderedQty ?? 0;
+  const cancelled = item.cancelledQty ?? 0;
+  if (orderStatus === "PENDING_PAYMENT") {
+    return Math.max(0, ordered - cancelled);
+  }
+  const allocated = item.allocatedQty ?? 0;
+  const shipped = item.shippedQty ?? 0;
+  return Math.max(0, Math.min(allocated, ordered - cancelled) - shipped);
 }
 
 export function validateOptionalHttpsUrl(raw: string): string | null {

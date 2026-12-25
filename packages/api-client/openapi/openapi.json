@@ -17093,6 +17093,15 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "orderId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -17110,7 +17119,7 @@
             "description": "OK"
           }
         },
-        "summary": "List return requests in the current workspace",
+        "summary": "List return requests in the current workspace, optionally filtered by orderId",
         "tags": ["Merchant Returns"]
       }
     },

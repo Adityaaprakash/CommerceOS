@@ -30,6 +30,9 @@ import { OrderInvoicesSection } from "../components/OrderInvoicesSection";
 import { OrderItemsSection } from "../components/OrderItemsSection";
 import { OrderLifecyclesSection } from "../components/OrderLifecyclesSection";
 import { OrderStatusBadge, PaymentMethodBadge } from "../components/OrderStatusBadges";
+import { listOrderCancellations, listReturns } from "../../returns/api/returns-api";
+import { OrderCancellationsSection } from "../../returns/components/OrderCancellationsSection";
+import { OrderReturnsSummarySection } from "../../returns/components/OrderReturnsSummarySection";
 import {
   DeliverShipmentDialog,
   ManualDispatchDialog,
@@ -126,6 +129,26 @@ export function OrderDetailPage() {
     retry: false,
   });
 
+  const cancellationsQuery = useQuery({
+    queryKey: tenantId
+      ? merchantQueryKeys.tenant(tenantId).orderCancellations(orderId)
+      : ["merchant", "orders", orderId, "cancellations", "unselected"],
+    queryFn: ({ signal }) => listOrderCancellations(apiClient, orderId, signal),
+    enabled: Boolean(tenantId && orderId && canViewFinancials && orderQuery.isSuccess),
+    retry: false,
+  });
+
+  const returnsQuery = useQuery({
+    queryKey: tenantId
+      ? merchantQueryKeys.tenant(tenantId).orderReturns(orderId)
+      : ["merchant", "orders", orderId, "returns", "unselected"],
+    queryFn: ({ signal }) => listReturns(apiClient, { orderId }, signal),
+    enabled: Boolean(
+      tenantId && orderId && (canViewFinancials || canViewFulfilment) && orderQuery.isSuccess,
+    ),
+    retry: false,
+  });
+
   const shippingConnectionsQuery = useQuery({
     queryKey: [...merchantQueryKeys.tenant(tenantId).shipping(), "connections"] as const,
     queryFn: ({ signal }) => listShippingConnections(apiClient, signal),
@@ -156,10 +179,14 @@ export function OrderDetailPage() {
     if (canViewFinancials) {
       void paymentQuery.refetch();
       void invoicesQuery.refetch();
+      void cancellationsQuery.refetch();
       if (isCodOrder) void codQuery.refetch();
     }
     if (canViewFulfilment) {
       void shipmentsQuery.refetch();
+    }
+    if (canViewFinancials || canViewFulfilment) {
+      void returnsQuery.refetch();
     }
   }
 
@@ -169,7 +196,9 @@ export function OrderDetailPage() {
     paymentQuery.isFetching ||
     codQuery.isFetching ||
     shipmentsQuery.isFetching ||
-    invoicesQuery.isFetching;
+    invoicesQuery.isFetching ||
+    cancellationsQuery.isFetching ||
+    returnsQuery.isFetching;
 
   if (orderQuery.isLoading) {
     return (
@@ -367,6 +396,25 @@ export function OrderDetailPage() {
         isError={invoicesQuery.isError}
         error={invoicesQuery.error}
         onRetry={() => void invoicesQuery.refetch()}
+      />
+
+      <OrderCancellationsSection
+        tenantId={tenantId}
+        order={order}
+        canViewFinancials={canViewFinancials}
+        cancellations={cancellationsQuery.data ?? []}
+        isLoading={cancellationsQuery.isLoading}
+        isError={cancellationsQuery.isError}
+        error={cancellationsQuery.error}
+        onRetry={() => void cancellationsQuery.refetch()}
+      />
+
+      <OrderReturnsSummarySection
+        returns={returnsQuery.data ?? []}
+        isLoading={returnsQuery.isLoading}
+        isError={returnsQuery.isError}
+        error={returnsQuery.error}
+        onRetry={() => void returnsQuery.refetch()}
       />
 
       {activeDialog?.kind === "create" ? (

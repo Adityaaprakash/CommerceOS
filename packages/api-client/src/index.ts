@@ -128,6 +128,8 @@ export type {
   ReturnLineRequest,
   ReturnLineView,
   ReturnResponse,
+  ReviewCancellationRequest,
+  ReviewReturnRequest,
   RevokeSupportGrantRequest,
   ServiceabilityResponse,
   SessionResponse,

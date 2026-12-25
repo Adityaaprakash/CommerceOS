@@ -277,30 +277,10 @@ class ReturnEvidenceSecurityAndClamAvIntegrationTest {
                         .statusCode())
                 .isEqualTo(403);
 
-        // Cross-actor download denial on APPROVED evidence.
-        suite.mockMvc()
-                .perform(shopperGet("/api/v1/account/returns/evidence/" + evidenceId + "/download", kit, shopperB))
-                .andExpect(status().isNotFound());
-        suite.mockMvc()
-                .perform(shopperGet(
-                        "/api/v1/account/returns/evidence/" + evidenceId + "/download",
-                        s.loomcraft(),
-                        s.loomcraftShopper()))
-                .andExpect(status().isNotFound());
-        suite.mockMvc()
-                .perform(merchantGet(
-                        catalogStaff, tenantId, "/api/v1/merchant/returns/evidence/" + evidenceId + "/download"))
-                .andExpect(status().isForbidden());
-
-        MvcResult dlRes = suite.mockMvc()
-                .perform(shopperGet("/api/v1/account/returns/evidence/" + evidenceId + "/download", kit, shopperA))
-                .andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", containsString("no-store")))
-                .andReturn();
-        assertSignedDownloadMatches(dlRes, cleanJpeg);
-
-        // Merchant clean PNG upload & download + Verified-guest clean PDF upload & download.
+        assertCrossActorEvidenceBlockedAndDownloadMatches(
+                s, kit, shopperA, shopperB, catalogStaff, tenantId, evidenceId, cleanJpeg);
         verifyMerchantPngEvidence(owner, tenantId, requestId);
+        assertMerchantReturnListAndEvidenceRbac(s, owner, catalogStaff, tenantId, ord.orderId(), requestId, evidenceId);
         verifyGuestPdfEvidence(kit, owner, tenantId, kitVarId);
     }
 
@@ -477,6 +457,73 @@ class ReturnEvidenceSecurityAndClamAvIntegrationTest {
                 .andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andReturn();
         assertSignedDownloadMatches(dlRes, cleanPng);
+    }
+
+    private void assertCrossActorEvidenceBlockedAndDownloadMatches(
+            DualTenantScenario s,
+            StoreFixture kit,
+            ShopperSessionFixture shopperA,
+            ShopperSessionFixture shopperB,
+            MerchantSessionFixture catalogStaff,
+            UUID tenantId,
+            UUID evidenceId,
+            byte[] cleanJpeg)
+            throws Exception {
+        suite.mockMvc()
+                .perform(shopperGet("/api/v1/account/returns/evidence/" + evidenceId + "/download", kit, shopperB))
+                .andExpect(status().isNotFound());
+        suite.mockMvc()
+                .perform(shopperGet(
+                        "/api/v1/account/returns/evidence/" + evidenceId + "/download",
+                        s.loomcraft(),
+                        s.loomcraftShopper()))
+                .andExpect(status().isNotFound());
+        suite.mockMvc()
+                .perform(merchantGet(
+                        catalogStaff, tenantId, "/api/v1/merchant/returns/evidence/" + evidenceId + "/download"))
+                .andExpect(status().isForbidden());
+        assertSignedDownloadMatches(
+                suite.mockMvc()
+                        .perform(shopperGet(
+                                "/api/v1/account/returns/evidence/" + evidenceId + "/download", kit, shopperA))
+                        .andExpect(status().isOk())
+                        .andExpect(header().string("Cache-Control", containsString("no-store")))
+                        .andReturn(),
+                cleanJpeg);
+    }
+
+    private void assertMerchantReturnListAndEvidenceRbac(
+            DualTenantScenario s,
+            MerchantSessionFixture owner,
+            MerchantSessionFixture catalogStaff,
+            UUID tenantId,
+            UUID orderId,
+            UUID requestId,
+            UUID evidenceId)
+            throws Exception {
+        suite.mockMvc()
+                .perform(merchantGet(owner, tenantId, "/api/v1/merchant/returns?orderId=" + orderId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(requestId.toString()))
+                .andExpect(jsonPath("$[0].evidence.length()").value(2))
+                .andExpect(jsonPath("$[0].evidence[0].status").value("APPROVED"))
+                .andExpect(jsonPath("$[0].evidence[0].downloadable").value(true));
+        suite.mockMvc()
+                .perform(merchantGet(s.kitroomSupport(), tenantId, "/api/v1/merchant/returns/" + requestId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.evidence.length()").value(2));
+        suite.mockMvc()
+                .perform(merchantGet(
+                        s.kitroomSupport(), tenantId, "/api/v1/merchant/returns/evidence/" + evidenceId + "/download"))
+                .andExpect(status().isForbidden());
+        suite.mockMvc()
+                .perform(merchantGet(catalogStaff, tenantId, "/api/v1/merchant/returns"))
+                .andExpect(status().isForbidden());
+        suite.mockMvc()
+                .perform(merchantGet(
+                        s.loomcraftOwner(), s.loomcraft().tenantId(), "/api/v1/merchant/returns/" + requestId))
+                .andExpect(status().isNotFound());
     }
 
     private void verifyGuestPdfEvidence(StoreFixture kit, MerchantSessionFixture owner, UUID tenantId, UUID varId)

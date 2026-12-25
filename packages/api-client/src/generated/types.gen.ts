@@ -7278,7 +7278,9 @@ export type List2Data = {
     "X-Tenant-Id": string;
   };
   path?: never;
-  query?: never;
+  query?: {
+    orderId?: string;
+  };
   url: "/api/v1/merchant/returns";
 };
 

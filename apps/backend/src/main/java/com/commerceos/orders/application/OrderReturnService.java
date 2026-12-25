@@ -34,6 +34,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -52,6 +53,11 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class OrderReturnService implements OrderReturnRtoPort {
     private static final int DEFAULT_RETURN_WINDOW_DAYS = 7;
+    private static final Set<WorkspacePermission> MERCHANT_RETURN_READ_PERMISSIONS = EnumSet.of(
+            WorkspacePermission.ORDER_CANCEL_APPROVE,
+            WorkspacePermission.ORDER_FULFILMENT_VIEW,
+            WorkspacePermission.ORDER_VIEW,
+            WorkspacePermission.REFUND_INITIATE);
 
     private final OrderPaymentAccessPort orderPaymentAccessPort;
     private final OrderReturnFulfilmentPort fulfilmentPort;
@@ -172,19 +178,27 @@ public class OrderReturnService implements OrderReturnRtoPort {
     }
 
     public List<ReturnResponse> merchantList(AuthenticatedActor actor, UUID tenantId) {
-        merchantAuthorizationGuard.requirePermission(actor, tenantId, WorkspacePermission.ORDER_CANCEL_APPROVE);
-        return tenantTxExecutor.executeInTenantReadOnlyTransaction(
-                tenantId,
-                () -> returnRepository.findByTenant(tenantId).stream()
-                        .map(request -> view(request, returnRepository.findItems(tenantId, request.id()), false))
-                        .toList());
+        return merchantList(actor, tenantId, null);
+    }
+
+    public List<ReturnResponse> merchantList(AuthenticatedActor actor, UUID tenantId, UUID orderId) {
+        merchantAuthorizationGuard.requireAnyPermission(actor, tenantId, MERCHANT_RETURN_READ_PERMISSIONS);
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+            List<ReturnRequest> requests = orderId == null
+                    ? returnRepository.findByTenant(tenantId)
+                    : returnRepository.findByOrderId(tenantId, orderId);
+            return requests.stream()
+                    .map(request -> withEvidence(
+                            tenantId, view(request, returnRepository.findItems(tenantId, request.id()), false)))
+                    .toList();
+        });
     }
 
     public ReturnResponse merchantGet(AuthenticatedActor actor, UUID tenantId, UUID requestId) {
-        merchantAuthorizationGuard.requirePermission(actor, tenantId, WorkspacePermission.ORDER_CANCEL_APPROVE);
+        merchantAuthorizationGuard.requireAnyPermission(actor, tenantId, MERCHANT_RETURN_READ_PERMISSIONS);
         return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
             ReturnRequest request = requireRequest(tenantId, requestId);
-            return view(request, returnRepository.findItems(tenantId, requestId), false);
+            return withEvidence(tenantId, view(request, returnRepository.findItems(tenantId, requestId), false));
         });
     }
 

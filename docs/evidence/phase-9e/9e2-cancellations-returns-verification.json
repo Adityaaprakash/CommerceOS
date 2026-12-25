@@ -1,0 +1,53 @@
+{
+  "marker": "LIVE_9E2_CANCELLATIONS_RETURNS_EVIDENCE_OK",
+  "orders": {
+    "prepaidCanceledOrderId": "5cb39372-7e3f-4336-a56a-c5c47ed884c4",
+    "prepaidRefundObligations": 1,
+    "postPackApproveOrderId": "5318174b-a510-445e-93f4-c936de5b578d",
+    "postPackApproveStatus": "APPLIED",
+    "postPackRejectOrderId": "3b7bd683-c44b-4b81-982a-6f1ee62644b5"
+  },
+  "returns": {
+    "approvedReturnId": "24092727-14e4-426a-aa9c-ccf8adb8fcdb",
+    "rejectedReturnId": "ff0a8539-1624-4cff-a7be-9a67a5e4e607",
+    "loomcraftIsolatedReturnId": "ad886bce-586b-438f-9c83-ea8c4be39349"
+  },
+  "clamavEvidence": {
+    "cleanEvidenceId": "5c370261-d9e2-4b7a-8b5c-3685c344b48a",
+    "cleanCompleteStatus": 204,
+    "cleanBytesVerified": true,
+    "eicarEvidenceId": "9f7e8f36-3f43-480f-89dc-ddda3f8644e7",
+    "eicarCompleteStatus": 409,
+    "eicarDbStatus": "REJECTED",
+    "pendingEvidenceId": "3074582a-3c88-4fd2-9c3e-926e8c36a6f3",
+    "pendingDbStatus": "PENDING_SCAN"
+  },
+  "rbac": {
+    "catalog": [403, 403, 403],
+    "fulfilment": [403, 403, 403],
+    "finance": [403, 403],
+    "crossTenantReturnStatus": 404
+  },
+  "axeChecks": [
+    {
+      "label": "order-cancellations-1440",
+      "violations": 0
+    },
+    {
+      "label": "returns-queue-1440",
+      "violations": 0
+    },
+    {
+      "label": "return-detail-evidence-1440",
+      "violations": 0
+    },
+    {
+      "label": "return-approve-modal-1440",
+      "violations": 0
+    }
+  ],
+  "widthsChecked": [320, 360, 390, 768, 1024, 1280, 1440, 1920],
+  "webStorageLength": 0,
+  "persistentBefore": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}",
+  "persistentAfter": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}"
+}

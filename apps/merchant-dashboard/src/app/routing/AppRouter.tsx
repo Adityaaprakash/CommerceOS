@@ -96,6 +96,18 @@ const CustomerDetailPage = lazy(() =>
   })),
 );
 
+const ReturnsPage = lazy(() =>
+  import("../../features/returns/pages/ReturnsPage").then((m) => ({
+    default: m.ReturnsPage,
+  })),
+);
+
+const ReturnDetailPage = lazy(() =>
+  import("../../features/returns/pages/ReturnDetailPage").then((m) => ({
+    default: m.ReturnDetailPage,
+  })),
+);
+
 function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) {
   const { identity, logout, isSigningOut, logoutError, clearLogoutError } = useMerchantAuth();
   const {
@@ -186,7 +198,8 @@ export function AppRouter() {
           r.id !== "collections" &&
           r.id !== "size-guides" &&
           r.id !== "inventory" &&
-          r.id !== "customers",
+          r.id !== "customers" &&
+          r.id !== "returns",
       ).map((route) => (
         <Route
           key={route.id}
@@ -315,6 +328,30 @@ export function AppRouter() {
             <RequireRoutePermission routeId="customers">
               <Suspense fallback={<AppLoadingState label="Loading customer details…" />}>
                 <CustomerDetailPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/returns"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="returns">
+              <Suspense fallback={<AppLoadingState label="Loading returns…" />}>
+                <ReturnsPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/returns/:returnId"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="returns">
+              <Suspense fallback={<AppLoadingState label="Loading return details…" />}>
+                <ReturnDetailPage />
               </Suspense>
             </RequireRoutePermission>
           </ProtectedMerchantShell>
