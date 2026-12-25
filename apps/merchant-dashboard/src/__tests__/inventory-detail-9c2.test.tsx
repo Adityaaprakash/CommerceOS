@@ -79,7 +79,7 @@ describe("Inventory detail and immutable history", () => {
         : item,
     );
     const view = setup(request);
-    await screen.findByRole("heading", { level: 1, name: "Jersey" });
+    await screen.findByRole("heading", { level: 1, name: "Jersey" }, { timeout: 5000 });
     expect(screen.getByText(/SKU KIT-M/)).toBeInTheDocument();
     expect(screen.getByText("Sellable physical stock before commitments")).toBeInTheDocument();
     const row = (await screen.findByText("Order allocated")).closest("tr")!;

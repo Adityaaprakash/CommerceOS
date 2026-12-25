@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import { Badge, Button, EmptyState, ErrorState, Select } from "@commerceos/ui";
+import { Alert, Badge, Button, EmptyState, ErrorState, Select } from "@commerceos/ui";
 import type { InventoryItemResponse } from "@commerceos/api-client";
 import { Link } from "react-router";
 import { PageHeader, SurfaceCard } from "../../../components/layout/PagePrimitives";
@@ -17,7 +17,9 @@ import { getMerchantErrorMessage, isMerchantApiError } from "../../../lib/api/er
 import { merchantQueryKeys } from "../../../lib/query/query-keys";
 import { useMerchantRuntime } from "../../../app/providers/MerchantRuntimeContext";
 import { useMerchantWorkspace } from "../../workspace/WorkspaceContext";
+import { PermissionGate } from "../../permissions/PermissionGuards";
 import { listInventory } from "../api/inventory-api";
+import { StockAdjustmentDialog } from "../components/StockAdjustmentDialog";
 import {
   formatInventoryTimestamp,
   inventoryStatus,
@@ -49,7 +51,13 @@ function InventoryQuantityHeader({
   return <span title={help}>{label}</span>;
 }
 
-function InventoryRow({ item }: { readonly item: InventoryItemResponse }) {
+function InventoryRow({
+  item,
+  onAdjust,
+}: {
+  readonly item: InventoryItemResponse;
+  readonly onAdjust: (id: string) => void;
+}) {
   const status = inventoryStatus(item);
   return (
     <tr className="border-b border-border last:border-b-0 hover:bg-surface-subtle/60">
@@ -71,6 +79,18 @@ function InventoryRow({ item }: { readonly item: InventoryItemResponse }) {
         <span className="block break-all font-mono text-xs text-ink-muted">
           {item.sku || "SKU unavailable"}
         </span>
+        <PermissionGate anyOf={["INVENTORY_MANAGE", "INVENTORY_FULFILMENT_ADJUST"]}>
+          {item.id ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`Adjust stock for ${item.sku || item.productTitle || "item"}`}
+              onClick={() => onAdjust(item.id!)}
+            >
+              Adjust stock
+            </Button>
+          ) : null}
+        </PermissionGate>
       </td>
       <td className="whitespace-nowrap px-4 py-3 text-sm text-ink-muted">
         {item.locationName || item.locationCode || "—"}
@@ -110,6 +130,14 @@ export function InventoryPage() {
   const [lowStock, setLowStock] = useState<"" | "true">("");
   const [pageSize, setPageSize] = useState(20);
   const [textFilter, setTextFilter] = useState("");
+  const [adjustment, setAdjustment] = useState<{
+    readonly tenantId: string;
+    readonly inventoryId: string;
+  } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    readonly tenantId: string;
+    readonly message: string;
+  } | null>(null);
   const scopeKey = `${tenantId}|${lowStock}|${pageSize}`;
   const [pagination, setPagination] = useState<PaginationState>({
     scopeKey,
@@ -178,6 +206,19 @@ export function InventoryPage() {
           </Button>
         }
       />
+      {feedback?.tenantId === tenantId ? (
+        <Alert
+          tone="success"
+          title="Stock adjusted"
+          action={
+            <Button variant="ghost" onClick={() => setFeedback(null)}>
+              Dismiss
+            </Button>
+          }
+        >
+          {feedback.message}
+        </Alert>
+      ) : null}
       <SurfaceCard
         title="Stock balances"
         description="Balances are keyset-paginated by the inventory API. Product and SKU filtering searches only rows loaded on this page."
@@ -357,13 +398,25 @@ export function InventoryPage() {
             ) : (
               <tbody>
                 {visibleItems.map((item) => (
-                  <InventoryRow key={item.id} item={item} />
+                  <InventoryRow
+                    key={item.id}
+                    item={item}
+                    onAdjust={(id) => setAdjustment({ tenantId, inventoryId: id })}
+                  />
                 ))}
               </tbody>
             )}
           </DataTableContainer>
         )}
       </SurfaceCard>
+      {adjustment?.tenantId === tenantId ? (
+        <StockAdjustmentDialog
+          key={`${tenantId}|${adjustment.inventoryId}`}
+          inventoryId={adjustment.inventoryId}
+          onClose={() => setAdjustment(null)}
+          onSuccess={(message) => setFeedback({ tenantId, message })}
+        />
+      ) : null}
     </div>
   );
 }

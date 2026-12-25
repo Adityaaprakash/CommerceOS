@@ -45,6 +45,7 @@ export type {
   CreateProductRequest,
   CreateSizeGuideRequest,
   CreateStaffInvitationRequest,
+  CreateStockAdjustmentRequest,
   CreateSupportGrantRequest,
   CsrfTokenResponse,
   CustomerAddressListResponse,

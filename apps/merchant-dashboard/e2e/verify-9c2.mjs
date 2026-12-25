@@ -84,7 +84,7 @@ function disposable(sql, database = "commerceos") {
 }
 function snapshot() {
   return persistent(
-    "SELECT json_build_object('tenants',(SELECT count(*) FROM tenants),'products',(SELECT count(*) FROM products WHERE status='PUBLISHED'),'orders',(SELECT count(*) FROM orders),'carts',(SELECT count(*) FROM carts),'shoppers',(SELECT count(*) FROM shopper_identities),'users',(SELECT count(*) FROM merchant_users),'memberships',(SELECT count(*) FROM memberships),'migrations',(SELECT count(*) FROM flyway_schema_history WHERE success),'failed',(SELECT count(*) FROM flyway_schema_history WHERE NOT success),'version',(SELECT version FROM flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1),'rls',(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relrowsecurity AND c.relforcerowsecurity))::text;",
+    "SELECT json_build_object('tenants',(SELECT count(*) FROM tenants),'products',(SELECT count(*) FROM products WHERE status='PUBLISHED'),'orders',(SELECT count(*) FROM orders),'carts',(SELECT count(*) FROM carts),'shoppers',(SELECT count(*) FROM shopper_identities),'users',(SELECT count(*) FROM merchant_users),'memberships',(SELECT count(*) FROM memberships),'stockRows',(SELECT count(*) FROM inventory_items),'onHand',(SELECT coalesce(sum(on_hand),0) FROM inventory_items),'reserved',(SELECT coalesce(sum(reserved),0) FROM inventory_items),'allocated',(SELECT coalesce(sum(allocated),0) FROM inventory_items),'quarantine',(SELECT coalesce(sum(quarantine),0) FROM inventory_items),'stockVersions',(SELECT coalesce(sum(version),0) FROM inventory_items),'reservationGroups',(SELECT count(*) FROM stock_reservation_groups),'reservationRecords',(SELECT count(*) FROM stock_reservations),'allocatedRecords',(SELECT count(*) FROM stock_reservations WHERE status='ALLOCATED'),'movements',(SELECT count(*) FROM stock_movements),'adjustments',(SELECT count(*) FROM inventory_adjustments),'audit',(SELECT count(*) FROM audit_logs),'migrations',(SELECT count(*) FROM flyway_schema_history WHERE success),'failed',(SELECT count(*) FROM flyway_schema_history WHERE NOT success),'version',(SELECT version FROM flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1),'rls',(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relrowsecurity AND c.relforcerowsecurity))::text;",
   );
 }
 async function waitFor(fn, label) {
@@ -572,7 +572,28 @@ async function main() {
     }
   }
 }
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+export {
+  apiPort,
+  assert,
+  disposable,
+  docker,
+  envFile,
+  evidenceDir,
+  pg,
+  pgPort,
+  redis,
+  redisPort,
+  root,
+  serve,
+  snapshot,
+  spaPort,
+  waitFor,
+  widths,
+};
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

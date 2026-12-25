@@ -1,4 +1,6 @@
 import type {
+  CreateStockAdjustmentRequest,
+  InventoryAdjustmentResponse,
   InventoryItemResponse,
   InventoryPageResponse,
   StockMovementPageResponse,
@@ -60,6 +62,19 @@ export function listInventoryMovements(
   return apiClient.request<StockMovementPageResponse>(query ? `${path}?${query}` : path, {
     method: "GET",
     includeTenantHeader: true,
+    signal,
+  });
+}
+
+export function adjustInventory(
+  apiClient: MerchantApiClient,
+  payload: CreateStockAdjustmentRequest,
+  signal?: AbortSignal,
+): Promise<InventoryAdjustmentResponse> {
+  return apiClient.request<InventoryAdjustmentResponse>("/merchant/inventory/adjustments", {
+    method: "POST",
+    includeTenantHeader: true,
+    body: payload,
     signal,
   });
 }

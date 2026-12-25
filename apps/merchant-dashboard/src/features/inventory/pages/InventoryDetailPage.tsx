@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, RefreshCw } from "lucide-react";
-import { Badge, Button, EmptyState, ErrorState } from "@commerceos/ui";
+import { Alert, Badge, Button, EmptyState, ErrorState } from "@commerceos/ui";
 import type { StockMovementResponse } from "@commerceos/api-client";
 import { Link, useParams } from "react-router";
 import { PageHeader, SurfaceCard } from "../../../components/layout/PagePrimitives";
@@ -16,6 +16,7 @@ import { useMerchantRuntime } from "../../../app/providers/MerchantRuntimeContex
 import { useMerchantWorkspace } from "../../workspace/WorkspaceContext";
 import { PermissionGate } from "../../permissions/PermissionGuards";
 import { getInventoryItem, listInventoryMovements } from "../api/inventory-api";
+import { StockAdjustmentDialog } from "../components/StockAdjustmentDialog";
 import {
   formatInventoryTimestamp,
   formatMovementType,
@@ -71,6 +72,11 @@ export function InventoryDetailPage() {
   const { apiClient } = useMerchantRuntime();
   const { activeTenantId, activeWorkspace } = useMerchantWorkspace();
   const tenantId = activeTenantId ?? "";
+  const [adjustmentTenant, setAdjustmentTenant] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    readonly tenantId: string;
+    readonly message: string;
+  } | null>(null);
   const scopeKey = `${tenantId}|${inventoryId}`;
   const [pagination, setPagination] = useState<{
     readonly scopeKey: string;
@@ -154,9 +160,27 @@ export function InventoryDetailPage() {
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               Refresh
             </Button>
+            <PermissionGate anyOf={["INVENTORY_MANAGE", "INVENTORY_FULFILMENT_ADJUST"]}>
+              {item ? (
+                <Button onClick={() => setAdjustmentTenant(tenantId)}>Adjust stock</Button>
+              ) : null}
+            </PermissionGate>
           </div>
         }
       />
+      {feedback?.tenantId === tenantId ? (
+        <Alert
+          tone="success"
+          title="Stock adjusted"
+          action={
+            <Button variant="ghost" onClick={() => setFeedback(null)}>
+              Dismiss
+            </Button>
+          }
+        >
+          {feedback.message}
+        </Alert>
+      ) : null}
       {itemQuery.isLoading || !item ? (
         <SurfaceCard>
           <p className="py-10 text-sm text-ink-muted" role="status">
@@ -312,6 +336,14 @@ export function InventoryDetailPage() {
           </SurfaceCard>
         </>
       )}
+      {adjustmentTenant === tenantId && tenantId ? (
+        <StockAdjustmentDialog
+          key={`${tenantId}|${inventoryId}`}
+          inventoryId={inventoryId}
+          onClose={() => setAdjustmentTenant(null)}
+          onSuccess={(message) => setFeedback({ tenantId, message })}
+        />
+      ) : null}
     </div>
   );
 }
