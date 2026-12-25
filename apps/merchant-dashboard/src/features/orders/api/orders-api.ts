@@ -1,6 +1,9 @@
 import type {
+  AssignShiprocketAwbRequest,
   CreateShipmentRequest,
+  CreateShiprocketShipmentRequest,
   DispatchShipmentRequest,
+  ManualFallbackRequest,
   MerchantCodCollectionView,
   MerchantOrderDetailResponse,
   MerchantOrderPageResponse,
@@ -9,8 +12,12 @@ import type {
   OrderInvoiceResponse,
   OrderPaymentSummaryResponse,
   OrderShipmentsResponse,
+  RecordShipmentExceptionRequest,
+  RecordShipmentRtoRequest,
   ShipmentResponse,
   ShipmentTrackingHistoryResponse,
+  ShippingConnectionListResponse,
+  ShiprocketServiceabilityResponse,
 } from "@commerceos/api-client";
 import { isMerchantApiError } from "../../../lib/api/errors";
 import type { MerchantApiClient } from "../../../lib/api/merchant-client";
@@ -226,6 +233,124 @@ export function getInvoiceById(
       method: "GET",
       includeTenantHeader: true,
       signal,
+    },
+  );
+}
+
+export function listShippingConnections(
+  apiClient: MerchantApiClient,
+  signal?: AbortSignal,
+): Promise<ShippingConnectionListResponse> {
+  return apiClient.request<ShippingConnectionListResponse>("/merchant/integrations/shipping", {
+    method: "GET",
+    includeTenantHeader: true,
+    signal,
+  });
+}
+
+export function checkShiprocketServiceability(
+  apiClient: MerchantApiClient,
+  shipmentId: string,
+  mode?: "TEST" | "LIVE",
+  signal?: AbortSignal,
+): Promise<ShiprocketServiceabilityResponse> {
+  const qs = mode ? `?mode=${encodeURIComponent(mode)}` : "";
+  return apiClient.request<ShiprocketServiceabilityResponse>(
+    `/merchant/shipments/${encodeURIComponent(shipmentId)}/shiprocket/serviceability${qs}`,
+    {
+      method: "GET",
+      includeTenantHeader: true,
+      signal,
+    },
+  );
+}
+
+export function createShiprocketShipment(
+  apiClient: MerchantApiClient,
+  shipmentId: string,
+  payload: CreateShiprocketShipmentRequest,
+  idempotencyKey: string,
+): Promise<ShipmentResponse> {
+  return apiClient.request<ShipmentResponse>(
+    `/merchant/shipments/${encodeURIComponent(shipmentId)}/shiprocket/create`,
+    {
+      method: "POST",
+      includeTenantHeader: true,
+      idempotencyKey,
+      body: payload,
+    },
+  );
+}
+
+export function assignShiprocketAwb(
+  apiClient: MerchantApiClient,
+  shipmentId: string,
+  payload: AssignShiprocketAwbRequest | undefined,
+): Promise<ShipmentResponse> {
+  return apiClient.request<ShipmentResponse>(
+    `/merchant/shipments/${encodeURIComponent(shipmentId)}/shiprocket/assign-awb`,
+    {
+      method: "POST",
+      includeTenantHeader: true,
+      body: payload ?? {},
+    },
+  );
+}
+
+export function scheduleShiprocketPickup(
+  apiClient: MerchantApiClient,
+  shipmentId: string,
+): Promise<ShipmentResponse> {
+  return apiClient.request<ShipmentResponse>(
+    `/merchant/shipments/${encodeURIComponent(shipmentId)}/shiprocket/schedule-pickup`,
+    {
+      method: "POST",
+      includeTenantHeader: true,
+    },
+  );
+}
+
+export function recordShipmentException(
+  apiClient: MerchantApiClient,
+  shipmentId: string,
+  payload: RecordShipmentExceptionRequest,
+): Promise<ShipmentResponse> {
+  return apiClient.request<ShipmentResponse>(
+    `/merchant/shipments/${encodeURIComponent(shipmentId)}/exception`,
+    {
+      method: "POST",
+      includeTenantHeader: true,
+      body: payload,
+    },
+  );
+}
+
+export function recordShipmentRto(
+  apiClient: MerchantApiClient,
+  shipmentId: string,
+  payload: RecordShipmentRtoRequest,
+): Promise<ShipmentResponse> {
+  return apiClient.request<ShipmentResponse>(
+    `/merchant/shipments/${encodeURIComponent(shipmentId)}/rto`,
+    {
+      method: "POST",
+      includeTenantHeader: true,
+      body: payload,
+    },
+  );
+}
+
+export function switchShipmentToManualFallback(
+  apiClient: MerchantApiClient,
+  shipmentId: string,
+  payload: ManualFallbackRequest,
+): Promise<ShipmentResponse> {
+  return apiClient.request<ShipmentResponse>(
+    `/merchant/shipments/${encodeURIComponent(shipmentId)}/manual-fallback`,
+    {
+      method: "POST",
+      includeTenantHeader: true,
+      body: payload,
     },
   );
 }

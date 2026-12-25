@@ -1,0 +1,20 @@
+{
+  "marker": "LIVE_9D4_SHIPPING_TRACKING_RTO_OK",
+  "remoteCreateCalls": 1,
+  "ambiguousManualFallbackBlockedStatus": 409,
+  "stockBeforeDispatch": 12,
+  "stockAfterDispatch": 11,
+  "stockAfterRto": 11,
+  "refundCountAfterRto": 0,
+  "codRemainedDueAfterRto": true,
+  "manualFallbackEnabledOnOrderB": true,
+  "managerIntegrationRequests": 0,
+  "financeShiprocketCreateStatus": 403,
+  "crossTenantServiceabilityStatus": 403,
+  "webStorageLen": 0,
+  "axeViolations": 0,
+  "widthsChecked": [320, 360, 390, 768, 1024, 1280, 1440, 1920],
+  "overflowWidths": [],
+  "persistentBefore": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}",
+  "persistentAfter": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}"
+}

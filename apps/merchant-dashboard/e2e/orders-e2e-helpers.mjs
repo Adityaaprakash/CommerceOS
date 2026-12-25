@@ -208,7 +208,11 @@ export async function placeGuestOrder({
   return orderRes.json;
 }
 
-export async function bootDisposableOrdersStack({ withMinio = false, mutateDb } = {}) {
+export async function bootDisposableOrdersStack({
+  withMinio = false,
+  mutateDb,
+  extraEnv = {},
+} = {}) {
   const containers = [];
   const config = envFile();
   const origin = `http://localhost:${spaPort}`;
@@ -310,6 +314,7 @@ export async function bootDisposableOrdersStack({ withMinio = false, mutateDb } 
     COMMERCEOS_AUTH_TRUSTED_ORIGINS_MERCHANT: origin,
     COMMERCEOS_AUTH_SHOPPER_ORIGINS: `http://kitroom.commerceos.local:${storefrontPort},http://loomcraft.commerceos.local:${storefrontPort}`,
     COMMERCEOS_ORDERS_GUEST_TOKEN_HMAC_KEY: crypto.randomBytes(32).toString("base64"),
+    ...extraEnv,
   };
 
   if (withMinio) {

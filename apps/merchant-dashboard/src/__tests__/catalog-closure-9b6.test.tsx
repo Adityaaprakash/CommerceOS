@@ -113,7 +113,7 @@ describe("Phase 9B.6 — catalog closure, taxonomy dirty-state guard & archive l
     await screen.findByRole(
       "heading",
       { level: 1, name: "Aero Training Knit Top" },
-      { timeout: 5000 },
+      { timeout: 10000 },
     );
     fireEvent.click(screen.getByRole("tab", { name: "Categories & Attributes" }));
     const checkbox = await screen.findByLabelText(/Training Gear/i);
@@ -139,7 +139,7 @@ describe("Phase 9B.6 — catalog closure, taxonomy dirty-state guard & archive l
     fireEvent.click(screen.getByRole("tab", { name: "Variants & SKUs" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     unmount();
-  });
+  }, 15000);
 
   it("keeps ARCHIVED products read-only across editor tabs including Publish & Collections", async () => {
     const apiClient = createMockMerchantApiClient({

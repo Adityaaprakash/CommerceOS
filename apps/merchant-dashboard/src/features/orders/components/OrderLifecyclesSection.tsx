@@ -7,6 +7,7 @@ import type {
   MerchantOrderLineView,
   OrderPaymentSummaryResponse,
   ShipmentResponse,
+  ShippingConnectionView,
 } from "@commerceos/api-client";
 import { Alert, Badge, Button, Skeleton } from "@commerceos/ui";
 import { useMerchantRuntime } from "../../../app/providers/MerchantRuntimeContext";
@@ -28,6 +29,7 @@ import {
   PaymentStatusBadge,
   ShipmentStatusBadge,
 } from "./OrderStatusBadges";
+import { ShippingConnectionBanner } from "./ShippingConnectionBanner";
 
 function ShipmentTrackingEvents({
   tenantId,
@@ -99,6 +101,10 @@ function ShipmentCard({
   onPack,
   onDispatch,
   onDeliver,
+  onShiprocket,
+  onManualFallback,
+  onException,
+  onRto,
 }: {
   readonly tenantId: string;
   readonly orderId: string;
@@ -107,6 +113,10 @@ function ShipmentCard({
   readonly onPack?: (shipment: ShipmentResponse) => void;
   readonly onDispatch?: (shipment: ShipmentResponse) => void;
   readonly onDeliver?: (shipment: ShipmentResponse) => void;
+  readonly onShiprocket?: (shipment: ShipmentResponse) => void;
+  readonly onManualFallback?: (shipment: ShipmentResponse) => void;
+  readonly onException?: (shipment: ShipmentResponse) => void;
+  readonly onRto?: (shipment: ShipmentResponse, target: "RTO" | "RETURNED_TO_ORIGIN") => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const trackingHref = getSafeTrackingHref(shipment.trackingUrl);
@@ -136,6 +146,28 @@ function ShipmentCard({
               </>
             ) : null}
           </p>
+          {shipment.providerShipmentId || shipment.providerOrderId || shipment.providerRawStatus ? (
+            <p className="text-xs text-ink-muted">
+              {shipment.providerShipmentId ? (
+                <span>
+                  SR ID: <span className="font-mono text-ink">{shipment.providerShipmentId}</span>
+                </span>
+              ) : null}
+              {shipment.pickupTokenNumber ? (
+                <span>
+                  {shipment.providerShipmentId ? " · " : ""}Pickup:{" "}
+                  <span className="font-mono text-ink">{shipment.pickupTokenNumber}</span>
+                </span>
+              ) : null}
+              {shipment.providerRawStatus ? (
+                <span>
+                  {shipment.providerShipmentId || shipment.pickupTokenNumber ? " · " : ""}
+                  Provider status:{" "}
+                  <span className="font-mono text-ink">{shipment.providerRawStatus}</span>
+                </span>
+              ) : null}
+            </p>
+          ) : null}
         </div>
         <div className="text-right text-xs text-ink-muted space-y-0.5">
           {shipment.packedAt ? <p>Packed: {formatOrderTimestamp(shipment.packedAt)}</p> : null}
@@ -163,8 +195,39 @@ function ShipmentCard({
         })}
       </ul>
 
+      {shipment.state === "RETURNED_TO_ORIGIN" ? (
+        <p className="rounded-[6px] border border-border bg-surface-subtle/60 px-3 py-2 text-xs text-ink-muted">
+          Physical RTO received — handed off for Phase 7C return inspection (no blind restock, no
+          automatic refund, COD remains independent). Inspection UI arrives in Phase 9E.
+        </p>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <PermissionGate anyOf={["ORDER_FULFIL_SHIP"]}>
+          {(shipment.state === "DRAFT" || shipment.state === "PACKED") &&
+          !shipment.manualFallback &&
+          onShiprocket ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onShiprocket(shipment)}
+            >
+              Shiprocket actions
+            </Button>
+          ) : null}
+          {(shipment.state === "DRAFT" || shipment.state === "PACKED") &&
+          !shipment.manualFallback &&
+          onManualFallback ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onManualFallback(shipment)}
+            >
+              Manual fallback
+            </Button>
+          ) : null}
           {shipment.state === "DRAFT" && onPack ? (
             <Button type="button" size="sm" onClick={() => onPack(shipment)}>
               Pack shipment
@@ -173,6 +236,26 @@ function ShipmentCard({
           {shipment.state === "PACKED" && onDispatch ? (
             <Button type="button" size="sm" onClick={() => onDispatch(shipment)}>
               Dispatch shipment
+            </Button>
+          ) : null}
+          {shipment.state === "SHIPPED" && onException ? (
+            <Button type="button" variant="outline" size="sm" onClick={() => onException(shipment)}>
+              Record exception
+            </Button>
+          ) : null}
+          {(shipment.state === "SHIPPED" || shipment.state === "DELIVERY_EXCEPTION") && onRto ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onRto(shipment, "RTO")}
+            >
+              Initiate RTO
+            </Button>
+          ) : null}
+          {shipment.state === "RTO" && onRto ? (
+            <Button type="button" size="sm" onClick={() => onRto(shipment, "RETURNED_TO_ORIGIN")}>
+              Confirm RTO receipt
             </Button>
           ) : null}
           {(shipment.state === "SHIPPED" || shipment.state === "DELIVERY_EXCEPTION") &&
@@ -220,6 +303,10 @@ export function OrderLifecyclesSection({
   order,
   canViewFinancials,
   canViewFulfilment,
+  canManageIntegrations = false,
+  shippingConnections = [],
+  shippingConnectionsLoading = false,
+  shippingConnectionsError = false,
   paymentSummary,
   paymentLoading,
   paymentError,
@@ -233,11 +320,19 @@ export function OrderLifecyclesSection({
   onPackShipment,
   onDispatchShipment,
   onDeliverShipment,
+  onShiprocketShipment,
+  onManualFallback,
+  onShipmentException,
+  onShipmentRto,
 }: {
   readonly tenantId: string;
   readonly order: MerchantOrderDetailResponse;
   readonly canViewFinancials: boolean;
   readonly canViewFulfilment: boolean;
+  readonly canManageIntegrations?: boolean;
+  readonly shippingConnections?: readonly ShippingConnectionView[];
+  readonly shippingConnectionsLoading?: boolean;
+  readonly shippingConnectionsError?: boolean;
   readonly paymentSummary: OrderPaymentSummaryResponse | undefined;
   readonly paymentLoading: boolean;
   readonly paymentError: unknown;
@@ -251,6 +346,13 @@ export function OrderLifecyclesSection({
   readonly onPackShipment?: (shipment: ShipmentResponse) => void;
   readonly onDispatchShipment?: (shipment: ShipmentResponse) => void;
   readonly onDeliverShipment?: (shipment: ShipmentResponse) => void;
+  readonly onShiprocketShipment?: (shipment: ShipmentResponse) => void;
+  readonly onManualFallback?: (shipment: ShipmentResponse) => void;
+  readonly onShipmentException?: (shipment: ShipmentResponse) => void;
+  readonly onShipmentRto?: (
+    shipment: ShipmentResponse,
+    target: "RTO" | "RETURNED_TO_ORIGIN",
+  ) => void;
 }) {
   const currency = order.currency ?? "INR";
   const orderItemsById = new Map<string, MerchantOrderLineView>();
@@ -493,31 +595,45 @@ export function OrderLifecyclesSection({
           <Alert tone="info" title="Shipment details restricted">
             Requires ORDER_FULFILMENT_VIEW permission.
           </Alert>
-        ) : shipmentsLoading ? (
-          <div className="space-y-2">
-            <Skeleton className="h-16 w-full" />
-          </div>
-        ) : shipmentsError ? (
-          <Alert tone="danger" title="Unable to load shipments">
-            {getMerchantErrorMessage(shipmentsError)}
-          </Alert>
-        ) : shipments.length === 0 ? (
-          <p className="text-sm text-ink-muted">No shipments created for this order yet.</p>
         ) : (
-          <ul className="space-y-3">
-            {shipments.map((shipment) => (
-              <ShipmentCard
-                key={shipment.id}
-                tenantId={tenantId}
-                orderId={order.orderId ?? ""}
-                shipment={shipment}
-                orderItemsById={orderItemsById}
-                onPack={onPackShipment}
-                onDispatch={onDispatchShipment}
-                onDeliver={onDeliverShipment}
-              />
-            ))}
-          </ul>
+          <>
+            <ShippingConnectionBanner
+              canManageIntegrations={canManageIntegrations}
+              connections={shippingConnections}
+              isLoading={shippingConnectionsLoading}
+              isError={shippingConnectionsError}
+            />
+            {shipmentsLoading ? (
+              <div className="space-y-2">
+                <Skeleton className="h-16 w-full" />
+              </div>
+            ) : shipmentsError ? (
+              <Alert tone="danger" title="Unable to load shipments">
+                {getMerchantErrorMessage(shipmentsError)}
+              </Alert>
+            ) : shipments.length === 0 ? (
+              <p className="text-sm text-ink-muted">No shipments created for this order yet.</p>
+            ) : (
+              <ul className="space-y-3">
+                {shipments.map((shipment) => (
+                  <ShipmentCard
+                    key={shipment.id}
+                    tenantId={tenantId}
+                    orderId={order.orderId ?? ""}
+                    shipment={shipment}
+                    orderItemsById={orderItemsById}
+                    onPack={onPackShipment}
+                    onDispatch={onDispatchShipment}
+                    onDeliver={onDeliverShipment}
+                    onShiprocket={onShiprocketShipment}
+                    onManualFallback={onManualFallback}
+                    onException={onShipmentException}
+                    onRto={onShipmentRto}
+                  />
+                ))}
+              </ul>
+            )}
+          </>
         )}
       </SurfaceCard>
     </div>

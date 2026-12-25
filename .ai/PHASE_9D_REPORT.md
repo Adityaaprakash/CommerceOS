@@ -183,4 +183,51 @@ Last updated: 2026-12-25 | Baseline entering 9D: **Phase 9C (`9C.1`–`9C.6`) CO
 - **Deferred Scope (Not Started):** `9D.4` (Shiprocket courier integration, delivery exceptions, RTO, manual fallback), `9D.5` (COD collection/remittance recording, payment reconciliation & financial permissions), `9D.6` (Phase 9D closure & full backend regression), and `9E`.
 - **Pre-existing Shell Advisory:** `wcag21a` (`label-content-name-mismatch`, `3` nodes) strictly on shared `MerchantSidebar` / `WorkspaceSwitcher` chrome (`0` violations inside `OrdersPage` / `OrderDetailPage` / fulfilment dialogs).
 - **Remaining Open Gates Preserved:** `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP reviews, prod KMS/infra, `1 low | 1 moderate` npm advisories, field Core Web Vitals, Razorpay iframe a11y, and guest lost-response recovery.
-- **Status:** **9D.3 ready for commit, push & remote CI verification.** Phases `9D.4`–`9D.6` and `9E` have not started.
+- **Status:** **9D.3 COMPLETE & CI-VERIFIED (`88c9459` / CI `51767036808` `5/5` Passed: `Workflow, Secret & Repo Hygiene`, `Backend Quality & PostgreSQL Tests`, `OpenAPI Contract & Client Drift`, `Frontend Quality, Types, Tests & Build`, `SCA, SBOM & Container Security`).**
+
+## 9D.4 — Shiprocket Operations, Ambiguity Recovery, Manual Fallback, Exceptions & RTO
+
+- **Scope:** Implemented masked `INTEGRATIONS_MANAGE`-only shipping connection availability banner (`ShippingConnectionBanner`), Shiprocket shipment orchestration modal (`ShiprocketShipmentDialog`: mode, courier serviceability check, parcel overrides, leased `POST /shiprocket/create` with `Idempotency-Key`, genuine `TIMEOUT_AMBIGUOUS` warning + explicit `Reconcile provider status` without duplicate creation or unsafe fallback, AWB assignment, and pickup scheduling), delivery exception (`ShipmentExceptionDialog`), RTO / physical receipt Phase 7C handoff (`ShipmentRtoDialog`), and guarded manual fallback (`ManualFallbackDialog`). Zero backend Java or Flyway modifications were required.
+- **Files Added / Updated:**
+  - `packages/api-client/src/index.ts` (re-exported `AssignShiprocketAwbRequest`, `CourierOption`, `CreateShiprocketShipmentRequest`, `ManualFallbackRequest`, `RecordShipmentExceptionRequest`, `RecordShipmentRtoRequest`, `ShippingConnectionListResponse`, `ShippingConnectionView`, `ShiprocketServiceabilityResponse`).
+  - `apps/merchant-dashboard/src/features/orders/api/orders-api.ts` (`listShippingConnections`, `checkShiprocketServiceability`, `createShiprocketShipment`, `assignShiprocketAwb`, `scheduleShiprocketPickup`, `recordShipmentException`, `recordShipmentRto`, `switchShipmentToManualFallback`).
+  - `apps/merchant-dashboard/src/features/orders/components/ShippingConnectionBanner.tsx`, `ShiprocketShipmentDialog.tsx`, `ShipmentLifecycleDialogs.tsx`.
+  - `apps/merchant-dashboard/src/features/orders/components/OrderLifecyclesSection.tsx`, `apps/merchant-dashboard/src/features/orders/pages/OrderDetailPage.tsx` (wired `INTEGRATIONS_MANAGE`-gated connection query + `ORDER_FULFIL_SHIP` action buttons & `RETURNED_TO_ORIGIN` inspection handoff notice).
+  - `apps/merchant-dashboard/src/__tests__/shipment-shipping-9d4.test.tsx` (`2` suites) & cold lazy timeout hardening in `catalog-closure-9b6.test.tsx` (`15000ms` / `10000ms` under parallel `pnpm -r test`).
+  - `apps/merchant-dashboard/e2e/orders-e2e-helpers.mjs` (`extraEnv` hook), `apps/merchant-dashboard/e2e/verify-9d4.mjs`, and `docs/evidence/phase-9d/9d4-*.png` / `9d4-shipping-verification.json`.
+- **Consolidated Local Verification (`task-7090`):**
+  - `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` (`6/6`), `pnpm lint` (`0` errors/warnings), `pnpm audit --audit-level=high` (`0` high/critical; `1 low | 1 moderate` existing), `git diff --check`: all Passed.
+  - `pnpm test`: **`359/359` across `79` files** (`api-client 8/1`, `validation 7/1`, `ui 5/1`, `platform-admin 1/1`, `merchant-dashboard 101/21`, `storefront 237/54`).
+  - `pnpm build`: **`6/6` builds passed** (merchant `index.js 595.90 kB` / `182.41 kB` gzip, lazy `OrderDetailPage 70.10 kB` / `17.79 kB` gzip, `OrdersPage 10.95 kB` / `3.75 kB` gzip).
+- **Live Disposable Acceptance (`apps/merchant-dashboard/e2e/verify-9d4.mjs` -> `LIVE_9D4_SHIPPING_TRACKING_RTO_OK`, `docs/evidence/phase-9d/9d4-shipping-verification.json`):**
+  - Ran in-process Node mock Shiprocket server (`6` endpoints matching `MockShiprocketServer`) over isolated PostgreSQL + Redis + MinIO (`800ms` read timeout, `30s` operation lease).
+  - Configured LIVE shipping connection via `PUT /api/v1/merchant/integrations/shipping`; verified masked banner (`Pickup: Bengaluru Main`, zero passwords/tokens/`encryptionKeyId` in DOM).
+  - Checked courier serviceability (`Delhivery Air`, `₹72.5 + ₹25 COD`, `Origin 560001 -> Delivery 560001`).
+  - Triggered genuine timeout ambiguity (`1400ms` create stall + transient `503` on initial lookup): backend persisted `TIMEOUT_AMBIGUOUS` and returned `SHIPPING_OUTCOME_UNRESOLVED`; UI warned against manual fallback and switched CTA to `Reconcile provider status`.
+  - Direct `POST /manual-fallback` probe while ambiguous returned **`409`**.
+  - Clicking `Reconcile provider status` resolved `SR ID: 8001` with **`remoteCreateCalls: 1`** (zero duplicate remote creation).
+  - Assigned `AWB: SR-AWB-101`, scheduled pickup `PKP-9901`, packed & dispatched (`stock 12 -> 11`, `INV-MAIN-00001` `PDF: READY`).
+  - Recorded `CUSTOMER_UNAVAILABLE` delivery exception, initiated `RTO`, and confirmed physical `RETURNED_TO_ORIGIN` receipt: **`stockAfterRto: 11`** (zero blind restock), **`refundCountAfterRto: 0`**, **`codRemainedDueAfterRto: true`**.
+  - Verified clean manual fallback on Order B (`Local Runner`), removing `Shiprocket actions` button while preserving shipment ID & line quantities.
+  - Verified `MANAGER` fired **`0`** `/integrations/shipping` requests, `FINANCE` received **`403`** on `POST /shiprocket/create`, and cross-tenant Loomcraft serviceability probe returned **`403`**.
+  - Verified `webStorageLen === 0`, `axeViolations: 0` (`wcag2a`/`wcag2aa`/`wcag21aa`/`wcag22aa`), `8/8` responsive viewports (`320..1920`, `overflowWidths=[]`), all `6` `9d4-*.png` screenshots visually inspected (`9d4-shiprocket-operation.png`, `9d4-provider-ambiguity.png`, `9d4-manual-fallback.png`, `9d4-tracking-exception.png`, `9d4-rto-status.png`, `9d4-shipping-mobile.png`), and persistent Compose PG untouched (`V061`, `61`, `80` RLS, `orders=0`, `onHand=135`).
+
+### Acceptance Criteria D90–D120
+
+| Acceptance ID | Outcome | Evidence |
+|---|---|---|
+| D90–D93 | PASS | `ShippingConnectionBanner` gated strictly by `INTEGRATIONS_MANAGE` (`MANAGER` fires `0` `/integrations/shipping` calls); zero secrets/encryption metadata exposed. |
+| D94–D98 | PASS | `ShiprocketShipmentDialog` supports `TEST`/`LIVE` mode, lane serviceability check, courier selection, and validated optional parcel overrides (`0.5..500 cm`). |
+| D99–D104 | PASS | Leased `POST /shiprocket/create` (`Idempotency-Key`), genuine `TIMEOUT_AMBIGUOUS` handling, warning banner blocking blind retry/fallback, and `Reconcile provider status` resolving with `remoteCreateCalls === 1`. |
+| D105–D108 | PASS | `Assign AWB` (`SR-AWB-101`), `Schedule pickup` (`PKP-9901`), pack & dispatch (`stock 12 -> 11`, `INV-MAIN-00001` `PDF: READY`) verified live. |
+| D109–D111 | PASS | `ManualFallbackDialog` blocks ambiguous fallback (`409` verified live) and enables clean manual fallback on unleased `DRAFT` Order B (`Shiprocket actions` hidden post-switch). |
+| D112–D115 | PASS | `ShipmentExceptionDialog` (`CUSTOMER_UNAVAILABLE`) and `ShipmentRtoDialog` (`RTO -> RETURNED_TO_ORIGIN`) preserve `stockAfterRto === 11`, `0` auto-refunds, `COD due`, and Phase 7C inspection handoff notice. |
+| D116 | NOT_APPLICABLE_TO_SUPPORTED_CONTRACT | Backend exposes no merchant manifest/label PDF endpoints, separate shipping-operations list endpoint, or standalone manual reconcile route beyond `POST /shiprocket/create`. |
+| D117–D120 | PASS | `FINANCE` `403`, cross-tenant `403`, `webStorageLen === 0`, `axeViolations === 0`, `8/8` widths (`0` overflow), `6` inspected screenshots, `359/359` Vitest, `6/6` builds, persistent PG untouched. |
+
+### Honest Phase 9D.4 Boundaries & Preserved Open Gates
+
+- **Deferred Scope (Not Started):** `9D.5` (COD collection/remittance recording, payment reconciliation & financial RBAC), `9D.6` (shared shell `wcag21a` remediation, full backend regression & Phase 9D closure), `9E`, and `9G` (credential settings forms).
+- **Pre-existing Shell Advisory:** `wcag21a` (`label-content-name-mismatch`, `3` nodes) strictly on shared `MerchantSidebar` / `WorkspaceSwitcher` chrome (slated for `9D.6`).
+- **Remaining Open Gates Preserved:** `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP reviews, prod KMS/infra, `1 low | 1 moderate` npm advisories, field Core Web Vitals, Razorpay iframe a11y, and guest lost-response recovery.
+- **Status:** **9D.4 ready for commit, push & remote CI verification.** Phases `9D.5`–`9D.6` and `9E` have not started.

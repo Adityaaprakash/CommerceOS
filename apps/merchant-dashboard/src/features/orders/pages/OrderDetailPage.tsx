@@ -16,6 +16,7 @@ import {
   getOrderPaymentSummary,
   listOrderInvoices,
   listOrderShipments,
+  listShippingConnections,
 } from "../api/orders-api";
 import { CreateShipmentDialog } from "../components/CreateShipmentDialog";
 import { OrderCustomerAddressCard } from "../components/OrderCustomerAddressCard";
@@ -29,6 +30,12 @@ import {
   ManualDispatchDialog,
   PackShipmentDialog,
 } from "../components/ShipmentActionDialogs";
+import {
+  ManualFallbackDialog,
+  ShipmentExceptionDialog,
+  ShipmentRtoDialog,
+} from "../components/ShipmentLifecycleDialogs";
+import { ShiprocketShipmentDialog } from "../components/ShiprocketShipmentDialog";
 import { formatOrderTimestamp, sanitizeOrderReturnSearch } from "../order-format";
 
 type ActiveFulfilmentDialog =
@@ -36,6 +43,14 @@ type ActiveFulfilmentDialog =
   | { readonly kind: "pack"; readonly shipment: ShipmentResponse }
   | { readonly kind: "dispatch"; readonly shipment: ShipmentResponse }
   | { readonly kind: "deliver"; readonly shipment: ShipmentResponse }
+  | { readonly kind: "shiprocket"; readonly shipment: ShipmentResponse }
+  | { readonly kind: "manual-fallback"; readonly shipment: ShipmentResponse }
+  | { readonly kind: "exception"; readonly shipment: ShipmentResponse }
+  | {
+      readonly kind: "rto";
+      readonly shipment: ShipmentResponse;
+      readonly targetState: "RTO" | "RETURNED_TO_ORIGIN";
+    }
   | null;
 
 export function OrderDetailPage() {
@@ -49,6 +64,7 @@ export function OrderDetailPage() {
   const evaluator = createPermissionEvaluator(activeWorkspace, workspaceStatus === "ready");
   const canViewFinancials = evaluator.hasPermission("ORDER_VIEW");
   const canViewFulfilment = evaluator.hasPermission("ORDER_FULFILMENT_VIEW");
+  const canManageIntegrations = evaluator.hasPermission("INTEGRATIONS_MANAGE");
 
   const [activeDialog, setActiveDialog] = useState<ActiveFulfilmentDialog>(null);
   const [actionBanner, setActionBanner] = useState<string | null>(null);
@@ -96,6 +112,15 @@ export function OrderDetailPage() {
     queryKey: [...detailKey, "invoices"] as const,
     queryFn: ({ signal }) => listOrderInvoices(apiClient, orderId, signal),
     enabled: Boolean(tenantId && orderId && canViewFinancials && orderQuery.isSuccess),
+    retry: false,
+  });
+
+  const shippingConnectionsQuery = useQuery({
+    queryKey: [...merchantQueryKeys.tenant(tenantId).shipping(), "connections"] as const,
+    queryFn: ({ signal }) => listShippingConnections(apiClient, signal),
+    enabled: Boolean(
+      tenantId && canManageIntegrations && canViewFulfilment && orderQuery.isSuccess,
+    ),
     retry: false,
   });
 
@@ -296,6 +321,10 @@ export function OrderDetailPage() {
         order={order}
         canViewFinancials={canViewFinancials}
         canViewFulfilment={canViewFulfilment}
+        canManageIntegrations={canManageIntegrations}
+        shippingConnections={shippingConnectionsQuery.data?.connections ?? []}
+        shippingConnectionsLoading={shippingConnectionsQuery.isLoading}
+        shippingConnectionsError={shippingConnectionsQuery.isError}
         paymentSummary={paymentQuery.data}
         paymentLoading={paymentQuery.isLoading}
         paymentError={paymentQuery.isError ? paymentQuery.error : null}
@@ -309,6 +338,12 @@ export function OrderDetailPage() {
         onPackShipment={(shipment) => setActiveDialog({ kind: "pack", shipment })}
         onDispatchShipment={(shipment) => setActiveDialog({ kind: "dispatch", shipment })}
         onDeliverShipment={(shipment) => setActiveDialog({ kind: "deliver", shipment })}
+        onShiprocketShipment={(shipment) => setActiveDialog({ kind: "shiprocket", shipment })}
+        onManualFallback={(shipment) => setActiveDialog({ kind: "manual-fallback", shipment })}
+        onShipmentException={(shipment) => setActiveDialog({ kind: "exception", shipment })}
+        onShipmentRto={(shipment, targetState) =>
+          setActiveDialog({ kind: "rto", shipment, targetState })
+        }
       />
 
       <OrderInvoicesSection
@@ -353,6 +388,44 @@ export function OrderDetailPage() {
       {activeDialog?.kind === "deliver" ? (
         <DeliverShipmentDialog
           shipment={activeDialog.shipment}
+          onClose={() => setActiveDialog(null)}
+          onRefresh={refreshAfterMutation}
+          onSuccess={(message) => setActionBanner(message)}
+        />
+      ) : null}
+
+      {activeDialog?.kind === "shiprocket" ? (
+        <ShiprocketShipmentDialog
+          shipment={activeDialog.shipment}
+          isTestOrder={Boolean(order.testOrder)}
+          onClose={() => setActiveDialog(null)}
+          onRefresh={refreshAfterMutation}
+          onSuccess={(message) => setActionBanner(message)}
+        />
+      ) : null}
+
+      {activeDialog?.kind === "manual-fallback" ? (
+        <ManualFallbackDialog
+          shipment={activeDialog.shipment}
+          onClose={() => setActiveDialog(null)}
+          onRefresh={refreshAfterMutation}
+          onSuccess={(message) => setActionBanner(message)}
+        />
+      ) : null}
+
+      {activeDialog?.kind === "exception" ? (
+        <ShipmentExceptionDialog
+          shipment={activeDialog.shipment}
+          onClose={() => setActiveDialog(null)}
+          onRefresh={refreshAfterMutation}
+          onSuccess={(message) => setActionBanner(message)}
+        />
+      ) : null}
+
+      {activeDialog?.kind === "rto" ? (
+        <ShipmentRtoDialog
+          shipment={activeDialog.shipment}
+          targetState={activeDialog.targetState}
           onClose={() => setActiveDialog(null)}
           onRefresh={refreshAfterMutation}
           onSuccess={(message) => setActionBanner(message)}
