@@ -56,7 +56,7 @@ The API does not support server-side title/SKU search, stock-status filters beyo
 | C40 | PASS | Two live axe checks report zero violations, eight widths show no document overflow, keyboard scroll works; Kitroom/Loomcraft and mobile screenshots inspected. |
 | C41 | PASS | Before/after snapshots in `docs/evidence/phase-9c/9c2-inventory-history-verification.json` match; no persistent DB upgrade or Redis flush. |
 
-## 9C.3 — in progress
+## 9C.3 — Complete (`a5af819` / CI `51734814178` `5/5` Passed)
 
 - Focused contract review: `POST /merchant/inventory/adjustments` accepts a signed 32-bit `quantityDelta`, required `reasonCode`, required nonblank `reason` (maximum 300 characters) and required client operation key (maximum 128). It has no `If-Match` or expected-version request field. PostgreSQL row locking serializes deltas; identical operation keys replay, and changed payloads conflict. Commitment-floor failures use HTTP `409 STOCK_UNAVAILABLE`; invalid negative balances or arithmetic overflow use `422 VALIDATION_FAILED`.
 - `RESTOCK` and `COUNT_CORRECTION` require `INVENTORY_MANAGE`; `DAMAGE_WRITE_OFF` requires `INVENTORY_FULFILMENT_ADJUST`. Only on-hand adjustments are in scope for the UI; quarantine operations remain outside 9C.3. FULFILMENT receives the scoped adjustment permission; CATALOG and FINANCE do not have inventory access; OWNER and MANAGER have inventory management. Extra grants are restricted to three non-inventory permissions for MANAGER.
@@ -65,7 +65,7 @@ The API does not support server-side title/SKU search, stock-status filters beyo
 - Dialog axe checks: 0 violations in each tenant; 8 viewport widths had no document overflow, keyboard focus remained trapped and restored on Escape, and no unexpected page or console errors occurred. Kitroom, conflict, mobile and Loomcraft screenshots were inspected.
 - `pnpm test`: **341/341 tests across 73 files** (83/83 merchant across 15 files; 237/237 storefront across 54 files). One heavily contended run timed out in existing/new UI tests; a subsequent run found a test fixture initialized before the workspace cache purge. The fixture was corrected and the full suite passed. `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` (6/6), `pnpm lint`, `pnpm build` (6/6), `pnpm audit --audit-level=high` (0 high/critical, 1 moderate, 1 low), and `pnpm openapi:check` passed. Backend Spotless/Checkstyle passed; targeted adjustment, concurrency and role-matrix tests passed **115/115** across 3 suites. No backend production or schema changes; no full local backend regression was repeated.
 - Latest persistent snapshots match: tenants 2, published products 9, orders 0, carts 31, shoppers 4, merchant users 0, memberships 0, 13 stock rows, on-hand 135, reserved/allocated/quarantine 0, stock-version sum 13, reservation groups/lines/allocated lines 0, 13 movements, 0 adjustments, 83 audit rows, `V061`, 61 successful and 0 failed migrations, 80 FORCE RLS tables. Disposable containers were removed; persistent Redis, MinIO and existing backups were not modified. Database upgrade: `NOT_APPLICABLE — FRONTEND INTEGRATION ONLY`.
-- Recovery follow-up: session `14524` completed successfully with `LIVE_9C3_INVENTORY_ADJUSTMENTS_OK`, expanded reservation counts and an inspected lost-response warning screenshot. No production code or build artifact changed. Formatting, targeted script lint and diff checks passed. Next: review and commit the intended files, push, then find the exact SHA's run with `gh run list --commit <SHA>` and verify all five remote CI jobs. No 9C.3 commit or push has occurred at this recorded checkpoint.
+- **Final 9C.3 Closure Evidence:** Committed as `a5af819` (`feat(merchant-dashboard): implement phase 9c3 inventory stock adjustment workflows`), pushed to `origin/main`, and remotely verified via GitHub Actions run `51734814178` (**5/5 jobs passed**: `Workflow, Secret & Repo Hygiene`, `Backend Quality & PostgreSQL Tests`, `OpenAPI Contract & Client Drift`, `Frontend Quality, Types, Tests & Build`, `SCA, SBOM & Container Security`).
 
 | Verification gate | Prior result | Invalidated by recovery edits? | Remaining action |
 |---|---|---|---|
@@ -104,4 +104,52 @@ The API does not support server-side title/SKU search, stock-status filters beyo
 | C66 | PASS | Two tenant axe checks, eight viewport widths, focus trap and restoration. |
 | C67 | PASS | Persistent before/after snapshots match; no persistent inventory mutation. |
 
-Remaining gates preserved: `G80 MANUAL_NVDA_PENDING`, real Razorpay, Shiprocket and notification sender verification, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST and DPDP reviews, production infrastructure/KMS, existing moderate/low npm advisories, field Core Web Vitals, Razorpay iframe accessibility and guest lost-response recovery. Phase 9C.4–9C.6 and 9D have not started.
+## 9C.4 — Implemented & Locally Verified (Pending Commit, Push & Remote CI)
+
+- **Backend Contract & State Audit:** Inspected `MerchantInventoryController.java`, `InventoryDtos.java`, `InventoryThresholdService.java`, `LowStockAlertPolicy.java`, `LowStockAlertCoordinator.java`, `LowStockOutboxEventHandler.java`, `NotificationEventMappingPolicy.java`, `InventoryItemJdbcRepository.java`, `InventoryBalance.java`, `StockReservationJdbcRepository.java`, and `PermissionPolicy.java`. Confirmed `PATCH /api/v1/merchant/inventory/{inventoryId}/threshold` is supported (requires `If-Match` + `INVENTORY_MANAGE`, validates non-negative `UpdateInventoryThresholdRequest.threshold`, evaluates `LowStockAlertPolicy` inclusive boundary `available <= threshold` and re-arms strictly at `available > threshold`, writes `INVENTORY_THRESHOLD_UPDATED` audit log and emits `inventory.low_stock.v1` outbox event without creating synthetic `stock_movements`). Confirmed `LowStockOutboxEventHandler` acknowledges claims with `notificationDelivery=DEFERRED_TO_PHASE_7D, emailDelivered=false`, `InventoryBalance` calculates `available = onHand - reserved - allocated` without double-subtracting `quarantine`, and individual reservation/allocation lists or manual release endpoints do not exist (`NOT_APPLICABLE_TO_SUPPORTED_CONTRACT`). Zero backend production or schema changes were made.
+- **Implementation:**
+  - `packages/api-client/src/index.ts`: Re-exported generated `UpdateInventoryThresholdRequest`.
+  - `apps/merchant-dashboard/src/features/inventory/api/inventory-api.ts`: Added `updateInventoryThreshold(...)` (`PATCH /merchant/inventory/{inventoryId}/threshold` with `includeTenantHeader: true` and `ifMatchVersion`).
+  - `apps/merchant-dashboard/src/features/inventory/validation/inventory-adjustment-validation.ts`: Added `parseThresholdInput` validating `0..2147483647`.
+  - `apps/merchant-dashboard/src/features/inventory/inventory-format.ts`: Added `inventoryAvailabilityDetail`, `isCommitmentMovement`, and `isQuarantineMovement`.
+  - `apps/merchant-dashboard/src/features/inventory/components/ThresholdUpdateDialog.tsx`: Added `If-Match` dialog with boundary guidance (`Available <= Threshold`), `412 PRECONDITION_FAILED` recovery preserving input + `Reload latest`, `beginPendingMutation` / `captureRequestScope` / `isScopeCurrent` fencing, and tenant-scoped `inventory()` invalidation.
+  - `apps/merchant-dashboard/src/features/inventory/pages/InventoryDetailPage.tsx`: Integrated `ThresholdUpdateDialog` (`INVENTORY_MANAGE`-gated `Edit threshold`), low-stock alert episode status (`lowStockAlertActive` + deferred email disclosure), sanitized `returnSearch` filter preservation to `/inventory`, and `Commitments & quarantine visibility` `SurfaceCard`.
+  - `apps/merchant-dashboard/src/features/inventory/pages/InventoryPage.tsx`: Synchronized `lowStock`, `limit`, and `variantId` query params via `useSearchParams`, passed `inventoryReturnSearch` state to detail links, added explicit `Low stock` vs `Out of stock` (`0` sellable) captions, and added `cursorStack.length > 1` empty-page recovery (`Reset to first page`).
+  - Tests: Added `apps/merchant-dashboard/src/__tests__/inventory-monitoring-9c4.test.tsx` (`3` suites), stabilized parallel cold `React.lazy` query timeout (`5000ms`) in `inventory-list-9c1.test.tsx`, and added `apps/merchant-dashboard/e2e/verify-9c4.mjs`.
+- **Verification Evidence (`task-5998` & `task-6013`):**
+  - `pnpm -r peers check`: `0` issues.
+  - `pnpm typecheck`: `6/6` projects passed.
+  - `pnpm lint`: `0` errors/warnings.
+  - `pnpm test`: **`344/344` across `74` files** (`api-client 8/1`, `validation 7/1`, `ui 5/1`, `platform-admin 1/1`, `merchant-dashboard 86/16`, `storefront 237/54`).
+  - `pnpm build`: **`6/6` builds passed** (merchant `index.js` `594.68 kB` / `182.16 kB` gzip, `index.css` `39.57 kB` / `8.14 kB` gzip, `InventoryDetailPage` `15.53 kB` / `5.09 kB` gzip, `InventoryPage` `9.60 kB` / `3.47 kB` gzip, `inventory-format` `9.41 kB` / `3.76 kB` gzip, `DataTable` `11.04 kB` / `4.19 kB` gzip).
+  - `pnpm audit --audit-level=high`: Passed (`0` high/critical; `1 low | 1 moderate` existing).
+  - `git diff --check`: Passed.
+  - Live `verify-9c4.mjs` (`LIVE_9C4_INVENTORY_MONITORING_OK`, evidence in `docs/evidence/phase-9c/9c4-monitoring-verification.json`):
+    - Target `KR-PTKD-40L`: after quarantine + reservation `{onHand:5, reserved:2, allocated:0, quarantine:1, available:3, threshold:2, lowStockAlertActive:false, version:3, movements:3, lowStockOutbox:0, thresholdAudits:0}`; after threshold update via UI `{onHand:5, reserved:2, allocated:0, quarantine:1, available:3, threshold:3, lowStockAlertActive:true, version:4, movements:3, lowStockOutbox:1, thresholdAudits:1}`.
+    - Security & workflow checks: `staleIfMatchStatus=412`, `crossTenantThresholdStatus=404`, `fulfilmentThresholdStatus=403`, `restockLeftLowStockFilter=true`.
+    - Accessibility & layout: `8/8` responsive viewports (`320..1920`, `0` overflow), `axe-core` `0` critical/serious (`0` total) on list and detail pages, `[]` console/page errors, `4` visually inspected screenshots (`9c4-low-stock-monitoring.png`, `9c4-quarantine-history.png`, `9c4-stock-commitments.png`, `9c4-monitoring-mobile.png`).
+    - Persistent Postgres unchanged: `V061`, `61` migrations, `0` failed, `80` `FORCE RLS`, `stockRows=13`, `onHand=135`, `orders=0`, `users=0`, `memberships=0`.
+
+| Acceptance ID | Outcome | Evidence |
+|---|---|---|
+| C68 | PASS | `?lowStock=true` URL-synced toggle displays low-stock & zero-stock items cleanly in `InventoryPage` and `verify-9c4.mjs`. |
+| C69 | PASS | `available <= threshold` boundary verified (`3 <= 3` activates `lowStockAlertActive`, `lowStockOutbox=1`), zero-stock (`available=0, threshold=0`) shows `Unavailable` + `Out of stock`. |
+| C70 | PASS | Restocking above threshold removes item from `?lowStock=true` (`restockLeftLowStockFilter=true`), resetting `lowStockAlertActive=false`. |
+| C71 | PASS | `ThresholdUpdateDialog` enforces non-negative 32-bit integers (`0..2147483647`) and shows boundary hint. |
+| C72 | PASS | `ThresholdUpdateDialog` sends `If-Match` version, handles `412 PRECONDITION_FAILED` preserving input + `Reload latest`, zero synthetic movements created (`movements: 3 -> 3`). |
+| C73 | PASS | `INVENTORY_THRESHOLD_UPDATED` audit log and `inventory.low_stock.v1` outbox event verified in DB (`thresholdAudits=1, lowStockOutbox=1`); `fulfilmentThresholdStatus=403`, `crossTenantThresholdStatus=404`. |
+| C74 | PASS | Low-stock episode status (`lowStockAlertActive`) shown honestly with explicit note that external email notification delivery is deferred (`emailDelivered=false`). |
+| C75 | PASS | `InventoryDetailPage` renders explicit commitment equation `On hand - Reserved - Allocated = Available` with live values (`5 - 2 - 0 = 3`). |
+| C76 | PASS | `InventoryDetailPage` preserves filter context (`returnSearch`) safely back to `/inventory?lowStock=true...` and `InventoryPage` handles empty page 2 (`Reset to first page`). |
+| C77 | NOT_APPLICABLE_TO_SUPPORTED_CONTRACT | Backend does not expose per-order reservation record listings or manual reservation release APIs; `Reservation Hold` / `Reservation Release` movements surface in history without unsupported release actions. |
+| C78 | PASS | `quarantine` metric (`1`) and `Quarantine Move` movement ledger entries visible without double-subtracting `quarantine` from `available`. |
+| C79 | NOT_APPLICABLE_TO_SUPPORTED_CONTRACT | Backend has no allocated-list or fulfilment-pick release endpoint (`9D`); allocation bucket (`allocated=0`) and allocation movements surface cleanly. |
+| C80 | PASS | Recent commitment & quarantine movements render cleanly using `${formatMovementType(m.type)} (${m.referenceType || "Ledger"})` without colliding with table cell queries. |
+| C81 | PASS | Workspace switching fences pending threshold mutations (`beginPendingMutation` / `captureRequestScope` / `isScopeCurrent`) and clears stale cross-tenant query keys. |
+| C82 | PASS | `FULFILMENT` role sees no `Edit threshold` CTA (`FULFILMENT` excludes `INVENTORY_MANAGE`) and direct API threshold update returns `403`. |
+| C83 | PASS | Multi-tenant threshold isolation verified (`crossTenantThresholdStatus=404`) and persistent Postgres (`stockRows=13`, `onHand=135`, `orders=0`) untouched. |
+| C84 | PASS | Cold-lazy route Vitest stabilization (`5000ms`), `inventory-monitoring-9c4.test.tsx` (`3` suites), and `344/344` workspace tests passed. |
+| C85 | PASS | `8/8` responsive viewports (`320..1920`) passed with zero horizontal overflow (`9c4-monitoring-mobile.png` inspected). |
+| C86 | PASS | `axe-core` audit passed with `0` critical/serious (`0` total) violations across low-stock list and commitment/quarantine detail states. |
+
+Remaining gates preserved: `G80 MANUAL_NVDA_PENDING`, real Razorpay, Shiprocket and notification sender verification, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST and DPDP reviews, production infrastructure/KMS, existing moderate/low npm advisories, field Core Web Vitals, Razorpay iframe accessibility and guest lost-response recovery. Phase 9C.5–9C.6 and 9D have not started.

@@ -84,7 +84,7 @@ describe("InventoryPage (Phase 9C.1)", () => {
       request: request as never,
     });
     const { unmount } = renderInventory(api);
-    await screen.findByText("Home Matchday Jersey");
+    await screen.findByText("Home Matchday Jersey", undefined, { timeout: 5000 });
     expect(screen.getByText("KIT-JERSEY-M")).toBeInTheDocument();
     expect(screen.getByText("7")).toBeInTheDocument();
     expect(screen.getByText("Low stock")).toBeInTheDocument();
@@ -123,7 +123,7 @@ describe("InventoryPage (Phase 9C.1)", () => {
       request: request as never,
     });
     const { unmount } = renderInventory(api);
-    await screen.findByText("Home Matchday Jersey");
+    await screen.findByText("Home Matchday Jersey", undefined, { timeout: 5000 });
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByText("Handloom Cotton Kurta");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));

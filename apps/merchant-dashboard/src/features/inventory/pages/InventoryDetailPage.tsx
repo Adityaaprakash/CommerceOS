@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { Alert, Badge, Button, EmptyState, ErrorState } from "@commerceos/ui";
 import type { StockMovementResponse } from "@commerceos/api-client";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { PageHeader, SurfaceCard } from "../../../components/layout/PagePrimitives";
 import {
   DataTableContainer,
@@ -17,14 +17,35 @@ import { useMerchantWorkspace } from "../../workspace/WorkspaceContext";
 import { PermissionGate } from "../../permissions/PermissionGuards";
 import { getInventoryItem, listInventoryMovements } from "../api/inventory-api";
 import { StockAdjustmentDialog } from "../components/StockAdjustmentDialog";
+import { ThresholdUpdateDialog } from "../components/ThresholdUpdateDialog";
 import {
   formatInventoryTimestamp,
   formatMovementType,
   formatSignedQuantity,
+  inventoryAvailabilityDetail,
   inventoryStatus,
+  isCommitmentMovement,
+  isQuarantineMovement,
 } from "../inventory-format";
 
 const MOVEMENT_PAGE_SIZE = 20;
+
+function sanitizeInventoryReturnTo(state: unknown): string {
+  if (!state || typeof state !== "object" || !("inventoryReturnSearch" in state)) {
+    return "/inventory";
+  }
+  const raw = (state as { inventoryReturnSearch?: unknown }).inventoryReturnSearch;
+  if (typeof raw !== "string" || !raw.startsWith("?")) {
+    return "/inventory";
+  }
+  const parsed = new URLSearchParams(raw);
+  const safe = new URLSearchParams();
+  if (parsed.get("lowStock") === "true") safe.set("lowStock", "true");
+  const limit = parsed.get("limit");
+  if (limit === "10" || limit === "50") safe.set("limit", limit);
+  const qs = safe.toString();
+  return qs ? `/inventory?${qs}` : "/inventory";
+}
 
 function Balance({
   label,
@@ -69,12 +90,19 @@ function MovementChanges({ movement }: { readonly movement: StockMovementRespons
 
 export function InventoryDetailPage() {
   const { inventoryId = "" } = useParams();
+  const location = useLocation();
+  const backToInventory = useMemo(
+    () => sanitizeInventoryReturnTo(location.state),
+    [location.state],
+  );
   const { apiClient } = useMerchantRuntime();
   const { activeTenantId, activeWorkspace } = useMerchantWorkspace();
   const tenantId = activeTenantId ?? "";
   const [adjustmentTenant, setAdjustmentTenant] = useState<string | null>(null);
+  const [thresholdTenant, setThresholdTenant] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     readonly tenantId: string;
+    readonly title: string;
     readonly message: string;
   } | null>(null);
   const scopeKey = `${tenantId}|${inventoryId}`;
@@ -99,6 +127,17 @@ export function InventoryDetailPage() {
     enabled: Boolean(tenantId && inventoryId && itemQuery.isSuccess),
   });
   const movements = useMemo(() => movementsQuery.data?.items ?? [], [movementsQuery.data?.items]);
+  const commitmentMovements = useMemo(
+    () => movements.filter((m) => isCommitmentMovement(m.type)).slice(0, 3),
+    [movements],
+  );
+  const quarantineMovements = useMemo(
+    () =>
+      movements
+        .filter((m) => isQuarantineMovement(m.type) || (m.deltaQuarantine ?? 0) !== 0)
+        .slice(0, 3),
+    [movements],
+  );
   const item = itemQuery.data;
   const status = item ? inventoryStatus(item) : null;
   const invalidCursor =
@@ -113,7 +152,7 @@ export function InventoryDetailPage() {
         description="The route is missing an inventory identifier."
         action={
           <Button asChild variant="outline">
-            <Link to="/inventory">Return to inventory</Link>
+            <Link to={backToInventory}>Return to inventory</Link>
           </Button>
         }
       />
@@ -125,7 +164,7 @@ export function InventoryDetailPage() {
         description={getMerchantErrorMessage(itemQuery.error)}
         action={
           <Button asChild variant="outline">
-            <Link to="/inventory">Return to inventory</Link>
+            <Link to={backToInventory}>Return to inventory</Link>
           </Button>
         }
       />
@@ -138,13 +177,13 @@ export function InventoryDetailPage() {
         description={`SKU ${item?.sku || "—"} · ${activeWorkspace?.name ?? "active workspace"}`}
         breadcrumbs={[
           { label: "Overview", to: "/" },
-          { label: "Inventory", to: "/inventory" },
+          { label: "Inventory", to: backToInventory },
           { label: item?.sku || "Details" },
         ]}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline">
-              <Link to="/inventory">
+              <Link to={backToInventory}>
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 All inventory
               </Link>
@@ -171,7 +210,7 @@ export function InventoryDetailPage() {
       {feedback?.tenantId === tenantId ? (
         <Alert
           tone="success"
-          title="Stock adjusted"
+          title={feedback.title}
           action={
             <Button variant="ghost" onClick={() => setFeedback(null)}>
               Dismiss
@@ -213,21 +252,139 @@ export function InventoryDetailPage() {
                 hint="Authoritative sellable stock"
               />
             </div>
-            <p className="mt-4 text-sm text-ink-muted">
-              Location:{" "}
-              <span className="font-medium text-ink">
-                {item.locationName || item.locationCode || "—"}
-              </span>{" "}
-              · Low-stock threshold:{" "}
-              <span className="cos-tabular font-medium text-ink">{item.threshold ?? "—"}</span>
-            </p>
-            <PermissionGate anyOf={["CATALOG_READ"]}>
-              {item.productId ? (
-                <Button asChild variant="outline" className="mt-4">
-                  <Link to={`/products/${encodeURIComponent(item.productId)}`}>View product</Link>
-                </Button>
-              ) : null}
-            </PermissionGate>
+            <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm text-ink-muted">
+              <p>
+                Location:{" "}
+                <span className="font-medium text-ink">
+                  {item.locationName || item.locationCode || "—"}
+                </span>{" "}
+                · Low-stock threshold:{" "}
+                <span className="cos-tabular font-medium text-ink">{item.threshold ?? "—"}</span> (
+                {inventoryAvailabilityDetail(item)})
+              </p>
+              <p className="text-xs leading-relaxed text-ink-muted">
+                Alert rule: <code>Available &lt;= Threshold</code> (inclusive, including{" "}
+                <code>0 &lt;= 0</code>). Alert episode:{" "}
+                <strong className="font-medium text-ink">
+                  {item.lowStockAlertActive
+                    ? "Active low-stock episode (inventory.low_stock.v1 outbox recorded on transition)"
+                    : "Inactive (above threshold or awaiting transition)"}
+                </strong>
+                . External merchant email delivery remains deferred pending notification sender
+                verification.
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <PermissionGate anyOf={["INVENTORY_MANAGE"]}>
+                  <Button variant="outline" size="sm" onClick={() => setThresholdTenant(tenantId)}>
+                    Edit threshold
+                  </Button>
+                </PermissionGate>
+                <PermissionGate anyOf={["CATALOG_READ"]}>
+                  {item.productId ? (
+                    <Button asChild variant="outline" size="sm">
+                      <Link to={`/products/${encodeURIComponent(item.productId)}`}>
+                        View product
+                      </Link>
+                    </Button>
+                  ) : null}
+                </PermissionGate>
+              </div>
+            </div>
+          </SurfaceCard>
+          <SurfaceCard
+            title="Commitments & quarantine visibility"
+            description="Authoritative stock commitment math and non-sellable quarantine isolation derived directly from the inventory balance and ledger."
+          >
+            <div className="grid gap-4 lg:grid-cols-2">
+              <section
+                aria-labelledby="commitments-breakdown-heading"
+                className="space-y-3 rounded-[8px] border border-border bg-surface-subtle/40 p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 id="commitments-breakdown-heading" className="text-sm font-semibold text-ink">
+                    Commitments (Reserved & Allocated)
+                  </h3>
+                  <Badge
+                    tone={(item.reserved ?? 0) + (item.allocated ?? 0) > 0 ? "info" : "neutral"}
+                  >
+                    Committed: {(item.reserved ?? 0) + (item.allocated ?? 0)}
+                  </Badge>
+                </div>
+                <p className="cos-tabular text-xs text-ink-muted">
+                  On hand ({item.onHand ?? 0}) − Reserved ({item.reserved ?? 0}) − Allocated (
+                  {item.allocated ?? 0}) ={" "}
+                  <strong className="font-semibold text-ink">
+                    Available ({item.available ?? 0})
+                  </strong>
+                  .
+                </p>
+                <p className="text-xs leading-relaxed text-ink-muted">
+                  Aggregate commitment quantities are authoritative. Individual reservation expiry
+                  windows and order allocations are governed inside checkout, expiry workers, and
+                  order workflows rather than manual release controls here.
+                </p>
+                {commitmentMovements.length > 0 ? (
+                  <div className="space-y-1 border-t border-border pt-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-muted">
+                      Recent commitment ledger entries (loaded page)
+                    </p>
+                    <ul className="space-y-1 text-xs text-ink-muted">
+                      {commitmentMovements.map((m) => (
+                        <li
+                          key={m.id}
+                          className="flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <span className="font-medium text-ink">
+                            {`${formatMovementType(m.type)} (${m.referenceType || "Ledger"})`}
+                          </span>
+                          <MovementChanges movement={m} />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </section>
+
+              <section
+                aria-labelledby="quarantine-isolation-heading"
+                className="space-y-3 rounded-[8px] border border-border bg-surface-subtle/40 p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 id="quarantine-isolation-heading" className="text-sm font-semibold text-ink">
+                    Quarantine isolation
+                  </h3>
+                  <Badge tone={(item.quarantine ?? 0) > 0 ? "warning" : "neutral"}>
+                    Quarantined: {item.quarantine ?? 0}
+                  </Badge>
+                </div>
+                <p className="text-xs leading-relaxed text-ink-muted">
+                  Quarantined stock is held in a separate non-sellable bucket and is{" "}
+                  <strong className="font-medium text-ink">never counted inside On hand</strong> or
+                  subtracted twice from Available. Quarantined units cannot be released back to
+                  sellable inventory outside governed inspection and write-off rules.
+                </p>
+                {quarantineMovements.length > 0 ? (
+                  <div className="space-y-1 border-t border-border pt-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-muted">
+                      Recent quarantine ledger entries (loaded page)
+                    </p>
+                    <ul className="space-y-1 text-xs text-ink-muted">
+                      {quarantineMovements.map((m) => (
+                        <li
+                          key={m.id}
+                          className="flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <span className="font-medium text-ink">
+                            {`${formatMovementType(m.type)} (${m.referenceType || "Ledger"})`}
+                          </span>
+                          <MovementChanges movement={m} />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </section>
+            </div>
           </SurfaceCard>
           <SurfaceCard
             title="Movement history"
@@ -341,7 +498,22 @@ export function InventoryDetailPage() {
           key={`${tenantId}|${inventoryId}`}
           inventoryId={inventoryId}
           onClose={() => setAdjustmentTenant(null)}
-          onSuccess={(message) => setFeedback({ tenantId, message })}
+          onSuccess={(message) => setFeedback({ tenantId, title: "Stock adjusted", message })}
+        />
+      ) : null}
+      {thresholdTenant === tenantId && tenantId && item ? (
+        <ThresholdUpdateDialog
+          key={`${tenantId}|${inventoryId}|threshold`}
+          item={item}
+          onClose={() => setThresholdTenant(null)}
+          onReloadItem={() => itemQuery.refetch()}
+          onSuccess={(updated) =>
+            setFeedback({
+              tenantId,
+              title: "Threshold updated",
+              message: `Low-stock threshold updated to ${updated.threshold ?? 0} (v${updated.version ?? "—"}).`,
+            })
+          }
         />
       ) : null}
     </div>

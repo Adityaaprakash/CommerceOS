@@ -130,6 +130,7 @@ export type {
   TrackingChallengeRequest,
   TrackingChallengeResponse,
   TrackingVerifyRequest,
+  UpdateInventoryThresholdRequest,
   UpdateProductRequest,
   UpdateSizeGuideRequest,
   UpdateStaffRoleRequest,

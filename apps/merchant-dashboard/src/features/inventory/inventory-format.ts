@@ -28,6 +28,36 @@ export function inventoryStatus(item: InventoryItemResponse): {
   return { label: "Available", tone: "success" };
 }
 
+export function inventoryAvailabilityDetail(item: InventoryItemResponse): string {
+  if (item.available === undefined) {
+    return "Availability state unknown";
+  }
+  if (item.available <= 0) {
+    return item.lowStock
+      ? "Out of stock (0 sellable; included in low-stock filter)"
+      : "Out of stock (0 sellable units)";
+  }
+  if (item.lowStock) {
+    return `At or below threshold (${item.available} <= ${item.threshold ?? 0})`;
+  }
+  return `Above threshold (${item.available} > ${item.threshold ?? 0})`;
+}
+
+export function isCommitmentMovement(type: StockMovementResponse["type"]): boolean {
+  return (
+    type === "RESERVE" ||
+    type === "RESERVE_RELEASE" ||
+    type === "RESERVE_EXPIRE" ||
+    type === "ALLOCATE" ||
+    type === "ALLOCATE_RELEASE" ||
+    type === "DISPATCH"
+  );
+}
+
+export function isQuarantineMovement(type: StockMovementResponse["type"]): boolean {
+  return type === "QUARANTINE_MOVE" || type === "RETURN_QUARANTINE";
+}
+
 export function matchesInventoryText(item: InventoryItemResponse, rawQuery: string): boolean {
   const query = rawQuery.trim().toLocaleLowerCase();
   if (!query) return true;

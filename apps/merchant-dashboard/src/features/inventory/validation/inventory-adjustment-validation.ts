@@ -36,3 +36,26 @@ export function validateAdjustmentNote(raw: string): string | null {
     return "The reason contains unsupported control or formatting characters.";
   return null;
 }
+
+export function parseThresholdInput(
+  raw: string,
+): { readonly ok: true; readonly value: number } | { readonly ok: false; readonly error: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: false, error: "Enter a non-negative whole number for the threshold." };
+  }
+  if (!/^\d+$/.test(trimmed)) {
+    return {
+      ok: false,
+      error: "Threshold must be a non-negative whole number without decimals or symbols.",
+    };
+  }
+  const value = Number(trimmed);
+  if (!Number.isSafeInteger(value) || value < 0 || value > 2147483647) {
+    return {
+      ok: false,
+      error: "Threshold must be between 0 and 2147483647.",
+    };
+  }
+  return { ok: true, value };
+}

@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { Alert, Badge, Button, EmptyState, ErrorState, Select } from "@commerceos/ui";
 import type { InventoryItemResponse } from "@commerceos/api-client";
-import { Link } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { PageHeader, SurfaceCard } from "../../../components/layout/PagePrimitives";
 import {
   DataTableContainer,
@@ -22,6 +22,7 @@ import { listInventory } from "../api/inventory-api";
 import { StockAdjustmentDialog } from "../components/StockAdjustmentDialog";
 import {
   formatInventoryTimestamp,
+  inventoryAvailabilityDetail,
   inventoryStatus,
   INVENTORY_PAGE_SIZE_OPTIONS,
   matchesInventoryText,
@@ -32,13 +33,26 @@ interface PaginationState {
   readonly cursorStack: readonly (string | undefined)[];
 }
 
-function toPageSize(value: string): number {
+function toPageSize(value: string | null): number {
+  if (!value) return 20;
   const parsed = Number.parseInt(value, 10);
   return INVENTORY_PAGE_SIZE_OPTIONS.includes(
     parsed as (typeof INVENTORY_PAGE_SIZE_OPTIONS)[number],
   )
     ? parsed
     : 20;
+}
+
+function buildSanitizedListSearch(search: string): string {
+  const input = new URLSearchParams(search);
+  const out = new URLSearchParams();
+  if (input.get("lowStock") === "true") out.set("lowStock", "true");
+  const limit = toPageSize(input.get("limit"));
+  if (limit !== 20) out.set("limit", String(limit));
+  const variantId = input.get("variantId")?.trim();
+  if (variantId) out.set("variantId", variantId);
+  const encoded = out.toString();
+  return encoded ? `?${encoded}` : "";
 }
 
 function InventoryQuantityHeader({
@@ -53,18 +67,22 @@ function InventoryQuantityHeader({
 
 function InventoryRow({
   item,
+  returnSearch,
   onAdjust,
 }: {
   readonly item: InventoryItemResponse;
+  readonly returnSearch: string;
   readonly onAdjust: (id: string) => void;
 }) {
   const status = inventoryStatus(item);
+  const detailHint = inventoryAvailabilityDetail(item);
   return (
     <tr className="border-b border-border last:border-b-0 hover:bg-surface-subtle/60">
       <td className="min-w-[220px] px-4 py-3">
         {item.id ? (
           <Link
             to={`/inventory/${item.id}`}
+            state={returnSearch ? { inventoryReturnSearch: returnSearch } : undefined}
             className="block rounded-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
             <span className="block font-medium text-ink hover:underline underline-offset-2">
@@ -113,8 +131,13 @@ function InventoryRow({
       <td className="px-4 py-3 text-right">
         <QuantityCell value={item.threshold ?? 0} />
       </td>
-      <td className="whitespace-nowrap px-4 py-3">
-        <Badge tone={status.tone}>{status.label}</Badge>
+      <td className="min-w-[160px] px-4 py-3">
+        <div className="space-y-1">
+          <Badge tone={status.tone}>{status.label}</Badge>
+          {item.available !== undefined && (item.available <= 0 || item.lowStock) ? (
+            <p className="text-[11px] leading-snug text-ink-muted">{detailHint}</p>
+          ) : null}
+        </div>
       </td>
       <td className="whitespace-nowrap px-4 py-3 text-xs text-ink-muted">
         {formatInventoryTimestamp(item.updatedAt)}
@@ -127,8 +150,15 @@ export function InventoryPage() {
   const { apiClient } = useMerchantRuntime();
   const { activeTenantId, activeWorkspace } = useMerchantWorkspace();
   const tenantId = activeTenantId ?? "";
-  const [lowStock, setLowStock] = useState<"" | "true">("");
-  const [pageSize, setPageSize] = useState(20);
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const lowStock: "" | "true" = searchParams.get("lowStock") === "true" ? "true" : "";
+  const variantIdFilter = searchParams.get("variantId")?.trim() || undefined;
+  const pageSize = toPageSize(searchParams.get("limit"));
+  const sanitizedReturnSearch = useMemo(
+    () => buildSanitizedListSearch(location.search),
+    [location.search],
+  );
   const [textFilter, setTextFilter] = useState("");
   const [adjustment, setAdjustment] = useState<{
     readonly tenantId: string;
@@ -138,7 +168,7 @@ export function InventoryPage() {
     readonly tenantId: string;
     readonly message: string;
   } | null>(null);
-  const scopeKey = `${tenantId}|${lowStock}|${pageSize}`;
+  const scopeKey = `${tenantId}|${lowStock}|${variantIdFilter ?? ""}|${pageSize}`;
   const [pagination, setPagination] = useState<PaginationState>({
     scopeKey,
     cursorStack: [undefined],
@@ -149,13 +179,19 @@ export function InventoryPage() {
   const inventoryQuery = useQuery({
     queryKey: [
       ...merchantQueryKeys.tenant(tenantId).inventoryList(),
-      { lowStock: lowStock === "true", cursor: currentCursor ?? null, limit: pageSize },
+      {
+        lowStock: lowStock === "true",
+        variantId: variantIdFilter ?? null,
+        cursor: currentCursor ?? null,
+        limit: pageSize,
+      },
     ] as const,
     queryFn: ({ signal }) =>
       listInventory(
         apiClient,
         {
           lowStock: lowStock === "true" ? true : undefined,
+          variantId: variantIdFilter,
           cursor: currentCursor,
           limit: pageSize,
         },
@@ -175,17 +211,46 @@ export function InventoryPage() {
     isMerchantApiError(inventoryQuery.error) &&
     (inventoryQuery.error.status === 400 || inventoryQuery.error.kind === "VALIDATION");
 
-  function resetPaging(nextLowStock = lowStock, nextPageSize = pageSize) {
+  function resetPaging(
+    nextLowStock = lowStock,
+    nextPageSize = pageSize,
+    nextVariantId = variantIdFilter,
+  ) {
     setPagination({
-      scopeKey: `${tenantId}|${nextLowStock}|${nextPageSize}`,
+      scopeKey: `${tenantId}|${nextLowStock}|${nextVariantId ?? ""}|${nextPageSize}`,
       cursorStack: [undefined],
     });
   }
 
+  function updateQueryFilters(
+    nextLowStock: "" | "true",
+    nextPageSize: number,
+    nextVariantId: string | undefined = variantIdFilter,
+  ) {
+    const next = new URLSearchParams(searchParams);
+    if (nextLowStock === "true") {
+      next.set("lowStock", "true");
+    } else {
+      next.delete("lowStock");
+    }
+    if (nextPageSize !== 20) {
+      next.set("limit", String(nextPageSize));
+    } else {
+      next.delete("limit");
+    }
+    if (nextVariantId) {
+      next.set("variantId", nextVariantId);
+    } else {
+      next.delete("variantId");
+    }
+    next.delete("cursor");
+    resetPaging(nextLowStock, nextPageSize, nextVariantId);
+    setSearchParams(next, { replace: true });
+  }
+
   function clearFilters() {
     setTextFilter("");
-    setLowStock("");
-    resetPaging("", pageSize);
+    updateQueryFilters("", pageSize, undefined);
   }
 
   return (
@@ -221,8 +286,30 @@ export function InventoryPage() {
       ) : null}
       <SurfaceCard
         title="Stock balances"
-        description="Balances are keyset-paginated by the inventory API. Product and SKU filtering searches only rows loaded on this page."
+        description={
+          lowStock === "true"
+            ? "Showing current-page items matching Available <= Threshold (inclusive, including out-of-stock SKUs with 0 available). Store-wide totals across pages are not computed by the keyset API; restocking above threshold removes an item on refresh."
+            : "Balances are keyset-paginated by the inventory API. Product and SKU filtering searches only rows loaded on this page."
+        }
       >
+        {variantIdFilter ? (
+          <Alert
+            tone="info"
+            title="Filtered to a specific SKU variant"
+            className="mb-4"
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => updateQueryFilters(lowStock, pageSize, undefined)}
+              >
+                Show all variants
+              </Button>
+            }
+          >
+            Showing inventory records for the selected catalog variant.
+          </Alert>
+        ) : null}
         {inventoryQuery.isError ? (
           invalidCursor ? (
             <ErrorState
@@ -265,8 +352,7 @@ export function InventoryPage() {
                         value={lowStock}
                         onChange={(event) => {
                           const next = event.target.value === "true" ? "true" : "";
-                          setLowStock(next);
-                          resetPaging(next, pageSize);
+                          updateQueryFilters(next, pageSize);
                         }}
                       >
                         <option value="">All stock states</option>
@@ -282,8 +368,7 @@ export function InventoryPage() {
                         value={String(pageSize)}
                         onChange={(event) => {
                           const next = toPageSize(event.target.value);
-                          setPageSize(next);
-                          resetPaging(lowStock, next);
+                          updateQueryFilters(lowStock, next);
                         }}
                       >
                         {INVENTORY_PAGE_SIZE_OPTIONS.map((size) => (
@@ -296,7 +381,7 @@ export function InventoryPage() {
                   </>
                 }
                 actionSlot={
-                  textFilter || lowStock ? (
+                  textFilter || lowStock || variantIdFilter ? (
                     <Button variant="ghost" size="sm" onClick={clearFilters}>
                       Clear filters
                     </Button>
@@ -366,20 +451,29 @@ export function InventoryPage() {
                 <tr>
                   <td colSpan={10} className="p-6">
                     <EmptyState
-                      title={lowStock ? "No low-stock items" : "No tracked inventory"}
+                      title={
+                        cursorStack.length > 1
+                          ? "No remaining items on this page"
+                          : lowStock
+                            ? "No low-stock items"
+                            : "No tracked inventory"
+                      }
                       description={
-                        lowStock
-                          ? "No inventory items match the low-stock filter in this workspace."
-                          : "Tracked SKU balances will appear here when the inventory service has initialized them."
+                        cursorStack.length > 1
+                          ? "Stock changes or threshold updates moved items out of this page. Return to the first page to view current results."
+                          : lowStock
+                            ? "No inventory items match the low-stock filter in this workspace."
+                            : "Tracked SKU balances will appear here when the inventory service has initialized them."
                       }
                       action={
-                        lowStock ? (
+                        cursorStack.length > 1 ? (
+                          <Button variant="outline" onClick={() => resetPaging()}>
+                            Reset to first page
+                          </Button>
+                        ) : lowStock ? (
                           <Button
                             variant="outline"
-                            onClick={() => {
-                              setLowStock("");
-                              resetPaging("");
-                            }}
+                            onClick={() => updateQueryFilters("", pageSize)}
                           >
                             Show all inventory
                           </Button>
@@ -401,6 +495,7 @@ export function InventoryPage() {
                   <InventoryRow
                     key={item.id}
                     item={item}
+                    returnSearch={sanitizedReturnSearch}
                     onAdjust={(id) => setAdjustment({ tenantId, inventoryId: id })}
                   />
                 ))}

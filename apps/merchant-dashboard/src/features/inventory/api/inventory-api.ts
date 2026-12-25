@@ -4,6 +4,7 @@ import type {
   InventoryItemResponse,
   InventoryPageResponse,
   StockMovementPageResponse,
+  UpdateInventoryThresholdRequest,
 } from "@commerceos/api-client";
 import type { MerchantApiClient } from "../../../lib/api/merchant-client";
 
@@ -77,4 +78,23 @@ export function adjustInventory(
     body: payload,
     signal,
   });
+}
+
+export function updateInventoryThreshold(
+  apiClient: MerchantApiClient,
+  inventoryId: string,
+  ifMatchVersion: number | string,
+  payload: UpdateInventoryThresholdRequest,
+  signal?: AbortSignal,
+): Promise<InventoryItemResponse> {
+  return apiClient.request<InventoryItemResponse>(
+    `/merchant/inventory/${encodeURIComponent(inventoryId)}/threshold`,
+    {
+      method: "PATCH",
+      includeTenantHeader: true,
+      ifMatchVersion,
+      body: payload,
+      signal,
+    },
+  );
 }
