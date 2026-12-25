@@ -1,0 +1,20 @@
+{
+  "marker": "LIVE_9D2_ORDER_DETAIL_LIFECYCLES_OK",
+  "orderNumber": "ORD-2026-00001",
+  "leadingZeroAddonVerified": true,
+  "optionComponentAddonVerified": true,
+  "crossTenantDetailStatus": 404,
+  "fulfilmentFinancialRequests": 0,
+  "fulfilmentApiStatus": {
+    "payments": 403,
+    "codCollection": 403
+  },
+  "catalogDetailStatus": 403,
+  "financeReadAllowed": true,
+  "webStorageLen": 0,
+  "axeViolations": 0,
+  "widthsChecked": [320, 360, 390, 768, 1024, 1280, 1440, 1920],
+  "overflowWidths": [],
+  "persistentBefore": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}",
+  "persistentAfter": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}"
+}

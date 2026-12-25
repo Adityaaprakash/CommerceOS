@@ -1,4 +1,5 @@
-import type { MerchantOrderSummaryView } from "@commerceos/api-client";
+import type { MerchantOrderLineView, MerchantOrderSummaryView } from "@commerceos/api-client";
+import { formatMinorInr } from "../catalog/validation/catalog-money";
 import type { OrderPaymentMethodValue, OrderStatusValue } from "./api/orders-api";
 
 export type BadgeTone = "neutral" | "success" | "warning" | "danger" | "info";
@@ -206,4 +207,66 @@ export function buildOrderDateBounds(
     ...(fromInstant ? { from: fromInstant.toISOString() } : {}),
     ...(toInstant ? { to: toInstant.toISOString() } : {}),
   };
+}
+
+export function formatOrderMoney(
+  paise: number | undefined | null,
+  currency: string | undefined = "INR",
+): string {
+  if (typeof paise !== "number" || !Number.isSafeInteger(paise)) return "—";
+  if (currency && currency !== "INR") return `${paise} (${currency})`;
+  return formatMinorInr(paise);
+}
+
+export function formatGstRateBps(bps: number | undefined | null): string {
+  if (typeof bps !== "number" || !Number.isFinite(bps)) return "—";
+  const pct = bps / 100;
+  return Number.isInteger(pct) ? `${pct}%` : `${pct.toFixed(2).replace(/\.?0+$/, "")}%`;
+}
+
+export function getSafeTrackingHref(rawUrl: string | undefined | null): string | null {
+  if (!rawUrl) return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed.startsWith("https://")) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function sanitizeOrderReturnSearch(raw: unknown): string {
+  if (typeof raw !== "string" || !raw.startsWith("?")) return "";
+  const input = new URLSearchParams(raw);
+  const out = new URLSearchParams();
+  const q = input.get("q")?.trim();
+  if (q && validateOrderSearchPrefix(q).ok) out.set("q", q);
+  const status = input.get("status");
+  if (isOrderStatusFilter(status)) out.set("status", status);
+  const paymentMethod = input.get("paymentMethod");
+  if (isPaymentMethodFilter(paymentMethod)) out.set("paymentMethod", paymentMethod);
+  const from = input.get("from")?.trim() ?? "";
+  const to = input.get("to")?.trim() ?? "";
+  if (buildOrderDateBounds(from, to).ok) {
+    if (from) out.set("from", from);
+    if (to) out.set("to", to);
+  }
+  const limitRaw = input.get("limit");
+  if (limitRaw) {
+    const parsed = Number.parseInt(limitRaw, 10);
+    if ((ORDER_PAGE_SIZE_OPTIONS as readonly number[]).includes(parsed) && parsed !== 20) {
+      out.set("limit", String(parsed));
+    }
+  }
+  const encoded = out.toString();
+  return encoded ? `?${encoded}` : "";
+}
+
+export function computeRemainingUnshippedQty(item: MerchantOrderLineView): number {
+  const ordered = item.orderedQty ?? 0;
+  const cancelled = item.cancelledQty ?? 0;
+  const allocated = item.allocatedQty ?? 0;
+  const shipped = item.shippedQty ?? 0;
+  return Math.max(0, Math.min(allocated, ordered - cancelled) - shipped);
 }

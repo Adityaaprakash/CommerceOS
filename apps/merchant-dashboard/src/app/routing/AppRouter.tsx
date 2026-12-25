@@ -72,6 +72,12 @@ const OrdersPage = lazy(() =>
   })),
 );
 
+const OrderDetailPage = lazy(() =>
+  import("../../features/orders/pages/OrderDetailPage").then((m) => ({
+    default: m.OrderDetailPage,
+  })),
+);
+
 function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) {
   const { identity, logout, isSigningOut, logoutError, clearLogoutError } = useMerchantAuth();
   const {
@@ -242,6 +248,18 @@ export function AppRouter() {
             <RequireRoutePermission routeId="orders">
               <Suspense fallback={<AppLoadingState label="Loading orders…" />}>
                 <OrdersPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/orders/:orderId"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="orders">
+              <Suspense fallback={<AppLoadingState label="Loading order details…" />}>
+                <OrderDetailPage />
               </Suspense>
             </RequireRoutePermission>
           </ProtectedMerchantShell>

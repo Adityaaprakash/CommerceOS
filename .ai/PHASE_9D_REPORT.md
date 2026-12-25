@@ -70,4 +70,62 @@ Last updated: 2026-12-25 | Baseline entering 9D: **Phase 9C (`9C.1`–`9C.6`) CO
 - **Honest Contract Boundaries (9D.1):** `GET /api/v1/merchant/orders` does not return `codFeePaise`, customer name/email, item count, payment status, COD status, or shipment status; does not accept customer PII search, payment/COD/shipment filters, custom sort, or store-wide count requests. Zero N+1 list detail fetching was introduced.
 - **Pre-existing Shell Accessibility Advisory:** `wcag21a` (`label-content-name-mismatch`, `3` nodes) flagged strictly on pre-existing shared `MerchantSidebar` / `WorkspaceSwitcher` chrome (`OrdersPage` content `0` violations).
 - **Remaining Open Gates Preserved:** `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP reviews, prod KMS/infra, `1 low | 1 moderate` npm advisories, field Core Web Vitals, Razorpay iframe a11y, and guest lost-response recovery.
-- **Status:** **9D.1 ready for commit, push & remote CI verification.** Phases `9D.2`–`9D.6` and `9E` have not started.
+- **Status:** **9D.1 COMPLETE & CI-VERIFIED (`a8eaf64` / CI `51757564570` `5/5` Passed: `Workflow, Secret & Repo Hygiene`, `Backend Quality & PostgreSQL Tests`, `OpenAPI Contract & Client Drift`, `Frontend Quality, Types, Tests & Build`, `SCA, SBOM & Container Security`).**
+
+## 9D.2 — Order Detail, Immutable Snapshots, Financial Breakdown & Independent Lifecycles
+
+- **Scope:** Implemented lazy `/orders/:orderId` (`OrderDetailPage`) backed by generated OpenAPI DTOs (`MerchantOrderDetailResponse`, `OrderPaymentSummaryResponse`, `MerchantCodCollectionView`, `OrderShipmentsResponse`, `ShipmentTrackingHistoryResponse`), modular snapshot/financial/lifecycle cards, strict `ORDER_VIEW` vs `ORDER_FULFILMENT_VIEW` query gating (zero financial API calls for `FULFILMENT` role), lazy shipment tracking expansion, unit tests (`order-detail-9d2.test.tsx`), and live disposable acceptance (`verify-9d2.mjs`). Zero backend Java or Flyway modifications were required.
+- **Files Added / Updated:**
+  - `packages/api-client/src/index.ts` (re-exported 16 order detail, payment summary, COD, shipment, and tracking types).
+  - `apps/merchant-dashboard/src/features/orders/api/orders-api.ts` (`getOrderDetail`, `getOrderPaymentSummary`, `getOrderCodCollection`, `listOrderShipments`, `listShipmentTracking`).
+  - `apps/merchant-dashboard/src/features/orders/order-format.ts` (`formatOrderMoney`, `formatGstRateBps`, `getSafeTrackingHref` `https://`-only, `sanitizeOrderReturnSearch`, conservative `computeRemainingUnshippedQty`).
+  - `apps/merchant-dashboard/src/features/orders/components/OrderItemsSection.tsx`, `OrderFinancialBreakdown.tsx`, `OrderCustomerAddressCard.tsx`, `OrderLifecyclesSection.tsx`.
+  - `apps/merchant-dashboard/src/features/orders/pages/OrderDetailPage.tsx` (full-width `Ordered items`, 2-column `Financial breakdown` + `Customer & shipping snapshot`, 2x2 independent lifecycle cards).
+  - `apps/merchant-dashboard/src/app/routing/AppRouter.tsx` (lazy `/orders/:orderId` behind `RequireRoutePermission routeId="orders"`).
+  - `apps/merchant-dashboard/src/__tests__/order-detail-9d2.test.tsx` (`3` suites).
+  - `apps/merchant-dashboard/e2e/verify-9d2.mjs` & `docs/evidence/phase-9d/9d2-*.png` / `9d2-order-detail-verification.json`.
+- **Consolidated Local Verification (`task-6727`, `task-6739`):**
+  - `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` (`6/6`), `pnpm lint` (`0` errors/warnings), `pnpm audit --audit-level=high` (`0` high/critical; `1 low | 1 moderate` existing), `git diff --check`: all Passed.
+  - `pnpm test`: **`354/354` across `77` files** (`api-client 8/1`, `validation 7/1`, `ui 5/1`, `platform-admin 1/1`, `merchant-dashboard 96/19`, `storefront 237/54`).
+  - `pnpm build`: **`6/6` builds passed** (merchant `index.js 595.89 kB` / `182.41 kB` gzip, lazy `OrderDetailPage 29.46 kB` / `6.83 kB` gzip, lazy `OrdersPage 10.95 kB` / `3.75 kB` gzip, shared `OrderStatusBadges 6.60 kB` / `2.39 kB` gzip).
+- **Live Disposable Acceptance (`apps/merchant-dashboard/e2e/verify-9d2.mjs` -> `LIVE_9D2_ORDER_DETAIL_LIFECYCLES_OK`):**
+  - Placed real customized Kitroom COD order (`KR-ATKT-M` qty `2` with `TEXT` `"ASHA"`, `NUMBER` `"07"`, and `OPTION_COMPONENT` `sleeve_patch` `"SELECTED"`) + Loomcraft COD order via HMAC-signed storefront APIs.
+  - Verified `"07"` leading zero preserved, `Component units/item: 1 (total 2)`, `Financial breakdown` (`₹4,596.00` + `₹60.00` shipping + `₹49.00` COD fee = `₹4,705.00`, `UNREGISTERED`, `NOT_APPLICABLE`, `Tax-inclusive`), and `COD due` independent from commercial order status & shipments.
+  - Verified `FULFILMENT` role saw restricted notices with **`fulfilmentFinancialRequests: 0`** during page load and direct `/payments/` + `/cod-collection` probes returned `403`.
+  - Verified `CATALOG` blocked (`Permission required` + `403`), `FINANCE` read-only access allowed, cross-tenant Loomcraft read returned `404`, and `WorkspaceSwitcher` navigated `/orders/{id}` -> `/orders`.
+  - Verified `webStorageLen === 0`, `axeViolations: 0` (`wcag2a`/`wcag2aa`/`wcag21aa`/`wcag22aa`), `8/8` responsive viewports (`320..1920`, `overflowWidths=[]`), `4` visually inspected screenshots (`9d2-order-detail.png`, `9d2-financial-breakdown.png`, `9d2-independent-lifecycles.png`, `9d2-order-mobile.png`), and persistent Compose PG untouched (`V061`, `61`, `80` RLS, `orders=0`).
+
+### Acceptance Criteria D24–D51
+
+| Acceptance ID | Outcome | Evidence |
+|---|---|---|
+| D24 | PASS | Lazy `/orders/:orderId` wired in `AppRouter.tsx` behind `RequireRoutePermission routeId="orders"`. |
+| D25 | PASS | Header renders `orderNumber`, timestamp (IST), workspace label, status/method badges, and sanitized `Back to orders` link (no PII params). |
+| D26 | PASS | Full-width `Ordered items` table displays all 6 columns cleanly at `1440px` (`9d2-order-detail.png`). |
+| D27 | PASS | Product title, SKU, option signature, HSN, GST rate bps, and tax class snapshots rendered accurately. |
+| D28 | PASS | Leading-zero `NUMBER` customization `"07"` preserved as exact string in UI & live order (`verify-9d2.mjs`). |
+| D29 | PASS | `OPTION_COMPONENT` add-on displays `Component units/item` & total component quantity (`verify-9d2.mjs` & unit test). |
+| D30 | PASS | Ordered/allocated/shipped/delivered/unshipped/cancelled/returned/replacement/refunded quantities surfaced accurately. |
+| D31 | PASS | Conservative `computeRemainingUnshippedQty` caps against `allocatedQty` (returns `0` on unallocated orders). |
+| D32 | PASS | `OrderFinancialBreakdown` renders exact backend integer-paise subtotal, discount, shipping, shipping discount, COD fee, taxable, CGST/SGST/UTGST/IGST, total tax, grand total. |
+| D33 | PASS | Policy snapshot (`supplyType`, `gstRegistrationType`, `originStateCode`, `taxInclusivePricing`) rendered without frontend GST recomputation. |
+| D34 | PASS | Captured & refunded amounts clearly labelled as derived from loaded transaction/refund records. |
+| D35 | PASS | `Customer & shipping snapshot` displays contact & shipping address frozen at checkout; honestly discloses no separate order-level billing address exists (`MerchantOrderDetailResponse`). |
+| D36 | PASS | Anonymized/excluded orders (`anonymizedAt` / `historicalCustomerExcluded`) show redacted compliance notice while preserving financial snapshots (`order-detail-9d2.test.tsx`). |
+| D37 | PASS | Exception flag badge & banner rendered honestly without hiding order records. |
+| D38 | PASS | Commercial `Order status timeline` renders real `statusHistory` transitions, actor types, timestamps, and reasons only. |
+| D39 | PASS | `Payment lifecycle` displays gateway transactions, refund records, and `financialExceptionPresent` alert with zero mutate buttons in 9D.2. |
+| D40 | PASS | `COD collection ledger` renders independent `DUE`/`COLLECTED`/`RECONCILED`/`FAILED`/`RETURNED` state & amounts with zero collect/reconcile buttons in 9D.2. |
+| D41 | PASS | `Shipments & tracking` renders partial/full shipments, SKU quantities, carrier, AWB, invoice badge, and safe `https://`-only tracking links (zero mutate buttons in 9D.2). |
+| D42 | PASS | Tracking events loaded lazily only when clicking `View tracking events` (`order-detail-9d2.test.tsx`). |
+| D43 | PASS | `FULFILMENT` role fires `0` `/payments/` or `/cod-collection` requests on page load and receives `403` on direct probes (`verify-9d2.mjs`). |
+| D44 | PASS | `CATALOG` role blocked in UI (`Permission required`) and receives `403` on direct order detail API (`verify-9d2.mjs`). |
+| D45 | PASS | `FINANCE` role read-only access verified live across order detail, financial breakdown, COD, and shipments. |
+| D46 | PASS | Cross-tenant `GET /merchant/orders/{kitOrderId}` from Loomcraft returns `404`; invalid/other-tenant ID shows clean `Order not found in this workspace`. |
+| D47 | PASS | `WorkspaceSwitcher` from `/orders/{id}` redirects safely to `/orders` without leaking prior `orderId` (`verify-9d2.mjs`). |
+| D48 | PASS | `8/8` responsive viewports (`320..1920`, `overflowWidths=[]`) & `9d2-order-mobile.png` verified. |
+| D49 | PASS | `axe-core` `0` violations across `wcag2a`/`wcag2aa`/`wcag21aa`/`wcag22aa`. |
+| D50 | PASS | `webStorageLen === 0`, zero console/page errors, zero PII in URLs/router state. |
+| D51 | PASS | `354/354` Vitest, `6/6` builds, `typecheck`/`lint`/`format`/`peers`/`audit`/`git diff --check` passed, persistent PG untouched (`orders=0`). |
+
+- **Status:** **9D.2 ready for commit, push & remote CI verification.** Phases `9D.3`–`9D.6` and `9E` have not started.
