@@ -17,27 +17,38 @@ import { getOrderDetail } from "../../orders/api/orders-api";
 import { OrderStatusBadge, PaymentMethodBadge } from "../../orders/components/OrderStatusBadges";
 import { formatOrderMoney } from "../../orders/order-format";
 import { PermissionGate } from "../../permissions/PermissionGuards";
+import { createPermissionEvaluator } from "../../permissions/permissions";
 import { useMerchantWorkspace } from "../../workspace/WorkspaceContext";
-import { getReturnDetail } from "../api/returns-api";
+import { getReturnDetail, listMerchantExchanges } from "../api/returns-api";
 import {
   formatRequestedResolution,
   formatReturnReasonLabel,
   formatReturnTimestamp,
   formatShortId,
+  getRemainingToInspectQty,
+  getRemainingToReceiveQty,
   isUuidLike,
   parseRtoResolutionReference,
 } from "../returns-format";
+import { ReplacementExchangeDialog } from "../components/ReplacementExchangeDialog";
 import { ReturnEvidenceSection } from "../components/ReturnEvidenceSection";
+import { ReturnInspectionDialog } from "../components/ReturnInspectionDialog";
+import { ReturnReceiptDialog } from "../components/ReturnReceiptDialog";
 import { ReturnReviewDialog } from "../components/ReturnReviewDialog";
-import { ReturnStatusBadge } from "../components/ReturnStatusBadges";
+import { ExchangeStatusBadge, ReturnStatusBadge } from "../components/ReturnStatusBadges";
 
 export function ReturnDetailPage() {
   const { returnId } = useParams<{ returnId: string }>();
   const { apiClient } = useMerchantRuntime();
-  const { activeTenantId } = useMerchantWorkspace();
+  const { activeTenantId, activeWorkspace, status: workspaceStatus } = useMerchantWorkspace();
+  const evaluator = createPermissionEvaluator(activeWorkspace, workspaceStatus === "ready");
+  const canViewFinancialOrders = evaluator.hasPermission("ORDER_VIEW");
   const validId = isUuidLike(returnId);
 
   const [reviewAction, setReviewAction] = React.useState<"APPROVE" | "REJECT" | null>(null);
+  const [receiptOpen, setReceiptOpen] = React.useState(false);
+  const [inspectOpen, setInspectOpen] = React.useState(false);
+  const [exchangeOpen, setExchangeOpen] = React.useState(false);
   const [reviewNotice, setReviewNotice] = React.useState<string | null>(null);
 
   const returnQuery = useQuery({
@@ -66,6 +77,15 @@ export function ReturnDetailPage() {
       return getOrderDetail(apiClient, orderId, signal);
     },
     enabled: Boolean(activeTenantId && orderId),
+    retry: false,
+  });
+
+  const exchangesQuery = useQuery({
+    queryKey: activeTenantId
+      ? merchantQueryKeys.tenant(activeTenantId).exchanges()
+      : ["merchant", "exchanges", "unselected"],
+    queryFn: ({ signal }) => listMerchantExchanges(apiClient, signal),
+    enabled: Boolean(activeTenantId && ret?.id && canViewFinancialOrders),
     retry: false,
   });
 
@@ -129,6 +149,31 @@ export function ReturnDetailPage() {
 
   const rtoRef = parseRtoResolutionReference(ret?.resolutionReference);
   const canReviewReturn = ret?.status === "REQUESTED";
+  const canReceiveReturn =
+    (ret?.status === "APPROVED" || ret?.status === "IN_TRANSIT" || ret?.status === "RECEIVED") &&
+    (ret?.items ?? []).some((item) => getRemainingToReceiveQty(item) > 0);
+  const canInspectReturn =
+    (ret?.status === "RECEIVED" || ret?.status === "INSPECTED") &&
+    (ret?.items ?? []).some((item) => getRemainingToInspectQty(item) > 0);
+  const linkedExchanges = (exchangesQuery.data ?? []).filter(
+    (ex) => ex.returnRequestId === ret?.id,
+  );
+  const hasExchangeEligibleItems =
+    ret?.requestedResolution === "EXCHANGE" &&
+    (ret?.status === "RESOLUTION_PENDING" || ret?.status === "INSPECTED") &&
+    (ret?.items ?? []).some((item) => {
+      if ((item.inspectedQuantity ?? 0) < 1) return false;
+      const alreadyHandled = linkedExchanges.some(
+        (ex) =>
+          ex.returnItemId === item.id &&
+          (ex.status === "REPLACEMENT_CREATED" ||
+            ex.status === "COMPLETED" ||
+            ex.status === "STOCK_UNAVAILABLE_REFUND_FALLBACK"),
+      );
+      if (alreadyHandled) return false;
+      const line = item.orderItemId ? orderLinesById.get(item.orderItemId) : undefined;
+      return !line || (line.returnedQty ?? 0) > (line.replacementQty ?? 0);
+    });
 
   return (
     <div className="space-y-6">
@@ -164,8 +209,11 @@ export function ReturnDetailPage() {
               onClick={() => {
                 void returnQuery.refetch();
                 if (orderId) void orderQuery.refetch();
+                if (canViewFinancialOrders && ret?.id) void exchangesQuery.refetch();
               }}
-              disabled={returnQuery.isFetching || orderQuery.isFetching}
+              disabled={
+                returnQuery.isFetching || orderQuery.isFetching || exchangesQuery.isFetching
+              }
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               Refresh
@@ -184,27 +232,44 @@ export function ReturnDetailPage() {
         <Alert tone="info" title="RTO-originated return">
           Created automatically from physical Return-To-Origin receipt (Shipment{" "}
           <span className="font-mono">{rtoRef.shipmentId}</span>, Invoice{" "}
-          <span className="font-mono">{rtoRef.invoiceId}</span>). Returned units await inspection
-          before any restock/quarantine or financial reconciliation happens.
+          <span className="font-mono">{rtoRef.invoiceId}</span>). Returned units start in RECEIVED
+          state and await inspection disposition before restock, quarantine, or financial
+          settlement.
         </Alert>
       ) : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <SurfaceCard
           title="Return summary & eligibility"
-          description="Only REQUESTED returns can be approved or rejected. Approved returns move to physical receipt and inspection."
+          description="Only REQUESTED returns can be approved or rejected. Approved or RTO returns move through physical receipt and inspection."
           headerAction={
-            canReviewReturn ? (
-              <PermissionGate anyOf={["ORDER_CANCEL_APPROVE"]}>
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="primary" onClick={() => setReviewAction("APPROVE")}>
-                    Approve return
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => setReviewAction("REJECT")}>
-                    Reject return
-                  </Button>
-                </div>
-              </PermissionGate>
+            canReviewReturn || canReceiveReturn || canInspectReturn ? (
+              <div className="flex flex-wrap gap-2">
+                {canReviewReturn ? (
+                  <PermissionGate anyOf={["ORDER_CANCEL_APPROVE"]}>
+                    <Button size="sm" variant="primary" onClick={() => setReviewAction("APPROVE")}>
+                      Approve return
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setReviewAction("REJECT")}>
+                      Reject return
+                    </Button>
+                  </PermissionGate>
+                ) : null}
+                {canReceiveReturn ? (
+                  <PermissionGate anyOf={["ORDER_FULFIL_SHIP"]}>
+                    <Button size="sm" variant="primary" onClick={() => setReceiptOpen(true)}>
+                      Record physical receipt
+                    </Button>
+                  </PermissionGate>
+                ) : null}
+                {canInspectReturn ? (
+                  <PermissionGate anyOf={["INVENTORY_FULFILMENT_ADJUST"]}>
+                    <Button size="sm" variant="primary" onClick={() => setInspectOpen(true)}>
+                      Inspect & dispose
+                    </Button>
+                  </PermissionGate>
+                ) : null}
+              </div>
             ) : undefined
           }
         >
@@ -363,6 +428,106 @@ export function ReturnDetailPage() {
         </DataTableContainer>
       </SurfaceCard>
 
+      {ret &&
+      ret.status !== "REQUESTED" &&
+      ret.status !== "REJECTED" &&
+      ret.status !== "WITHDRAWN" ? (
+        <SurfaceCard
+          title="Resolution & replacement exchanges"
+          description="Equal-price exchanges allocate fresh replacement inventory; refund obligations await execution in Phase 9E.4."
+          headerAction={
+            hasExchangeEligibleItems ? (
+              <PermissionGate anyOf={["ORDER_CANCEL_APPROVE"]}>
+                <Button size="sm" variant="primary" onClick={() => setExchangeOpen(true)}>
+                  Create equal-price exchange
+                </Button>
+              </PermissionGate>
+            ) : undefined
+          }
+        >
+          {!canViewFinancialOrders ? (
+            <p className="text-sm text-ink-muted">
+              Exchange and financial resolution records require ORDER_VIEW permission. Fulfilment
+              roles handle receipt and inspection intake only.
+            </p>
+          ) : exchangesQuery.isError ? (
+            <ErrorState
+              title="Could not load exchanges"
+              description={getMerchantErrorMessage(exchangesQuery.error)}
+              action={
+                <Button variant="outline" size="sm" onClick={() => void exchangesQuery.refetch()}>
+                  Retry
+                </Button>
+              }
+            />
+          ) : (
+            <div className="space-y-4">
+              {ret.status === "RESOLUTION_PENDING" && linkedExchanges.length === 0 ? (
+                ret.requestedResolution === "EXCHANGE" ? (
+                  <Alert tone="info" title="Ready for replacement exchange">
+                    Inspection is complete. Create an equal-price replacement exchange to reserve
+                    fresh inventory or trigger an automatic refund fallback if stock is unavailable.
+                  </Alert>
+                ) : (
+                  <Alert tone="warning" title="Refund resolution pending (Phase 9E.4)">
+                    Inspection disposition completed cleanly. Financial refund execution belongs to{" "}
+                    {ret.orderId ? (
+                      <Link to={`/orders/${ret.orderId}`} className="font-medium underline">
+                        order refund operations
+                      </Link>
+                    ) : (
+                      "Phase 9E.4"
+                    )}
+                    .
+                  </Alert>
+                )
+              ) : null}
+
+              {linkedExchanges.length === 0 && ret.status !== "RESOLUTION_PENDING" ? (
+                <p className="text-sm text-ink-muted">
+                  Complete physical receipt and inspection to unlock final return resolution.
+                </p>
+              ) : null}
+
+              {linkedExchanges.length > 0 ? (
+                <ul className="space-y-2.5">
+                  {linkedExchanges.map((ex) => (
+                    <li
+                      key={ex.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-border bg-surface-subtle/40 px-4 py-3 text-sm"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-semibold text-ink">
+                            {formatShortId(ex.id)}
+                          </span>
+                          <ExchangeStatusBadge status={ex.status} />
+                          <span className="text-xs text-ink-muted">Qty {ex.quantity ?? 0}</span>
+                        </div>
+                        {ex.fallbackReason ? (
+                          <p className="text-xs text-ink-muted">{ex.fallbackReason}</p>
+                        ) : null}
+                      </div>
+                      {ex.replacementOrderId ? (
+                        <Button asChild variant="outline" size="sm">
+                          <Link to={`/orders/${ex.replacementOrderId}`}>
+                            Order{" "}
+                            {ex.replacementOrderDisplayNumber ??
+                              formatShortId(ex.replacementOrderId)}
+                          </Link>
+                        </Button>
+                      ) : ex.refundFallbackPending ? (
+                        <Badge tone="warning">Refund fallback eligible (Phase 9E.4)</Badge>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          )}
+        </SurfaceCard>
+      ) : null}
+
       {activeTenantId && ret?.id ? (
         <ReturnEvidenceSection
           tenantId={activeTenantId}
@@ -373,18 +538,59 @@ export function ReturnDetailPage() {
       ) : null}
 
       {activeTenantId ? (
-        <ReturnReviewDialog
-          open={Boolean(reviewAction)}
-          returnRequest={ret ?? null}
-          action={reviewAction ?? "APPROVE"}
-          tenantId={activeTenantId}
-          onClose={() => setReviewAction(null)}
-          onCompleted={(updated) => {
-            setReviewNotice(
-              `Return ${formatShortId(updated.id)} transitioned to ${updated.status ?? "UPDATED"}.`,
-            );
-          }}
-        />
+        <>
+          <ReturnReviewDialog
+            open={Boolean(reviewAction)}
+            returnRequest={ret ?? null}
+            action={reviewAction ?? "APPROVE"}
+            tenantId={activeTenantId}
+            onClose={() => setReviewAction(null)}
+            onCompleted={(updated) => {
+              setReviewNotice(
+                `Return ${formatShortId(updated.id)} transitioned to ${updated.status ?? "UPDATED"}.`,
+              );
+            }}
+          />
+          <ReturnReceiptDialog
+            open={receiptOpen}
+            returnRequest={ret ?? null}
+            orderLinesById={orderLinesById}
+            tenantId={activeTenantId}
+            onClose={() => setReceiptOpen(false)}
+            onCompleted={(updated) => {
+              setReviewNotice(
+                `Physical intake recorded cleanly — return ${formatShortId(updated.id)} is now ${updated.status ?? "RECEIVED"} (sellable stock unchanged until inspection).`,
+              );
+            }}
+          />
+          <ReturnInspectionDialog
+            open={inspectOpen}
+            returnRequest={ret ?? null}
+            orderLinesById={orderLinesById}
+            tenantId={activeTenantId}
+            onClose={() => setInspectOpen(false)}
+            onCompleted={(updated) => {
+              setReviewNotice(
+                `Inspection disposition recorded cleanly — return ${formatShortId(updated.id)} is now ${updated.status ?? "INSPECTED"}.`,
+              );
+            }}
+          />
+          <ReplacementExchangeDialog
+            open={exchangeOpen}
+            returnRequest={ret ?? null}
+            order={order}
+            orderLinesById={orderLinesById}
+            tenantId={activeTenantId}
+            onClose={() => setExchangeOpen(false)}
+            onCompleted={(ex) => {
+              setReviewNotice(
+                ex.status === "STOCK_UNAVAILABLE_REFUND_FALLBACK"
+                  ? `Replacement stock unavailable — refund fallback initiated (${ex.fallbackReason ?? "REFUND_FALLBACK_PENDING"}).`
+                  : `Equal-price exchange created — zero-total replacement order ${ex.replacementOrderDisplayNumber ?? formatShortId(ex.replacementOrderId)} confirmed.`,
+              );
+            }}
+          />
+        </>
       ) : null}
     </div>
   );

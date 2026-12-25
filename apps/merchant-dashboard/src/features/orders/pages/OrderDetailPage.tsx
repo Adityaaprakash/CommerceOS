@@ -30,7 +30,11 @@ import { OrderInvoicesSection } from "../components/OrderInvoicesSection";
 import { OrderItemsSection } from "../components/OrderItemsSection";
 import { OrderLifecyclesSection } from "../components/OrderLifecyclesSection";
 import { OrderStatusBadge, PaymentMethodBadge } from "../components/OrderStatusBadges";
-import { listOrderCancellations, listReturns } from "../../returns/api/returns-api";
+import {
+  listMerchantExchanges,
+  listOrderCancellations,
+  listReturns,
+} from "../../returns/api/returns-api";
 import { OrderCancellationsSection } from "../../returns/components/OrderCancellationsSection";
 import { OrderReturnsSummarySection } from "../../returns/components/OrderReturnsSummarySection";
 import {
@@ -149,6 +153,15 @@ export function OrderDetailPage() {
     retry: false,
   });
 
+  const exchangesQuery = useQuery({
+    queryKey: tenantId
+      ? merchantQueryKeys.tenant(tenantId).exchanges()
+      : ["merchant", "orders", "exchanges", "unselected"],
+    queryFn: ({ signal }) => listMerchantExchanges(apiClient, signal),
+    enabled: Boolean(tenantId && orderId && canViewFinancials && orderQuery.isSuccess),
+    retry: false,
+  });
+
   const shippingConnectionsQuery = useQuery({
     queryKey: [...merchantQueryKeys.tenant(tenantId).shipping(), "connections"] as const,
     queryFn: ({ signal }) => listShippingConnections(apiClient, signal),
@@ -171,6 +184,13 @@ export function OrderDetailPage() {
       queryClient.invalidateQueries({ queryKey: detailKey }),
       queryClient.invalidateQueries({ queryKey: merchantQueryKeys.tenant(tenantId).orders() }),
       queryClient.invalidateQueries({ queryKey: merchantQueryKeys.tenant(tenantId).inventory() }),
+      queryClient.invalidateQueries({ queryKey: merchantQueryKeys.tenant(tenantId).returns() }),
+      orderId
+        ? queryClient.invalidateQueries({
+            queryKey: merchantQueryKeys.tenant(tenantId).orderReturns(orderId),
+          })
+        : Promise.resolve(),
+      queryClient.invalidateQueries({ queryKey: merchantQueryKeys.tenant(tenantId).exchanges() }),
     ]);
   }
 
@@ -180,6 +200,7 @@ export function OrderDetailPage() {
       void paymentQuery.refetch();
       void invoicesQuery.refetch();
       void cancellationsQuery.refetch();
+      void exchangesQuery.refetch();
       if (isCodOrder) void codQuery.refetch();
     }
     if (canViewFulfilment) {
@@ -191,6 +212,10 @@ export function OrderDetailPage() {
   }
 
   const order = orderQuery.data;
+  const orderExchanges = (exchangesQuery.data ?? []).filter((ex) => ex.originalOrderId === orderId);
+  const replacementOriginExchange =
+    (exchangesQuery.data ?? []).find((ex) => ex.replacementOrderId === orderId) ?? null;
+
   const isFetchingAny =
     orderQuery.isFetching ||
     paymentQuery.isFetching ||
@@ -198,7 +223,8 @@ export function OrderDetailPage() {
     shipmentsQuery.isFetching ||
     invoicesQuery.isFetching ||
     cancellationsQuery.isFetching ||
-    returnsQuery.isFetching;
+    returnsQuery.isFetching ||
+    exchangesQuery.isFetching;
 
   if (orderQuery.isLoading) {
     return (
@@ -411,6 +437,8 @@ export function OrderDetailPage() {
 
       <OrderReturnsSummarySection
         returns={returnsQuery.data ?? []}
+        exchanges={orderExchanges}
+        replacementOriginExchange={replacementOriginExchange}
         isLoading={returnsQuery.isLoading}
         isError={returnsQuery.isError}
         error={returnsQuery.error}

@@ -1,12 +1,18 @@
 import type {
   CancellationResponse,
   CreateCancellationRequest,
+  CreateExchangeRequest,
+  ExchangeResponse,
   InitiateReturnEvidenceRequest,
+  InspectReturnRequest,
+  ReceiveReturnRequest,
   ReturnEvidenceDownloadResponse,
   ReturnEvidenceUploadResponse,
   ReturnResponse,
   ReviewCancellationRequest,
   ReviewReturnRequest,
+  StockLocationListResponse,
+  StockLocationResponse,
   UploadAuthorizationDto,
 } from "@commerceos/api-client";
 import type { MerchantApiClient } from "../../../lib/api/merchant-client";
@@ -208,6 +214,100 @@ export function getReturnEvidenceDownloadUrl(
 ): Promise<ReturnEvidenceDownloadResponse> {
   return apiClient.request<ReturnEvidenceDownloadResponse>(
     `/merchant/returns/evidence/${encodeURIComponent(evidenceId)}/download`,
+    {
+      method: "GET",
+      includeTenantHeader: true,
+      signal,
+    },
+  );
+}
+
+export async function listStockLocations(
+  apiClient: MerchantApiClient,
+  activeOnly = true,
+  signal?: AbortSignal,
+): Promise<StockLocationResponse[]> {
+  const qs = activeOnly ? "?active=true" : "";
+  const res = await apiClient.request<StockLocationListResponse>(`/merchant/stock-locations${qs}`, {
+    method: "GET",
+    includeTenantHeader: true,
+    signal,
+  });
+  return Array.isArray(res?.items) ? res.items : [];
+}
+
+export function receiveReturnItem(
+  apiClient: MerchantApiClient,
+  requestId: string,
+  payload: ReceiveReturnRequest,
+  signal?: AbortSignal,
+): Promise<ReturnResponse> {
+  return apiClient.request<ReturnResponse>(
+    `/merchant/returns/${encodeURIComponent(requestId)}/receive`,
+    {
+      method: "POST",
+      includeTenantHeader: true,
+      body: payload,
+      signal,
+    },
+  );
+}
+
+export function inspectReturnItem(
+  apiClient: MerchantApiClient,
+  requestId: string,
+  payload: InspectReturnRequest,
+  signal?: AbortSignal,
+): Promise<ReturnResponse> {
+  return apiClient.request<ReturnResponse>(
+    `/merchant/returns/${encodeURIComponent(requestId)}/inspect`,
+    {
+      method: "POST",
+      includeTenantHeader: true,
+      body: payload,
+      signal,
+    },
+  );
+}
+
+export function createReplacementExchange(
+  apiClient: MerchantApiClient,
+  requestId: string,
+  payload: CreateExchangeRequest,
+  idempotencyKey: string,
+  signal?: AbortSignal,
+): Promise<ExchangeResponse> {
+  return apiClient.request<ExchangeResponse>(
+    `/merchant/returns/${encodeURIComponent(requestId)}/exchange`,
+    {
+      method: "POST",
+      includeTenantHeader: true,
+      idempotencyKey,
+      body: payload,
+      signal,
+    },
+  );
+}
+
+export async function listMerchantExchanges(
+  apiClient: MerchantApiClient,
+  signal?: AbortSignal,
+): Promise<ExchangeResponse[]> {
+  const res = await apiClient.request<ExchangeResponse[]>("/merchant/exchanges", {
+    method: "GET",
+    includeTenantHeader: true,
+    signal,
+  });
+  return Array.isArray(res) ? res : [];
+}
+
+export function getMerchantExchange(
+  apiClient: MerchantApiClient,
+  exchangeId: string,
+  signal?: AbortSignal,
+): Promise<ExchangeResponse> {
+  return apiClient.request<ExchangeResponse>(
+    `/merchant/exchanges/${encodeURIComponent(exchangeId)}`,
     {
       method: "GET",
       includeTenantHeader: true,

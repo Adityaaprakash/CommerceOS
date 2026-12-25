@@ -1,4 +1,4 @@
-import type { ReturnResponse } from "@commerceos/api-client";
+import type { ReturnLineView, ReturnResponse } from "@commerceos/api-client";
 import {
   formatOrderTimestamp,
   getSafeInvoiceDownloadHref,
@@ -223,4 +223,88 @@ export function formatReturnTimestamp(iso: string | null | undefined): string {
 export function formatShortId(id: string | undefined): string {
   if (!id) return "—";
   return id.length > 10 ? `${id.slice(0, 8)}…` : id;
+}
+
+const EXCHANGE_STATUS_META: Readonly<
+  Record<string, { readonly label: string; readonly tone: BadgeTone }>
+> = {
+  REQUESTED: { label: "Requested", tone: "warning" },
+  RESERVED: { label: "Reserved", tone: "info" },
+  REPLACEMENT_CREATED: { label: "Replacement created", tone: "success" },
+  STOCK_UNAVAILABLE_REFUND_FALLBACK: { label: "Refund fallback pending", tone: "warning" },
+  COMPLETED: { label: "Completed", tone: "success" },
+  CANCELLED: { label: "Cancelled", tone: "danger" },
+};
+
+export function getExchangeStatusMeta(status: string | undefined) {
+  if (!status) return fallbackBadgeMeta(status);
+  return EXCHANGE_STATUS_META[status] ?? fallbackBadgeMeta(status);
+}
+
+export function getRemainingToReceiveQty(item: ReturnLineView): number {
+  return Math.max(0, (item.approvedQuantity ?? 0) - (item.receivedQuantity ?? 0));
+}
+
+export function getRemainingToInspectQty(item: ReturnLineView): number {
+  return Math.max(0, (item.receivedQuantity ?? 0) - (item.inspectedQuantity ?? 0));
+}
+
+export function validateInspectionDisposition(input: {
+  readonly maxQty: number;
+  readonly restockQty: number;
+  readonly quarantineQty: number;
+  readonly isCustomized: boolean;
+  readonly reason: string;
+}):
+  | { readonly ok: true; readonly reason: string }
+  | { readonly ok: false; readonly message: string } {
+  if (!Number.isInteger(input.restockQty) || input.restockQty < 0) {
+    return { ok: false, message: "Restock quantity must be a non-negative integer." };
+  }
+  if (!Number.isInteger(input.quarantineQty) || input.quarantineQty < 0) {
+    return { ok: false, message: "Quarantine quantity must be a non-negative integer." };
+  }
+  const total = input.restockQty + input.quarantineQty;
+  if (total < 1) {
+    return {
+      ok: false,
+      message: "Enter at least 1 unit across restockable and quarantine dispositions.",
+    };
+  }
+  if (total > input.maxQty) {
+    return {
+      ok: false,
+      message: `Total inspected quantity (${total}) exceeds remaining received units (${input.maxQty}).`,
+    };
+  }
+  if (input.isCustomized && input.restockQty > 0) {
+    return {
+      ok: false,
+      message:
+        "Customized items cannot be returned to sellable restock and must be quarantined instead.",
+    };
+  }
+  const reasonCheck = validateReturnReason(
+    input.reason,
+    "An inspection note is required for the inventory disposition ledger.",
+  );
+  if (!reasonCheck.ok) {
+    return reasonCheck;
+  }
+  return { ok: true, reason: reasonCheck.value };
+}
+
+export function computeExchangeTargetUnitPricePaise(
+  variantPricePaise: number | undefined,
+  addonPricesPaise: readonly number[],
+): number | null {
+  if (typeof variantPricePaise !== "number" || !Number.isSafeInteger(variantPricePaise)) {
+    return null;
+  }
+  let total = variantPricePaise;
+  for (const p of addonPricesPaise) {
+    if (!Number.isSafeInteger(p)) return null;
+    total += p;
+  }
+  return Number.isSafeInteger(total) ? total : null;
 }

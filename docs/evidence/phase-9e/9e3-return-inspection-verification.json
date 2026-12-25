@@ -1,0 +1,84 @@
+{
+  "marker": "LIVE_9E3_RETURN_INSPECTION_EXCHANGE_OK",
+  "receiptBoundary": {
+    "before": {
+      "onHand": 97,
+      "reserved": 0,
+      "allocated": 0,
+      "quarantine": 0
+    },
+    "afterReceipt": {
+      "onHand": 97,
+      "reserved": 0,
+      "allocated": 0,
+      "quarantine": 0
+    },
+    "afterSplitInspect": {
+      "onHand": 98,
+      "reserved": 0,
+      "allocated": 0,
+      "quarantine": 1
+    }
+  },
+  "customizedLock": {
+    "directRestockProbeStatus": 409,
+    "beforeInspect": {
+      "onHand": 98,
+      "reserved": 0,
+      "allocated": 0,
+      "quarantine": 0
+    },
+    "afterQuarantineInspect": {
+      "onHand": 98,
+      "reserved": 0,
+      "allocated": 0,
+      "quarantine": 1
+    }
+  },
+  "exchanges": {
+    "replacementOrderNumber": "ORD-2026-00005",
+    "replInvBefore": {
+      "onHand": 100,
+      "reserved": 0,
+      "allocated": 0,
+      "quarantine": 0
+    },
+    "replInvAfter": {
+      "onHand": 100,
+      "reserved": 0,
+      "allocated": 2,
+      "quarantine": 0
+    },
+    "fallbackDbStatus": "STOCK_UNAVAILABLE_REFUND_FALLBACK"
+  },
+  "rtoContinuity": {
+    "rtoOrderNumber": "ORD-2026-00004"
+  },
+  "rbac": {
+    "fulfilmentExchangeStatuses": [403, 403],
+    "financeReceiveStatus": 403,
+    "catalogStatuses": [403, 403]
+  },
+  "axeChecks": [
+    {
+      "label": "receipt-modal-1440",
+      "violations": 0
+    },
+    {
+      "label": "inspect-split-modal-1440",
+      "violations": 0
+    },
+    {
+      "label": "exchange-modal-1440",
+      "violations": 0
+    },
+    {
+      "label": "return-detail-exchange-1440",
+      "violations": 0
+    }
+  ],
+  "widthsChecked": [320, 360, 390, 768, 1024, 1280, 1440, 1920],
+  "webStorageLength": 0,
+  "persistentBefore": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}",
+  "persistentAfter": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}"
+}
