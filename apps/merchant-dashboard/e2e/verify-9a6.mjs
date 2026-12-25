@@ -407,9 +407,9 @@ async function main() {
     });
 
     // Collapsed sidebar check + axe
-    await page.getByRole("button", { name: /collapse navigation sidebar/i }).click();
+    await page.getByRole("button", { name: /collapse sidebar navigation/i }).click();
     axeChecks.push(await runAxe(page, "final-collapsed-sidebar-1440"));
-    await page.getByRole("button", { name: /expand navigation sidebar/i }).click();
+    await page.getByRole("button", { name: /expand sidebar navigation/i }).click();
 
     // 8 responsive viewports horizontal overflow check
     for (const vp of VIEWPORTS) {

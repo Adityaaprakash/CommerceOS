@@ -1,0 +1,26 @@
+{
+  "marker": "LIVE_9D6_ORDERS_FULFILMENT_CLOSURE_OK",
+  "stockBefore": 12,
+  "stockAfter": 11,
+  "rbac": {
+    "managerOrders": 200,
+    "managerReconcile": 403,
+    "managerExpiredSession": 401,
+    "catalogOrders": 403,
+    "fulfilmentCodCollections": 403,
+    "fulfilmentInvoices": 403,
+    "financeShip": 403,
+    "financeRevokedMembership": 403
+  },
+  "axeStatesPassed": 5,
+  "axeTotalViolations": 0,
+  "widthsChecked": [320, 360, 390, 768, 1024, 1280, 1440, 1920],
+  "overflowWidths": [],
+  "webStorageLen": 0,
+  "backupsBefore": {
+    "pre7d6V055Bytes": 1001642,
+    "pre7e6V059Bytes": 537525
+  },
+  "persistentBefore": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}",
+  "persistentAfter": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}"
+}

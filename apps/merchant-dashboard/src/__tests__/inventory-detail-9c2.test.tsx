@@ -259,7 +259,7 @@ describe("Inventory detail and immutable history", () => {
     await screen.findByRole("heading", { name: /select a workspace/i });
     fireEvent.click(screen.getByRole("button", { name: /kitroom/i }));
     await screen.findByRole("heading", { name: "Jersey", level: 1 });
-    fireEvent.click(screen.getByRole("button", { name: /switch workspace \(current: kitroom\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /kitroom — switch workspace/i }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: /loomcraft goods/i }));
     await screen.findByText("Loomcraft linen");
     await act(async () => {

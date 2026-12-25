@@ -186,7 +186,7 @@ describe("Phase 9A.4 — multi-tenant workspace switching, header control, and c
         onSelectWorkspace={onSelect}
       />,
     );
-    const trigger = screen.getByRole("button", { name: /switch workspace \(current: kitroom\)/i });
+    const trigger = screen.getByRole("button", { name: /kitroom — switch workspace/i });
     trigger.focus();
     fireEvent.click(trigger);
     const menu = screen.getByRole("menu", { name: /authorized workspaces/i });

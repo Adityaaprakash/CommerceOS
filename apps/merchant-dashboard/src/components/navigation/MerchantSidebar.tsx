@@ -74,7 +74,7 @@ export function MerchantSidebar({
           <Link
             to="/"
             onClick={onNavigate}
-            aria-label={`${brandName} Merchant overview`}
+            aria-label={isCompact ? `${brandName} Merchant overview` : undefined}
             className="flex min-w-0 items-center gap-2.5 rounded-[4px] py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-accent text-on-accent">
@@ -169,7 +169,7 @@ export function MerchantSidebar({
               onToggleCollapse();
             }}
             aria-expanded={!isCompact}
-            aria-label={isCompact ? "Expand navigation sidebar" : "Collapse navigation sidebar"}
+            aria-label={isCompact ? "Expand sidebar navigation" : "Collapse sidebar navigation"}
             title={isCompact ? "Expand sidebar" : "Collapse sidebar"}
             className={cn(
               "flex min-h-9 w-full items-center rounded-[6px] text-xs font-medium text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",

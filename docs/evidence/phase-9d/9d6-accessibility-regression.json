@@ -1,0 +1,38 @@
+{
+  "marker": "LIVE_9D6_ACCESSIBILITY_REGRESSION_OK",
+  "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+  "statesChecked": 5,
+  "totalViolations": 0,
+  "results": [
+    {
+      "state": "orders-expanded-multi-workspace-1440",
+      "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+      "violationsCount": 0,
+      "violations": []
+    },
+    {
+      "state": "orders-collapsed-sidebar-1440",
+      "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+      "violationsCount": 0,
+      "violations": []
+    },
+    {
+      "state": "order-detail-reconciled-1440",
+      "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+      "violationsCount": 0,
+      "violations": []
+    },
+    {
+      "state": "reconciliation-queue-1440",
+      "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+      "violationsCount": 0,
+      "violations": []
+    },
+    {
+      "state": "orders-mobile-390",
+      "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+      "violationsCount": 0,
+      "violations": []
+    }
+  ]
+}

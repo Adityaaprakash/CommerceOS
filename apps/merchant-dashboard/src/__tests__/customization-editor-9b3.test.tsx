@@ -390,7 +390,7 @@ describe("ProductCustomizationSection & AddonDefinitionDialog (Phase 9B.3)", () 
     await screen.findByRole(
       "heading",
       { level: 1, name: "Aero Training Knit Top" },
-      { timeout: 5000 },
+      { timeout: 10000 },
     );
     fireEvent.click(screen.getByRole("tab", { name: "Customization" }));
     expect((await screen.findAllByText("Print Name")).length).toBeGreaterThanOrEqual(1);
@@ -494,7 +494,7 @@ describe("ProductCustomizationSection & AddonDefinitionDialog (Phase 9B.3)", () 
     await screen.findByRole(
       "heading",
       { level: 1, name: "Aero Training Knit Top" },
-      { timeout: 5000 },
+      { timeout: 10000 },
     );
     fireEvent.click(screen.getByRole("tab", { name: "Customization" }));
     expect((await screen.findAllByText("Print Name")).length).toBeGreaterThanOrEqual(1);
@@ -560,7 +560,7 @@ describe("ProductCustomizationSection & AddonDefinitionDialog (Phase 9B.3)", () 
     await screen.findByRole(
       "heading",
       { level: 1, name: "Aero Training Knit Top" },
-      { timeout: 5000 },
+      { timeout: 10000 },
     );
     fireEvent.click(screen.getByRole("tab", { name: "Customization" }));
     expect((await screen.findAllByText("Print Name")).length).toBeGreaterThanOrEqual(1);

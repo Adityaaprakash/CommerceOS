@@ -139,7 +139,7 @@ export function WorkspaceSwitcher({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        aria-label={`Switch workspace (current: ${currentLabel})`}
+        aria-label={`${currentLabel} — switch workspace`}
         onClick={() => setOpen((prev) => !prev)}
         className="inline-flex min-h-9 w-full max-w-[9.75rem] items-center gap-1.5 overflow-hidden rounded-[6px] border border-border bg-surface-subtle px-2.5 text-xs font-medium text-ink transition-colors hover:border-border-hover hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-wait disabled:opacity-70 sm:w-auto sm:max-w-[16rem]"
       >

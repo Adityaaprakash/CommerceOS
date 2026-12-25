@@ -157,7 +157,7 @@ async function main() {
 
     // Collapsed sidebar at 1280x800
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.getByRole("button", { name: /collapse navigation sidebar/i }).click();
+    await page.getByRole("button", { name: /collapse sidebar navigation/i }).click();
     await page.waitForTimeout(80);
     const collapsedAttr = await page
       .locator('[data-slot="merchant-sidebar"]')
@@ -168,7 +168,7 @@ async function main() {
       path: path.join(EVIDENCE_DIR, "9a2-navigation-collapsed.png"),
       fullPage: false,
     });
-    await page.getByRole("button", { name: /expand navigation sidebar/i }).click();
+    await page.getByRole("button", { name: /expand sidebar navigation/i }).click();
 
     // Check nested route active highlight & placeholder page
     await page.goto(`${origin}/orders`, { waitUntil: "networkidle" });

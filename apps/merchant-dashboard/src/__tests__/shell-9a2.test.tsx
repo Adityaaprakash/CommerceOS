@@ -60,11 +60,11 @@ describe("Phase 9A.2 — merchant design system, responsive shell, and operation
       </MemoryRouter>,
     );
 
-    const collapseBtn = await screen.findByRole("button", { name: /collapse navigation sidebar/i });
+    const collapseBtn = await screen.findByRole("button", { name: /collapse sidebar navigation/i });
     expect(collapseBtn).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(collapseBtn);
 
-    const expandBtn = screen.getByRole("button", { name: /expand navigation sidebar/i });
+    const expandBtn = screen.getByRole("button", { name: /expand sidebar navigation/i });
     expect(expandBtn).toHaveAttribute("aria-expanded", "false");
     const sidebar = document.querySelector('[data-slot="merchant-sidebar"]');
     expect(sidebar).toHaveAttribute("data-collapsed", "true");

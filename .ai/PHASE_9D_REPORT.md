@@ -273,4 +273,72 @@ Last updated: 2026-12-25 | Baseline entering 9D: **Phase 9C (`9C.1`–`9C.6`) CO
 - **Deferred Scope (Not Started):** `9D.6` (shared shell `wcag21a` remediation, full `wcag2a`/`wcag2aa`/`wcag21a`/`wcag21aa`/`wcag22aa` regression, focused backend PostgreSQL regression, Golden Journeys `A`–`R` & Phase 9D closure), `9E` (returns inspection, exchanges, manual refund execution, credit notes), and `9G` (credential settings forms).
 - **Pre-existing Shell Advisory:** `wcag21a` (`label-content-name-mismatch`, `3` nodes) strictly on shared `MerchantSidebar` / `WorkspaceSwitcher` chrome (slated for `9D.6`).
 - **Remaining Open Gates Preserved:** `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP reviews, prod KMS/infra, `1 low | 1 moderate` npm advisories, field Core Web Vitals, Razorpay iframe a11y, and guest lost-response recovery.
-- **Status:** **9D.5 ready for commit, push & remote CI verification.** Phase `9D.6` and `9E` have not started.
+- **Status:** **9D.5 COMPLETE & CI-VERIFIED (`ceb2213` / CI `51778540830` `5/5` Passed: `Workflow, Secret & Repo Hygiene`, `Backend Quality & PostgreSQL Tests`, `OpenAPI Contract & Client Drift`, `Frontend Quality, Types, Tests & Build`, `SCA, SBOM & Container Security`).**
+
+## 9D.6 — Shared Shell `wcag21a` Remediation, Integrated Regression, Security & Phase 9D Closure
+
+- **Scope:** Remediated all `3` previously disclosed `wcag21a` `label-content-name-mismatch` (`serious`) violations in shared merchant shell chrome (`MerchantSidebar.tsx`, `WorkspaceSwitcher.tsx`) without disabling any axe rules, updated matching test/E2E selectors (`shell-9a2.test.tsx`, `inventory-detail-9c2.test.tsx`, `workspace-9a4.test.tsx`, `verify-9a2.mjs`, `verify-9a6.mjs`), hardened cold lazy heading timeouts in `customization-editor-9b3.test.tsx`, added `orders-closure-9d6.test.tsx` (`2` suites), executed full 5-tag `axe-core` audit + integrated closure smoke (`verify-9d6.mjs`), ran focused 15-suite backend PostgreSQL regression + `pnpm openapi:check`, and closed Phase **9D**. Zero backend Java or Flyway changes (`DATABASE_UPGRADE_NOT_APPLICABLE`, schema remains `V061`).
+- **Accessibility Fixes (WCAG 2.5.3 Label in Name):**
+  - `MerchantSidebar.tsx:77`: Removed redundant `aria-label` when expanded so the accessible name derives straight from the visible `CommerceOS` + `Merchant` text (retaining `aria-label={`${brandName} Merchant overview`}` only in icon-only compact mode).
+  - `MerchantSidebar.tsx:174`: Updated `aria-label` to `"Collapse sidebar navigation"` / `"Expand sidebar navigation"` so it starts with the exact visible text `"Collapse sidebar"`.
+  - `WorkspaceSwitcher.tsx:142`: Updated `aria-label` to `` `${currentLabel} — switch workspace` `` so it starts with the exact visible tenant name.
+- **5-Tag `axe-core` Regression (`docs/evidence/phase-9d/9d6-accessibility-regression.json`):**
+  - Tags audited: `["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]`.
+  - States passed (`0` critical/serious/moderate/minor violations across **all `5` states**):
+    1. `orders-expanded-multi-workspace-1440` (`0` violations)
+    2. `orders-collapsed-sidebar-1440` (`0` violations)
+    3. `order-detail-reconciled-1440` (`0` violations)
+    4. `reconciliation-queue-1440` (`0` violations)
+    5. `orders-mobile-390` (`0` violations)
+- **Live Integrated Closure (`apps/merchant-dashboard/e2e/verify-9d6.mjs` -> `LIVE_9D6_ORDERS_FULFILMENT_CLOSURE_OK`, `docs/evidence/phase-9d/9d6-closure-verification.json`):**
+  - Full lifecycle over isolated PG + Redis + MinIO (`stockBefore: 12 -> stockAfter: 11`, `INV-MAIN-00001` `PDF: READY`, `COD due` preserved on delivery, `COLLECTED -> RECONCILED` with `UTR-9D6-CLOSURE-01`, multi-workspace switch Kitroom -> Loomcraft isolating `LC-IWUA-ONE` order).
+  - RBAC, session expiry & membership revocation: `managerOrders: 200`, `managerReconcile: 403`, `managerExpiredSession: 401`, `catalogOrders: 403`, `fulfilmentCodCollections: 403`, `fulfilmentInvoices: 403`, `financeShip: 403`, `financeRevokedMembership: 403`.
+  - `8/8` responsive viewports (`320..1920`, `overflowWidths: []`), `webStorageLen: 0`, visually inspected `docs/evidence/phase-9d/9d6-orders-closure-desktop.png` & `9d6-orders-closure-mobile.png`.
+  - External SQL backups verified intact: `commerceos-pre-7d6-v055-20261216.sql` (`1,001,642` bytes) and `commerceos-pre-7e6-v059-20261217.sql` (`537,525` bytes).
+  - Persistent Compose PostgreSQL identical before/after (`V061`, `61` migrations, `0` failed, `80` `FORCE RLS`, `tenants=2`, `products=9`, `orders=0`, `carts=31`, `shoppers=4`, `users=0`, `memberships=0`, `stockRows=13`, `onHand=135`, `movements=13`, `audit=83`).
+- **Focused Backend Regression & OpenAPI Sync (`task-7305`):**
+  - **`62/62` tests across `15` Surefire suites (`0` failures, `0` errors, `0` skipped):** `CheckoutAtomicOrderOrchestrationIntegrationTest` (`6`), `CheckoutCodEligibilityAndPlacementIntegrationTest` (`5`), `CodCollectionLifecycleAndConcurrencyIntegrationTest` (`4`), `MerchantCodCollectionApiAndSecurityIntegrationTest` (`4`), `FulfilmentAndInvoiceSecurityIntegrationTest` (`2`), `FulfilmentLifecycleAndConcurrencyIntegrationTest` (`12`), `ShipmentExceptionsRtoAndFallbackIntegrationTest` (`2`), `ShiprocketOrchestrationIntegrationTest` (`4`), `OrderApiAndIdempotencyIntegrationTest` (`4`), `OrderSnapshotAndNumberingIntegrationTest` (`3`), `OrderSchemaAndRlsIntegrationTest` (`2`), `PaymentCaptureProcessingIntegrationTest` (`6`), `PaymentLateCaptureRecoveryIntegrationTest` (`3`), `PaymentApiAndCallbackSecurityIntegrationTest` (`4`), `OpenApiContractSyncTest` (`1`).
+  - `pnpm openapi:check`: Passed (`OpenApiContractSyncTest` `1/1`, zero OpenAPI / TypeScript drift).
+- **Final Workspace Quality Gates (`task-7329` / `task-7337` / `task-7344`):**
+  - `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck` (`6/6`), `pnpm lint` (`0` errors/warnings), `pnpm audit --audit-level=high` (`0` high/critical; `1 low | 1 moderate` existing transitive advisories), `git diff --check`: all Passed.
+  - `pnpm -r --workspace-concurrency=1 test`: **`364/364` across `81` files** (`api-client 8/1`, `ui 5/1`, `validation 7/1`, `platform-admin 1/1`, `merchant-dashboard 106/23`, `storefront 237/54`).
+  - `pnpm build`: **`6/6` builds passed** (merchant `index.js 596.48 kB` / `182.52 kB` gzip, `OrderDetailPage 73.75 kB` / `18.35 kB` gzip, `ReconciliationPage 11.96 kB` / `3.69 kB` gzip, `OrdersPage 11.36 kB` / `3.88 kB` gzip, `CodActionDialogs 9.13 kB` / `3.34 kB` gzip).
+
+### Acceptance Criteria D155–D175
+
+| Acceptance ID | Outcome | Evidence |
+|---|---|---|
+| D155–D158 | PASS | Fixed all 3 `wcag21a` `label-content-name-mismatch` shell defects (`MerchantSidebar.tsx`, `WorkspaceSwitcher.tsx`) with unit regression (`orders-closure-9d6.test.tsx`). |
+| D159–D162 | PASS | `axe-core` with all `5` tags (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`) returned `0` violations across `5/5` states (`9d6-accessibility-regression.json`). |
+| D163–D167 | PASS | Full RBAC, session-expiry (`401`), membership-revocation (`403`), cross-tenant (`403`/`404`), and multi-workspace switch isolation verified live (`verify-9d6.mjs`). |
+| D168–D170 | PASS | Focused 15-suite backend PostgreSQL regression passed `62/62` + `pnpm openapi:check` zero drift (`task-7305`). |
+| D171–D172 | PASS | `DATABASE_UPGRADE_NOT_APPLICABLE` (zero schema changes; `V061`, `61` migrations, `80` `FORCE RLS` untouched) and external SQL backups verified exact byte counts. |
+| D173–D175 | PASS | `364/364` Vitest (`81` files), `6/6` builds, `8/8` responsive widths (`0` overflow), `2` inspected closure screenshots, persistent PG untouched, ready for final push & remote CI. |
+
+### Golden Journeys A–R Closure Summary
+
+| Journey | Scope | Status & Checkpoint |
+|---|---|---|
+| A–C | Orders queue discovery, filters, search, pagination, cross-tenant workspace switch | PASS (`9D.1` `a8eaf64` / `51757564570`, `9D.6`) |
+| D–F | Order detail immutable snapshots, customization `"07"` & `OPTION_COMPONENT`, GST breakdown, independent lifecycles | PASS (`9D.2` `850cc78` / `51761448109`) |
+| G–I | Partial shipment creation, packing (no stock/invoice), dispatch deduction + sequential ADR-009 PDF download | PASS (`9D.3` `88c9459` / `51767036808`, `9D.6`) |
+| J–L | Shiprocket serviceability, `TIMEOUT_AMBIGUOUS`, `409` blocked fallback, reconcile (`createCalls=1`), AWB/pickup, exception, RTO receipt (zero blind restock) | PASS (`9D.4` `411bb56` / `51773458954`) |
+| M–O | Clean manual fallback, COD `DUE -> COLLECTED` (step-up MFA modal + `Idempotency-Key`), `COLLECTED -> RECONCILED` (`FINANCE_EXPORT`) | PASS (`9D.4`, `9D.5` `ceb2213` / `51778540830`, `9D.6`) |
+| P–R | Reconciliation exception queue, 5-role RBAC + session expiry + membership revocation, 5-tag `axe-core` `0` violations & DB integrity | PASS (`9D.5`, `9D.6`) |
+
+### Final Phase 9D RBAC Matrix
+
+| Role | `/orders` | `/orders/:id` | `/orders/reconciliation` | Ship / Dispatch / RTO | COD Collect | COD Reconcile (`FINANCE_EXPORT`) | Shipping Connection Banner |
+|---|---|---|---|---|---|---|---|
+| `OWNER` | Allow (`200`) | Full | Full | Allow | Allow (MFA) | Allow (MFA) | Masked read |
+| `MANAGER` (base) | Allow (`200`) | Read + Ship | Read + Collect | Allow | Allow (MFA) | Deny (`403`) | Hidden (`0` calls) |
+| `FINANCE` | Allow (`200`) | Read + Invoices | Full | Deny (`403`) | Allow (MFA) | Allow (MFA) | Hidden (`0` calls) |
+| `FULFILMENT` | Allow (`200`) | Fulfilment only (`0` finance calls) | Deny UI (`0` calls) / `403` API | Allow | Deny (`403`) | Deny (`403`) | Hidden (`0` calls) |
+| `CATALOG` | Deny UI / `403` | Deny UI / `403` | Deny UI / `403` | Deny (`403`) | Deny (`403`) | Deny (`403`) | Hidden (`0` calls) |
+
+### Phase 9D Preserved Open Gates & Boundaries
+
+- **Engineering Boundaries (Not Started):** Phase **9E** (returns inspection, exchanges, manual refund initiation, credit notes, customer directory UI) and Phase **9G** (payment/shipping credential settings forms).
+- **Preserved External / Manual Gates:** `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP reviews, prod KMS/infra, `1 low | 1 moderate` npm advisories, field Core Web Vitals, Razorpay iframe a11y, guest lost-response recovery, and notification delivery limits.
+- **Database Upgrade Classification:** `DATABASE_UPGRADE_NOT_APPLICABLE` (zero migrations added across `9D.1`–`9D.6`; schema remains `V061`, `61/61` applied, `80` `FORCE RLS`).
+- **Status:** **9D.6 ready for final commit, push & remote CI verification (`PHASE 9D COMPLETE — ENGINEERING VERIFIED` pending `5/5` CI on the final closure commit). Phase 9E has NOT started.**
