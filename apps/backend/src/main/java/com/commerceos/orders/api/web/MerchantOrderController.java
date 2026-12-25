@@ -42,7 +42,7 @@ public class MerchantOrderController {
     }
 
     @GetMapping
-    @Operation(summary = "List tenant orders with cursor pagination and status/payment/date/prefix filters")
+    @Operation(summary = "List tenant orders with cursor pagination and status/payment/date/prefix/customer filters")
     public ResponseEntity<MerchantOrderPageResponse> listOrders(
             @AuthenticationPrincipal AuthenticatedActor actor,
             @Parameter(in = ParameterIn.HEADER, name = "X-Tenant-Id", required = true) @RequestHeader("X-Tenant-Id")
@@ -52,11 +52,12 @@ public class MerchantOrderController {
             @RequestParam(value = "q", required = false) String query,
             @RequestParam(value = "from", required = false) Instant from,
             @RequestParam(value = "to", required = false) Instant to,
+            @RequestParam(value = "customerId", required = false) UUID customerId,
             @RequestParam(value = "cursor", required = false) String cursor,
             @RequestParam(value = "limit", required = false) Integer limit) {
         UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
         MerchantOrderPageResponse page = orderQueryService.listOrders(
-                actor, activeTenantId, status, paymentMethod, query, from, to, cursor, limit);
+                actor, activeTenantId, status, paymentMethod, query, from, to, customerId, cursor, limit);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page);
     }
 

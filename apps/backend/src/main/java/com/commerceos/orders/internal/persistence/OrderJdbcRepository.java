@@ -74,7 +74,8 @@ public class OrderJdbcRepository {
             OrderPaymentMethod paymentMethod,
             String searchDisplayNumberPrefix,
             Instant createdFrom,
-            Instant createdTo) {}
+            Instant createdTo,
+            UUID customerId) {}
 
     public Instant dbClockNow(UUID tenantId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
@@ -784,11 +785,9 @@ public class OrderJdbcRepository {
     public List<Order> listMerchantOrders(
             UUID tenantId, MerchantOrderFilter filter, DecodedCursor cursor, int limitPlusOne) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
-        String prefix = filter != null
-                        && filter.searchDisplayNumberPrefix() != null
-                        && !filter.searchDisplayNumberPrefix().isBlank()
-                ? filter.searchDisplayNumberPrefix().trim() + "%"
-                : null;
+        MerchantOrderFilter active =
+                filter == null ? new MerchantOrderFilter(null, null, null, null, null, null) : filter;
+        String prefix = resolvePrefix(active.searchDisplayNumberPrefix());
         return jdbcClient
                 .sql("SELECT " + ORDER_COLUMNS + """
                         FROM public.orders
@@ -798,6 +797,7 @@ public class OrderJdbcRepository {
                           AND (CAST(:displayPrefix AS varchar) IS NULL OR display_number ILIKE :displayPrefix)
                           AND (CAST(:createdFrom AS timestamptz) IS NULL OR created_at >= :createdFrom)
                           AND (CAST(:createdTo AS timestamptz) IS NULL OR created_at <= :createdTo)
+                          AND (CAST(:customerId AS uuid) IS NULL OR customer_id = CAST(:customerId AS uuid))
                           AND (
                               CAST(:cursorCreatedAt AS timestamptz) IS NULL
                               OR (created_at, id) < (:cursorCreatedAt, CAST(:cursorId AS uuid))
@@ -808,22 +808,25 @@ public class OrderJdbcRepository {
                 .param("tenantId", tenantId)
                 .param(
                         "status",
-                        filter == null || filter.status() == null
-                                ? null
-                                : filter.status().name())
+                        active.status() == null ? null : active.status().name())
                 .param(
                         "paymentMethod",
-                        filter == null || filter.paymentMethod() == null
+                        active.paymentMethod() == null
                                 ? null
-                                : filter.paymentMethod().name())
+                                : active.paymentMethod().name())
                 .param("displayPrefix", prefix)
-                .param("createdFrom", filter == null ? null : utc(filter.createdFrom()))
-                .param("createdTo", filter == null ? null : utc(filter.createdTo()))
+                .param("createdFrom", utc(active.createdFrom()))
+                .param("createdTo", utc(active.createdTo()))
+                .param("customerId", active.customerId())
                 .param("cursorCreatedAt", cursor == null ? null : utc(cursor.timestamp()))
                 .param("cursorId", cursor == null ? null : cursor.id())
                 .param("limit", limitPlusOne)
                 .query(this::mapOrder)
                 .list();
+    }
+
+    private static String resolvePrefix(String rawPrefix) {
+        return rawPrefix == null || rawPrefix.isBlank() ? null : rawPrefix.trim() + "%";
     }
 
     public List<Order> findByCustomerForPrivacyExport(UUID tenantId, UUID customerId) {

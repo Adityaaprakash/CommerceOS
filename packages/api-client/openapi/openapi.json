@@ -15268,6 +15268,15 @@
           },
           {
             "in": "query",
+            "name": "customerId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "cursor",
             "required": false,
             "schema": {
@@ -15296,7 +15305,7 @@
             "description": "OK"
           }
         },
-        "summary": "List tenant orders with cursor pagination and status/payment/date/prefix filters",
+        "summary": "List tenant orders with cursor pagination and status/payment/date/prefix/customer filters",
         "tags": ["Merchant Orders"]
       }
     },

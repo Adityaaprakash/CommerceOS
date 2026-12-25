@@ -84,6 +84,18 @@ const OrderDetailPage = lazy(() =>
   })),
 );
 
+const CustomersPage = lazy(() =>
+  import("../../features/customers/pages/CustomersPage").then((m) => ({
+    default: m.CustomersPage,
+  })),
+);
+
+const CustomerDetailPage = lazy(() =>
+  import("../../features/customers/pages/CustomerDetailPage").then((m) => ({
+    default: m.CustomerDetailPage,
+  })),
+);
+
 function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) {
   const { identity, logout, isSigningOut, logoutError, clearLogoutError } = useMerchantAuth();
   const {
@@ -173,7 +185,8 @@ export function AppRouter() {
           r.id !== "products" &&
           r.id !== "collections" &&
           r.id !== "size-guides" &&
-          r.id !== "inventory",
+          r.id !== "inventory" &&
+          r.id !== "customers",
       ).map((route) => (
         <Route
           key={route.id}
@@ -278,6 +291,30 @@ export function AppRouter() {
             <RequireRoutePermission routeId="orders">
               <Suspense fallback={<AppLoadingState label="Loading order details…" />}>
                 <OrderDetailPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/customers"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="customers">
+              <Suspense fallback={<AppLoadingState label="Loading customers…" />}>
+                <CustomersPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/customers/:customerId"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="customers">
+              <Suspense fallback={<AppLoadingState label="Loading customer details…" />}>
+                <CustomerDetailPage />
               </Suspense>
             </RequireRoutePermission>
           </ProtectedMerchantShell>

@@ -67,14 +67,33 @@ public class MerchantOrderQueryService {
             Instant createdTo,
             String cursor,
             Integer limit) {
+        return listOrders(
+                actor, tenantId, status, paymentMethod, searchQuery, createdFrom, createdTo, null, cursor, limit);
+    }
+
+    public MerchantOrderPageResponse listOrders(
+            AuthenticatedActor actor,
+            UUID tenantId,
+            OrderStatus status,
+            OrderPaymentMethod paymentMethod,
+            String searchQuery,
+            Instant createdFrom,
+            Instant createdTo,
+            UUID customerId,
+            String cursor,
+            Integer limit) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         authorizationGuard.requireAnyPermission(actor, tenantId, ORDER_READ_PERMISSIONS);
+        if (customerId != null) {
+            authorizationGuard.requirePermission(actor, tenantId, WorkspacePermission.ORDER_VIEW);
+            authorizationGuard.requirePermission(actor, tenantId, WorkspacePermission.CUSTOMER_VIEW);
+        }
 
         String normalizedQuery = normalizeAndValidatePrefix(searchQuery);
         validateDateRange(createdFrom, createdTo);
 
         OrderSummaryPage page = orderReadService.listMerchantOrders(
-                tenantId, status, paymentMethod, normalizedQuery, createdFrom, createdTo, cursor, limit);
+                tenantId, status, paymentMethod, normalizedQuery, createdFrom, createdTo, customerId, cursor, limit);
         List<MerchantOrderSummaryView> views = page.items().stream()
                 .map(MerchantOrderQueryService::toSummaryView)
                 .toList();

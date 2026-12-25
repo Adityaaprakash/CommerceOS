@@ -35,6 +35,7 @@ export interface ListOrdersParams {
   readonly q?: string;
   readonly from?: string;
   readonly to?: string;
+  readonly customerId?: string;
   readonly cursor?: string;
   readonly limit?: number;
 }
@@ -50,6 +51,7 @@ export function listOrders(
   if (params.q && params.q.trim().length > 0) search.set("q", params.q.trim());
   if (params.from) search.set("from", params.from);
   if (params.to) search.set("to", params.to);
+  if (params.customerId) search.set("customerId", params.customerId);
   if (params.cursor) search.set("cursor", params.cursor);
   if (params.limit !== undefined) search.set("limit", String(params.limit));
   const qs = search.toString();

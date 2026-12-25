@@ -391,7 +391,10 @@ export async function apiFetchInPage(page, apiPath, tenantId, opts = {}) {
         headers,
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
-      return { status: res.status, text: await res.text() };
+      return {
+        status: res.status,
+        text: await res.text(),
+      };
     },
     { path: apiPath, tenant: tenantId, ...opts },
   );

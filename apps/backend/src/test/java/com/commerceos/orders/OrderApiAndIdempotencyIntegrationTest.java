@@ -480,6 +480,152 @@ class OrderApiAndIdempotencyIntegrationTest {
                 .andExpect(status().isUnprocessableEntity());
     }
 
+    @Test
+    void merchantOrdersCustomerIdFilterEnforcesIsolationPaginationAndCustomerViewRbac() throws Exception {
+        DualTenantScenario scenario = suite.provisionDualTenantScenario("merch.cust.filter@commerceos.test");
+        StoreFixture store = scenario.kitroom();
+        UUID variantId = seedStoreFixture(store.tenantId());
+        ShopperSessionFixture shopper1 = scenario.kitroomShopper();
+        UUID addr1 = createAddress(store, shopper1);
+
+        // Two orders for shopper1 + one guest order (different ownership / null customerId)
+        long v1 = addAccountCartItem(store, shopper1, variantId, 1);
+        UUID q1 = createAccountQuote(store, shopper1, v1, addr1);
+        UUID ord1 = placeAccountOrder(store, shopper1, q1, "cust-ord-1");
+
+        long v2 = addAccountCartItem(store, shopper1, variantId, 1);
+        UUID q2 = createAccountQuote(store, shopper1, v2, addr1);
+        UUID ord2 = placeAccountOrder(store, shopper1, q2, "cust-ord-2");
+
+        placeGuestOrderWithItem(store, variantId, "cust-guest@example.com", "cust-guest-1");
+
+        // Resolve customerId from order detail
+        MvcResult detailRes = suite.mockMvc()
+                .perform(get("/api/v1/merchant/orders/" + ord1)
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-Tenant-Id", store.tenantId().toString())
+                        .cookie(scenario.kitroomOwner().sessionCookie()))
+                .andExpect(status().isOk())
+                .andReturn();
+        String customerId = jsonMapper
+                .readTree(detailRes.getResponse().getContentAsString())
+                .path("customerId")
+                .asString();
+        assertThat(customerId).isNotBlank();
+
+        // Provision FINANCE and MANAGER roles to test CUSTOMER_VIEW boundary on customerId filtering
+        MerchantSessionFixture financeStaff =
+                suite.registerAndVerifyMerchant("fin.cust@commerceos.test", "FinanceCust!2026A", "Finance Staff");
+        suite.inviteAndAccept(
+                scenario.kitroomOwner(),
+                store.tenantId(),
+                financeStaff.email(),
+                SystemRole.FINANCE,
+                List.of(),
+                financeStaff);
+
+        MerchantSessionFixture managerStaff =
+                suite.registerAndVerifyMerchant("mgr.cust@commerceos.test", "ManagerCust!2026A", "Manager Staff");
+        suite.inviteAndAccept(
+                scenario.kitroomOwner(),
+                store.tenantId(),
+                managerStaff.email(),
+                SystemRole.MANAGER,
+                List.of(),
+                managerStaff);
+
+        // FULFILMENT (`ORDER_FULFILMENT_VIEW` only) and FINANCE (`ORDER_VIEW` without `CUSTOMER_VIEW`) -> 403
+        suite.mockMvc()
+                .perform(get("/api/v1/merchant/orders")
+                        .param("customerId", customerId)
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-Tenant-Id", store.tenantId().toString())
+                        .cookie(scenario.kitroomSupport().sessionCookie()))
+                .andExpect(status().isForbidden());
+
+        suite.mockMvc()
+                .perform(get("/api/v1/merchant/orders")
+                        .param("customerId", customerId)
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-Tenant-Id", store.tenantId().toString())
+                        .cookie(financeStaff.sessionCookie()))
+                .andExpect(status().isForbidden());
+
+        // Cross-tenant owner -> 403
+        suite.mockMvc()
+                .perform(get("/api/v1/merchant/orders")
+                        .param("customerId", customerId)
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-Tenant-Id", store.tenantId().toString())
+                        .cookie(scenario.loomcraftOwner().sessionCookie()))
+                .andExpect(status().isForbidden());
+
+        // MANAGER (CUSTOMER_VIEW + ORDER_VIEW) paginates strictly the customer's 2 orders (excludes guest order)
+        MvcResult page1 = suite.mockMvc()
+                .perform(get("/api/v1/merchant/orders")
+                        .param("customerId", customerId)
+                        .param("limit", "1")
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-Tenant-Id", store.tenantId().toString())
+                        .cookie(managerStaff.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].orderId").value(ord2.toString()))
+                .andExpect(jsonPath("$.items[0].customerId").value(customerId))
+                .andExpect(jsonPath("$.hasMore").value(true))
+                .andReturn();
+        String nextCursor = jsonMapper
+                .readTree(page1.getResponse().getContentAsString())
+                .path("nextCursor")
+                .asString();
+        assertThat(nextCursor).isNotBlank();
+
+        // Cursor tampered to omit customerId or switch customerId -> 400
+        suite.mockMvc()
+                .perform(get("/api/v1/merchant/orders")
+                        .param("cursor", nextCursor)
+                        .param("limit", "1")
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-Tenant-Id", store.tenantId().toString())
+                        .cookie(managerStaff.sessionCookie()))
+                .andExpect(status().isBadRequest());
+
+        suite.mockMvc()
+                .perform(get("/api/v1/merchant/orders")
+                        .param("customerId", UUID.randomUUID().toString())
+                        .param("cursor", nextCursor)
+                        .param("limit", "1")
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-Tenant-Id", store.tenantId().toString())
+                        .cookie(managerStaff.sessionCookie()))
+                .andExpect(status().isBadRequest());
+
+        // Valid page 2 returns ord1 and ends pagination
+        suite.mockMvc()
+                .perform(get("/api/v1/merchant/orders")
+                        .param("customerId", customerId)
+                        .param("cursor", nextCursor)
+                        .param("limit", "1")
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-Tenant-Id", store.tenantId().toString())
+                        .cookie(managerStaff.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].orderId").value(ord1.toString()))
+                .andExpect(jsonPath("$.hasMore").value(false));
+
+        // Unknown customerId -> empty page (never returns unrelated orders)
+        suite.mockMvc()
+                .perform(get("/api/v1/merchant/orders")
+                        .param("customerId", UUID.randomUUID().toString())
+                        .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)
+                        .header("X-Tenant-Id", store.tenantId().toString())
+                        .cookie(scenario.kitroomOwner().sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.hasMore").value(false));
+    }
+
     private UUID seedStoreFixture(UUID tenantId) {
         UUID locId = UUID.randomUUID();
         UUID prodId = UUID.randomUUID();
@@ -713,6 +859,24 @@ class OrderApiAndIdempotencyIntegrationTest {
                 .readTree(res.getResponse().getContentAsString())
                 .path("orderId")
                 .asString());
+    }
+
+    private void placeGuestOrderWithItem(StoreFixture store, UUID variantId, String email, String key)
+            throws Exception {
+        CsrfTokenBundle guestCsrf = suite.fetchCsrf(store.storefrontOrigin(), store);
+        var addedGuest = addGuestItem(store, guestCsrf, null, variantId, 1);
+        UUID gq = createGuestQuote(store, guestCsrf, addedGuest.cookie(), addedGuest.version());
+        suite.mockMvc()
+                .perform(guestMutate(
+                                post("/api/v1/checkout/orders"),
+                                "POST",
+                                "/api/v1/checkout/orders",
+                                store,
+                                guestCsrf,
+                                List.of(addedGuest.cookie()),
+                                Map.of("quoteId", gq, "contactEmail", email))
+                        .header("Idempotency-Key", key))
+                .andExpect(status().isCreated());
     }
 
     private MockHttpServletRequestBuilder shopperMutate(

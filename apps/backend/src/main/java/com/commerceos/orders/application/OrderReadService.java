@@ -106,10 +106,24 @@ public class OrderReadService {
             Instant createdTo,
             String cursor,
             Integer limitParam) {
+        return listMerchantOrders(
+                tenantId, status, paymentMethod, searchDisplayNumber, createdFrom, createdTo, null, cursor, limitParam);
+    }
+
+    public OrderSummaryPage listMerchantOrders(
+            UUID tenantId,
+            OrderStatus status,
+            OrderPaymentMethod paymentMethod,
+            String searchDisplayNumber,
+            Instant createdFrom,
+            Instant createdTo,
+            UUID customerId,
+            String cursor,
+            Integer limitParam) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         int limit = resolveLimit(limitParam);
         MerchantOrderFilter filter =
-                new MerchantOrderFilter(status, paymentMethod, searchDisplayNumber, createdFrom, createdTo);
+                new MerchantOrderFilter(status, paymentMethod, searchDisplayNumber, createdFrom, createdTo, customerId);
         String fingerprint = buildFilterFingerprint(filter);
         return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
             DecodedCursor decoded = cursorCodec.decodeAndVerifyCursor(cursor, tenantId, CURSOR_SCOPE, fingerprint);
@@ -147,6 +161,7 @@ public class OrderReadService {
                         ? ""
                         : filter.searchDisplayNumberPrefix().trim(),
                 filter.createdFrom() == null ? "" : filter.createdFrom().toString(),
-                filter.createdTo() == null ? "" : filter.createdTo().toString());
+                filter.createdTo() == null ? "" : filter.createdTo().toString(),
+                filter.customerId() == null ? "" : filter.customerId().toString());
     }
 }

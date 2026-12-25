@@ -6419,6 +6419,7 @@ export type ListOrdersData = {
     q?: string;
     from?: string;
     to?: string;
+    customerId?: string;
     cursor?: string;
     limit?: number;
   };
