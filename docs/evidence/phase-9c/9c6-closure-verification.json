@@ -1,0 +1,78 @@
+{
+  "marker": "LIVE_9C6_INVENTORY_CLOSURE_OK",
+  "targetSku": "KR-PTKD-40L",
+  "beforeWorkflow": {
+    "onHand": 6,
+    "reserved": 2,
+    "allocated": 0,
+    "quarantine": 0,
+    "available": 4,
+    "threshold": 2,
+    "lowStockAlertActive": false,
+    "version": 2,
+    "movements": 2,
+    "adjustments": 0,
+    "movementDeltaSum": 6
+  },
+  "afterRestock": {
+    "onHand": 10,
+    "reserved": 2,
+    "allocated": 0,
+    "quarantine": 0,
+    "available": 8,
+    "threshold": 2,
+    "lowStockAlertActive": false,
+    "version": 3,
+    "movements": 3,
+    "adjustments": 1,
+    "movementDeltaSum": 10
+  },
+  "afterThreshold": {
+    "onHand": 10,
+    "reserved": 2,
+    "allocated": 0,
+    "quarantine": 0,
+    "available": 8,
+    "threshold": 8,
+    "lowStockAlertActive": true,
+    "version": 4,
+    "movements": 3,
+    "adjustments": 1,
+    "movementDeltaSum": 10
+  },
+  "afterAll": {
+    "onHand": 9,
+    "reserved": 2,
+    "allocated": 0,
+    "quarantine": 0,
+    "available": 7,
+    "threshold": 8,
+    "lowStockAlertActive": true,
+    "version": 5,
+    "movements": 4,
+    "adjustments": 2,
+    "movementDeltaSum": 9
+  },
+  "overReserveStatus": 409,
+  "crossTenantStatus": 404,
+  "fulfilmentForbiddenStatuses": {
+    "restock": 403,
+    "threshold": 403
+  },
+  "catalogForbiddenStatus": 403,
+  "globalParity": {
+    "invalidBalances": 0,
+    "ledgerMismatches": 0,
+    "quarantineMismatches": 0
+  },
+  "webStorageLen": 0,
+  "widthsChecked": [320, 360, 390, 768, 1024, 1280, 1440, 1920],
+  "detailAxeCriticalSerious": 0,
+  "listAxeCriticalSerious": 0,
+  "backupSizes": {
+    "v055Bytes": 1001642,
+    "v059Bytes": 537525
+  },
+  "persistentBefore": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}",
+  "persistentAfter": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}"
+}

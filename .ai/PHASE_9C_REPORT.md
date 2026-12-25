@@ -154,7 +154,7 @@ The API does not support server-side title/SKU search, stock-status filters beyo
 
 - **Final 9C.4 Closure Evidence:** Committed as `2fd963f` (`feat(merchant-dashboard): implement phase 9c4 low stock monitoring and inventory commitment visibility`), pushed to `origin/main`, and remotely verified via GitHub Actions run `51740834525` (**5/5 jobs passed**: `Workflow, Secret & Repo Hygiene`, `Backend Quality & PostgreSQL Tests`, `OpenAPI Contract & Client Drift`, `Frontend Quality, Types, Tests & Build`, `SCA, SBOM & Container Security`).
 
-## 9C.5 — Implemented & Locally Verified (Pending Commit, Push & Remote CI)
+## 9C.5 — Complete (`56b14a1` / CI `51747599830` `5/5` Passed)
 
 - **Scope & Hardening Summary:** Audited and hardened inventory-wide RBAC across all five merchant roles, cross-tenant workspace-switch route sanitization, catalog-to-inventory operational integration, error/uncertainty recovery, keyboard dialog focus, and responsive security. Zero backend Java or Flyway schema modifications were required.
 - **Role Permission Matrix (Verified Against Live Backend `PermissionPolicy` & UI Guards):**
@@ -204,4 +204,71 @@ The API does not support server-side title/SKU search, stock-status filters beyo
 | C108 | PASS | Zero `localStorage`/`sessionStorage` persistence of tenant IDs, auth tokens, or inventory authority (`verify-9c5.mjs` & `inventory-integration-9c5.test.tsx`). |
 | C109 | PASS | Persistent Compose PostgreSQL verified untouched before/after (`V061`, `61` migrations, `0` failed, `80` `FORCE RLS`, `stockRows=13`, `onHand=135`, `orders=0`). |
 
-Remaining gates preserved: `G80 MANUAL_NVDA_PENDING`, real Razorpay, Shiprocket and notification sender verification, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST and DPDP reviews, production infrastructure/KMS, existing moderate/low npm advisories, field Core Web Vitals, Razorpay iframe accessibility and guest lost-response recovery. Phase 9C.6 and 9D have not started.
+- **Final 9C.5 Closure Evidence:** Committed as `56b14a1` (`feat(merchant-dashboard): implement phase 9c5 inventory security and operational integration`), pushed to `origin/main`, and remotely verified via GitHub Actions run `51747599830` (**5/5 jobs passed**: `Workflow, Secret & Repo Hygiene`, `Backend Quality & PostgreSQL Tests`, `OpenAPI Contract & Client Drift`, `Frontend Quality, Types, Tests & Build`, `SCA, SBOM & Container Security`).
+
+## 9C.6 — Complete Phase 9C Inventory Closure & Reconciliation
+
+- **Cross-Checkpoint Closure Inventory (`9C.1`–`9C.5`):**
+  - `9C.1` (`bb56c4c` + `0ded914` / CI `51558630118` `5/5` Passed): Protected `/inventory` list, cursor pagination, tenant-scoped keys, `C01`–`C20`.
+  - `9C.2` (`41b921f` / CI `51612176368` `5/5` Passed): `/inventory/:id` balance cards, immutable movement history ledger, `C21`–`C41` (`LIVE_9C2_INVENTORY_HISTORY_OK`).
+  - `9C.3` (`a5af819` / CI `51734814178` `5/5` Passed): `StockAdjustmentDialog` signed deltas, `operationKey` locking, `409 STOCK_UNAVAILABLE`, lost-response uncertainty, `C42`–`C67` (`LIVE_9C3_INVENTORY_ADJUSTMENTS_OK`).
+  - `9C.4` (`2fd963f` / CI `51740834525` `5/5` Passed): `?lowStock=true` URL monitoring, `If-Match` `ThresholdUpdateDialog`, `412` recovery, commitments & quarantine visibility, `C68`–`C86` (`LIVE_9C4_INVENTORY_MONITORING_OK`).
+  - `9C.5` (`56b14a1` / CI `51747599830` `5/5` Passed): 5-role RBAC matrix, `WorkspaceProvider` cross-tenant route sanitization + `variantId`/`locationId`/`productId` stripping, `Catalog <-> Inventory` bi-directional integration, `429`/uncertainty/revocation/session expiry recovery, `C87`–`C109` (`LIVE_9C5_INVENTORY_INTEGRATION_SECURITY_OK`).
+- **Targeted Backend, Contract & Consolidated Workspace Verification (`task-6387`, `task-6393`, `task-6397`):**
+  - **Targeted Backend Inventory Regression (`8` Surefire suites): `63/63` passed** (`0` failures, `0` errors, `0` skipped — `InventoryAdjustmentAndAlertDomainUnitTests 4/4`, `InventoryAdjustmentAndAlertIntegrationTest 6/6`, `InventoryAdjustmentConcurrencyIntegrationTest 2/2`, `InventoryDomainUnitTests 33/33`, `InventoryLedgerAndConcurrencyIntegrationTest 3/3`, `ReservationDomainUnitTests 5/5`, `StockReservationConcurrencyAndIsolationIntegrationTest 5/5`, `StockReservationLifecycleAndWorkerIntegrationTest 5/5`). Full backend suite remains unchanged (`689/689` across `128` Surefire suites in CI run `51747599830`, zero Java or Flyway changes across `9C.1`–`9C.6`).
+  - **OpenAPI Contract & Client Sync:** `pnpm openapi:check` passed (`OpenApiContractSyncTest` `1/1`, zero drift).
+  - **Workspace Vitest:** **`348/348` across `75` files** (`api-client 8/1`, `validation 7/1`, `ui 5/1`, `platform-admin 1/1`, `merchant-dashboard 90/17`, `storefront 237/54`).
+  - **Workspace Quality & Security Gates:** `pnpm format:check` (`0` errors), `pnpm -r peers check` (`0` issues), `pnpm typecheck` (`6/6`), `pnpm lint` (`0` errors/warnings), `pnpm build` (`6/6`; merchant `index.js 594.93 kB` / `182.22 kB` gzip, `index.css 39.57 kB` / `8.14 kB` gzip, `ProductEditorPage 114.68 kB` / `29.51 kB` gzip, `InventoryDetailPage 15.53 kB` / `5.09 kB` gzip, `InventoryPage 9.60 kB` / `3.47 kB` gzip), `pnpm audit --audit-level=high` (`0` high/critical; `1 low | 1 moderate` existing), `git diff --check` (`0` issues).
+  - **Live Closure Acceptance (`apps/merchant-dashboard/e2e/verify-9c6.mjs` -> `LIVE_9C6_INVENTORY_CLOSURE_OK`, `docs/evidence/phase-9c/9c6-closure-verification.json`):**
+    - `Live9c3ReservationFixture` seeded live backend cart reservation (`beforeWorkflow`: `onHand=6, reserved=2, allocated=0, quarantine=0, available=4, threshold=2`).
+    - UI `RESTOCK +4` (`afterRestock`: `onHand=10, available=8, version=3, movements=3, adjustments=1, movementDeltaSum=10`); UI boundary `Edit threshold` (`afterThreshold`: `threshold=8, lowStockAlertActive=true, movements=3`); UI `FULFILMENT` `DAMAGE_WRITE_OFF -1` (`afterAll`: `onHand=9, available=7, version=5, movements=4, adjustments=2, movementDeltaSum=9`).
+    - Enforced `409 STOCK_UNAVAILABLE` commitment floor (`overReserveStatus=409`), `404` cross-tenant read (`crossTenantStatus=404`), `403` `FULFILMENT` restock/threshold (`{restock:403, threshold:403}`), `403` `CATALOG` list (`catalogForbiddenStatus=403`), and `WorkspaceSwitcher` Loomcraft isolation.
+    - Verified global DB ledger invariants (`invalidBalances=0, ledgerMismatches=0, quarantineMismatches=0`), `webStorageLen=0`, `8/8` responsive viewports (`320..1920`, `0` overflow), `axe-core` `0` critical/serious on both list & detail views, `2` inspected screenshots (`9c6-inventory-closure-desktop.png`, `9c6-inventory-closure-mobile.png`), untouched external backups (`1,001,642` & `537,525` bytes), and untouched persistent Compose PG (`V061`, `61` migrations, `0` failed, `80` `FORCE RLS`, `stockRows=13`, `onHand=135`, `orders=0`, `users=0`, `memberships=0`).
+
+### Acceptance Criteria C110–C125 & Full Inventory Ledger Closure
+
+| Acceptance ID | Outcome | Evidence |
+|---|---|---|
+| C110 | PASS | End-to-end `Catalog -> Inventory?variantId -> Detail -> Restock -> Threshold -> Low-Stock -> Damage Write-Off` reconciles `onHand === movementDeltaSum` (`9 === 9`) in `verify-9c6.mjs`. |
+| C111 | PASS | Concurrent adjustments, row locking, and `409 STOCK_UNAVAILABLE` commitment floor verified across `63/63` targeted backend inventory tests and `verify-9c6.mjs`. |
+| C112 | PASS | `ThresholdUpdateDialog` preserves `If-Match` concurrency without creating synthetic ledger movements (`movements: 3 -> 3`). |
+| C113 | PASS | `inventory_items` vs `stock_movements` global DB SQL parity verified zero negative balances and zero `delta_on_hand` / `delta_quarantine` drift. |
+| C114 | PASS | Full `8`-suite backend inventory unit/integration/concurrency regression passed (`63/63`) against Testcontainers PostgreSQL + Redis. |
+| C115 | PASS | OpenAPI specification & `@commerceos/api-client` TypeScript SDK confirmed synchronized (`pnpm openapi:check`, `OpenApiContractSyncTest 1/1`). |
+| C116 | PASS | Full workspace Vitest regression passed (`348/348` across `75` files; `90/17` merchant-dashboard) post-final-edit. |
+| C117 | PASS | Workspace Prettier, peer compatibility, TypeScript (`6/6`), ESLint (`0`), and production Vite/Next builds (`6/6`) all passed. |
+| C118 | PASS | Full 5-role security matrix (`OWNER`, `MANAGER`, `FULFILMENT`, `CATALOG`, `FINANCE`) & cross-tenant isolation re-verified without regressions. |
+| C119 | NOT_APPLICABLE_TO_SUPPORTED_CONTRACT | Backend retains zero read-only inventory permission and zero per-reservation/allocation listing or release controls (documented transparently in UI & reports). |
+| C120 | PASS | `8/8` responsive viewports (`320..1920`) passed with zero overflow; `9c6-inventory-closure-desktop.png` & `9c6-inventory-closure-mobile.png` visually verified. |
+| C121 | PASS | `axe-core` WCAG 2.0/2.1/2.2 A/AA audits reported zero critical/serious violations across desktop & mobile closure states. |
+| C122 | PASS | `webStorageLen === 0` confirmed zero tenant/token/balance leakage into `localStorage` or `sessionStorage`. |
+| C123 | PASS | `pnpm audit --audit-level=high` (`0` high/critical; `1 low | 1 moderate`) and `git diff --check` passed. |
+| C124 | PASS | Persistent Compose PostgreSQL remained completely untouched (`V061`, `61/61` migrations, `80` `FORCE RLS`, `stockRows=13`, `onHand=135`, `orders=0`). |
+| C125 | PASS | External pre-upgrade backups (`commerceos-pre-7d6-v055-20261216.sql` `1,001,642` bytes & `commerceos-pre-7e6-v059-20261217.sql` `537,525` bytes) verified intact; all disposable containers cleaned up. |
+
+### Phase 9C Golden Journeys A–P
+
+| Journey | Scenario | Outcome | Evidence |
+|---|---|---|---|
+| A | Authenticated inventory manager views paginated Kitroom balances | PASS | `9C.1` (`159` -> `C01–C20`) + `verify-9c6.mjs` |
+| B | Product search, SKU/title filtering & empty-state filter recovery | PASS | `9C.1` & `inventory-list-9c1.test.tsx` + `9c4` page-2 recovery |
+| C | Keyset cursor forward/backward navigation & page-size resets | PASS | `9C.1` (`verify-9c1.mjs` / `inventory-list-9c1.test.tsx`) + `inventory-monitoring-9c4.test.tsx` |
+| D | Inventory detail card inspection & authoritative server balance math | PASS | `9C.2` (`LIVE_9C2_INVENTORY_HISTORY_OK`) + `9c6-inventory-closure-desktop.png` |
+| E | Immutable movement ledger inspection & unknown/empty fallback | PASS | `9C.2` (`inventory-detail-9c2.test.tsx` & `verify-9c2.mjs`) |
+| F | Positive restock & signed integer validation (`StockAdjustmentDialog`) | PASS | `9C.3` (`LIVE_9C3_INVENTORY_ADJUSTMENTS_OK`) + `verify-9c6.mjs` (`RESTOCK +4`) |
+| G | Count correction & duplicate-submit idempotent operation key safety | PASS | `9C.3` (`inventory-adjustment-9c3.test.tsx` & `verify-9c3.mjs`) |
+| H | Commitment floor enforcement (`409 STOCK_UNAVAILABLE`) | PASS | `9C.3` + `verify-9c6.mjs` (`overReserveStatus=409`) |
+| I | Lost-response network uncertainty recovery & `429` handling | PASS | `9C.3` + `inventory-integration-9c5.test.tsx` |
+| J | Low-stock URL filtering (`?lowStock=true`) & zero-stock boundary | PASS | `9C.4` (`LIVE_9C4_INVENTORY_MONITORING_OK`) + `9c6-inventory-closure-mobile.png` |
+| K | `If-Match` threshold update, `412` conflict reload & `inventory.low_stock.v1` | PASS | `9C.4` + `verify-9c6.mjs` (`threshold=8, lowStockAlertActive=true`) |
+| L | Aggregate commitments & quarantine isolation visibility without double subtraction | PASS | `9C.4` (`9c4-quarantine-history.png`, `9c4-stock-commitments.png`) |
+| M | Full 5-role RBAC enforcement & `FULFILMENT` action scoping | PASS | `9C.5` (`LIVE_9C5_INVENTORY_INTEGRATION_SECURITY_OK`) + `verify-9c6.mjs` |
+| N | Catalog Variant `<->` Inventory bi-directional navigation (active & archived) | PASS | `9C.5` (`9c5-inventory-catalog-integration.png`) + `verify-9c6.mjs` |
+| O | Multi-tenant same-SKU isolation, workspace switch URL sanitization & revocation/session expiry | PASS | `9C.5` (`WorkspaceProvider.tsx` + `verify-9c5.mjs`) + `verify-9c6.mjs` |
+| P | Responsive layout (`320..1920`), WCAG A/AA axe (`0` violations), DB & ledger closure | PASS | `9C.6` (`LIVE_9C6_INVENTORY_CLOSURE_OK` + `63/63` backend + `348/348` Vitest) |
+
+### Honest Contract Boundaries & Preserved Open Gates
+
+- **Honest Contract Boundaries:** (1) Stock adjustments use signed deltas, `operationKey`, and PostgreSQL row locking rather than `If-Match` (`C58`); (2) Threshold updates use `If-Match` optimistic locking and produce zero synthetic stock movements (`C72`); (3) No purely read-only inventory permission exists in backend `PermissionPolicy` and extra grants are constrained to `MANAGER` via `chk_memberships_extra_role` (`C62`, `C91`); (4) Backend exposes aggregate `reserved`/`allocated`/`quarantine` counters and movement history entries rather than per-order reservation/allocation lists or manual release actions (`C77`, `C79`); (5) `LowStockOutboxEventHandler` marks outbox claims `DEFERRED_TO_PHASE_7D` (`emailDelivered=false`), honestly disclosed in `InventoryDetailPage` (`C74`).
+- **Remaining Open Gates Preserved:** `G80 MANUAL_NVDA_PENDING`, real Razorpay TEST credentials (`REAL_RAZORPAY_TEST_VERIFICATION_PENDING`), real Shiprocket verification (`REAL_SHIPROCKET_VERIFICATION_PENDING`), real external notification sender verification (`REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`), `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP statutory legal reviews, production KMS/infrastructure, `1 low | 1 moderate` transitive npm advisories, field Core Web Vitals, Razorpay iframe accessibility, and guest lost-response recovery.
+- **Closure Status:** **PHASE 9C COMPLETE — ENGINEERING VERIFIED.** Phase **9D** has **NOT** started.
