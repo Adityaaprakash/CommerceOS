@@ -1,5 +1,6 @@
 import type {
   CreateMerchantExportRequest,
+  MerchantExportDownloadResponse,
   MerchantExportJobResponse,
   MerchantExportPageResponse,
 } from "@commerceos/api-client";
@@ -65,4 +66,19 @@ export function createExportJob(
     idempotencyKey,
     body: payload,
   });
+}
+
+export function getExportDownload(
+  apiClient: MerchantApiClient,
+  exportId: string,
+  signal?: AbortSignal,
+): Promise<MerchantExportDownloadResponse> {
+  return apiClient.request<MerchantExportDownloadResponse>(
+    `/merchant/exports/${encodeURIComponent(exportId)}/download`,
+    {
+      method: "GET",
+      includeTenantHeader: true,
+      signal,
+    },
+  );
 }

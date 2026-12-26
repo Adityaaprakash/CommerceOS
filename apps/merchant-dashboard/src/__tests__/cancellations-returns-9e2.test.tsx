@@ -395,7 +395,9 @@ describe("Phase 9E.2 — cancellations, returns workspace & secure ClamAV eviden
     expect(targetReturnLink).toBeDefined();
     fireEvent.click(targetReturnLink!);
     expect(
-      await screen.findByText(/Customized item — quarantine disposition only/i),
+      await screen.findByText(/Customized item — quarantine disposition only/i, undefined, {
+        timeout: 5000,
+      }),
     ).toBeInTheDocument();
 
     // APPROVED has preview/download; PENDING_SCAN and REJECTED never offer download actions

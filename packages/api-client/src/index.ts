@@ -86,6 +86,7 @@ export type {
   MerchantCustomerDetailResponse,
   MerchantCustomerPageResponse,
   MerchantCustomerSummaryResponse,
+  MerchantExportDownloadResponse,
   MerchantExportFiltersView,
   MerchantExportJobResponse,
   MerchantExportPageResponse,

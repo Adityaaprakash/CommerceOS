@@ -123,5 +123,43 @@ Last updated: 2026-12-26 | Baseline entering 9F: **Phase 9E (`9E.1`–`9E.6`) CO
 | F68–F80 | PASS | Real worker CSV generation into private MinIO `commerceos-exports` (`SALES=38`, `INVENTORY=18`, `TAX=36`), negative credit note preserved in `TAX`, anonymous bucket `403`, honest ready-state labeling (`9F.4` download deferred), HMAC cursor reset on filters, internal object keys/tokens hidden. |
 | F81–F95 | PASS | Bounded `3s` polling stops cleanly at terminal states/error/unmount/workspace switch, `manager`/`catalog` `403`, cross-tenant job `404` & header `403`, `3/3` 5-tag `axe-core` `0` violations, `8/8` widths `0` overflow, `webStorageLength: 0`, persistent PG unchanged. |
 
-- **Status:** **9F.3 complete locally; ready for commit, push & remote CI (`5/5`). `9F.4`, `9F.5`, `9F.6`, and `9G` have NOT started.**
+- **Status:** **9F.3 Complete & CI-Verified (`fc59471` / CI `51928234910` `5/5` Passed).**
+
+---
+
+## 9F.4 — Secure Export Downloads, Download-Specific Step-Up MFA & Artifact Expiry Handling
+
+- **Scope:** Replaced the `9F.3` placeholder copy on `/exports` and `ExportJobDetailDialog` with real authorized CSV download flows consuming `GET /api/v1/merchant/exports/{exportId}/download` (`FINANCE_EXPORT` + fresh session-bound step-up MFA, zero ₹5,000 threshold, `Cache-Control: no-store`, signed URL TTL capped `<= artifactExpiresAt`) with **zero backend Java or Flyway changes** (`DATABASE_UPGRADE_NOT_APPLICABLE`; `V061`, `61/61`, `80` `FORCE RLS`).
+- **Files Added / Updated:**
+  - `packages/api-client/src/index.ts`: re-exported `MerchantExportDownloadResponse`.
+  - `apps/merchant-dashboard/src/features/exports/api/exports-api.ts`: added `getExportDownload(apiClient, exportId, signal)` (`includeTenantHeader: true`).
+  - `apps/merchant-dashboard/src/features/exports/exports-format.ts`: added `isExportArtifactDownloadable`, `isExportArtifactUnavailableError`, `getSafeExportDownloadHref` (rejects embedded credentials, whitespace/control chars via ESLint-safe char-code checks, non-HTTPS outside loopback dev/E2E origins, and dangerous schemes), `sanitizeExportDownloadFileName`, and `triggerSecureAttachmentDownload` (ephemeral `<a>` with `rel="noopener noreferrer"`, `referrerpolicy="no-referrer"`, immediately removed in `finally`).
+  - `apps/merchant-dashboard/src/features/exports/useExportDownload.ts`: reusable hook with per-job `downloadingIds` (`Set` — never locks unrelated rows), duplicate-click `inFlightIds`, tenant-scoped `feedback` (prevents stale cross-workspace notices), reactive `MFA_STEP_UP_REQUIRED` TOTP replay via `useStepUp({ requiredPermission: "FINANCE_EXPORT", forceFresh: true })`, workspace/session/permission revalidation before and after MFA, no auto-retry loop on uncertain failures, authoritative refresh on `409`/`404`/`403`/`MEDIA_STORAGE_UNAVAILABLE`, and honest `"Download initiated"` copy noting signed bearer links cannot be revoked early.
+  - `apps/merchant-dashboard/src/features/exports/pages/ExportsPage.tsx`, `ExportJobDetailDialog.tsx`, and `ExportRequestDialog.tsx`: replaced `"Artifact ready (9F.4 download)"` with actionable per-row & detail-dialog **Download CSV** buttons gated on `status === "READY" && artifactAvailable === true && expiresAt > now`; clear `Expired (no download)` / `Artifact unavailable` states; removed deferred `9F.4` copy.
+  - `apps/merchant-dashboard/src/__tests__/export-download-security-9f4.test.tsx` (`5/5`), cold-load `findByText` timeout stabilization in `coupons-promotions-9e5.test.tsx`, and `apps/merchant-dashboard/e2e/verify-9f4.mjs`.
+- **Live Disposable Acceptance (`apps/merchant-dashboard/e2e/verify-9f4.mjs` -> `LIVE_9F4_SECURE_EXPORT_DOWNLOADS_OK`, `docs/evidence/phase-9f/9f4-downloads-verification.json`):**
+  - Real browser downloads via UI (`Download CSV` on `/exports` row & inside `ExportJobDetailDialog`): `SALES` (`38` cols), `INVENTORY` (`18` cols), `TAX` (`36` cols); valid RFC 4180 parsing; synthetic malicious formula fixtures neutralized (`neutralizedProduct: true` `'=HYPERLINK(...)`, `neutralizedLocation: true` `'@SUM(...)`); un-prefixed signed negative numeric `CREDIT_NOTE` preserved (`taxNegativeCreditNote: true`).
+  - Security & lifecycle: direct `GET /download` rejected `403 MFA_STEP_UP_REQUIRED` when MFA expired; cancelled TOTP triggered zero downloads; real TOTP authorized download; fresh MFA window reused without redundant prompt; anonymous MinIO GET returned `403`; signed TTL observed `300s` (`<= artifactExpiresAt`); simulated expiry returned `409` and removed UI button; simulated cleanup (`status='EXPIRED'`, `object_key=NULL`, `artifact_cleanup_status='CLEANED'`, `artifact_cleaned_at=now()`) returned `409`; `auditEventsCount: 11` with zero signed URL/signature/CSV leaked.
+  - Full RBAC & isolation: `owner: 200`, `managerWithFinanceExport: 200`, `restrictedTenant: 200`, `suspendedTenant: 403`, `manager: 403`, `catalog: 403`, `fulfilment: 403`, `revoked: 403` (mid-session revocation); `crossJobStatus: 404`, `crossDownloadStatus: 404`, `forgedTenantStatus: 403`.
+  - Accessibility & visual QA: **`4/4` five-tag `axe-core` states (`0` violations)** (`exports-ready-download-1440`, `export-download-mfa-1440`, `export-detail-expiry-1440`, `export-expired-1440`), **`8/8` widths (`320..1920`) `0` overflow**, `webStorageLength: 0`, visually inspected all `5` `docs/evidence/phase-9f/9f4-*.png` captures (no TOTP secrets/QR codes/signed URLs visible), persistent Compose PG unchanged.
+
+### Acceptance Criteria F96–F125 & Golden Journeys I–J
+
+| Acceptance ID | Outcome | Evidence |
+|---|---|---|
+| F96–F105 | PASS | `GET /merchant/exports/{id}/download` typed integration, `Download CSV` on list & detail dialog, per-row loading (unrelated rows unlocked), `getSafeExportDownloadHref` URL/scheme/credential checks, ephemeral `<a>` with `noopener noreferrer` + `referrerpolicy="no-referrer"`, zero Web Storage persistence. |
+| F106–F115 | PASS | Download-specific `MFA_STEP_UP_REQUIRED` TOTP challenge, cancel creates `0` downloads, fresh backend window reuse, real browser RFC 4180 downloads (`SALES=38`, `INVENTORY=18`, `TAX=36`), formula neutralization (`'=HYPERLINK`, `'@SUM`), negative `CREDIT_NOTE` preserved, anonymous MinIO `403`, `signedTtl=300s`. |
+| F116–F125 (Journeys I & J) | PASS | Journey I (authorized secure download) & Journey J (unauthorized/expired/cleaned/cross-tenant denial): `8`-case RBAC/tenant-status matrix (`owner`/`mgrExtra`/`restricted=200`, `suspended`/`manager`/`catalog`/`fulfilment`/`revoked=403`), cross-tenant `404`/`404`/`403`, expired & cleaned `409`, `11` clean audit rows, `4/4` 5-tag `axe-core` `0`, `8/8` widths `0` overflow. |
+
+- **Consolidated Verification (After Final Edit):**
+  - `pnpm format:check`: Passed.
+  - `pnpm -r peers check`: Passed.
+  - `pnpm typecheck`: `6/6` projects passed.
+  - `pnpm lint`: `0` errors / `0` warnings.
+  - `pnpm -r --workspace-concurrency=1 test`: **`396/396` across `90` files** (`api-client 8/1`, `ui 5/1`, `validation 7/1`, `merchant-dashboard 138/32`, `platform-admin 1/1`, `storefront 237/54`).
+  - `pnpm build`: **`6/6` builds passed** (`ExportsPage-Dgn1td-R.js 26.88 kB / 8.92 kB gzip`, `AnalyticsPage-Ba45qMEB.js 437.42 kB / 124.90 kB gzip`, `index-BsxSba02.js 601.31 kB / 183.57 kB gzip`, `index-DTl17GBq.css 43.72 kB / 8.80 kB gzip`).
+  - `pnpm audit --audit-level=high`: Exit `0` (`2 vulnerabilities found` — `1 low | 1 moderate`, zero high/critical).
+  - `pnpm openapi:check`: Passed (`OpenApiContractSyncTest 1/1`, zero drift).
+  - `git diff --check`: Clean.
+- **Status:** **9F.4 complete locally; ready for commit, push & remote CI (`5/5`). `9F.5`, `9F.6`, and `9G` have NOT started.**
 - **Preserved Open External Gates:** `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP statutory reviews, production KMS/S3/email adapters, `1 low | 1 moderate` npm advisories, field Core Web Vitals, Razorpay iframe accessibility, guest lost-response recovery, and Phase `10D`/`10E` entitlements.

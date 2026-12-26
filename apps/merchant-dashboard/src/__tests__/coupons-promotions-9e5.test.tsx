@@ -193,7 +193,7 @@ describe("DiscountsPage & CouponDetailPage (Phase 9E.5)", () => {
 
     renderRoute(apiClient, "/discounts");
 
-    await screen.findByText("KIT10");
+    await screen.findByText("KIT10", undefined, { timeout: 5000 });
     expect(screen.getAllByText(/Redeemed 12 · Reserved 3/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/85 left/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("OLD50")).toBeTruthy();

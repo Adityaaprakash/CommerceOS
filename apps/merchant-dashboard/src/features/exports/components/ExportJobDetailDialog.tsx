@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Download } from "lucide-react";
 import { Alert, Button, Dialog } from "@commerceos/ui";
 import { useMerchantRuntime } from "../../../app/providers/MerchantRuntimeContext";
 import { getMerchantErrorMessage } from "../../../lib/api/errors";
@@ -7,12 +8,15 @@ import { useMerchantWorkspace } from "../../workspace/WorkspaceContext";
 import { getExportJob } from "../api/exports-api";
 import {
   EXPORT_POLL_INTERVAL_MS,
+  EXPORT_SIGNED_URL_TTL_MINUTES,
   formatExportBytes,
   formatExportFilterSummary,
   formatExportTimestamp,
   formatExportTypeLabel,
+  isExportArtifactDownloadable,
   isNonTerminalExportStatus,
 } from "../exports-format";
+import { useExportDownload } from "../useExportDownload";
 import { ExportStatusBadge } from "./ExportStatusBadge";
 
 export function ExportJobDetailDialog({
@@ -22,6 +26,7 @@ export function ExportJobDetailDialog({
   readonly exportId: string | null;
   readonly onClose: () => void;
 }) {
+  const queryClient = useQueryClient();
   const { apiClient } = useMerchantRuntime();
   const { activeTenantId } = useMerchantWorkspace();
   const tenantId = activeTenantId ?? "";
@@ -37,9 +42,20 @@ export function ExportJobDetailDialog({
     },
   });
 
+  const download = useExportDownload({
+    timezone: detailQuery.data?.filters?.timezone,
+    onArtifactStateChanged: () => {
+      void queryClient.invalidateQueries({
+        queryKey: merchantQueryKeys.tenant(tenantId).exports(),
+      });
+    },
+  });
+
   if (!exportId) return null;
 
   const job = detailQuery.data;
+  const canDownload = isExportArtifactDownloadable(job);
+  const isDownloading = Boolean(job?.id && download.downloadingIds.has(job.id));
 
   return (
     <Dialog
@@ -56,7 +72,23 @@ export function ExportJobDetailDialog({
           >
             Refresh status
           </Button>
-          <Button variant="primary" onClick={onClose}>
+          {canDownload && job?.id ? (
+            <Button
+              variant="primary"
+              loading={isDownloading}
+              onClick={() =>
+                void download.requestDownload(
+                  job.id!,
+                  job.fileName ?? formatExportTypeLabel(job.type),
+                  job.filters?.timezone,
+                )
+              }
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Download CSV
+            </Button>
+          ) : null}
+          <Button variant={canDownload ? "outline" : "primary"} onClick={onClose}>
             Close
           </Button>
         </>
@@ -82,6 +114,20 @@ export function ExportJobDetailDialog({
             ) : null}
           </div>
 
+          {download.feedback && download.feedback.exportId === job.id ? (
+            <Alert
+              tone={download.feedback.tone}
+              title={download.feedback.title}
+              action={
+                <Button variant="ghost" size="sm" onClick={download.clearFeedback}>
+                  Dismiss
+                </Button>
+              }
+            >
+              {download.feedback.message}
+            </Alert>
+          ) : null}
+
           {job.status === "RETRY_PENDING" ? (
             <Alert tone="warning" title="Temporary retry scheduled">
               The worker encountered a transient issue and queued an automatic retry with backoff.
@@ -91,10 +137,17 @@ export function ExportJobDetailDialog({
             <Alert tone="danger" title="Export failed">
               {job.safeError ?? "Processing failed after maximum retry attempts."}
             </Alert>
+          ) : canDownload ? (
+            <Alert tone="success" title="Artifact ready for authorized download">
+              CSV generation completed cleanly and the file is stored privately. Downloading
+              requires FINANCE_EXPORT and fresh step-up MFA. Issued signed URLs expire in{" "}
+              {EXPORT_SIGNED_URL_TTL_MINUTES} minutes (capped by artifact expiry) and cannot be
+              revoked early after issuance.
+            </Alert>
           ) : job.status === "READY" ? (
-            <Alert tone="success" title="Artifact generated and stored privately">
-              CSV generation completed cleanly. Signed download URL issuance and download-side MFA
-              are delivered in Phase 9F.4.
+            <Alert tone="warning" title="Artifact no longer available">
+              This job completed earlier, but the private artifact has expired or was cleaned up and
+              cannot be downloaded.
             </Alert>
           ) : job.status === "EXPIRED" ? (
             <Alert tone="info" title="Artifact expired">

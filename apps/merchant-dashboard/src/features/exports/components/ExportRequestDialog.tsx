@@ -344,8 +344,8 @@ export function ExportRequestDialog({
         <Alert tone="info" title="Async processing & limits">
           Max {EXPORT_MAX_ROWS_LIMIT.toLocaleString("en-IN")} rows · Max{" "}
           {EXPORT_MAX_BYTES_LIMIT / (1024 * 1024)} MiB · Max {ANALYTICS_MAX_QUERY_DAYS} days (
-          SALES/TAX) · Artifact expires after {EXPORT_ARTIFACT_TTL_HOURS} hours (signed URLs expire
-          in {EXPORT_SIGNED_URL_TTL_MINUTES} minutes in Phase 9F.4).
+          SALES/TAX) · Artifacts expire after {EXPORT_ARTIFACT_TTL_HOURS} hours (signed download
+          links expire in {EXPORT_SIGNED_URL_TTL_MINUTES} minutes and require step-up MFA).
         </Alert>
       </div>
     </Dialog>

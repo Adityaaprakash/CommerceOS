@@ -1,0 +1,56 @@
+{
+  "marker": "LIVE_9F4_SECURE_EXPORT_DOWNLOADS_OK",
+  "columnCounts": {
+    "SALES": 38,
+    "INVENTORY": 18,
+    "TAX": 36
+  },
+  "suggestedFilenames": {
+    "SALES": "commerceos-sales-2026-12-26-to-2026-12-26-64de85ff.csv",
+    "INVENTORY": "commerceos-inventory-snapshot-3130fc74.csv",
+    "TAX": "commerceos-tax-2026-12-26-to-2026-12-26-7ea97d77.csv"
+  },
+  "neutralizedProduct": true,
+  "neutralizedLocation": true,
+  "taxNegativeCreditNote": true,
+  "anonMinioStatus": 403,
+  "signedTtlSecondsObserved": 300,
+  "expiredApiStatus": 409,
+  "cleanedApiStatus": 409,
+  "auditEventsCount": 11,
+  "rbacStatuses": {
+    "owner": 200,
+    "managerWithFinanceExport": 200,
+    "restrictedTenant": 200,
+    "suspendedTenant": 403,
+    "manager": 403,
+    "catalog": 403,
+    "fulfilment": 403,
+    "revoked": 403
+  },
+  "crossJobStatus": 404,
+  "crossDownloadStatus": 404,
+  "forgedTenantStatus": 403,
+  "axeChecks": [
+    {
+      "label": "exports-ready-download-1440",
+      "violations": 0
+    },
+    {
+      "label": "export-download-mfa-1440",
+      "violations": 0
+    },
+    {
+      "label": "export-detail-expiry-1440",
+      "violations": 0
+    },
+    {
+      "label": "export-expired-1440",
+      "violations": 0
+    }
+  ],
+  "widthsChecked": [320, 360, 390, 768, 1024, 1280, 1440, 1920],
+  "webStorageLength": 0,
+  "persistentBefore": "{\"base\":{\"tenants\":2,\"products\":9,\"orders\":0,\"carts\":31,\"shoppers\":4,\"users\":0,\"memberships\":0,\"stockRows\":13,\"onHand\":135,\"reserved\":0,\"allocated\":0,\"quarantine\":0,\"stockVersions\":13,\"reservationGroups\":0,\"reservationRecords\":0,\"allocatedRecords\":0,\"movements\":13,\"adjustments\":0,\"audit\":83,\"migrations\":61,\"failed\":0,\"version\":\"061\",\"rls\":80},\"analytics\":{\"commerceEvents\":0,\"dailyMetrics\":0,\"watermarks\":0,\"exportJobs\":0}}",
+  "persistentAfter": "{\"base\":{\"tenants\":2,\"products\":9,\"orders\":0,\"carts\":31,\"shoppers\":4,\"users\":0,\"memberships\":0,\"stockRows\":13,\"onHand\":135,\"reserved\":0,\"allocated\":0,\"quarantine\":0,\"stockVersions\":13,\"reservationGroups\":0,\"reservationRecords\":0,\"allocatedRecords\":0,\"movements\":13,\"adjustments\":0,\"audit\":83,\"migrations\":61,\"failed\":0,\"version\":\"061\",\"rls\":80},\"analytics\":{\"commerceEvents\":0,\"dailyMetrics\":0,\"watermarks\":0,\"exportJobs\":0}}"
+}

@@ -162,3 +162,97 @@ export function isUncertainExportFailure(error: {
     (typeof error.status === "number" && error.status >= 500)
   );
 }
+
+export function isExportArtifactUnavailableError(error: {
+  readonly status?: number;
+  readonly code?: string;
+}): boolean {
+  return (
+    error.status === 409 ||
+    error.status === 404 ||
+    error.code === "MEDIA_STORAGE_UNAVAILABLE" ||
+    error.code === "EXPORT_EXPIRED"
+  );
+}
+
+export function isExportArtifactDownloadable(
+  job: MerchantExportJobResponse | undefined,
+  nowMs: number = Date.now(),
+): boolean {
+  if (!job || !job.id) return false;
+  if (job.status !== "READY" || job.artifactAvailable !== true) return false;
+  if (!job.expiresAt) return false;
+  const expiresMs = Date.parse(job.expiresAt);
+  if (Number.isNaN(expiresMs)) return false;
+  return expiresMs > nowMs;
+}
+
+function hasWhitespaceOrControl(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function stripUnsafeFilenameChars(value: string): string {
+  let out = "";
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    const ch = value[i]!;
+    if (code <= 0x1f || code === 0x7f || ch === "\\" || ch === "/" || ch === '"') {
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+export function getSafeExportDownloadHref(
+  rawUrl: string | undefined | null,
+  allowLoopbackHttp = false,
+): string | null {
+  if (typeof rawUrl !== "string") return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || hasWhitespaceOrControl(trimmed)) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.username || parsed.password) return null;
+  if (parsed.protocol === "https:") return parsed.toString();
+  if (
+    allowLoopbackHttp &&
+    parsed.protocol === "http:" &&
+    (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost")
+  ) {
+    return parsed.toString();
+  }
+  return null;
+}
+
+export function sanitizeExportDownloadFileName(rawName: string | undefined | null): string | null {
+  if (!rawName) return null;
+  const base = stripUnsafeFilenameChars(rawName).trim();
+  return base.length > 0 ? base : null;
+}
+
+export function triggerSecureAttachmentDownload(href: string, fileName?: string | null): void {
+  const anchor = document.createElement("a");
+  anchor.setAttribute("href", href);
+  anchor.setAttribute("rel", "noopener noreferrer");
+  anchor.setAttribute("referrerpolicy", "no-referrer");
+  anchor.style.display = "none";
+  const safeName = sanitizeExportDownloadFileName(fileName);
+  if (safeName) {
+    anchor.setAttribute("download", safeName);
+  }
+  document.body.appendChild(anchor);
+  try {
+    anchor.click();
+  } finally {
+    anchor.remove();
+  }
+}

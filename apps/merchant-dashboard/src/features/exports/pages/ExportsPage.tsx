@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, RefreshCw } from "lucide-react";
+import { Download, Plus, RefreshCw } from "lucide-react";
 import { Link } from "react-router";
 import type { MerchantExportJobResponse } from "@commerceos/api-client";
 import { Alert, Button, EmptyState, ErrorState, Select } from "@commerceos/ui";
@@ -20,8 +20,10 @@ import {
   listExportJobs,
 } from "../api/exports-api";
 import {
+  EXPORT_ARTIFACT_TTL_HOURS,
   EXPORT_PAGE_SIZE_OPTIONS,
   EXPORT_POLL_INTERVAL_MS,
+  EXPORT_SIGNED_URL_TTL_MINUTES,
   EXPORT_STATUS_OPTIONS,
   EXPORT_TYPE_OPTIONS,
   formatExportBytes,
@@ -29,11 +31,13 @@ import {
   formatExportTimestamp,
   formatExportTypeLabel,
   hasNonTerminalExportJobs,
+  isExportArtifactDownloadable,
   isNonTerminalExportStatus,
 } from "../exports-format";
 import { ExportJobDetailDialog } from "../components/ExportJobDetailDialog";
 import { ExportRequestDialog } from "../components/ExportRequestDialog";
 import { ExportStatusBadge } from "../components/ExportStatusBadge";
+import { useExportDownload } from "../useExportDownload";
 
 export function ExportsPage() {
   const queryClient = useQueryClient();
@@ -55,10 +59,20 @@ export function ExportsPage() {
   const [requestOpen, setRequestOpen] = useState(false);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [banner, setBanner] = useState<{
+    readonly tenantId: string;
     readonly tone: "success" | "info";
     readonly title: string;
     readonly message: string;
   } | null>(null);
+
+  const download = useExportDownload({
+    onArtifactStateChanged: () => {
+      void queryClient.invalidateQueries({
+        queryKey: merchantQueryKeys.tenant(tenantId).exports(),
+      });
+    },
+  });
+  const scopedBanner = banner && banner.tenantId === tenantId ? banner : null;
 
   const exportsQuery = useQuery({
     queryKey: [
@@ -100,6 +114,7 @@ export function ExportsPage() {
     void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.tenant(tenantId).exports() });
     setPagination({ scopeKey, cursorStack: [undefined] });
     setBanner({
+      tenantId,
       tone: "success",
       title: "Export job queued",
       message: `${formatExportTypeLabel(job.type)} export (${job.id?.slice(0, 8) ?? "job"}) queued cleanly. Status updates automatically until READY.`,
@@ -137,24 +152,40 @@ export function ExportsPage() {
         }
       />
 
-      {banner ? (
+      {scopedBanner ? (
         <Alert
-          tone={banner.tone}
-          title={banner.title}
+          tone={scopedBanner.tone}
+          title={scopedBanner.title}
           action={
             <Button variant="ghost" size="sm" onClick={() => setBanner(null)}>
               Dismiss
             </Button>
           }
         >
-          {banner.message}
+          {scopedBanner.message}
+        </Alert>
+      ) : null}
+
+      {download.feedback ? (
+        <Alert
+          tone={download.feedback.tone}
+          title={download.feedback.title}
+          action={
+            <Button variant="ghost" size="sm" onClick={download.clearFeedback}>
+              Dismiss
+            </Button>
+          }
+        >
+          {download.feedback.message}
         </Alert>
       ) : null}
 
       <Alert tone="info" title="Private artifact lifecycle">
         Exports run asynchronously on isolated worker nodes and produce formula-safe UTF-8 CSVs
-        stored privately. Signed download URLs and download-side MFA verification are delivered in
-        Phase 9F.4.
+        stored privately for {EXPORT_ARTIFACT_TTL_HOURS} hours. Each download requires{" "}
+        <code>FINANCE_EXPORT</code> and fresh step-up MFA, issuing a signed link capped at{" "}
+        {EXPORT_SIGNED_URL_TTL_MINUTES} minutes (never longer than artifact expiry). Issued links
+        are short-lived bearer credentials and cannot be revoked early.
       </Alert>
 
       {activePolling ? (
@@ -291,7 +322,7 @@ export function ExportsPage() {
                 <DataTableHeaderCell className="px-3">Rows / size</DataTableHeaderCell>
                 <DataTableHeaderCell className="px-3">Requested / expires</DataTableHeaderCell>
                 <DataTableHeaderCell align="right" className="px-3">
-                  Details
+                  Actions
                 </DataTableHeaderCell>
               </tr>
             </thead>
@@ -348,10 +379,12 @@ export function ExportsPage() {
                           <p className="max-w-[200px] truncate text-[11px] text-danger">
                             {job.safeError}
                           </p>
+                        ) : job.status === "READY" && isExportArtifactDownloadable(job) ? (
+                          <p className="text-[11px] text-ink-muted">Private artifact ready</p>
                         ) : job.status === "READY" ? (
-                          <p className="text-[11px] text-ink-muted">
-                            Artifact ready (9F.4 download)
-                          </p>
+                          <p className="text-[11px] text-ink-muted">Artifact unavailable</p>
+                        ) : job.status === "EXPIRED" ? (
+                          <p className="text-[11px] text-ink-muted">Expired (no download)</p>
                         ) : null}
                       </div>
                     </td>
@@ -374,13 +407,34 @@ export function ExportsPage() {
                       ) : null}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 text-right align-top">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setSelectedJobId(job.id ?? null)}
-                      >
-                        Details
-                      </Button>
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        {isExportArtifactDownloadable(job) && job.id ? (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            loading={download.downloadingIds.has(job.id)}
+                            aria-label={`Download CSV for ${formatExportTypeLabel(job.type)} export ${job.id.slice(0, 8)}`}
+                            onClick={() =>
+                              void download.requestDownload(
+                                job.id!,
+                                job.fileName ?? formatExportTypeLabel(job.type),
+                                job.filters?.timezone,
+                              )
+                            }
+                          >
+                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                            Download CSV
+                          </Button>
+                        ) : null}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Details for ${formatExportTypeLabel(job.type)} export ${job.id?.slice(0, 8) ?? ""}`}
+                          onClick={() => setSelectedJobId(job.id ?? null)}
+                        >
+                          Details
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
