@@ -1,0 +1,102 @@
+{
+  "marker": "LIVE_9E6_POST_PURCHASE_CLOSURE_OK",
+  "integratedOrder": {
+    "orderId": "0de00dda-3be4-49e1-926d-c021c10ed9ff",
+    "promoCode": "E6CL8745",
+    "orderDiscountPaise": 20000,
+    "refundAmountPaise": 100000,
+    "creditNoteCount": 1,
+    "creditNotePdfMagic": "%PDF-",
+    "invBeforeInspect": "38|0",
+    "invAfterInspect": "38|1"
+  },
+  "reconciliation": {
+    "orderDiscountPaise": 20000,
+    "capturedPaise": 645800,
+    "succeededRefundPaise": 100000,
+    "couponRedeemedCounter": 1,
+    "couponRedeemedRows": 1,
+    "couponReservedCounter": 0,
+    "negativeStockRows": 0,
+    "variantOnHand": 38,
+    "variantAllocated": 0,
+    "variantQuarantine": 1,
+    "auditEvents": 120
+  },
+  "rbacMatrix": {
+    "owner": {
+      "customers": 200,
+      "privacy": 200,
+      "returns": 200,
+      "exchanges": 200,
+      "refunds": 200,
+      "creditNotes": 200,
+      "coupons": 200
+    },
+    "manager": {
+      "customers": 200,
+      "privacy": 200,
+      "returns": 200,
+      "exchanges": 200,
+      "refunds": 200,
+      "creditNotes": 200,
+      "coupons": 200
+    },
+    "finance": {
+      "customers": 403,
+      "privacy": 403,
+      "returns": 200,
+      "exchanges": 200,
+      "refunds": 200,
+      "creditNotes": 200,
+      "coupons": 403
+    },
+    "fulfilment": {
+      "customers": 403,
+      "privacy": 403,
+      "returns": 200,
+      "exchanges": 403,
+      "refunds": 403,
+      "creditNotes": 403,
+      "coupons": 403
+    },
+    "catalog": {
+      "customers": 403,
+      "privacy": 403,
+      "returns": 403,
+      "exchanges": 403,
+      "refunds": 403,
+      "creditNotes": 403,
+      "coupons": 403
+    }
+  },
+  "crossTenantStatuses": {
+    "customer": 404,
+    "returnReq": 404,
+    "refund": 404,
+    "creditNote": 404,
+    "coupon": 404
+  },
+  "axeChecks": [
+    {
+      "label": "closure-order-detail-1440",
+      "violations": 0
+    },
+    {
+      "label": "closure-customers-1440",
+      "violations": 0
+    },
+    {
+      "label": "closure-returns-1440",
+      "violations": 0
+    },
+    {
+      "label": "closure-discounts-1440",
+      "violations": 0
+    }
+  ],
+  "widthsChecked": [320, 360, 390, 768, 1024, 1280, 1440, 1920],
+  "webStorageLength": 0,
+  "persistentBefore": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}",
+  "persistentAfter": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}"
+}

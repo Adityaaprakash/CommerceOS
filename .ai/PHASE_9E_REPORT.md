@@ -237,4 +237,48 @@ Last updated: 2026-12-25 | Baseline entering 9E: **Phase 9D (`9D.1`–`9D.6`) CO
 
 - **Honest Boundaries (9E.5):** No hard delete exists for coupons (`ARCHIVED` preserves redemption history). `CouponService` enforces `COUPON_MANAGE` RBAC without `FailClosedEntitlementChecker`. Integrated cross-checkpoint post-purchase regression and Phase 9E formal closure remain in `9E.6`.
 - **Database Upgrade Classification:** `DATABASE_UPGRADE_NOT_APPLICABLE` (`V061`, `61/61`, `80` `FORCE RLS`).
-- **Status:** **9E.5 complete locally; ready for commit, push & remote CI (`5/5`). `9E.6` not started.**
+- **Status:** **9E.5 Complete & CI-Verified (`03daaca` / CI `51913136105` `5/5` Passed).**
+
+---
+
+## 9E.6 — Integrated Post-Purchase Regression, Financial Reconciliation, Security Matrix & Phase 9E Closure
+
+- **Scope:** Closure checkpoint verifying cross-checkpoint integration across all Phase 9E workflows (`/customers`, `/customers/:customerId`, `/returns`, `/returns/:returnId`, `/orders/:orderId` cancellations/returns/exchanges/refunds/credit notes, and `/discounts`, `/discounts/:couponId`) with **zero backend Java or Flyway changes** (`DATABASE_UPGRADE_NOT_APPLICABLE`; `V061`, `61/61` applied, `80` `FORCE RLS`).
+- **Integrated Closure Acceptance (`apps/merchant-dashboard/e2e/verify-9e6.mjs` -> `LIVE_9E6_POST_PURCHASE_CLOSURE_OK`, `docs/evidence/phase-9e/9e6-post-purchase-closure.json`):**
+  - Executed one end-to-end order spanning every Phase 9E checkpoint: created `ACTIVE` coupon (`E6CL8745`, `₹200.00` off, cap `1`, verified shopper required) -> shopper prepaid checkout -> Razorpay test capture (`₹6,458.00`) -> dispatch + invoice (`INV-MAIN-00001`) -> shopper return (`qty 1`, `DEFECTIVE`) -> approve -> physical receipt (`onHand 38 | quarantine 0`) -> quarantine inspection (`onHand 38 | quarantine 1`) -> partial refund (`₹1,000.00`) -> GST credit note (`CN-MAIN-00001`, `%PDF-` magic verified) -> coupon archived -> verified historical `orders.discount_paise = 20000` stayed immutable and rendered live alongside return, refund, and credit note on `/orders/:orderId`.
+  - Visually inspected both `docs/evidence/phase-9e/9e6-post-purchase-closure-desktop.png` and `9e6-post-purchase-closure-mobile.png`.
+  - Verified **`4/4` five-tag `axe-core` states (`0` violations)** (`closure-order-detail-1440`, `closure-customers-1440`, `closure-returns-1440`, `closure-discounts-1440`), **`8/8` responsive widths (`320..1920`) `0` overflow**, `webStorageLength === 0`, `0` console/page errors.
+- **Full 5-Role × 7-Endpoint RBAC Matrix & Cross-Tenant Isolation (`35/35` exact statuses + `5/5` `404`):**
+
+| Role | `customers` | `privacy` | `returns` | `exchanges` | `refunds` | `creditNotes` | `coupons` |
+|---|---|---|---|---|---|---|---|
+| `OWNER` | `200` | `200` | `200` | `200` | `200` | `200` | `200` |
+| `MANAGER` | `200` | `200` | `200` | `200` | `200` | `200` | `200` |
+| `FINANCE` | `403` | `403` | `200` | `200` | `200` | `200` | `403` |
+| `FULFILMENT` | `403` | `403` | `200` | `403` | `403` | `403` | `403` |
+| `CATALOG` | `403` | `403` | `403` | `403` | `403` | `403` | `403` |
+
+  - Cross-tenant `Loomcraft` probes against `Kitroom` resources returned **`404`** across all `5/5` resource types (`customer`, `returnReq`, `refund`, `creditNote`, `coupon`).
+- **Financial, Inventory, Coupon & Audit SQL Reconciliation (20-Point Check):**
+  - `orderDiscountPaise`: `20000` (exact & immutable after archive); `capturedPaise`: `645800`; `succeededRefundPaise`: `100000` (`<= capturedPaise`); `creditNoteCount`: `1` (`%PDF-`); `couponRedeemedCounter`: `1 === couponRedeemedRows: 1`; `couponReservedCounter`: `0`; `negativeStockRows`: `0`; `variantOnHand`: `38` (receipt preserved sellable stock); `variantQuarantine`: `1` (defective unit quarantined); `variantAllocated`: `0`; `auditEvents`: `120`.
+- **Final Verification Gates (After All 9E.6 Edits):**
+  - **Focused Backend Regression (`spotless:check checkstyle:check test`):** **`62/62` tests across `13` Surefire suites** (`0` failures, `0` errors) — `CouponConcurrencyAndExpiryIntegrationTest` (`6`), `CouponDomainAndGoldenVectorsUnitTests` (`4`), `CouponLifecycleAndApiIntegrationTest` (`12`), `CouponSecurityAndAuditClosureIntegrationTest` (`5`), `CreditNoteAllocationPolicyUnitTests` (`2`), `OrderCreditNoteAndReconciliationIntegrationTest` (`3`), `OrderExchangeIntegrationTest` (`3`), `MerchantRefundAndCodRefundIntegrationTest` (`4`), `PaymentRefundExecutionAndConcurrencyIntegrationTest` (`6`), `FulfilmentLifecycleAndConcurrencyIntegrationTest` (`12`), `ReturnEvidenceSecurityAndClamAvIntegrationTest` (`2`, real ClamAV 1.5.5), `ModuleArchitectureTests` (`2`), `OpenApiContractSyncTest` (`1`). (Remote CI executes the full backend `mvnw clean verify`.)
+  - **Workspace Gates:** `prettier --check .` passed; `pnpm -r peers check` passed; `pnpm typecheck` `6/6`; `pnpm lint` `0/0`; `pnpm -r --workspace-concurrency=1 test` **`381/381` across `86` files** (`api-client 8/1`, `ui 5/1`, `validation 7/1`, `merchant-dashboard 123/28`, `platform-admin 1/1`, `storefront 237/54`); `pnpm build` **`6/6`** (`index-DIKoBtoU.js 600.14 kB / 183.31 kB gzip`); `pnpm audit --audit-level=high` exit `0` (`2 vulnerabilities found` — `1 low | 1 moderate`, zero high/critical); `pnpm openapi:check` (`OpenApiContractSyncTest 1/1`, zero drift); `git diff --check` clean.
+  - **Persistent Compose PostgreSQL & Backups:** Untouched (`persistentBefore === persistentAfter`: `V061`, `61` migrations, `0` failed, `80` `FORCE RLS`, `orders=0`, `stockRows=13`, `onHand=135`, `audit=83`). External SQL backups preserved in `C:\Projects\commerceos-backups\` (`commerceos-pre-7d6-v055-20261216.sql` `1,001,642` bytes, `commerceos-pre-7e6-v059-20261217.sql` `537,525` bytes).
+
+### Complete Phase 9E Checkpoint Matrix & Journeys A–U
+
+| Checkpoint | Commit | Remote CI | Acceptance | Scope |
+|---|---|---|---|---|
+| 9E.1 | `8275c3c` | `51797498546` (`5/5`) | `E01`–`E25` (Journey `A`) | Customers directory, detail, indexed `customerId` orders filter, DPDP privacy queue |
+| 9E.2 | `bb9d310` | `51806611105` (`5/5`) | `E26`–`E60` (Journeys `B`, `E`) | Pre/post-pack cancellations, returns workspace, real ClamAV 1.5.5 evidence |
+| 9E.3 | `3c41147` | `51813596887` (`5/5`) | `E61`–`E102` (Journeys `C`, `D`, `F`, `G`) | Physical receipt, split QC/quarantine lock, RTO continuity, exchanges & fallback |
+| 9E.4 | `e943559` | `51909947961` (`5/5`) | `E103`–`E146` (Journeys `H`–`M`) | Cumulative refunds, offline COD payout, ₹5,000 TOTP MFA, race `[200, 409]`, credit notes |
+| 9E.5 | `03daaca` | `51913136105` (`5/5`) | `E147`–`E183` (Journeys `N`–`P`) | Coupons `/discounts`, scope rules, IST scheduling, `If-Match`, live redemption & archive |
+| 9E.6 | Closing commit | Pending push CI (`5/5`) | `E184`–`E207` (Journeys `Q`–`U`) | Integrated post-purchase order, 5×7 RBAC, cross-tenant `404`, SQL reconciliation, closure |
+
+### Preserved External & Manual Open Gates
+
+- `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST statutory & DPDP reviews, prod KMS/infra, `1 low | 1 moderate` npm advisories, field Core Web Vitals, Razorpay iframe a11y, guest lost-response recovery, and Phase `10D`/`10E` billing entitlements (`POST /variants` fail-closed; `CouponService` RBAC-only).
+- **Database Upgrade Classification:** `DATABASE_UPGRADE_NOT_APPLICABLE` (`V061`, `61/61`, `80` `FORCE RLS`).
+- **Status:** **`PHASE 9E COMPLETE — ENGINEERING VERIFIED` (pending final 9E.6 commit push & remote CI `5/5`). Stop strictly before Phase 9F.**
