@@ -1,0 +1,42 @@
+{
+  "marker": "LIVE_9F6_REPORTING_AND_EXPORTS_CLOSURE_OK",
+  "reconciled": {
+    "eligibleOrders": 2,
+    "netSalesPaise": 590750,
+    "salesCols": 38,
+    "invCols": 18,
+    "invOnHand": 121,
+    "taxCols": 36,
+    "hasNegCn": true
+  },
+  "expiredApiStatus": 409,
+  "crossTenant": {
+    "crossJob": 404,
+    "crossDl": 404,
+    "forgedIdor": 403
+  },
+  "catalogStatus": 403,
+  "axeChecks": [
+    {
+      "label": "9f6-analytics-1440",
+      "violations": 0
+    },
+    {
+      "label": "9f6-contextual-export-1440",
+      "violations": 0
+    },
+    {
+      "label": "9f6-exports-ready-1440",
+      "violations": 0
+    },
+    {
+      "label": "9f6-download-mfa-1440",
+      "violations": 0
+    }
+  ],
+  "widthsChecked": [320, 360, 390, 768, 1024, 1280, 1440, 1920],
+  "webStorageLength": 0,
+  "signOutRedirected": true,
+  "persistentBefore": "{\"base\":{\"tenants\":2,\"products\":9,\"orders\":0,\"carts\":31,\"shoppers\":4,\"users\":0,\"memberships\":0,\"stockRows\":13,\"onHand\":135,\"reserved\":0,\"allocated\":0,\"quarantine\":0,\"stockVersions\":13,\"reservationGroups\":0,\"reservationRecords\":0,\"allocatedRecords\":0,\"movements\":13,\"adjustments\":0,\"audit\":83,\"migrations\":61,\"failed\":0,\"version\":\"061\",\"rls\":80},\"analytics\":{\"commerceEvents\":0,\"dailyMetrics\":0,\"watermarks\":0,\"exportJobs\":0}}",
+  "persistentAfter": "{\"base\":{\"tenants\":2,\"products\":9,\"orders\":0,\"carts\":31,\"shoppers\":4,\"users\":0,\"memberships\":0,\"stockRows\":13,\"onHand\":135,\"reserved\":0,\"allocated\":0,\"quarantine\":0,\"stockVersions\":13,\"reservationGroups\":0,\"reservationRecords\":0,\"allocatedRecords\":0,\"movements\":13,\"adjustments\":0,\"audit\":83,\"migrations\":61,\"failed\":0,\"version\":\"061\",\"rls\":80},\"analytics\":{\"commerceEvents\":0,\"dailyMetrics\":0,\"watermarks\":0,\"exportJobs\":0}}"
+}

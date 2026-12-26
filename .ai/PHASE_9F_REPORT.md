@@ -203,5 +203,67 @@ Last updated: 2026-12-26 | Baseline entering 9F: **Phase 9E (`9E.1`–`9E.6`) CO
   - `pnpm audit --audit-level=high`: Exit `0` (`2 vulnerabilities found` — `1 low | 1 moderate`, zero high/critical).
   - `pnpm openapi:check`: Passed (`OpenApiContractSyncTest 1/1`, zero drift).
   - `git diff --check`: Clean.
-- **Status:** **9F.5 complete locally; ready for commit, push & remote CI (`5/5`). `9F.6` and `9G` have NOT started.**
+- **Status:** **9F.5 Complete & CI-Verified (`9643ed6` / CI `51937941208` `5/5` Passed).**
+
+---
+
+## 9F.6 — Integrated Acceptance, Targeted Backend Closure, Final Regression & Phase 9F Closure
+
+### Checkpoint Summary Matrix (Phase 9F.1–9F.6)
+
+| Checkpoint | Scope | Commit | Remote CI | Result |
+|---|---|---|---|---|
+| **9F.1** | Analytics workspace, 4 KPI cards, reporting period & timezone controls | `5da1e453abc5e84660c5fe1f66c1b5a39cb951a4` | `51920801009` | **5/5 passed** |
+| **9F.2** | Recharts trends, metric definitions & semantic HTML table parity | `45e6a7f59f1d1fd398c60554b39206a0bdacc18b` | `51924067157` | **5/5 passed** |
+| **9F.3** | Async exports workspace, `SALES`/`INVENTORY`/`TAX`, creation MFA & polling | `fc59471b218d6ae505d2db1f858e5c83eae21954` | `51928234910` | **5/5 passed** |
+| **9F.4** | Secure CSV downloads, download-specific MFA, URL safety & expiry | `f990632b959c2686179588ec5138a0a547446f16` | `51933783288` | **5/5 passed** |
+| **9F.5** | 8-way reconciliation, contextual `Export SALES CSV` UX & a11y/perf | `9643ed6dd8b1895dad5173bff0a3383a9c8ae2e6` | `51937941208` | **5/5 passed** |
+| **9F.6** | Integrated closure smoke, 12 targeted backend suites & final regression | Closure commit (see Git log) | Pending exact-SHA CI | Local verified |
+
+### Consolidated Requirement-to-Evidence Matrix
+
+| Capability | Impl Ref | Test / Script | Evidence | Observed Result | Status |
+|---|---|---|---|---|---|
+| Analytics route & RBAC | `AppRouter.tsx`, `AnalyticsPage.tsx` | `analytics-workspace-9f1.test.tsx`, `verify-9f1.mjs` | `9f1-analytics-verification.json` | `finance: 200`, `manager`/`fulfilment`/`catalog: 403`, Loomcraft `0` / IDOR `403` | `PASS` |
+| KPI & reporting periods | `AnalyticsKpiGrid.tsx`, `AnalyticsFilters.tsx` | `analytics-workspace-9f1.test.tsx`, `verify-9f1.mjs` | `9f1-analytics-verification.json` | Single fetch, `eligible=2`, `gross=676700`, `net=659800`, `codCollected=0`, max `93`d | `PASS` |
+| UTC/IST correctness | `analytics-format.ts`, Phase 7E backend | `analytics-workspace-9f1.test.tsx`, `verify-9f1.mjs`, `verify-9f6.mjs` | `9f1-*.json`, `9f6-*.json` | Midnight rollover `2026-12-31T19:00:00Z` + live IST/UTC switch | `PASS` |
+| Recharts & table parity | `AnalyticsTrendChart.tsx`, `AnalyticsTrendTable.tsx` | `analytics-trends-9f2.test.tsx`, `verify-9f2.mjs`, `verify-9f6.mjs` | `9f2-trends-verification.json`, `9f6-*.json` | Lazy `recharts@3.11.2`, single-scale series, Chart↔Table parity exact, `isAnimationActive={false}` | `PASS` |
+| Financial metric definitions | `AnalyticsMetricDefinitions.tsx` | `analytics-trends-9f2.test.tsx`, `verify-9f2.mjs` | `9f2-trends-verification.json` | Verbatim Phase 7E formula, non-statutory GST disclaimer | `PASS` |
+| Export request & creation MFA | `ExportRequestDialog.tsx`, `exports-api.ts` | `export-jobs-9f3.test.tsx`, `verify-9f3.mjs`, `verify-9f6.mjs` | `9f3-exports-verification.json`, `9f6-*.json` | `403 MFA_STEP_UP_REQUIRED`, cancel creates `0` jobs, TOTP preserves `Idempotency-Key` | `PASS` |
+| Async workers & polling | `ExportsPage.tsx`, `ExportJobDetailDialog.tsx` | `export-jobs-9f3.test.tsx`, `verify-9f3.mjs`, `verify-9f6.mjs` | `9f3-exports-verification.json`, `9f6-*.json` | Real headless `worker` JVM, bounded `3s` polling stops cleanly at `READY` | `PASS` |
+| Private generated CSV files | Phase 7E `ExportCsvReportGenerator`, MinIO | `verify-9f3.mjs`, `verify-9f4.mjs`, `verify-9f6.mjs` | `9f3-*.json`, `9f4-*.json`, `9f6-*.json` | `SALES: 38`, `INVENTORY: 18`, `TAX: 36`; anonymous GET `403` | `PASS` |
+| Secure download & MFA | `useExportDownload.ts`, `exports-format.ts` | `export-download-security-9f4.test.tsx`, `verify-9f4.mjs`, `verify-9f6.mjs` | `9f4-downloads-verification.json`, `9f6-*.json` | Download-specific TOTP MFA, ephemeral `<a>` (`noopener noreferrer`, `no-referrer`), URL validation | `PASS` |
+| Artifact expiry & isolation | `exports-format.ts`, `MerchantExportService` | `verify-9f4.mjs`, `verify-9f6.mjs` | `9f4-downloads-verification.json`, `9f6-*.json` | `signedTtl=300s <= artifactExpiresAt`, expired/cleaned `409`, `8`-case RBAC matrix, `404`/`404`/`403` | `PASS` |
+| Formula safety & credit notes | `FormulaSafeCsvSerializer` | `FormulaSafeCsvSerializerUnitTests`, `verify-9f4.mjs` | `9f4-downloads-verification.json` | `'=HYPERLINK(...)` & `'@SUM(...)` neutralized; negative `CREDIT_NOTE` preserved | `PASS` |
+| Financial reconciliation | `AnalyticsPage.tsx`, `ExportRequestDialog.tsx` | `reporting-reconciliation-9f5.test.tsx`, `verify-9f5.mjs`, `verify-9f6.mjs` | `9f5-reconciliation-verification.json`, `9f6-*.json` | 8-way parity: `eligible=2`, `discounts=20000`, `gross=656700`, `refund=49050`, `net=590750`, `inv=121`, `tax=2` | `PASS` |
+| Privacy, a11y & responsive | Shared shell, `index.css` | `verify-9f1.mjs`–`verify-9f6.mjs` | `9f1`–`9f6` JSON & PNGs | `0` Web Storage, `11` clean audits (no URLs), `scrollPaddingTop=76px`, `0` 5-tag axe violations across all states, `8/8` widths `0` overflow | `PASS` |
+
+### Targeted Backend Closure Verification (Zero Backend Production Changes in Phase 9F)
+
+- `git diff --name-only fe1843c..HEAD -- apps/backend`: **empty** (`DATABASE_UPGRADE_NOT_APPLICABLE`).
+- Executed single targeted Maven run across `12` suites (**`107/107` tests passed**, `0` failures, `0` errors, `0` skipped):
+  - `PostgresRlsAndContextIsolationIntegrationTest`: `81/81`
+  - `ModuleArchitectureTests`: `2/2`
+  - `OpenApiContractSyncTest`: `1/1`
+  - `CommerceAnalyticsEventIngestionIntegrationTest`: `2/2`
+  - `DailyMetricsAggregationAndReconciliationIntegrationTest`: `2/2`
+  - `DailyMetricsAggregationUnitTests`: `3/3`
+  - `FormulaSafeCsvSerializerUnitTests`: `3/3`
+  - `MerchantExportJobAndCsvIntegrationTest`: `2/2`
+  - `MerchantExportSecurityDownloadsAndRetentionIntegrationTest`: `2/2`
+  - `MerchantAnalyticsApiAndReconciliationIntegrationTest`: `2/2`
+  - `RetentionCoordinatorUnitTests`: `3/3`
+  - `RetentionWorkersIntegrationTest`: `4/4`
+
+### Final Integrated Smoke (`apps/merchant-dashboard/e2e/verify-9f6.mjs` -> `LIVE_9F6_REPORTING_AND_EXPORTS_CLOSURE_OK`)
+
+- End-to-end single journey (`docs/evidence/phase-9f/9f6-closure-verification.json`): Kitroom multi-workspace `OWNER` MFA enroll → coupon-discounted prepaid order + capture + invoice + `₹500` partial refund + credit note + COD + pending excluded + `is_test=true` excluded → worker rollup (`eligibleOrders: 2`, `netSalesPaise: 590750`) → IST/UTC switch → table parity → contextual `Export SALES CSV` (no auto-submit, expired MFA triggers TOTP) → `INVENTORY` & `TAX` queued → worker `READY`, polling stopped → expired MFA triggers download-specific TOTP → real browser downloads (`SALES: 38`, `INVENTORY: 18` `on_hand=121`, `TAX: 36` w/ negative `CREDIT_NOTE`) → expiry `409` → Loomcraft switch isolation → sign-out redirects `/auth/login` → dedicated Loomcraft-only `OWNER` cross-tenant `404`/`404`/`403` → `CATALOG` `403` → **`4/4` 5-tag `axe-core` `0` violations**, **`8/8` widths `0` overflow**, `webStorageLength: 0`, visually inspected `9f6-closure-analytics.png`, `9f6-closure-exports.png`, `9f6-closure-mobile.png`, persistent Compose PG untouched.
+
+### Known Limitations & Preserved External Launch Gates
+
+- **Signed URL Bearer Limitation:** Already-issued S3 presigned GET URLs (`<= 5 min`, capped by artifact expiry) remain temporary bearer credentials until expiry and cannot necessarily be revoked immediately upon logout, membership revocation, or workspace switching.
+- **Non-Statutory Reporting Notice:** Analytics and `TAX` CSV exports provide operational visibility only — not statutory GST filings, accounting, or legal advice.
+- **Preserved Open External Gates:** `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, India CA/GST & DPDP statutory reviews, production KMS/S3/email infrastructure, field Core Web Vitals, Razorpay iframe accessibility, guest lost-response recovery, Phase `10D`/`10E` entitlements, and `1 low | 1 moderate` transitive npm advisories.
+
+- **Status:** **PHASE 9F COMPLETE locally (pending final closure commit, push & exact-SHA remote CI `5/5`). Ready for Phase 9G — Merchant Settings, Integrations, Staff and Audit UI (NOT started).**
 - **Preserved Open External Gates:** `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP statutory reviews, production KMS/S3/email adapters, `1 low | 1 moderate` npm advisories, field Core Web Vitals, Razorpay iframe accessibility, guest lost-response recovery, and Phase `10D`/`10E` entitlements.
