@@ -1,0 +1,31 @@
+{
+  "marker": "LIVE_9F2_ANALYTICS_TRENDS_ACCESSIBILITY_OK",
+  "reconciledSummary": {
+    "eligibleOrderCount": 2,
+    "discountsPaise": 20000,
+    "grossSalesPaise": 656700,
+    "successfulRefundPaise": 100000,
+    "recognizedProductRefundPaise": 98101,
+    "netSalesPaise": 541699,
+    "dailyTrendCount": 1
+  },
+  "tableRowCount": 1,
+  "axeChecks": [
+    {
+      "label": "analytics-trend-chart-1440",
+      "violations": 0
+    },
+    {
+      "label": "analytics-trend-table-1440",
+      "violations": 0
+    },
+    {
+      "label": "analytics-definitions-1440",
+      "violations": 0
+    }
+  ],
+  "widthsChecked": [320, 360, 390, 768, 1024, 1280, 1440, 1920],
+  "webStorageLength": 0,
+  "persistentBefore": "{\"base\":{\"tenants\":2,\"products\":9,\"orders\":0,\"carts\":31,\"shoppers\":4,\"users\":0,\"memberships\":0,\"stockRows\":13,\"onHand\":135,\"reserved\":0,\"allocated\":0,\"quarantine\":0,\"stockVersions\":13,\"reservationGroups\":0,\"reservationRecords\":0,\"allocatedRecords\":0,\"movements\":13,\"adjustments\":0,\"audit\":83,\"migrations\":61,\"failed\":0,\"version\":\"061\",\"rls\":80},\"analytics\":{\"commerceEvents\":0,\"dailyMetrics\":0,\"watermarks\":0,\"exportJobs\":0}}",
+  "persistentAfter": "{\"base\":{\"tenants\":2,\"products\":9,\"orders\":0,\"carts\":31,\"shoppers\":4,\"users\":0,\"memberships\":0,\"stockRows\":13,\"onHand\":135,\"reserved\":0,\"allocated\":0,\"quarantine\":0,\"stockVersions\":13,\"reservationGroups\":0,\"reservationRecords\":0,\"allocatedRecords\":0,\"movements\":13,\"adjustments\":0,\"audit\":83,\"migrations\":61,\"failed\":0,\"version\":\"061\",\"rls\":80},\"analytics\":{\"commerceEvents\":0,\"dailyMetrics\":0,\"watermarks\":0,\"exportJobs\":0}}"
+}

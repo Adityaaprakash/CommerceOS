@@ -234,3 +234,64 @@ export const ANALYTICS_KPI_DEFINITIONS: readonly AnalyticsKpiDefinition[] = [
       "Derived server-side as grossSalesPaise ÷ eligibleOrderCount (₹0.00 when eligible orders is 0).",
   },
 ];
+
+export type TrendSeriesKey =
+  | "netSalesPaise"
+  | "grossSalesPaise"
+  | "eligibleOrderCount"
+  | "recognizedProductRefundPaise"
+  | "capturedPaymentPaise"
+  | "codCollectedPaise";
+
+export interface TrendSeriesOption {
+  readonly key: TrendSeriesKey;
+  readonly label: string;
+  readonly unit: "INR" | "COUNT";
+  readonly color: string;
+  readonly description: string;
+}
+
+export const TREND_SERIES_OPTIONS: readonly TrendSeriesOption[] = [
+  {
+    key: "netSalesPaise",
+    label: "Net sales",
+    unit: "INR",
+    color: "#18181b",
+    description: "Taxable merchandise less recognized product refunds and unrefunded cancels.",
+  },
+  {
+    key: "grossSalesPaise",
+    label: "Gross sales",
+    unit: "INR",
+    color: "#3f3f46",
+    description: "Grand total across eligible confirmed orders (after discounts, incl. fees/tax).",
+  },
+  {
+    key: "eligibleOrderCount",
+    label: "Eligible orders",
+    unit: "COUNT",
+    color: "#2563eb",
+    description: "Count of non-test confirmed commercial orders (replacements excluded).",
+  },
+  {
+    key: "recognizedProductRefundPaise",
+    label: "Product refunds",
+    unit: "INR",
+    color: "#b45309",
+    description: "Ex-tax product refund component recognized on refund settlement date.",
+  },
+  {
+    key: "capturedPaymentPaise",
+    label: "Prepaid captured",
+    unit: "INR",
+    color: "#047857",
+    description: "Confirmed online payment capture inflows recorded in the period.",
+  },
+  {
+    key: "codCollectedPaise",
+    label: "COD collected",
+    unit: "INR",
+    color: "#0f766e",
+    description: "Verified offline COD cash collections (separate from COD due).",
+  },
+];

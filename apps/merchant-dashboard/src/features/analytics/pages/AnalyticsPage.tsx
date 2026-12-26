@@ -2,10 +2,10 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { Download, RefreshCw } from "lucide-react";
-import { Alert, Badge, Button, EmptyState, ErrorState } from "@commerceos/ui";
+import { Alert, Badge, Button, ErrorState } from "@commerceos/ui";
 import { useMerchantRuntime } from "../../../app/providers/MerchantRuntimeContext";
 import { AppLoadingState } from "../../../components/feedback/FoundationStates";
-import { PageHeader, SurfaceCard } from "../../../components/layout/PagePrimitives";
+import { PageHeader } from "../../../components/layout/PagePrimitives";
 import { getMerchantErrorMessage } from "../../../lib/api/errors";
 import { merchantQueryKeys } from "../../../lib/query/query-keys";
 import { createPermissionEvaluator } from "../../permissions/permissions";
@@ -21,6 +21,8 @@ import {
 import { type AnalyticsTimezoneValue, getMerchantAnalytics } from "../api/analytics-api";
 import { AnalyticsFilters } from "../components/AnalyticsFilters";
 import { AnalyticsKpiGrid } from "../components/AnalyticsKpiGrid";
+import { AnalyticsMetricDefinitions } from "../components/AnalyticsMetricDefinitions";
+import { AnalyticsTrendsSection } from "../components/AnalyticsTrendsSection";
 
 export function AnalyticsPage() {
   const { apiClient } = useMerchantRuntime();
@@ -96,7 +98,6 @@ export function AnalyticsPage() {
   const data = analyticsQuery.data;
   const freshness = data?.freshness;
   const inclusiveDays = countInclusiveDays(appliedRange.startDate, appliedRange.endDate);
-  const hasMaterializedBuckets = Boolean(data && (data.dailyTrend?.length ?? 0) > 0);
 
   return (
     <div className="space-y-6">
@@ -182,15 +183,12 @@ export function AnalyticsPage() {
       ) : data ? (
         <div className="space-y-6">
           <AnalyticsKpiGrid data={data} timezone={timezone} />
-
-          {!hasMaterializedBuckets ? (
-            <SurfaceCard title="No recorded activity in this window">
-              <EmptyState
-                title="No daily metrics for this period"
-                description="No eligible non-test commerce orders, payments, or refunds were aggregated in the selected date range and timezone. Pending-payment and test orders are intentionally excluded."
-              />
-            </SurfaceCard>
-          ) : null}
+          <AnalyticsTrendsSection data={data} timezone={timezone} />
+          <AnalyticsMetricDefinitions
+            formula={data.netSalesFormula}
+            timezone={timezone}
+            definitionVersion={data.definitionVersion}
+          />
         </div>
       ) : null}
     </div>

@@ -47,4 +47,40 @@ Last updated: 2026-12-26 | Baseline entering 9F: **Phase 9E (`9E.1`–`9E.6`) CO
 | F10–F17 | PASS | Real worker aggregation excluded pending-payment (`eligible=2`), `codCollected=0`, presets & custom range validated (`<=93` days, `startDate<=endDate`), `Asia/Kolkata` & `UTC` midnight-boundary unit tests (`2026-12-31T19:00:00Z`) and live switch verified. |
 | F18–F26 | PASS | Empty window (`2025-01-01..2025-01-07`) distinct from `Analytics unavailable` `503` error state, `5`-role RBAC (`finance=200`, `manager`/`fulfilment`/`catalog=403`), Loomcraft isolation + IDOR `403`, `2/2` 5-tag `axe-core` `0` violations, `8/8` widths `0` overflow, persistent DB unchanged. |
 
-- **Status:** **9F.1 complete locally; ready for commit, push & remote CI (`5/5`). `9F.2` not started.**
+- **Status:** **9F.1 Complete & CI-Verified (`5da1e45` / CI `51920801009` `5/5` Passed).**
+
+---
+
+## 9F.2 — Recharts Trends, Metric Definitions & Accessible HTML Table Alternatives
+
+- **Scope:** Added lazy-isolated `recharts@3.11.2` single-scale daily trend visualization, keyboard-operable **Chart / Table** toggle with semantic HTML `<table>` parity, and verbatim Phase 7E metric definitions to `/analytics` with **zero backend Java or Flyway changes** (`DATABASE_UPGRADE_NOT_APPLICABLE`; `V061`, `61/61`, `80` `FORCE RLS`).
+- **Files Added / Updated:**
+  - `apps/merchant-dashboard/src/features/analytics/analytics-format.ts`: added `TrendSeriesKey`, `TrendSeriesOption`, and `TREND_SERIES_OPTIONS` (extracted cleanly for React Fast Refresh ESLint compliance).
+  - `apps/merchant-dashboard/src/features/analytics/components/AnalyticsTrendChart.tsx`: single-scale `BarChart` (`isAnimationActive={false}` reduced-motion safe, exact integer-paise Y-axis & tooltip formatting, `ReferenceLine y={0}` for negative net sales days, zero fabricated missing days, accessible `role="img"` summary label).
+  - `apps/merchant-dashboard/src/features/analytics/components/AnalyticsTrendTable.tsx`: semantic `<table>` (`<caption>`, `<th scope="col">`, `<th scope="row">`, right-aligned `tabular-nums`, exact row-by-row parity with `dailyTrend`).
+  - `apps/merchant-dashboard/src/features/analytics/components/AnalyticsTrendsSection.tsx` & `AnalyticsMetricDefinitions.tsx`: keyboard-operable `Chart` / `Table` toggle, series selector (`Net sales`, `Gross sales`, `Eligible orders`, `Product refunds`, `Prepaid captured`, `COD collected`), expandable `<details>` metric definitions with verbatim backend formula and non-legal-advice notice.
+  - `apps/merchant-dashboard/src/features/analytics/pages/AnalyticsPage.tsx`: integrated `<AnalyticsTrendsSection />` and `<AnalyticsMetricDefinitions />`.
+  - `apps/merchant-dashboard/src/__tests__/analytics-trends-9f2.test.tsx` (`2/2`), updated `analytics-workspace-9f1.test.tsx` (`ResponsiveContainer` stub + `5000ms` cold lazy-chunk timeout), and `apps/merchant-dashboard/e2e/verify-9f2.mjs`.
+- **Consolidated Verification (After Final Edit):**
+  - `pnpm format:check`: Passed.
+  - `pnpm -r peers check`: Passed.
+  - `pnpm typecheck`: `6/6` projects passed.
+  - `pnpm lint`: `0` errors / `0` warnings.
+  - `pnpm -r --workspace-concurrency=1 test`: **`388/388` across `88` files** (`api-client 8/1`, `ui 5/1`, `validation 7/1`, `merchant-dashboard 130/30`, `platform-admin 1/1`, `storefront 237/54`).
+  - `pnpm build`: **`6/6` builds passed** (`index-RA1K5o9q.js 600.78 kB / 183.44 kB gzip` — Recharts isolated inside lazy `AnalyticsPage-oZB9EZ8R.js 442.14 kB / 126.26 kB gzip`).
+  - `pnpm audit --audit-level=high`: Exit `0` (`2 vulnerabilities found` — `1 low | 1 moderate`, zero high/critical).
+  - `pnpm openapi:check`: Passed (`OpenApiContractSyncTest 1/1`, zero drift).
+  - `git diff --check`: Clean.
+- **Live Disposable Acceptance (`apps/merchant-dashboard/e2e/verify-9f2.mjs` -> `LIVE_9F2_ANALYTICS_TRENDS_ACCESSIBILITY_OK`, `docs/evidence/phase-9f/9f2-trends-verification.json`):**
+  - Real headless `worker` JVM aggregated coupon-discounted prepaid capture (`₹200.00` off) + `₹1,000.00` partial refund (`recognizedProductRefundPaise: 98101` ex-shipping prorated!) + COD order + pending-payment order (excluded): `eligibleOrderCount: 2`, `discountsPaise: 20000`, `grossSalesPaise: 656700`, `successfulRefundPaise: 100000`, `netSalesPaise: 541699`.
+  - Verified Chart ↔ Table row parity (`1 === 1`), verbatim formula displayed, **`3/3` five-tag `axe-core` states (`0` violations)** (`analytics-trend-chart-1440`, `analytics-trend-table-1440`, `analytics-definitions-1440`), **`8/8` widths (`320..1920`) `0` overflow**, `webStorageLength: 0`, `0` console/page errors, visually inspected `9f2-*.png` captures (note: `9f2-metric-definitions.png` scrolled back to top after `axe`, full expanded definitions visible in `9f2-sales-trend.png`/`9f2-analytics-table.png`/`9f2-analytics-mobile.png`), and persistent Compose PG untouched.
+
+### Acceptance Criteria F27–F54
+
+| Acceptance ID | Outcome | Evidence |
+|---|---|---|
+| F27–F34 | PASS | Already-installed `recharts@3.11.2` lazy-isolated (`AnalyticsPage-oZB9EZ8R.js`), single-scale monetary & count series, exact INR ticks/tooltips, UTC/IST day labels, responsive zero-overflow chart. |
+| F35–F42 | PASS | Keyboard-operable `Chart`/`Table` toggle, semantic HTML `<table>` parity (`1=1`), accessible legend/summary, verbatim metric definitions, empty trend state without fake points, missing days omitted, reduced-motion safe (`isAnimationActive={false}`). |
+| F43–F54 | PASS | Discounted (`20000`) + partial refund (`98101` product / `100000` gross) + pending excluded (`eligible=2`), `netSales=541699`, `3/3` 5-tag `axe-core` `0` violations, `8/8` widths `0` overflow, persistent PG unchanged (`commerceEvents=0`, `dailyMetrics=0`, `exportJobs=0`). |
+
+- **Status:** **9F.2 complete locally; ready for commit, push & remote CI (`5/5`). `9F.3` not started.**

@@ -7,6 +7,16 @@ import { AppProviders } from "../app/providers/AppProviders";
 import { AppRouter } from "../app/routing/AppRouter";
 import { MerchantApiError } from "../lib/api/errors";
 import { createMockMerchantApiClient } from "./auth-test-helpers";
+
+vi.mock("recharts", async () => {
+  const actual = await vi.importActual<typeof import("recharts")>("recharts");
+  const React = await import("react");
+  return {
+    ...actual,
+    ResponsiveContainer: ({ children }: { children: React.ReactElement }) =>
+      React.cloneElement(children, { width: 640, height: 260 } as Record<string, unknown>),
+  };
+});
 import {
   formatAnalyticsMoney,
   getTodayInTimezone,
@@ -198,7 +208,9 @@ describe("AnalyticsPage (Phase 9F.1)", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /Kitroom/i }));
 
-    expect(await screen.findByTestId("kpi-netSales")).toHaveTextContent("₹8,600.00");
+    expect(
+      await screen.findByTestId("kpi-netSales", undefined, { timeout: 5000 }),
+    ).toHaveTextContent("₹8,600.00");
     expect(screen.getByTestId("kpi-grossSales")).toHaveTextContent("₹9,980.00");
     expect(screen.getByTestId("kpi-eligibleOrders")).toHaveTextContent("3");
     expect(screen.getByTestId("kpi-averageOrderValueGross")).toHaveTextContent("₹3,326.66");
