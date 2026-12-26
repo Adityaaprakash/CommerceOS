@@ -145,4 +145,51 @@ Last updated: 2026-12-25 | Baseline entering 9E: **Phase 9D (`9D.1`–`9D.6`) CO
 - **Honest Boundaries (9E.3):** Manual refund execution (`ORDER_VIEW` + `REFUND_INITIATE`, ₹5,000 MFA step-up threshold), partial/cumulative refunds, COD refunds, GST credit note generation & sequential credit-note downloads, and merchant coupons/analytics remain deferred to **`9E.4`–`9E.5`**. SKU creation in live setup respects fail-closed `FailClosedEntitlementChecker` until Phase `10D`/`10E` billing entitlements.
 - **Database Upgrade Classification:** `DATABASE_UPGRADE_NOT_APPLICABLE` (zero Flyway migrations added; schema remains `V061`, `61/61` applied, `80` `FORCE RLS`).
 - **Preserved External / Manual Gates:** `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP statutory sufficiency reviews, prod KMS/infra, `1 low | 1 moderate` npm advisories, field Core Web Vitals, Razorpay iframe a11y, and guest lost-response recovery.
-- **Status:** **9E.3 complete locally; ready for commit, push & remote CI (`5/5`). `9E.4`–`9E.5` not started.**
+- **Status:** **9E.3 Complete & CI-Verified (`3c41147` / CI `51813596887` `5/5` Passed).**
+
+---
+
+## 9E.4 — Cumulative Refunds, Prepaid & Offline COD Refunds, ₹5,000 Step-Up MFA & GST Credit Notes
+
+- **Scope:** Connected the Phase 6C/6D/7A/7C backend refund and credit note engines directly into `OrderDetailPage` (plus linked hash navigation from `ReturnDetailPage` and updated copy on `ReconciliationPage` and `OrderLifecyclesSection`) with **zero backend Java or Flyway changes** (`V061`, `61/61` applied, `80` `FORCE RLS`).
+- **API Client & Frontend Modules Added / Updated:**
+  - `packages/api-client/src/index.ts`: re-exported `InitiateOrderRefundRequest`, `InitiateRefundLineRequest`, `MerchantRefundDetailResponse`, `MerchantRefundItemView`, `OrderRefundItemCapacityView`, `OrderRefundSummaryResponse`.
+  - `apps/merchant-dashboard/src/lib/query/query-keys.ts`: added `orderRefunds` and `orderCreditNotes` scoped under `merchantQueryKeys.tenant(tenantId)`.
+  - `apps/merchant-dashboard/src/features/orders/api/refunds-api.ts`: added `getOrderRefundSummary`, `getRefundDetail`, `initiateOrderRefund`, `executePendingGatewayRefund`, `reconcileRefundCreditNotes`, `listOrderCreditNotes`, `getCreditNoteById`.
+  - `apps/merchant-dashboard/src/features/orders/refund-format.ts` & `components/RefundStatusBadge.tsx`: exact ₹5,000.00 threshold (`REFUND_STEP_UP_THRESHOLD_PAISE = 500_000`), status/channel/source/uncertainty metadata, safe integer-paise math, reason & offline payout reference validation, and uncertain-failure guards.
+  - `apps/merchant-dashboard/src/features/orders/components/RefundRequestDialog.tsx`: supports all four backend refund modes (`RETURN_OBLIGATION` incl. `STOCK_UNAVAILABLE_REFUND_FALLBACK`, `CANCELLATION_REQUEST`, `LINE_ITEMS` w/ shipping & COD fee, `ORDER_ADJUSTMENT`), mandatory cumulative balance header (`Original paid`, `Succeeded refunded`, `Pending commitments`, `Remaining refundable`), offline COD channel + required `Payout ref (UTR / UPI)`, proactive + reactive `MFA_STEP_UP_REQUIRED` replay via `useStepUp()` preserving exact `Idempotency-Key`, uncertain-outcome resubmit lock, and `captureRequestScope` / `isScopeCurrent` / `beginPendingMutation` workspace fencing.
+  - `apps/merchant-dashboard/src/features/orders/components/OrderRefundsSection.tsx` & `CreditNotesSection.tsx`: authoritative cumulative KPI cards (`Total committed (incl. pending)` clarified), per-item capacity table, `Execute gateway refund` (`REQUESTED` + `PENDING_CLAIM`), `Reconcile credit notes` (`SUCCEEDED` + `NONE`), original immutable invoice balance table, credit notes list, and fresh 5-minute signed PDF downloads without storing URLs.
+  - Wired into `OrderDetailPage.tsx`, `ReturnDetailPage.tsx`, `OrderReturnsSummarySection.tsx`, `ReconciliationPage.tsx`, and `OrderLifecyclesSection.tsx` (removed stale `"Phase 9E"` placeholder copy).
+  - `apps/merchant-dashboard/src/__tests__/refund-credit-notes-9e4.test.tsx` & `apps/merchant-dashboard/e2e/verify-9e4.mjs`.
+- **Consolidated Verification (After Final Edit):**
+  - `pnpm format:check`: Passed (`prettier --check .`).
+  - `pnpm -r peers check`: Passed.
+  - `pnpm typecheck`: `6/6` projects passed.
+  - `pnpm lint`: `0` errors / `0` warnings.
+  - `pnpm -r --workspace-concurrency=1 test`: **`377/377` across `85` test files** (`api-client 8/1`, `ui 5/1`, `validation 7/1`, `merchant-dashboard 119/27`, `platform-admin 1/1`, `storefront 237/54`).
+  - `pnpm build`: **`6/6` builds passed** (merchant `index-Cntm1lfo.js 599.02 kB` / `183.06 kB` gzip, lazy `OrderDetailPage-Dv5jUmQH.js 130.49 kB` / `31.25 kB` gzip, `ReturnDetailPage-CuZAEezJ.js 44.09 kB` / `11.35 kB` gzip).
+  - `pnpm audit --audit-level=high`: Exit `0` (`2 vulnerabilities found` — zero high/critical).
+  - `pnpm openapi:check`: Passed (`OpenApiContractSyncTest` `1/1`, zero contract drift).
+- **Live Disposable Acceptance (`apps/merchant-dashboard/e2e/verify-9e4.mjs` -> `LIVE_9E4_REFUNDS_CREDIT_NOTES_MFA_OK`, `docs/evidence/phase-9e/9e4-refunds-verification.json`):**
+  - **Order A (Journeys I, K, J, Credit Note PDF):** `fundingCeiling = 665800` paise (`₹6,658.00`). Refund #1 (`₹1,000.00`, below threshold) succeeded with expired MFA. Direct API `₹5,000.00` probe returned `403 MFA_STEP_UP_REQUIRED`; UI `₹5,000.00` exact boundary triggered the real TOTP step-up MFA dialog (`Verify your identity`) and completed cleanly. Two competing concurrent requests for the remaining `65800` paise returned `[200, 409]`, finalizing `committed = 665800`, `remaining = 0`. `3` sequential GST credit notes totaled `665800` paise (`remainingCreditable = 0`) and signed PDF bytes began with `%PDF-`.
+  - **Order B (Journey H — Return -> Refund):** Inventory unchanged across refund execution (`onHand 97 -> 97`, `quarantine 0 -> 0`).
+  - **Order C (Journey M — Exchange Fallback):** `STOCK_UNAVAILABLE_REFUND_FALLBACK` resolved via `RETURN_OBLIGATION` refund mode.
+  - **Order D (Journey L — COD Offline Refund):** Disabled while `DUE`, enabled after `COLLECTED`, offline `BANK_TRANSFER` (`UTR-9E4-COD-...`) succeeded while COD stayed `COLLECTED` independently.
+  - **RBAC, Isolation, A11y & Responsive QA:** `FULFILMENT` made zero `/refunds` or `/credit-notes` UI requests and failed `[403, 403, 403]` on direct API probes; `Loomcraft` cross-tenant probes returned `[404, 404]`; **`3/3` 5-tag `axe-core` states (`0` violations)**; **`8/8` responsive widths (`320..1920`) `0` overflow**; `webStorageLength === 0`; `5/5` inspected `docs/evidence/phase-9e/9e4-*.png` screenshots (TOTP dialog captured without any secret/QR); persistent Compose PG untouched (`V061`, `61`, `80` `FORCE RLS`, `orders=0`, `stockRows=13`, `onHand=135`, `audit=83`).
+
+### Acceptance Criteria E103–E146 & Journeys H–M
+
+| Acceptance ID | Outcome | Evidence |
+|---|---|---|
+| E103–E112 | PASS | Authorized `OrderRefundsSection` (`ORDER_VIEW`), cumulative balance context (`Original paid`, `Succeeded refunded`, `Total committed (incl. pending)`, `Remaining refundable`), exact paise validation, excess refund rejected without clamping, line-item & fee allocation table. |
+| E113–E119 | PASS | Partial prepaid refunds (`₹1,000.00` + `₹5,000.00` + `₹658.00`), uncertain-outcome resubmit lock (`refund-credit-notes-9e4.test.tsx`), offline COD `BANK_TRANSFER`/`UPI_PAYOUT` w/ required `Payout ref (UTR / UPI)`, COD lifecycle stayed `COLLECTED` independently (`Journey L`). |
+| E120–E125 | PASS | Below-threshold (`₹1,000.00`) bypassed MFA; exact `₹5,000.00` (`500_000` paise) blocked by `403 MFA_STEP_UP_REQUIRED` and passed real TOTP `Verify your identity` flow (`Journey K`), preserving `Idempotency-Key` and workspace fencing. |
+| E126–E129 | PASS | Real PostgreSQL competing race `[200, 409]` enforced funding ceiling (`Journey J`), duplicate-submit ref lock, uncertain 5xx lock, zero duplicate effective operations. |
+| E130–E136 | PASS | `3` sequential credit notes reconciled `₹6,658.00 = ₹6,658.00` against immutable `INV-MAIN-00001`, real `%PDF-` download, `FULFILMENT` `403` and `Loomcraft` `404` rejections. |
+| E137–E146 | PASS | Return (`Journey H`, inventory unchanged `97 -> 97`), cancellation mode wired, exchange fallback (`Journey M`), `FULFILMENT` `[403, 403, 403]`, `3/3` 5-tag `axe-core` `0` violations, `8/8` widths `0` overflow, `377/377` Vitest, persistent PG untouched. |
+
+### Honest 9E.4 Boundaries & Preserved Open Gates
+
+- **Honest Boundaries (9E.4):** Verified against deterministic mock Razorpay server (`REAL_RAZORPAY_TEST_VERIFICATION_PENDING`); CA/GST statutory credit-note review remains external. Coupon management (`/discounts`) belongs to `9E.5`.
+- **Database Upgrade Classification:** `DATABASE_UPGRADE_NOT_APPLICABLE` (`V061`, `61/61`, `80` `FORCE RLS`).
+- **Status:** **9E.4 complete locally; ready for commit, push & remote CI (`5/5`). `9E.5` not started.**

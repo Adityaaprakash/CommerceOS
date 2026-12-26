@@ -22,13 +22,16 @@ import {
   listOrderShipments,
   listShippingConnections,
 } from "../api/orders-api";
+import { getOrderRefundSummary, listOrderCreditNotes } from "../api/refunds-api";
 import { CodCollectionDialog, CodReconciliationDialog } from "../components/CodActionDialogs";
 import { CreateShipmentDialog } from "../components/CreateShipmentDialog";
+import { CreditNotesSection } from "../components/CreditNotesSection";
 import { OrderCustomerAddressCard } from "../components/OrderCustomerAddressCard";
 import { OrderFinancialBreakdown } from "../components/OrderFinancialBreakdown";
 import { OrderInvoicesSection } from "../components/OrderInvoicesSection";
 import { OrderItemsSection } from "../components/OrderItemsSection";
 import { OrderLifecyclesSection } from "../components/OrderLifecyclesSection";
+import { OrderRefundsSection } from "../components/OrderRefundsSection";
 import { OrderStatusBadge, PaymentMethodBadge } from "../components/OrderStatusBadges";
 import {
   listMerchantExchanges,
@@ -133,6 +136,24 @@ export function OrderDetailPage() {
     retry: false,
   });
 
+  const refundsQuery = useQuery({
+    queryKey: tenantId
+      ? merchantQueryKeys.tenant(tenantId).orderRefunds(orderId)
+      : ["merchant", "orders", orderId, "refunds", "unselected"],
+    queryFn: ({ signal }) => getOrderRefundSummary(apiClient, orderId, signal),
+    enabled: Boolean(tenantId && orderId && canViewFinancials && orderQuery.isSuccess),
+    retry: false,
+  });
+
+  const creditNotesQuery = useQuery({
+    queryKey: tenantId
+      ? merchantQueryKeys.tenant(tenantId).orderCreditNotes(orderId)
+      : ["merchant", "orders", orderId, "credit-notes", "unselected"],
+    queryFn: ({ signal }) => listOrderCreditNotes(apiClient, orderId, signal),
+    enabled: Boolean(tenantId && orderId && canViewFinancials && orderQuery.isSuccess),
+    retry: false,
+  });
+
   const cancellationsQuery = useQuery({
     queryKey: tenantId
       ? merchantQueryKeys.tenant(tenantId).orderCancellations(orderId)
@@ -190,6 +211,16 @@ export function OrderDetailPage() {
             queryKey: merchantQueryKeys.tenant(tenantId).orderReturns(orderId),
           })
         : Promise.resolve(),
+      orderId
+        ? queryClient.invalidateQueries({
+            queryKey: merchantQueryKeys.tenant(tenantId).orderRefunds(orderId),
+          })
+        : Promise.resolve(),
+      orderId
+        ? queryClient.invalidateQueries({
+            queryKey: merchantQueryKeys.tenant(tenantId).orderCreditNotes(orderId),
+          })
+        : Promise.resolve(),
       queryClient.invalidateQueries({ queryKey: merchantQueryKeys.tenant(tenantId).exchanges() }),
     ]);
   }
@@ -199,6 +230,8 @@ export function OrderDetailPage() {
     if (canViewFinancials) {
       void paymentQuery.refetch();
       void invoicesQuery.refetch();
+      void refundsQuery.refetch();
+      void creditNotesQuery.refetch();
       void cancellationsQuery.refetch();
       void exchangesQuery.refetch();
       if (isCodOrder) void codQuery.refetch();
@@ -222,6 +255,8 @@ export function OrderDetailPage() {
     codQuery.isFetching ||
     shipmentsQuery.isFetching ||
     invoicesQuery.isFetching ||
+    refundsQuery.isFetching ||
+    creditNotesQuery.isFetching ||
     cancellationsQuery.isFetching ||
     returnsQuery.isFetching ||
     exchangesQuery.isFetching;
@@ -422,6 +457,31 @@ export function OrderDetailPage() {
         isError={invoicesQuery.isError}
         error={invoicesQuery.error}
         onRetry={() => void invoicesQuery.refetch()}
+      />
+
+      <OrderRefundsSection
+        order={order}
+        canViewFinancials={canViewFinancials}
+        refundSummary={refundsQuery.data}
+        codCollection={codQuery.data ?? undefined}
+        returns={returnsQuery.data ?? []}
+        cancellations={cancellationsQuery.data ?? []}
+        exchanges={orderExchanges}
+        isLoading={refundsQuery.isLoading}
+        isError={refundsQuery.isError}
+        error={refundsQuery.error}
+        onRetry={() => void refundsQuery.refetch()}
+        onRefresh={refreshAfterMutation}
+        onActionSuccess={(title, message) => setActionBanner({ title, message })}
+      />
+
+      <CreditNotesSection
+        canViewFinancials={canViewFinancials}
+        creditNoteList={creditNotesQuery.data}
+        isLoading={creditNotesQuery.isLoading}
+        isError={creditNotesQuery.isError}
+        error={creditNotesQuery.error}
+        onRetry={() => void creditNotesQuery.refetch()}
       />
 
       <OrderCancellationsSection

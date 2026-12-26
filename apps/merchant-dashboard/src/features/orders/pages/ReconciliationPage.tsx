@@ -420,9 +420,9 @@ export function ReconciliationPage() {
           >
             <Alert tone="info" title="Automated worker reconciliation" className="mb-4">
               Pending captures and automatic gateway refunds are reconciled by the background worker
-              with fenced provider leases. There is no manual fake-capture trigger. Manual refund
-              initiation and credit notes arrive in Phase 9E; payment gateway credentials live in
-              Phase 9G.
+              with fenced provider leases. There is no manual fake-capture trigger. Manual prepaid
+              and COD refunds and credit notes are managed inside each order&apos;s Refunds &amp;
+              Credit Notes section; payment gateway credentials live in Phase 9G.
             </Alert>
             {refundsQuery.isError ? (
               <ErrorState

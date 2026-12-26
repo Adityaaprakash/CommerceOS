@@ -198,7 +198,7 @@ function ShipmentCard({
       {shipment.state === "RETURNED_TO_ORIGIN" ? (
         <p className="rounded-[6px] border border-border bg-surface-subtle/60 px-3 py-2 text-xs text-ink-muted">
           Physical RTO received — handed off for Phase 7C return inspection (no blind restock, no
-          automatic refund, COD remains independent). Inspection UI arrives in Phase 9E.
+          automatic refund, COD remains independent). Inspect it from the linked return below.
         </p>
       ) : null}
 
@@ -524,7 +524,7 @@ export function OrderLifecyclesSection({
             ) : null}
             <p className="text-xs text-ink-muted">
               Pending captures and automatic gateway refunds are reconciled by the background
-              worker. Manual refund execution arrives in Phase 9E.
+              worker. Initiate manual refunds from Refunds &amp; cumulative capacity below.
             </p>
           </div>
         )}

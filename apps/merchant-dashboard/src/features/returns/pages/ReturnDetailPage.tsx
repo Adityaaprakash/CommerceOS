@@ -434,7 +434,7 @@ export function ReturnDetailPage() {
       ret.status !== "WITHDRAWN" ? (
         <SurfaceCard
           title="Resolution & replacement exchanges"
-          description="Equal-price exchanges allocate fresh replacement inventory; refund obligations await execution in Phase 9E.4."
+          description="Equal-price exchanges allocate fresh replacement inventory; refund obligations settle from the linked order refund ledger."
           headerAction={
             hasExchangeEligibleItems ? (
               <PermissionGate anyOf={["ORDER_CANCEL_APPROVE"]}>
@@ -469,14 +469,14 @@ export function ReturnDetailPage() {
                     fresh inventory or trigger an automatic refund fallback if stock is unavailable.
                   </Alert>
                 ) : (
-                  <Alert tone="warning" title="Refund resolution pending (Phase 9E.4)">
-                    Inspection disposition completed cleanly. Financial refund execution belongs to{" "}
+                  <Alert tone="warning" title="Refund resolution pending">
+                    Inspection disposition completed cleanly. Process this return refund from{" "}
                     {ret.orderId ? (
-                      <Link to={`/orders/${ret.orderId}`} className="font-medium underline">
+                      <Link to={`/orders/${ret.orderId}#refunds`} className="font-medium underline">
                         order refund operations
                       </Link>
                     ) : (
-                      "Phase 9E.4"
+                      "the linked order"
                     )}
                     .
                   </Alert>
@@ -517,7 +517,15 @@ export function ReturnDetailPage() {
                           </Link>
                         </Button>
                       ) : ex.refundFallbackPending ? (
-                        <Badge tone="warning">Refund fallback eligible (Phase 9E.4)</Badge>
+                        ret.orderId ? (
+                          <Button asChild variant="outline" size="sm">
+                            <Link to={`/orders/${ret.orderId}#refunds`}>
+                              Resolve fallback refund
+                            </Link>
+                          </Button>
+                        ) : (
+                          <Badge tone="warning">Refund fallback eligible</Badge>
+                        )
                       ) : null}
                     </li>
                   ))}

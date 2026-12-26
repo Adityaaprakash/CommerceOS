@@ -143,7 +143,7 @@ export function OrderReturnsSummarySection({
                           </Link>
                         ) : ex.refundFallbackPending ? (
                           <span className="text-ink-muted">
-                            {ex.fallbackReason ?? "Refund fallback pending (Phase 9E.4)."}
+                            {ex.fallbackReason ?? "Refund fallback pending on order ledger."}
                           </span>
                         ) : null}
                       </div>

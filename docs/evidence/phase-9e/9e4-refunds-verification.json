@@ -1,0 +1,50 @@
+{
+  "marker": "LIVE_9E4_REFUNDS_CREDIT_NOTES_MFA_OK",
+  "orderA": {
+    "fundingCeiling": 665800,
+    "finalCommitted": 665800,
+    "finalRemaining": 0,
+    "raceStatuses": [200, 409],
+    "creditNoteCount": 3,
+    "totalCreditedPaise": 665800,
+    "pdfHeader": "%PDF-"
+  },
+  "orderBInventoryUnchanged": {
+    "before": {
+      "onHand": 97,
+      "reserved": 0,
+      "allocated": 0,
+      "quarantine": 0
+    },
+    "after": {
+      "onHand": 97,
+      "reserved": 0,
+      "allocated": 0,
+      "quarantine": 0
+    }
+  },
+  "orderDFinalCodStatus": "COLLECTED",
+  "mfaProbeStatus": 403,
+  "rbac": {
+    "fulfilmentStatuses": [403, 403, 403],
+    "crossTenantStatuses": [404, 404]
+  },
+  "axeChecks": [
+    {
+      "label": "refund-dialog-1440",
+      "violations": 0
+    },
+    {
+      "label": "mfa-step-up-dialog-1440",
+      "violations": 0
+    },
+    {
+      "label": "order-refunds-1440",
+      "violations": 0
+    }
+  ],
+  "widthsChecked": [320, 360, 390, 768, 1024, 1280, 1440, 1920],
+  "webStorageLength": 0,
+  "persistentBefore": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}",
+  "persistentAfter": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}"
+}

@@ -25,6 +25,8 @@ export const merchantQueryKeys = {
         [...scope, "orders", orderId, "cancellations"] as const,
       orderReturns: (orderId: string) => [...scope, "orders", orderId, "returns"] as const,
       orderExchanges: (orderId: string) => [...scope, "orders", orderId, "exchanges"] as const,
+      orderRefunds: (orderId: string) => [...scope, "orders", orderId, "refunds"] as const,
+      orderCreditNotes: (orderId: string) => [...scope, "orders", orderId, "credit-notes"] as const,
       products: () => [...scope, "products"] as const,
       productDetail: (productId: string) => [...scope, "products", productId] as const,
       collections: () => [...scope, "collections"] as const,
