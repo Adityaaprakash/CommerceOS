@@ -192,4 +192,49 @@ Last updated: 2026-12-25 | Baseline entering 9E: **Phase 9D (`9D.1`–`9D.6`) CO
 
 - **Honest Boundaries (9E.4):** Verified against deterministic mock Razorpay server (`REAL_RAZORPAY_TEST_VERIFICATION_PENDING`); CA/GST statutory credit-note review remains external. Coupon management (`/discounts`) belongs to `9E.5`.
 - **Database Upgrade Classification:** `DATABASE_UPGRADE_NOT_APPLICABLE` (`V061`, `61/61`, `80` `FORCE RLS`).
-- **Status:** **9E.4 complete locally; ready for commit, push & remote CI (`5/5`). `9E.5` not started.**
+- **Status:** **9E.4 Complete & CI-Verified (`e943559` / CI `51909947961` `5/5` Passed).**
+
+---
+
+## 9E.5 — Merchant Coupons, Promotion Scope Rules, IST Scheduling, Optimistic Concurrency & Usage Visibility
+
+- **Scope:** Replaced the `/discounts` placeholder with lazy `DiscountsPage` (`/discounts`) and `CouponDetailPage` (`/discounts/:couponId`) behind `RequireRoutePermission routeId="discounts"` (`COUPON_MANAGE`), directly atop the existing Phase 5B backend (`MerchantCouponController`, `CouponService`, `CouponInputPolicy`) with **zero backend Java or Flyway changes** (`V061`, `61/61` applied, `80` `FORCE RLS`). Verified via code search across `apps/backend/src/main/java/com/commerceos/checkout` that `CouponService` does **not** use `FailClosedEntitlementChecker` (unlike catalog SKU creation `POST /variants`).
+- **API Client & Frontend Modules Added / Updated:**
+  - `packages/api-client/src/index.ts`: re-exported `CouponPageResponse`, `CouponResponse`, `CouponUsageSummaryResponse`, `CreateCouponRequest`, `PromotionRuleDto`, `UpdateCouponRequest`.
+  - `apps/merchant-dashboard/src/lib/query/query-keys.ts`: added `discountDetail` scoped under `merchantQueryKeys.tenant(tenantId)`.
+  - `apps/merchant-dashboard/src/app/routing/AppRouter.tsx`: excluded `"discounts"` from placeholder routes and mounted lazy `/discounts` & `/discounts/:couponId` behind `RequireRoutePermission routeId="discounts"`.
+  - `apps/merchant-dashboard/src/features/discounts/api/coupons-api.ts`: `listCoupons`, `getCoupon`, `createCoupon`, and `updateCoupon` with required `If-Match` version header.
+  - `apps/merchant-dashboard/src/features/discounts/coupon-format.ts`: mirrors `CouponInputPolicy.java` (code regex `^[A-Z0-9][A-Z0-9_-]{2,31}$`, exact integer bps conversion `parsePercentToBps` / `formatBpsToInput` / `formatBpsAsPercent`, explicit IST `UTC+05:30` `isoUtcToIstDateTimeInput` / `istDateTimeInputToIsoUtc`, `validatePromotionRulesClient`, derived schedule badge states `Scheduled` / `Expired`).
+  - `apps/merchant-dashboard/src/features/discounts/components/CouponStatusBadge.tsx` & `CouponEditorDialog.tsx`: Create/Edit modal supporting `FIXED`, `PERCENTAGE`, and `FREE_SHIPPING`, IST `datetime-local`, `usageCap` / `perCustomerCap` (automatically locking `verifiedCustomerRequired: true`), product/collection include & exclude scope rules (`CATALOG_READ`-gated picker with UUID fallback), `ARCHIVED` read-only view, `412 PRECONDITION_FAILED` reload recovery banner, and workspace-switch mutation fencing.
+  - `apps/merchant-dashboard/src/features/discounts/pages/DiscountsPage.tsx` & `CouponDetailPage.tsx`: code/status/type filters with cursor reset and mixed-case placeholder polish (`placeholder:normal-case`), authoritative counter cards (`Reserved (in-flight)`, `Redeemed (finalized)`, `Remaining ordinary cap`, `Overage redeemed`), rules display, lifecycle transitions (`Activate coupon`, `Move to draft`, `Archive coupon` via `ConfirmDialog`), and read-only historical archive preservation (no hard delete).
+  - `apps/merchant-dashboard/src/__tests__/coupons-promotions-9e5.test.tsx` (`4/4` tests) & `apps/merchant-dashboard/e2e/verify-9e5.mjs`.
+- **Real Contract Bug Caught & Fixed During Live E2E (`verify-9e5.mjs`):**
+  - `CouponService.resolveNextCode` rejects **any** `PATCH /merchant/coupons/{id}` payload that includes `code` when `current.status() != CouponStatus.DRAFT` — even when unchanged. Fixed `CouponEditorDialog.tsx` to disable the `Coupon code` field on non-`DRAFT` coupons (`"Active coupon codes cannot be renamed; archive instead."`) and omit `code` from `UpdateCouponRequest` unless `coupon.status === "DRAFT" && codeCheck.code !== coupon.normalizedCode`. Added regression assertion in `coupons-promotions-9e5.test.tsx`.
+- **Consolidated Verification (After Final Edit):**
+  - `pnpm format:check`: Passed (`prettier --check .`).
+  - `pnpm -r peers check`: Passed.
+  - `pnpm typecheck`: `6/6` projects passed.
+  - `pnpm lint`: `0` errors / `0` warnings.
+  - `pnpm -r --workspace-concurrency=1 test`: **`381/381` across `86` test files** (`api-client 8/1`, `ui 5/1`, `validation 7/1`, `merchant-dashboard 123/28`, `platform-admin 1/1`, `storefront 237/54`).
+  - `pnpm build`: **`6/6` builds passed** (merchant `index-DIKoBtoU.js 600.14 kB` / `183.31 kB` gzip, `DiscountsPage-BQUGODka.js 10.00 kB` / `3.61 kB` gzip, `CouponDetailPage-hQcay-Se.js 9.35 kB` / `2.83 kB` gzip, `CouponStatusBadge-DnMHohDY.js 19.89 kB` / `6.27 kB` gzip).
+  - `pnpm audit --audit-level=high`: Exit `0` (`2 vulnerabilities found` — `1 low | 1 moderate`, zero high/critical).
+  - `pnpm openapi:check`: Passed (`OpenApiContractSyncTest` `1/1`, zero contract drift).
+  - `git diff --check`: Clean.
+- **Live Disposable Acceptance (`apps/merchant-dashboard/e2e/verify-9e5.mjs` -> `LIVE_9E5_COUPONS_PROMOTIONS_OK`, `docs/evidence/phase-9e/9e5-coupons-verification.json`):**
+  - Created `ACTIVE` fixed coupon (`WLCM0B71`, `₹200.00` off, min `₹1,000.00`, global cap `1`, per-customer cap `1`, verified shoppers locked) and `DRAFT` percentage coupon (`PCT0B71`, `10%`, max `₹500.00`) via UI.
+  - Verified duplicate coupon code `409`, stale `If-Match: "999"` `412`, real storefront checkout redemption via `PUT /api/v1/cart/coupon` (`{ couponCode }`) -> `/api/v1/checkout/quote` -> `/api/v1/checkout/orders` producing exact `orders.discount_paise = 20000` (`₹200.00`), second verified shopper cap-1 rejection (`409`), authoritative `CouponDetailPage` counter updates (`Redeemed (finalized): 1`, `Remaining ordinary cap: 0`, `Overage redeemed: 0`, `Reserved (in-flight): 0`), historical order discount immutability after editing coupon name (`20000 -> 20000`), and immutable `ARCHIVED` transition rejecting subsequent `PATCH` (`409`).
+  - **RBAC, Cross-Tenant, A11y & Responsive QA:** `FINANCE` blocked from `/discounts` UI (`"Permission required"`) and `[403, 403]` on `GET`/`POST /merchant/coupons`; `Loomcraft` cross-tenant probe returned `404`; **`3/3` 5-tag `axe-core` states (`0` violations)** across `wcag2a`/`wcag2aa`/`wcag21a`/`wcag21aa`/`wcag22aa`; **`8/8` responsive widths (`320..1920`) `0` overflow**; `webStorageLength === 0`; `0` console/page errors; visually inspected all `4` `docs/evidence/phase-9e/9e5-*.png` captures; persistent Compose PG untouched (`V061`, `61` migrations, `0` failed, `80` `FORCE RLS`, `orders=0`, `stockRows=13`, `onHand=135`, `audit=83`).
+
+### Acceptance Criteria E147–E183 & Journeys N–P
+
+| Acceptance ID | Outcome | Evidence |
+|---|---|---|
+| E147–E159 | PASS | Lazy `/discounts` & `/discounts/:couponId` behind `RequireRoutePermission` (`COUPON_MANAGE`), `FIXED`/`PERCENTAGE`/`FREE_SHIPPING` creation, exact integer bps conversion, IST `UTC+05:30` scheduling, code validation & non-`DRAFT` code lock fix, duplicate code `409` rejection (`LIVE_9E5_COUPONS_PROMOTIONS_OK`). |
+| E160–E170 | PASS | Product/collection scope rules (`CATALOG_READ`-gated picker w/ UUID fallback), `perCustomerCap` locking `verifiedCustomerRequired`, live checkout coupon redemption (`discount_paise = 20000`), cap-1 second-shopper rejection (`409`), `If-Match` `412` recovery, historical immutability after edit (`20000`) & archive (`409`). |
+| E171–E183 | PASS | Authoritative counter cards (`Reserved`, `Redeemed`, `Remaining ordinary cap`, `Overage redeemed`), `FINANCE` `[403, 403]`, `Loomcraft` `404`, `3/3` 5-tag `axe-core` `0` violations, `8/8` widths `0` overflow, `4/4` inspected PNGs, `381/381` Vitest, `6/6` builds, persistent PG untouched. |
+
+### Honest 9E.5 Boundaries & Preserved Open Gates
+
+- **Honest Boundaries (9E.5):** No hard delete exists for coupons (`ARCHIVED` preserves redemption history). `CouponService` enforces `COUPON_MANAGE` RBAC without `FailClosedEntitlementChecker`. Integrated cross-checkpoint post-purchase regression and Phase 9E formal closure remain in `9E.6`.
+- **Database Upgrade Classification:** `DATABASE_UPGRADE_NOT_APPLICABLE` (`V061`, `61/61`, `80` `FORCE RLS`).
+- **Status:** **9E.5 complete locally; ready for commit, push & remote CI (`5/5`). `9E.6` not started.**

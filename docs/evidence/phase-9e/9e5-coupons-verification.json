@@ -1,0 +1,37 @@
+{
+  "marker": "LIVE_9E5_COUPONS_PROMOTIONS_OK",
+  "coupons": {
+    "welcomeCode": "WLCM0B71",
+    "pctCode": "PCT0B71",
+    "duplicateStatus": 409,
+    "stalePatchStatus": 412,
+    "archivedMutateStatus": 409,
+    "ashaOrderDiscountPaise": 20000,
+    "ashaOrderDiscountAfterEditPaise": 20000,
+    "rohanCapRejectedStatus": 409,
+    "rohanCapRejectedEligible": false,
+    "rohanCapRejectionReason": null
+  },
+  "rbac": {
+    "financeStatuses": [403, 403],
+    "crossTenantStatus": 404
+  },
+  "axeChecks": [
+    {
+      "label": "coupon-editor-1440",
+      "violations": 0
+    },
+    {
+      "label": "discounts-list-1440",
+      "violations": 0
+    },
+    {
+      "label": "coupon-detail-1440",
+      "violations": 0
+    }
+  ],
+  "widthsChecked": [320, 360, 390, 768, 1024, 1280, 1440, 1920],
+  "webStorageLength": 0,
+  "persistentBefore": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}",
+  "persistentAfter": "{\"tenants\" : 2, \"products\" : 9, \"orders\" : 0, \"carts\" : 31, \"shoppers\" : 4, \"users\" : 0, \"memberships\" : 0, \"stockRows\" : 13, \"onHand\" : 135, \"reserved\" : 0, \"allocated\" : 0, \"quarantine\" : 0, \"stockVersions\" : 13, \"reservationGroups\" : 0, \"reservationRecords\" : 0, \"allocatedRecords\" : 0, \"movements\" : 13, \"adjustments\" : 0, \"audit\" : 83, \"migrations\" : 61, \"failed\" : 0, \"version\" : \"061\", \"rls\" : 80}"
+}

@@ -47,6 +47,7 @@ export const merchantQueryKeys = {
       exchanges: () => [...scope, "exchanges"] as const,
       stockLocations: () => [...scope, "inventory", "stock-locations"] as const,
       discounts: () => [...scope, "discounts"] as const,
+      discountDetail: (couponId: string) => [...scope, "discounts", "detail", couponId] as const,
       analytics: () => [...scope, "analytics"] as const,
       exports: () => [...scope, "exports"] as const,
       settings: () => [...scope, "settings"] as const,
