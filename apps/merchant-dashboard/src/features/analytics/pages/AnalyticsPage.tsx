@@ -1,13 +1,16 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { Download, RefreshCw } from "lucide-react";
+import { Download, FileSpreadsheet, RefreshCw } from "lucide-react";
+import type { MerchantExportJobResponse } from "@commerceos/api-client";
 import { Alert, Badge, Button, ErrorState } from "@commerceos/ui";
 import { useMerchantRuntime } from "../../../app/providers/MerchantRuntimeContext";
 import { AppLoadingState } from "../../../components/feedback/FoundationStates";
 import { PageHeader } from "../../../components/layout/PagePrimitives";
 import { getMerchantErrorMessage } from "../../../lib/api/errors";
 import { merchantQueryKeys } from "../../../lib/query/query-keys";
+import { ExportRequestDialog } from "../../exports/components/ExportRequestDialog";
+import { formatExportTypeLabel } from "../../exports/exports-format";
 import { createPermissionEvaluator } from "../../permissions/permissions";
 import { useMerchantWorkspace } from "../../workspace/WorkspaceContext";
 import {
@@ -25,6 +28,7 @@ import { AnalyticsMetricDefinitions } from "../components/AnalyticsMetricDefinit
 import { AnalyticsTrendsSection } from "../components/AnalyticsTrendsSection";
 
 export function AnalyticsPage() {
+  const queryClient = useQueryClient();
   const { apiClient } = useMerchantRuntime();
   const { activeTenantId, activeWorkspace, status: workspaceStatus } = useMerchantWorkspace();
   const tenantId = activeTenantId ?? "";
@@ -40,6 +44,14 @@ export function AnalyticsPage() {
   const [draftStartDate, setDraftStartDate] = useState(appliedRange.startDate);
   const [draftEndDate, setDraftEndDate] = useState(appliedRange.endDate);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [exportBanner, setExportBanner] = useState<{
+    readonly tenantId: string;
+    readonly title: string;
+    readonly message: string;
+  } | null>(null);
+  const scopedExportBanner =
+    exportBanner && exportBanner.tenantId === tenantId ? exportBanner : null;
 
   const analyticsQuery = useQuery({
     queryKey: [
@@ -116,16 +128,43 @@ export function AnalyticsPage() {
               Refresh
             </Button>
             {canExport ? (
-              <Button asChild variant="outline">
-                <Link to="/exports">
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  Exports
-                </Link>
-              </Button>
+              <>
+                {data ? (
+                  <Button variant="primary" onClick={() => setExportDialogOpen(true)}>
+                    <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+                    Export SALES CSV
+                  </Button>
+                ) : null}
+                <Button asChild variant="outline">
+                  <Link to="/exports">
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    Exports
+                  </Link>
+                </Button>
+              </>
             ) : null}
           </div>
         }
       />
+
+      {scopedExportBanner ? (
+        <Alert
+          tone="success"
+          title={scopedExportBanner.title}
+          action={
+            <div className="flex items-center gap-2">
+              <Button asChild variant="outline" size="sm">
+                <Link to="/exports">Open Exports</Link>
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setExportBanner(null)}>
+                Dismiss
+              </Button>
+            </div>
+          }
+        >
+          {scopedExportBanner.message}
+        </Alert>
+      ) : null}
 
       <AnalyticsFilters
         preset={preset}
@@ -190,6 +229,32 @@ export function AnalyticsPage() {
             definitionVersion={data.definitionVersion}
           />
         </div>
+      ) : null}
+
+      {exportDialogOpen && canExport ? (
+        <ExportRequestDialog
+          open={exportDialogOpen}
+          initialType="SALES"
+          initialStartDate={appliedRange.startDate}
+          initialEndDate={appliedRange.endDate}
+          initialTimezone={timezone}
+          onClose={() => setExportDialogOpen(false)}
+          onCreated={(job: MerchantExportJobResponse) => {
+            void queryClient.invalidateQueries({
+              queryKey: merchantQueryKeys.tenant(tenantId).exports(),
+            });
+            setExportBanner({
+              tenantId,
+              title: "Export job queued",
+              message: `${formatExportTypeLabel(job.type)} export (${job.id?.slice(0, 8) ?? "job"}) was queued asynchronously for ${appliedRange.startDate} to ${appliedRange.endDate} (${timezone}). Open Exports to track completion and authorize download once READY.`,
+            });
+          }}
+          onRefreshRequested={() =>
+            void queryClient.invalidateQueries({
+              queryKey: merchantQueryKeys.tenant(tenantId).exports(),
+            })
+          }
+        />
       ) : null}
     </div>
   );

@@ -1,0 +1,47 @@
+{
+  "marker": "LIVE_9F5_REPORTING_RECONCILIATION_OK",
+  "reconciledDataset": {
+    "eligibleOrderCount": 2,
+    "discountsPaise": 20000,
+    "grossSalesPaise": 656700,
+    "netSalesPaise": 590750,
+    "capturedPaymentPaise": 315900,
+    "codCollectedPaise": 0,
+    "recognizedProductRefundPaise": 49050,
+    "salesCsvMatchedApi": true,
+    "inventoryCsvOnHand": 121,
+    "dbOnHand": 121,
+    "taxUniqueDocs": 2,
+    "dbInvoiceCount": 2,
+    "hasNegCredit": true
+  },
+  "scrollPaddingTop": "76px",
+  "axeChecks": [
+    {
+      "label": "9f5-analytics-chart-1440",
+      "violations": 0
+    },
+    {
+      "label": "9f5-analytics-table-1440",
+      "violations": 0
+    },
+    {
+      "label": "9f5-contextual-export-dialog-1440",
+      "violations": 0
+    },
+    {
+      "label": "9f5-exports-1440",
+      "violations": 0
+    },
+    {
+      "label": "9f5-loomcraft-analytics-empty-1440",
+      "violations": 0
+    }
+  ],
+  "widthsChecked": [320, 360, 390, 768, 1024, 1280, 1440, 1920],
+  "reducedMotionVerified": true,
+  "workspaceSwitchIsolated": true,
+  "webStorageLength": 0,
+  "persistentBefore": "{\"base\":{\"tenants\":2,\"products\":9,\"orders\":0,\"carts\":31,\"shoppers\":4,\"users\":0,\"memberships\":0,\"stockRows\":13,\"onHand\":135,\"reserved\":0,\"allocated\":0,\"quarantine\":0,\"stockVersions\":13,\"reservationGroups\":0,\"reservationRecords\":0,\"allocatedRecords\":0,\"movements\":13,\"adjustments\":0,\"audit\":83,\"migrations\":61,\"failed\":0,\"version\":\"061\",\"rls\":80},\"analytics\":{\"commerceEvents\":0,\"dailyMetrics\":0,\"watermarks\":0,\"exportJobs\":0}}",
+  "persistentAfter": "{\"base\":{\"tenants\":2,\"products\":9,\"orders\":0,\"carts\":31,\"shoppers\":4,\"users\":0,\"memberships\":0,\"stockRows\":13,\"onHand\":135,\"reserved\":0,\"allocated\":0,\"quarantine\":0,\"stockVersions\":13,\"reservationGroups\":0,\"reservationRecords\":0,\"allocatedRecords\":0,\"movements\":13,\"adjustments\":0,\"audit\":83,\"migrations\":61,\"failed\":0,\"version\":\"061\",\"rls\":80},\"analytics\":{\"commerceEvents\":0,\"dailyMetrics\":0,\"watermarks\":0,\"exportJobs\":0}}"
+}

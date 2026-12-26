@@ -161,5 +161,47 @@ Last updated: 2026-12-26 | Baseline entering 9F: **Phase 9E (`9E.1`–`9E.6`) CO
   - `pnpm audit --audit-level=high`: Exit `0` (`2 vulnerabilities found` — `1 low | 1 moderate`, zero high/critical).
   - `pnpm openapi:check`: Passed (`OpenApiContractSyncTest 1/1`, zero drift).
   - `git diff --check`: Clean.
-- **Status:** **9F.4 complete locally; ready for commit, push & remote CI (`5/5`). `9F.5`, `9F.6`, and `9G` have NOT started.**
+- **Status:** **9F.4 Complete & CI-Verified (`f990632` / CI `51933783288` `5/5` Passed).**
+
+---
+
+## 9F.5 — Reporting Reconciliation, Contextual Export UX, Accessibility & Performance Refinement
+
+- **Scope:** Added contextual **Analytics → `Export SALES CSV`** handoff (reusing `ExportRequestDialog` with optional pre-populated validated period/timezone props and zero auto-submission), performed 8-way live financial reconciliation across backend API, KPI cards, 12-tile breakdown, chart, HTML table, and all three CSV export artifacts, audited polling/privacy/sticky-header focus/reduced-motion accessibility, and verified production bundle isolation with **zero backend Java or Flyway changes** (`DATABASE_UPGRADE_NOT_APPLICABLE`; `V061`, `61/61`, `80` `FORCE RLS`).
+- **Files Added / Updated:**
+  - `apps/merchant-dashboard/src/features/exports/components/ExportRequestDialog.tsx`: added optional `initialType`, `initialStartDate`, `initialEndDate`, and `initialTimezone` props (preserving single export workflow, `MFA_STEP_UP_REQUIRED` handling, and `Idempotency-Key`).
+  - `apps/merchant-dashboard/src/features/analytics/pages/AnalyticsPage.tsx`: added **Export SALES CSV** button (when `canExport && data`) opening reused `ExportRequestDialog` pre-populated with validated `appliedRange` and `timezone`, plus tenant-scoped `"Export job queued"` banner with `<Link to="/exports">Open Exports</Link>` clearly distinguishing async queueing from completed downloads.
+  - `apps/merchant-dashboard/src/__tests__/reporting-reconciliation-9f5.test.tsx` (`1/1`) and `apps/merchant-dashboard/e2e/verify-9f5.mjs`.
+- **Bundle & Performance Comparison (vs `9F.3` Baseline):**
+  - `index.js`: `601.31 kB / 183.55 kB gzip` → **`601.32 kB / 183.56 kB gzip`** (`+0.01 kB`, Recharts completely outside entry bundle).
+  - Lazy `AnalyticsPage`: `437.42 kB / 124.90 kB gzip` → **`439.03 kB / 125.35 kB gzip`** (`+1.61 kB`).
+  - Shared lazy `ExportRequestDialog`: **`15.12 kB / 6.04 kB gzip`** (deduplicated between `AnalyticsPage` and `ExportsPage`).
+  - Lazy `ExportsPage`: `19.87 kB / 6.94 kB gzip` → **`17.18 kB / 5.72 kB gzip`** (smaller after dialog extraction).
+- **Live Disposable Acceptance (`apps/merchant-dashboard/e2e/verify-9f5.mjs` -> `LIVE_9F5_REPORTING_RECONCILIATION_OK`, `docs/evidence/phase-9f/9f5-reconciliation-verification.json`):**
+  - Integrated dataset (`1` coupon-discounted `₹200` off prepaid order + dispatch invoice + `₹500` partial refund + credit note, `1` confirmed COD order `₹0` collected, `1` pending-payment order excluded, `1` `is_test=true` order excluded):
+    - `eligibleOrderCount: 2`, `discountsPaise: 20000`, `grossSalesPaise: 656700`, `capturedPaymentPaise: 315900`, `codCollectedPaise: 0`, `recognizedProductRefundPaise: 49050`, `netSalesPaise: 590750`.
+    - `SALES` CSV (`38` cols) exact match vs Analytics API (`salesCsvMatchedApi: true`).
+    - `INVENTORY` CSV (`18` cols) `on_hand` sum `121 === dbOnHand: 121`.
+    - `TAX` CSV (`36` cols) unique docs `2 === dbInvoiceCount: 2` (`hasNegCredit: true`).
+  - Verified contextual **Analytics → Export SALES CSV** preserved `Today` / `Asia/Kolkata` without auto-submitting; `scrollPaddingTop: "76px"` prevents sticky-header focus obscurity (`apps/merchant-dashboard/src/index.css`); `prefers-reduced-motion: reduce` honored; **`5/5` five-tag `axe-core` states (`0` violations)**; **`8/8` widths (`320..1920`) `0` overflow**; Kitroom → Loomcraft workspace switch cleared prior-tenant data (`workspaceSwitchIsolated: true`); `webStorageLength: 0`; visually inspected all `6` `docs/evidence/phase-9f/9f5-*.png` captures; persistent Compose PG untouched.
+
+### Acceptance Criteria F126–F155 & Golden Journeys K–M
+
+| Acceptance ID | Outcome | Evidence |
+|---|---|---|
+| F126–F137 (Journey K) | PASS | 8-way reconciliation across Analytics API, 4 KPI cards, 12-tile breakdown, chart, HTML table, `SALES` (`38` cols), `INVENTORY` (`18` cols, `121=121`), and `TAX` (`36` cols, `2=2`, negative `CREDIT_NOTE`); pending-payment & `is_test=true` excluded; `netSales=590750` exact. |
+| F138–F145 (Journey L) | PASS | Contextual `Export SALES CSV` handoff pre-fills validated period/timezone with zero auto-submit; shared `ExportRequestDialog` chunk; Kitroom → Loomcraft switch isolates analytics (`0`), exports (`No exports requested yet`), and clears tenant-scoped banners. |
+| F146–F155 (Journey M) | PASS | `5/5` 5-tag `axe-core` `0` violations, `8/8` widths `0` overflow, `scroll-padding-top: 76px`, Escape focus restoration, `prefers-reduced-motion: reduce`, non-color negative net-sales indicators, `webStorageLength: 0`, Recharts isolated from entry bundle. |
+
+- **Consolidated Verification (After Final Edit):**
+  - `pnpm format:check`: Passed.
+  - `pnpm -r peers check`: Passed.
+  - `pnpm typecheck`: `6/6` projects passed.
+  - `pnpm lint`: `0` errors / `0` warnings.
+  - `pnpm -r --workspace-concurrency=1 test`: **`397/397` across `91` files** (`api-client 8/1`, `ui 5/1`, `validation 7/1`, `merchant-dashboard 139/33`, `platform-admin 1/1`, `storefront 237/54`).
+  - `pnpm build`: **`6/6` builds passed** (`index-K63Ko_Tg.js 601.32 kB / 183.56 kB gzip`, `AnalyticsPage-DKU71fGj.js 439.03 kB / 125.35 kB gzip`, `ExportRequestDialog-C40ZL9BP.js 15.12 kB / 6.04 kB gzip`, `ExportsPage-aWhQi46I.js 17.18 kB / 5.72 kB gzip`, `index-DTl17GBq.css 43.72 kB / 8.80 kB gzip`).
+  - `pnpm audit --audit-level=high`: Exit `0` (`2 vulnerabilities found` — `1 low | 1 moderate`, zero high/critical).
+  - `pnpm openapi:check`: Passed (`OpenApiContractSyncTest 1/1`, zero drift).
+  - `git diff --check`: Clean.
+- **Status:** **9F.5 complete locally; ready for commit, push & remote CI (`5/5`). `9F.6` and `9G` have NOT started.**
 - **Preserved Open External Gates:** `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP statutory reviews, production KMS/S3/email adapters, `1 low | 1 moderate` npm advisories, field Core Web Vitals, Razorpay iframe accessibility, guest lost-response recovery, and Phase `10D`/`10E` entitlements.

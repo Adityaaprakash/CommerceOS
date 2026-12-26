@@ -38,11 +38,19 @@ export function ExportRequestDialog({
   onClose,
   onCreated,
   onRefreshRequested,
+  initialType = "SALES",
+  initialStartDate,
+  initialEndDate,
+  initialTimezone = ANALYTICS_DEFAULT_TIMEZONE,
 }: {
   readonly open: boolean;
   readonly onClose: () => void;
   readonly onCreated: (job: MerchantExportJobResponse) => void;
   readonly onRefreshRequested: () => void;
+  readonly initialType?: ExportJobTypeValue;
+  readonly initialStartDate?: string;
+  readonly initialEndDate?: string;
+  readonly initialTimezone?: AnalyticsTimezoneValue;
 }) {
   const { apiClient } = useMerchantRuntime();
   const {
@@ -63,11 +71,11 @@ export function ExportRequestDialog({
     "ORDER_FULFIL_SHIP",
   ]);
 
-  const initialRange = resolvePresetRange("LAST_30_DAYS", ANALYTICS_DEFAULT_TIMEZONE);
-  const [exportType, setExportType] = useState<ExportJobTypeValue>("SALES");
-  const [timezone, setTimezone] = useState<AnalyticsTimezoneValue>(ANALYTICS_DEFAULT_TIMEZONE);
-  const [startDate, setStartDate] = useState(initialRange.startDate);
-  const [endDate, setEndDate] = useState(initialRange.endDate);
+  const initialRange = resolvePresetRange("LAST_30_DAYS", initialTimezone);
+  const [exportType, setExportType] = useState<ExportJobTypeValue>(initialType);
+  const [timezone, setTimezone] = useState<AnalyticsTimezoneValue>(initialTimezone);
+  const [startDate, setStartDate] = useState(initialStartDate ?? initialRange.startDate);
+  const [endDate, setEndDate] = useState(initialEndDate ?? initialRange.endDate);
   const [locationId, setLocationId] = useState("");
   const [lowStockOnly, setLowStockOnly] = useState(false);
 
