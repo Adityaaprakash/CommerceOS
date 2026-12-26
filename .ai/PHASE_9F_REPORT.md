@@ -83,4 +83,45 @@ Last updated: 2026-12-26 | Baseline entering 9F: **Phase 9E (`9E.1`–`9E.6`) CO
 | F35–F42 | PASS | Keyboard-operable `Chart`/`Table` toggle, semantic HTML `<table>` parity (`1=1`), accessible legend/summary, verbatim metric definitions, empty trend state without fake points, missing days omitted, reduced-motion safe (`isAnimationActive={false}`). |
 | F43–F54 | PASS | Discounted (`20000`) + partial refund (`98101` product / `100000` gross) + pending excluded (`eligible=2`), `netSales=541699`, `3/3` 5-tag `axe-core` `0` violations, `8/8` widths `0` overflow, persistent PG unchanged (`commerceEvents=0`, `dailyMetrics=0`, `exportJobs=0`). |
 
-- **Status:** **9F.2 complete locally; ready for commit, push & remote CI (`5/5`). `9F.3` not started.**
+- **Status:** **9F.2 Complete & CI-Verified (`45e6a7f` / CI `51924067157` `5/5` Passed).**
+
+---
+
+## 9F.3 — Asynchronous Export Workspace, `SALES`/`INVENTORY`/`TAX` Creation, Job History & Bounded Polling
+
+- **Scope:** Replaced the `/exports` placeholder with lazy `ExportsPage` (`/exports`) behind `RequireRoutePermission routeId="exports"` (`FINANCE_EXPORT`), directly consuming `POST /api/v1/merchant/exports`, `GET /api/v1/merchant/exports`, and `GET /api/v1/merchant/exports/{exportId}` via generated `@commerceos/api-client` DTOs with **zero backend Java or Flyway changes** (`DATABASE_UPGRADE_NOT_APPLICABLE`; `V061`, `61/61`, `80` `FORCE RLS`). Preserved `GET /api/v1/merchant/exports/{exportId}/download` strictly for `9F.4` (UI displays `"Artifact ready (9F.4 download)"` with no non-functional Download button).
+- **Files Added / Updated:**
+  - `packages/api-client/src/index.ts`: re-exported `CreateMerchantExportRequest`, `MerchantExportFiltersView`, `MerchantExportJobResponse`, `MerchantExportPageResponse`.
+  - `apps/merchant-dashboard/src/app/routing/AppRouter.tsx`: excluded `"exports"` from placeholders and mounted lazy `/exports`.
+  - `apps/merchant-dashboard/src/features/exports/api/exports-api.ts`: typed `listExportJobs`, `getExportJob`, and `createExportJob` (`includeTenantHeader: true`, explicit `Idempotency-Key`).
+  - `apps/merchant-dashboard/src/features/exports/exports-format.ts`: `EXPORT_POLL_INTERVAL_MS = 3_000`, `EXPORT_MAX_ROWS_LIMIT = 50_000`, `EXPORT_MAX_BYTES_LIMIT = 20 MiB`, `24h` artifact / `5m` signed URL TTL constants, `SALES` (`38` cols) / `INVENTORY` (`18` cols) / `TAX` (`36` cols) options, 6 lifecycle status metas, `hasNonTerminalExportJobs`, `formatExportBytes`, `formatExportFilterSummary`, `createExportIdempotencyKey`, and `isUncertainExportFailure`.
+  - `apps/merchant-dashboard/src/features/exports/components/ExportStatusBadge.tsx`: semantic lifecycle status badge.
+  - `apps/merchant-dashboard/src/features/exports/components/ExportRequestDialog.tsx`: mutually exclusive `SALES`/`TAX` date-range vs `INVENTORY` snapshot forms (`locationId` dropdown gated behind inventory permissions + UUID fallback & `lowStockOnly`), reactive `MFA_STEP_UP_REQUIRED` replay via `useStepUp({ requiredPermission: "FINANCE_EXPORT", forceFresh: true })` preserving the exact `Idempotency-Key`, duplicate-submit `inFlight` ref, uncertain-outcome lock, and workspace fencing.
+  - `apps/merchant-dashboard/src/features/exports/components/ExportJobDetailDialog.tsx`: single-job detail view polling non-terminal jobs every `3s` and stopping at terminal state/error while hiding internal object keys and claim tokens.
+  - `apps/merchant-dashboard/src/features/exports/pages/ExportsPage.tsx`: type/status/pageSize filters, HMAC keyset cursor reset on filter changes, bounded `3s` `refetchInterval` stopping on terminal states/error/unmount/workspace switch, and honest ready-state labeling (`9F.4` download deferred).
+  - `apps/merchant-dashboard/src/__tests__/export-jobs-9f3.test.tsx` (`3/3`), `apps/merchant-dashboard/e2e/verify-9f3.mjs`, and cold-import contention stabilization in `analytics-workspace-9f1.test.tsx` (lightweight zero-import `recharts` mock), `analytics-trends-9f2.test.tsx` (real Recharts preserved with `15000ms` `findByRole` / `30000ms` test timeout), and `refund-credit-notes-9e4.test.tsx` (`5000ms` `findByRole`).
+- **Consolidated Verification (After Final Edit):**
+  - `pnpm format:check`: Passed.
+  - `pnpm -r peers check`: Passed.
+  - `pnpm typecheck`: `6/6` projects passed.
+  - `pnpm lint`: `0` errors / `0` warnings.
+  - `pnpm -r --workspace-concurrency=1 test`: **`391/391` across `89` files** (`api-client 8/1`, `ui 5/1`, `validation 7/1`, `merchant-dashboard 133/31`, `platform-admin 1/1`, `storefront 237/54`).
+  - `pnpm build`: **`6/6` builds passed** (`ExportsPage-CetlX1_3.js 19.87 kB / 6.94 kB gzip`, `AnalyticsPage-CwbBM8q7.js 437.42 kB / 124.90 kB gzip`, `index-pk_RLTw7.js 601.31 kB / 183.55 kB gzip`, `index-DTl17GBq.css 43.72 kB / 8.80 kB gzip`).
+  - `pnpm audit --audit-level=high`: Exit `0` (`2 vulnerabilities found` — `1 low | 1 moderate`, zero high/critical).
+  - `pnpm openapi:check`: Passed (`OpenApiContractSyncTest 1/1`, zero drift).
+  - `git diff --check`: Clean.
+- **Live Disposable Acceptance (`apps/merchant-dashboard/e2e/verify-9f3.mjs` -> `LIVE_9F3_ASYNC_EXPORT_JOBS_OK`, `docs/evidence/phase-9f/9f3-exports-verification.json`):**
+  - Verified `403 MFA_STEP_UP_REQUIRED` blocked direct `POST /merchant/exports`, cancelling TOTP step-up created `0` jobs, and completing TOTP step-up queued `SALES` (`202 Accepted`).
+  - Real headless `worker` JVM generated all `3` formula-safe CSV artifacts in private MinIO `commerceos-exports` (`jobsCount: 3`, `columnCounts: { SALES: 38, INVENTORY: 18, TAX: 36 }`, `taxHasNegativeCreditNote: true`, anonymous bucket access rejected `403` `privateAnonBlocked: true`), and bounded UI polling stopped cleanly at `READY`.
+  - Verified RBAC (`manager: 403`, `catalog: 403`), cross-tenant job IDOR (`404`), cross-tenant `X-Tenant-Id` header override (`403`), **`3/3` five-tag `axe-core` states (`0` violations)** (`exports-empty-1440`, `export-request-dialog-1440`, `exports-ready-1440`), **`8/8` widths (`320..1920`) `0` overflow**, `webStorageLength: 0`, visually inspected all `5` `docs/evidence/phase-9f/9f3-*.png` captures, and persistent Compose PG untouched (`exportJobs: 0`, `commerceEvents: 0`, `dailyMetrics: 0`, `watermarks: 0`, `V061`, `61/61`, `80` `FORCE RLS`, `orders=0`, `stockRows=13`, `onHand=135`, `audit=83`).
+
+### Acceptance Criteria F55–F95 & Golden Journeys F–H
+
+| Acceptance ID | Outcome | Evidence |
+|---|---|---|
+| F55–F67 | PASS | Lazy `/exports`, mutually exclusive `SALES`/`TAX` date-range & `INVENTORY` snapshot request dialog, `locationId` permission gating + UUID fallback, `lowStockOnly`, exact `Idempotency-Key` preservation across fresh TOTP step-up replay, cancelled MFA creates `0` jobs, uncertain-outcome lock. |
+| F68–F80 | PASS | Real worker CSV generation into private MinIO `commerceos-exports` (`SALES=38`, `INVENTORY=18`, `TAX=36`), negative credit note preserved in `TAX`, anonymous bucket `403`, honest ready-state labeling (`9F.4` download deferred), HMAC cursor reset on filters, internal object keys/tokens hidden. |
+| F81–F95 | PASS | Bounded `3s` polling stops cleanly at terminal states/error/unmount/workspace switch, `manager`/`catalog` `403`, cross-tenant job `404` & header `403`, `3/3` 5-tag `axe-core` `0` violations, `8/8` widths `0` overflow, `webStorageLength: 0`, persistent PG unchanged. |
+
+- **Status:** **9F.3 complete locally; ready for commit, push & remote CI (`5/5`). `9F.4`, `9F.5`, `9F.6`, and `9G` have NOT started.**
+- **Preserved Open External Gates:** `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP statutory reviews, production KMS/S3/email adapters, `1 low | 1 moderate` npm advisories, field Core Web Vitals, Razorpay iframe accessibility, guest lost-response recovery, and Phase `10D`/`10E` entitlements.

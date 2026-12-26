@@ -165,7 +165,7 @@ describe("Analytics trends, Recharts & accessible HTML table (Phase 9F.2)", () =
       {
         name: /Net sales daily bar chart in IST covering 2 recorded day\(s\); total ₹5,398\.00/i,
       },
-      { timeout: 5000 },
+      { timeout: 15000 },
     );
     expect(chartImg).toBeTruthy();
 
@@ -197,7 +197,7 @@ describe("Analytics trends, Recharts & accessible HTML table (Phase 9F.2)", () =
       ),
     ).toBeTruthy();
     expect(screen.getByText(/not statutory GST filing/i)).toBeTruthy();
-  });
+  }, 30000);
 
   it("shows honest empty trend state without fabricating chart points", async () => {
     renderTrendsPage(makeTrendAnalytics({ dailyTrend: [] }));

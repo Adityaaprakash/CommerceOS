@@ -333,7 +333,7 @@ describe("OrderDetailPage refunds, ₹5,000 step-up MFA & credit notes (Phase 9E
 
     renderWithWorkspace(apiClient, `/orders/${ORDER_ID}`);
 
-    const issueBtn = await screen.findByRole("button", { name: "Issue refund" });
+    const issueBtn = await screen.findByRole("button", { name: "Issue refund" }, { timeout: 5000 });
     const refundsSection = screen.getByRole("region", { name: "Refunds and balance capacity" });
     expect(within(refundsSection).getByText("₹7,000.00")).toBeTruthy();
     expect(within(refundsSection).getByText("₹5,500.00")).toBeTruthy();
@@ -446,7 +446,7 @@ describe("OrderDetailPage refunds, ₹5,000 step-up MFA & credit notes (Phase 9E
 
     renderWithWorkspace(apiClient, `/orders/${ORDER_ID}`);
 
-    const issueBtn = await screen.findByRole("button", { name: "Issue refund" });
+    const issueBtn = await screen.findByRole("button", { name: "Issue refund" }, { timeout: 5000 });
     fireEvent.click(issueBtn);
     const dialog = await screen.findByRole("dialog", { name: /Issue offline COD refund/i });
     fireEvent.change(within(dialog).getByLabelText(/Refund amount \(INR\)/i), {

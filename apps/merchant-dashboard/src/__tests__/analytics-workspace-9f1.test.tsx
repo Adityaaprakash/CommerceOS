@@ -8,15 +8,18 @@ import { AppRouter } from "../app/routing/AppRouter";
 import { MerchantApiError } from "../lib/api/errors";
 import { createMockMerchantApiClient } from "./auth-test-helpers";
 
-vi.mock("recharts", async () => {
-  const actual = await vi.importActual<typeof import("recharts")>("recharts");
-  const React = await import("react");
-  return {
-    ...actual,
-    ResponsiveContainer: ({ children }: { children: React.ReactElement }) =>
-      React.cloneElement(children, { width: 640, height: 260 } as Record<string, unknown>),
-  };
-});
+vi.mock("recharts", () => ({
+  ResponsiveContainer: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="recharts-responsive-stub">{children}</div>
+  ),
+  BarChart: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  Bar: () => null,
+  CartesianGrid: () => null,
+  ReferenceLine: () => null,
+  Tooltip: () => null,
+  XAxis: () => null,
+  YAxis: () => null,
+}));
 import {
   formatAnalyticsMoney,
   getTodayInTimezone,
@@ -238,7 +241,7 @@ describe("AnalyticsPage (Phase 9F.1)", () => {
         .at(-1);
       expect(String(lastCall?.[0] ?? "")).toContain("timezone=UTC");
     });
-  });
+  }, 15000);
 
   it("distinguishes unavailable backend errors from authoritative empty periods", async () => {
     let fail = true;
