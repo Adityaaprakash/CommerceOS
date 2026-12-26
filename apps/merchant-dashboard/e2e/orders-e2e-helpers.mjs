@@ -373,6 +373,7 @@ export async function bootDisposableOrdersStack({
   withMinio = false,
   withClamAv = false,
   withRazorpay = false,
+  withWorker = false,
   mutateDb,
   extraEnv = {},
 } = {}) {
@@ -509,7 +510,7 @@ export async function bootDisposableOrdersStack({
       return res.status === 200;
     }, "isolated MinIO");
     execSync(
-      `docker exec ${minioName} sh -c "mkdir -p /data/commerceos-quarantine /data/commerceos-media"`,
+      `docker exec ${minioName} sh -c "mkdir -p /data/commerceos-quarantine /data/commerceos-media /data/commerceos-exports"`,
       { cwd: root, stdio: "ignore" },
     );
     env.COMMERCEOS_S3_ENDPOINT = `http://127.0.0.1:${minioPort}`;
@@ -517,6 +518,7 @@ export async function bootDisposableOrdersStack({
     env.COMMERCEOS_S3_SECRET_KEY = minioPass;
     env.COMMERCEOS_S3_BUCKET_QUARANTINE = "commerceos-quarantine";
     env.COMMERCEOS_S3_BUCKET_MEDIA = "commerceos-media";
+    env.COMMERCEOS_S3_BUCKET_EXPORTS = "commerceos-exports";
   }
 
   if (withClamAv) {
@@ -565,9 +567,31 @@ export async function bootDisposableOrdersStack({
     { cwd: root, env, stdio: "ignore" },
   );
   await waitFor(async () => (await fetch(`${apiOrigin}/actuator/health`)).status < 500, "backend");
+
+  let worker = null;
+  if (withWorker) {
+    const workerEnv = {
+      ...env,
+      COMMERCEOS_WORKER_SCHEDULING_ENABLED: "true",
+      COMMERCEOS_OUTBOX_POLL_DELAY_MS: "1000",
+      COMMERCEOS_ANALYTICS_POLL_DELAY_MS: "1000",
+      COMMERCEOS_EXPORTS_POLL_DELAY_MS: "1000",
+      COMMERCEOS_EXPORTS_WORKER_ENABLED: "true",
+      COMMERCEOS_ANALYTICS_AGGREGATION_ENABLED: "true",
+    };
+    worker = spawn(
+      "java",
+      [
+        "-jar",
+        path.join(root, "apps/backend/target/commerceos-backend-0.1.0-SNAPSHOT.jar"),
+        "--spring.profiles.active=local,worker",
+      ],
+      { cwd: root, env: workerEnv, stdio: "ignore" },
+    );
+  }
   const server = await serve();
 
-  return { containers, backend, server, origin, apiOrigin, config, mockRazorpay };
+  return { containers, backend, worker, server, origin, apiOrigin, config, mockRazorpay };
 }
 
 export async function apiFetchInPage(page, apiPath, tenantId, opts = {}) {

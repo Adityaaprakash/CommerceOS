@@ -275,10 +275,12 @@ Last updated: 2026-12-25 | Baseline entering 9E: **Phase 9D (`9D.1`–`9D.6`) CO
 | 9E.3 | `3c41147` | `51813596887` (`5/5`) | `E61`–`E102` (Journeys `C`, `D`, `F`, `G`) | Physical receipt, split QC/quarantine lock, RTO continuity, exchanges & fallback |
 | 9E.4 | `e943559` | `51909947961` (`5/5`) | `E103`–`E146` (Journeys `H`–`M`) | Cumulative refunds, offline COD payout, ₹5,000 TOTP MFA, race `[200, 409]`, credit notes |
 | 9E.5 | `03daaca` | `51913136105` (`5/5`) | `E147`–`E183` (Journeys `N`–`P`) | Coupons `/discounts`, scope rules, IST scheduling, `If-Match`, live redemption & archive |
-| 9E.6 | Closing commit | Pending push CI (`5/5`) | `E184`–`E207` (Journeys `Q`–`U`) | Integrated post-purchase order, 5×7 RBAC, cross-tenant `404`, SQL reconciliation, closure |
+| 9E.6 | `fe1843c` | `51916923548` (`5/5`*) | `E184`–`E207` (Journeys `Q`–`U`) | Integrated post-purchase order, 5×7 RBAC, cross-tenant `404`, SQL reconciliation, closure |
+
+*\*`SCA, SBOM & Container Security` hit a transient Docker Hub `502 Bad Gateway` pulling `eclipse-temurin:21.0.13.1_2-jre-alpine-3.23` on attempt 1; `gh run rerun 51916923548 --failed` passed `5/5`.*
 
 ### Preserved External & Manual Open Gates
 
 - `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST statutory & DPDP reviews, prod KMS/infra, `1 low | 1 moderate` npm advisories, field Core Web Vitals, Razorpay iframe a11y, guest lost-response recovery, and Phase `10D`/`10E` billing entitlements (`POST /variants` fail-closed; `CouponService` RBAC-only).
 - **Database Upgrade Classification:** `DATABASE_UPGRADE_NOT_APPLICABLE` (`V061`, `61/61`, `80` `FORCE RLS`).
-- **Status:** **`PHASE 9E COMPLETE — ENGINEERING VERIFIED` (pending final 9E.6 commit push & remote CI `5/5`). Stop strictly before Phase 9F.**
+- **Status:** **`PHASE 9E COMPLETE — ENGINEERING VERIFIED` (`fe1843c` / CI `51916923548` `5/5` Passed; `6/6` commits, `30/30` CI jobs green).**

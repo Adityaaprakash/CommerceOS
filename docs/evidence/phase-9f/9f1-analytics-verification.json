@@ -1,0 +1,35 @@
+{
+  "marker": "LIVE_9F1_ANALYTICS_WORKSPACE_OK",
+  "dbTotals": {
+    "eligible": 2,
+    "prepaid": 1,
+    "cod": 1,
+    "gross": 676700,
+    "net": 659800,
+    "captured": 335900,
+    "codCollected": 0
+  },
+  "uiEligibleOrders": "2",
+  "rbacStatuses": {
+    "finance": 200,
+    "manager": 403,
+    "fulfilment": 403,
+    "catalog": 403
+  },
+  "loomcraftEligibleOrders": 0,
+  "loomcraftKitroomIdorStatus": 403,
+  "axeChecks": [
+    {
+      "label": "analytics-kpi-1440",
+      "violations": 0
+    },
+    {
+      "label": "analytics-empty-1440",
+      "violations": 0
+    }
+  ],
+  "widthsChecked": [320, 360, 390, 768, 1024, 1280, 1440, 1920],
+  "webStorageLength": 0,
+  "persistentBefore": "{\"base\":{\"tenants\":2,\"products\":9,\"orders\":0,\"carts\":31,\"shoppers\":4,\"users\":0,\"memberships\":0,\"stockRows\":13,\"onHand\":135,\"reserved\":0,\"allocated\":0,\"quarantine\":0,\"stockVersions\":13,\"reservationGroups\":0,\"reservationRecords\":0,\"allocatedRecords\":0,\"movements\":13,\"adjustments\":0,\"audit\":83,\"migrations\":61,\"failed\":0,\"version\":\"061\",\"rls\":80},\"analytics\":{\"commerceEvents\":0,\"dailyMetrics\":0,\"watermarks\":0,\"exportJobs\":0}}",
+  "persistentAfter": "{\"base\":{\"tenants\":2,\"products\":9,\"orders\":0,\"carts\":31,\"shoppers\":4,\"users\":0,\"memberships\":0,\"stockRows\":13,\"onHand\":135,\"reserved\":0,\"allocated\":0,\"quarantine\":0,\"stockVersions\":13,\"reservationGroups\":0,\"reservationRecords\":0,\"allocatedRecords\":0,\"movements\":13,\"adjustments\":0,\"audit\":83,\"migrations\":61,\"failed\":0,\"version\":\"061\",\"rls\":80},\"analytics\":{\"commerceEvents\":0,\"dailyMetrics\":0,\"watermarks\":0,\"exportJobs\":0}}"
+}
