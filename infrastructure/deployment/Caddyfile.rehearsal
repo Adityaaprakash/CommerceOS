@@ -1,0 +1,65 @@
+# CommerceOS Local Production-Like Rehearsal Ingress (HTTP-only, no ACME / no public DNS)
+{
+  admin off
+  auto_https off
+  persist_config off
+}
+
+:8080 {
+  @blocked path /actuator /actuator/* /internal /internal/* /v3/api-docs* /swagger-ui*
+  handle @blocked {
+    respond "Not Found" 404
+  }
+
+  @merchant host app.commerceos.local merchant.commerceos.local
+  handle @merchant {
+    request_header -X-Internal-Tenant-Host
+    request_header -X-Internal-Tenant-Timestamp
+    request_header -X-Internal-Tenant-Signature
+    request_header -X-Internal-Control-Token
+
+    handle /api/* {
+      request_body {
+        max_size 10MB
+      }
+      reverse_proxy api:8080 {
+        header_up Host {http.request.host}
+        header_up X-Forwarded-Proto http
+      }
+    }
+
+    handle {
+      reverse_proxy merchant-dashboard:8080
+    }
+  }
+
+  @webhooks path /api/v1/webhooks/commerce-payments/* /api/v1/webhooks/shipping/*
+  handle @webhooks {
+    request_body {
+      max_size 262144
+    }
+    reverse_proxy api:8080 {
+      header_up Host {http.request.host}
+      header_up X-Forwarded-Proto http
+    }
+  }
+
+  handle {
+    request_header -X-Internal-Tenant-Host
+    request_header -X-Internal-Tenant-Timestamp
+    request_header -X-Internal-Tenant-Signature
+    request_header -X-Internal-Control-Token
+    reverse_proxy storefront:3000 {
+      header_up Host {http.request.host}
+      header_up X-Forwarded-Host {http.request.host}
+      header_up X-Forwarded-Proto http
+    }
+  }
+
+  header {
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    -Server
+  }
+}

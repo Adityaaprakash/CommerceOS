@@ -1,0 +1,202 @@
+# CommerceOS Assisted Pilot Production Compose Topology (Reference Template)
+# External managed services required: PostgreSQL 16 (TLS + PITR), Redis 7 (TLS + AUTH),
+# S3-compatible storage (4 distinct private buckets), KMS/secret store, Email vendor (R-07).
+#
+# Do NOT run against public DNS until R-01, R-03, R-04, R-05, R-07, EMAIL-01, PROV-01, and ENT-01
+# are resolved and approved by the owner.
+
+name: commerceos-pilot
+
+x-common-security: &common-security
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  restart: unless-stopped
+
+services:
+  # Serialized one-shot schema migration runner (`docker compose --profile migrate run --rm migrate`).
+  migrate:
+    <<: *common-security
+    profiles:
+      - migrate
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    env_file:
+      - ${COMMERCEOS_ENV_FILE:-.env.prod}
+    environment:
+      SPRING_PROFILES_ACTIVE: prod,worker
+      COMMERCEOS_FLYWAY_ENABLED: "true"
+      COMMERCEOS_DB_USERNAME: ${COMMERCEOS_FLYWAY_USER:-migration_owner}
+      COMMERCEOS_DB_PASSWORD: ${COMMERCEOS_FLYWAY_PASSWORD:?COMMERCEOS_FLYWAY_PASSWORD required}
+      COMMERCEOS_WORKER_SCHEDULING_ENABLED: "false"
+      COMMERCEOS_INVENTORY_EXPIRY_ENABLED: "false"
+      COMMERCEOS_CHECKOUT_COUPON_EXPIRY_ENABLED: "false"
+      COMMERCEOS_NOTIFICATIONS_WORKER_ENABLED: "false"
+      COMMERCEOS_RETENTION_ENABLED: "false"
+      COMMERCEOS_ANALYTICS_AGGREGATION_ENABLED: "false"
+      COMMERCEOS_EXPORTS_WORKER_ENABLED: "false"
+    restart: "no"
+    networks:
+      - internal_net
+
+  api:
+    <<: *common-security
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    env_file:
+      - ${COMMERCEOS_ENV_FILE:-.env.prod}
+    environment:
+      SPRING_PROFILES_ACTIVE: prod,api
+      COMMERCEOS_FLYWAY_ENABLED: "false"
+      COMMERCEOS_MANAGEMENT_PORT: "8081"
+    stop_grace_period: 30s
+    mem_limit: 1536m
+    cpus: 1.5
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q -O /dev/null http://127.0.0.1:8081/actuator/health/readiness || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    networks:
+      - internal_net
+      - edge_net
+
+  worker:
+    <<: *common-security
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    env_file:
+      - ${COMMERCEOS_ENV_FILE:-.env.prod}
+    environment:
+      SPRING_PROFILES_ACTIVE: prod,worker
+      COMMERCEOS_FLYWAY_ENABLED: "false"
+    stop_grace_period: 45s
+    mem_limit: 1024m
+    cpus: 1.0
+    healthcheck:
+      # Worker runs web-application-type=none; match java binary rather than CMD-SHELL wrapper.
+      test: ["CMD-SHELL", "pidof java >/dev/null || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 45s
+    networks:
+      - internal_net
+
+  storefront:
+    <<: *common-security
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/storefront.Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      STOREFRONT_DEPLOYMENT_ENV: ${STOREFRONT_DEPLOYMENT_ENV:-production}
+      STOREFRONT_PUBLIC_INDEXING: ${STOREFRONT_PUBLIC_INDEXING:-true}
+      STOREFRONT_BACKEND_ORIGIN: http://api:8080
+      STOREFRONT_TRUST_FORWARDED_HOST: "true"
+      STOREFRONT_TRUSTED_PROXY_HOSTS: ${STOREFRONT_TRUSTED_PROXY_HOSTS:-}
+      STOREFRONT_API_TIMEOUT_MS: ${STOREFRONT_API_TIMEOUT_MS:-5000}
+      NEXT_PUBLIC_STOREFRONT_API_BASE_PATH: /api/v1
+      COMMERCEOS_TENANCY_BASE_DOMAIN: ${COMMERCEOS_TENANCY_BASE_DOMAIN:?COMMERCEOS_TENANCY_BASE_DOMAIN required}
+      COMMERCEOS_TENANCY_INTERNAL_HMAC_SECRET: ${COMMERCEOS_TENANCY_INTERNAL_HMAC_SECRET:?COMMERCEOS_TENANCY_INTERNAL_HMAC_SECRET required}
+    stop_grace_period: 20s
+    mem_limit: 768m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/robots.txt || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - internal_net
+      - edge_net
+
+  merchant-dashboard:
+    <<: *common-security
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/merchant-dashboard.Dockerfile
+    mem_limit: 128m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - edge_net
+
+  clamav:
+    <<: *common-security
+    image: clamav/clamav:1.5.5-debian13-slim@sha256:85f35b3eee903dbd96c5ca250c5aa13d230d97987c0f876f7d46f001f9414239
+    environment:
+      CLAMAV_NO_FRESHCLAM: ${COMMERCEOS_CLAMAV_NO_FRESHCLAM:-false}
+      FRESHCLAM_CHECKS: ${COMMERCEOS_CLAMAV_FRESHCLAM_CHECKS:-4}
+      CLAMD_STARTUP_TIMEOUT: "180"
+    volumes:
+      - pilot_clamav_data:/var/lib/clamav
+    mem_limit: 2048m
+    mem_reservation: 1280m
+    healthcheck:
+      test: ["CMD-SHELL", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+    networks:
+      - internal_net
+
+  caddy:
+    <<: *common-security
+    image: caddy:2.10.2-alpine
+    cap_add:
+      - NET_BIND_SERVICE
+    environment:
+      COMMERCEOS_ACME_EMAIL: ${COMMERCEOS_ACME_EMAIL:?COMMERCEOS_ACME_EMAIL required}
+      COMMERCEOS_TENANCY_BASE_DOMAIN: ${COMMERCEOS_TENANCY_BASE_DOMAIN:?COMMERCEOS_TENANCY_BASE_DOMAIN required}
+      COMMERCEOS_TENANCY_INTERNAL_CONTROL_TOKEN: ${COMMERCEOS_TENANCY_INTERNAL_CONTROL_TOKEN:?COMMERCEOS_TENANCY_INTERNAL_CONTROL_TOKEN required}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - pilot_caddy_data:/data
+      - pilot_caddy_config:/config
+    mem_limit: 256m
+    depends_on:
+      api:
+        condition: service_healthy
+      storefront:
+        condition: service_healthy
+      merchant-dashboard:
+        condition: service_healthy
+    networks:
+      - edge_net
+
+networks:
+  edge_net:
+    driver: bridge
+  internal_net:
+    driver: bridge
+    internal: true
+
+volumes:
+  pilot_clamav_data:
+  pilot_caddy_data:
+  pilot_caddy_config:

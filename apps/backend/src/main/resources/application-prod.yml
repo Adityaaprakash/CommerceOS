@@ -1,0 +1,127 @@
+# CommerceOS Production Profile (`prod`)
+# Activated alongside an execution-mode profile:
+#   API runtime:    SPRING_PROFILES_ACTIVE=prod,api
+#   Worker runtime: SPRING_PROFILES_ACTIVE=prod,worker
+#
+# Critical invariants:
+# - Demo seeders and fake/mock provider adapters are forbidden.
+# - Runtime Flyway auto-migration defaults to false; execute migrations strictly via the
+#   serialized one-shot migration job using `migration_owner`.
+# - Management/Actuator endpoints bind to internal-only port 8081 (never exposed via ingress).
+# - All 4 S3-compatible buckets must be distinct and private.
+
+spring:
+  datasource:
+    url: ${COMMERCEOS_DB_URL:}
+    username: ${COMMERCEOS_DB_USERNAME:app_runtime}
+    password: ${COMMERCEOS_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${COMMERCEOS_DB_POOL_MAX:12}
+      minimum-idle: ${COMMERCEOS_DB_POOL_MIN:2}
+      connection-timeout: 5000
+      idle-timeout: 300000
+      max-lifetime: 1500000
+      connection-init-sql: SET TIME ZONE 'UTC'
+  data:
+    redis:
+      host: ${COMMERCEOS_REDIS_HOST:}
+      port: ${COMMERCEOS_REDIS_PORT:6379}
+      password: ${COMMERCEOS_REDIS_PASSWORD:}
+      ssl:
+        enabled: ${COMMERCEOS_REDIS_SSL_ENABLED:true}
+      timeout: ${COMMERCEOS_REDIS_TIMEOUT:2s}
+  flyway:
+    enabled: ${COMMERCEOS_FLYWAY_ENABLED:false}
+    clean-disabled: true
+    baseline-on-migrate: false
+    validate-on-migrate: true
+
+server:
+  forward-headers-strategy: none
+  shutdown: graceful
+  tomcat:
+    max-http-form-post-size: 262144
+    max-swallow-size: 262144
+  error:
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+    include-exception: false
+
+management:
+  server:
+    port: ${COMMERCEOS_MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+  health:
+    redis:
+      enabled: false
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+  show-actuator: false
+
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    root: INFO
+    com.commerceos: INFO
+    org.springframework.security: WARN
+    org.hibernate.SQL: WARN
+
+commerceos:
+  auth:
+    cookie:
+      secure: true
+    rate-limit:
+      redis-outage-policy: FAIL_CLOSED
+  tenancy:
+    allow-direct-host-resolution: false
+    require-tls-active: true
+    seed-demo-tenants: false
+  catalog:
+    seed-demo-catalog: false
+  storefront:
+    seed-demo-storefront: false
+    search:
+      rate-limit:
+        redis-outage-policy: FAIL_CLOSED
+  orders:
+    order-rate-limit:
+      outage-policy: FAIL_CLOSED
+  checkout:
+    coupon-probe-rate-limit:
+      outage-policy: FAIL_CLOSED
+    quote-rate-limit:
+      outage-policy: FAIL_CLOSED
+  payments:
+    fake-adapter-enabled: false
+    rate-limit:
+      outage-policy: FAIL_CLOSED
+    razorpay:
+      base-url: https://api.razorpay.com
+      allow-custom-base-url: false
+  shipping:
+    fake-adapter-enabled: false
+    rate-limit:
+      outage-policy: FAIL_CLOSED
+    shiprocket:
+      base-url: https://apiv2.shiprocket.in
+      allow-custom-base-url: false
+  storage:
+    quarantine-bucket: ${COMMERCEOS_S3_BUCKET_QUARANTINE:}
+    media-bucket: ${COMMERCEOS_S3_BUCKET_MEDIA:}
+    documents-bucket: ${COMMERCEOS_S3_BUCKET_DOCUMENTS:}
+    exports-bucket: ${COMMERCEOS_S3_BUCKET_EXPORTS:}

@@ -1,0 +1,104 @@
+groups:
+  - name: commerceos-pilot-availability
+    rules:
+      - alert: CommerceOsApiDown
+        expr: up{job="commerceos-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CommerceOS API unreachable on internal management port"
+          runbook: "docs/operations/PRODUCTION_RUNBOOKS.md#2-health-verification"
+
+      - alert: CommerceOsApiHigh5xxRate
+        expr: sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count[5m])), 1) > 0.02
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CommerceOS API 5xx error rate exceeds 2%"
+
+      - alert: CommerceOsApiHighLatencyP95
+        expr: histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket[5m])) by (le)) > 1.0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CommerceOS API p95 latency above 1s"
+
+      - alert: CommerceOsDbPoolSaturation
+        expr: hikaricp_connections_active / clamp_min(hikaricp_connections_max, 1) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HikariCP pool utilization above 85%"
+
+  - name: commerceos-pilot-worker-and-payments
+    rules:
+      - alert: CommerceOsWebhookBacklogAging
+        expr: commerceos_payments_reconciliation_oldest_webhook_age_seconds > 600
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Unprocessed payment webhook older than 10 minutes"
+          runbook: "docs/operations/payment-and-refund-runbook.md"
+
+      - alert: CommerceOsRefundExceptionsPresent
+        expr: commerceos_payments_refunds_backlog_exceptions > 0 or commerceos_payments_refunds_backlog_ambiguous > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Payment refund exception or ambiguous refund requires operator triage"
+          runbook: "docs/operations/payment-and-refund-runbook.md#5-automatic-exception-refunds--ambiguity-recovery-6c5"
+
+      - alert: CommerceOsNotificationDeadLetter
+        expr: increase(commerceos_notifications_dead_letter_total[15m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Notification outbox moved messages to dead-letter"
+
+      - alert: CommerceOsAnalyticsRollupStale
+        expr: (time() - commerceos_analytics_last_success_epoch_seconds) > 900
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Analytics worker rollup has not succeeded for over 15 minutes"
+
+      - alert: CommerceOsRetentionWorkerStaleOrFailed
+        expr: (time() - commerceos_retention_last_success_epoch_seconds) > 86400 or increase(commerceos_retention_failures_total[1h]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Data retention purge worker stalled (>24h) or reported failures"
+
+      - alert: CommerceOsExportJobsFailed
+        expr: increase(commerceos_exports_jobs_failed_total[30m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Merchant export job failures detected"
+
+      - alert: CommerceOsBackupAgeExceeded
+        expr: (time() - commerceos_backup_last_success_epoch_seconds) > 86400
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Latest verified logical PostgreSQL backup older than 24 hours"
+          runbook: "docs/operations/PRODUCTION_RUNBOOKS.md#10-backup-and-restoration"
+
+      - alert: CommerceOsTlsCertificateExpiringSoon
+        expr: (probe_ssl_earliest_cert_expiry - time()) < 1209600
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "Public TLS certificate expires within 14 days"

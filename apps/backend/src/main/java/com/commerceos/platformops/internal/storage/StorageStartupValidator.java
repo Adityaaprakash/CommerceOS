@@ -35,12 +35,13 @@ public class StorageStartupValidator implements InitializingBean {
         requireText(storageProperties.region(), "commerceos.storage.region");
         requireText(storageProperties.quarantineBucket(), "commerceos.storage.quarantine-bucket");
         requireText(storageProperties.mediaBucket(), "commerceos.storage.media-bucket");
-        if (storageProperties
-                .quarantineBucket()
-                .trim()
-                .equals(storageProperties.mediaBucket().trim())) {
-            throw new IllegalStateException("Production quarantine and media buckets must be distinct");
-        }
+        requireText(storageProperties.documentsBucket(), "commerceos.storage.documents-bucket");
+        requireText(storageProperties.exportsBucket(), "commerceos.storage.exports-bucket");
+        requireDistinctBuckets(
+                storageProperties.quarantineBucket(),
+                storageProperties.mediaBucket(),
+                storageProperties.documentsBucket(),
+                storageProperties.exportsBucket());
         requireText(storageProperties.accessKey(), "commerceos.storage.access-key");
         requireText(storageProperties.secretKey(), "commerceos.storage.secret-key");
         requireText(clamAvProperties.host(), "commerceos.clamav.host");
@@ -51,6 +52,17 @@ public class StorageStartupValidator implements InitializingBean {
             URI uri = URI.create(storageProperties.endpoint().trim());
             if (!"https".equalsIgnoreCase(uri.getScheme())) {
                 throw new IllegalStateException("Production commerceos.storage.endpoint must use https");
+            }
+        }
+    }
+
+    private static void requireDistinctBuckets(String... bucketNames) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String bucket : bucketNames) {
+            String normalized = bucket.trim();
+            if (!seen.add(normalized)) {
+                throw new IllegalStateException(
+                        "Production storage buckets (quarantine, media, documents, exports) must be distinct");
             }
         }
     }

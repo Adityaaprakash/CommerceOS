@@ -1,0 +1,138 @@
+# CommerceOS Production Ingress (Caddy 2)
+# NOTE: Placeholder template only. Do NOT deploy until domains (R-01), TLS, and
+# approved cloud infrastructure (R-07) are provisioned by the owner.
+#
+# Invariants enforced:
+# - Never expose PostgreSQL, Redis, ClamAV, management port 8081, /actuator/**, or /internal/**.
+# - Strip client-supplied X-Forwarded-Host and X-Internal-* headers on every public request.
+# - Preserve strict separate origins for storefront, merchant dashboard, platform admin, and webhooks.
+
+{
+  email {$COMMERCEOS_ACME_EMAIL}
+  on_demand_tls {
+    ask http://127.0.0.1:8082/internal/domains/tls-eligible
+  }
+  log {
+    output stdout
+    format json
+  }
+}
+
+# Loopback-only ask shim so Caddy attaches X-Internal-Control-Token without exposing /internal/**.
+http://127.0.0.1:8082 {
+  bind 127.0.0.1
+  @allowed {
+    method GET
+    path /internal/domains/tls-eligible
+  }
+  handle @allowed {
+    request_header -Cookie
+    request_header -X-Forwarded-Host
+    request_header -X-Forwarded-For
+    request_header -X-Internal-Tenant-Host
+    request_header -X-Internal-Tenant-Timestamp
+    request_header -X-Internal-Tenant-Signature
+    reverse_proxy api:8080 {
+      header_up X-Internal-Control-Token {$COMMERCEOS_TENANCY_INTERNAL_CONTROL_TOKEN}
+    }
+  }
+  handle {
+    respond "Not Found" 404
+  }
+}
+
+(security_headers) {
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    -Server
+  }
+}
+
+(strip_untrusted_internal_headers) {
+  request_header -X-Internal-Tenant-Host
+  request_header -X-Internal-Tenant-Timestamp
+  request_header -X-Internal-Tenant-Signature
+  request_header -X-Internal-Control-Token
+  request_header -X-Forwarded-Host
+}
+
+# Merchant Dashboard (separate origin, zero shared cookie with shopper/platform)
+app.{$COMMERCEOS_TENANCY_BASE_DOMAIN} {
+  import security_headers
+  import strip_untrusted_internal_headers
+
+  @blocked path /actuator /actuator/* /internal /internal/* /v3/api-docs* /swagger-ui*
+  handle @blocked {
+    respond "Not Found" 404
+  }
+
+  handle /api/v1/webhooks/* {
+    respond "Not Found" 404
+  }
+
+  handle /api/* {
+    request_body {
+      max_size 10MB
+    }
+    reverse_proxy api:8080 {
+      header_up Host {http.request.host}
+      header_up X-Forwarded-Proto https
+    }
+  }
+
+  handle {
+    header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    reverse_proxy merchant-dashboard:8080
+  }
+}
+
+# Dedicated provider webhook ingress (Razorpay / Shiprocket — raw body preserved)
+api.{$COMMERCEOS_TENANCY_BASE_DOMAIN} {
+  import security_headers
+  import strip_untrusted_internal_headers
+
+  @webhooks path /api/v1/webhooks/commerce-payments/* /api/v1/webhooks/shipping/*
+  handle @webhooks {
+    request_body {
+      max_size 262144
+    }
+    reverse_proxy api:8080 {
+      header_up Host {http.request.host}
+      header_up X-Forwarded-Proto https
+    }
+  }
+
+  handle {
+    respond "Not Found" 404
+  }
+}
+
+# Storefront multi-tenant hosts (verified domains via on-demand TLS ask endpoint)
+https:// {
+  tls {
+    on_demand
+  }
+  import security_headers
+  import strip_untrusted_internal_headers
+
+  @blocked path /actuator /actuator/* /internal /internal/* /api/v1/platform/* /api/v1/merchant/* /v3/api-docs* /swagger-ui*
+  handle @blocked {
+    respond "Not Found" 404
+  }
+
+  # Next.js BFF signs X-Internal-Tenant-Host when proxying /api/* to internal api:8080.
+  handle {
+    request_body {
+      max_size 10MB
+    }
+    reverse_proxy storefront:3000 {
+      header_up Host {http.request.host}
+      header_up X-Forwarded-Host {http.request.host}
+      header_up X-Forwarded-Proto https
+    }
+  }
+}
