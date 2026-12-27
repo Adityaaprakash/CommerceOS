@@ -4,8 +4,8 @@ Last updated: 2026-12-27T11:06:00+05:30
 
 ## Current State
 
-- **Active checkpoint:** `9G.1` (`IMPLEMENTED_VERIFICATION_PENDING` -> finishing remaining gates, commit, push, CI)
-- **Last verified commit / `origin/main`:** `10443b8120463ad5be1f575cd27d1ba832c0aec1` (Phase `9F.6` closure, CI `51951759489` `5/5`)
+- **Active checkpoint:** `9G.2` (`LOCAL_VERIFICATION_COMPLETE` -> running full gates, commit, push, CI)
+- **Last verified commit / `origin/main`:** `874f6a9bad39f3c912639898d71e48fb7de9437a` (Phase `9G.1`, CI `52063994001` **`5/5` passed**)
 - **Docker:** Linux Engine `29.9.3`; `commerceos-postgres` (`5432`), `commerceos-redis` (`6379`), `commerceos-minio` (`9000/9001`) all healthy
 - **Changed tracked files:** `.ai/CURRENT_STATE.md`, `.ai/PHASE_9F_REPORT.md`, `apps/merchant-dashboard/src/app/routing/AppRouter.tsx`, `packages/api-client/src/index.ts`
 - **Untracked 9G.1 files:** `.ai/PHASE_9G_REPORT.md`, `apps/merchant-dashboard/e2e/verify-9g1.mjs`, `apps/merchant-dashboard/src/__tests__/merchant-settings-tax-9g1.test.tsx`, `apps/merchant-dashboard/src/features/settings/**`, `docs/evidence/phase-9g/9g1-*`

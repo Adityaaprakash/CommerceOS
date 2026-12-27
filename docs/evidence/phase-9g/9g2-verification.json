@@ -1,0 +1,33 @@
+{
+  "checkpoint": "9G.2",
+  "marker": "LIVE_9G2_PAYMENT_INTEGRATIONS_SECURITY_OK",
+  "syntheticProviderOnly": true,
+  "realRazorpayGate": "REAL_RAZORPAY_TEST_VERIFICATION_PENDING",
+  "stepUpMfaVerified": true,
+  "rotationConflict412Recovered": true,
+  "disableVerified": true,
+  "secretsLeakedInDomOrAudit": 0,
+  "financeScopeStatus": 403,
+  "managerScopeStatus": 403,
+  "crossTenantForgedStatus": 403,
+  "crossTenantConnectionStatus": 404,
+  "axeChecks": [
+    {
+      "label": "payments-empty-owner",
+      "violations": 0
+    },
+    {
+      "label": "payments-configure-dialog",
+      "violations": 0
+    },
+    {
+      "label": "payments-verified-owner",
+      "violations": 0
+    }
+  ],
+  "responsiveWidthsChecked": 8,
+  "browserStorageLength": 0,
+  "persistentDbUnchanged": true,
+  "consoleErrors": 0,
+  "pageErrors": 0
+}

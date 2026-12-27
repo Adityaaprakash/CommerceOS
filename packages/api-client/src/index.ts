@@ -6,6 +6,7 @@
 import type {
   MerchantSettingsResponse,
   MerchantWorkspaceSummary,
+  PaymentConnectionView,
   ProductResponse,
   SizeGuideResponse,
   SupportGrantSummary,
@@ -40,6 +41,7 @@ export type {
   CheckoutQuoteLineView,
   CheckoutQuoteResponse,
   ClientOptions as OpenApiClientOptions,
+  ConfigurePaymentConnectionRequest,
   CouponPageResponse,
   CouponResponse,
   CouponUsageSummaryResponse,
@@ -127,6 +129,9 @@ export type {
   OriginalInvoiceBalanceSummary,
   PasswordResetRequest,
   PaymentAttemptResponse,
+  PaymentConnectionListResponse,
+  PaymentConnectionTestResponse,
+  PaymentConnectionView,
   PaymentVerificationResponse,
   PersonalDataExportResponse,
   PlaceOrderData,
@@ -222,6 +227,12 @@ export type ProductTaxClass = NonNullable<ProductResponse["taxClass"]>;
 export type MeasurementUnit = NonNullable<SizeGuideResponse["unitDefault"]>;
 export type GstRegistrationType = NonNullable<MerchantSettingsResponse["gstRegistrationType"]>;
 export type TaxRuleStatus = NonNullable<TaxRuleResponse["status"]>;
+export type PaymentProvider = NonNullable<PaymentConnectionView["provider"]>;
+export type PaymentMode = NonNullable<PaymentConnectionView["mode"]>;
+export type PaymentConnectionStatus = NonNullable<PaymentConnectionView["status"]>;
+export type PaymentConnectionValidationStatus = NonNullable<
+  PaymentConnectionView["validationStatus"]
+>;
 
 export const CSRF_HEADER_NAME = "X-CSRF-Token" as const;
 export const TENANT_HEADER_NAME = "X-Tenant-Id" as const;

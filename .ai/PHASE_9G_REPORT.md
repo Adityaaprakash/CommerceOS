@@ -8,15 +8,15 @@ Last updated: 2026-12-26 | Scope: **Phase 9G.1–9G.3** (frontend-only against v
 |---|---|---|---|
 | `/settings` (9G.1) | `GET/PATCH /api/v1/merchant/settings` (`If-Match` required) | `STORE_SETTINGS_MANAGE` (plus `TAX_MANAGE` if touching any tax field); `TENANT_SETTINGS_UPDATED` masks GSTIN | Currency (`INR`), country (`IN`), slug, and tenant lifecycle are platform-managed / read-only |
 | `/settings` (9G.1) | `GET/POST /api/v1/merchant/tax-rules`, `GET/PATCH /api/v1/merchant/tax-rules/{taxRuleId}` (`If-Match`) | `TAX_MANAGE`; advisory-locked overlap check (`409`); forward-only immutability on active effective rules; keyset HMAC cursor | Ancillary shipping/COD tax rules are referenced via `rate_rules.shippingTaxRuleId` & `cod_rules.taxRuleId` (`9G.3`) |
-| `/payments` (9G.2) | `GET /api/v1/merchant/integrations/payments`, `GET /{id}`, `PUT`, `POST /test?mode=`, `POST /{id}/disable` | Pending 9G.2 audit & implementation | Store COD switch lives on `PATCH /merchant/settings` (`codEnabled`) |
+| `/payments` (9G.2) | `GET /api/v1/merchant/integrations/payments`, `GET /{id}`, `PUT`, `POST /test?mode=`, `POST /{id}/disable` | `INTEGRATIONS_MANAGE` (`OWNER`-only) + backend step-up MFA + `If-Match` on rotate/disable; unresolved attempts/refunds block `externalAccountId` change & disable | Store COD switch lives on `PATCH /merchant/settings` (`codEnabled`); `REAL_RAZORPAY_TEST_VERIFICATION_PENDING` |
 | `/shipping` (9G.3) | `GET/POST/PATCH /api/v1/merchant/shipping-zones`, `GET/PUT/POST /test/POST /{id}/disable /api/v1/merchant/integrations/shipping` | Pending 9G.3 audit & implementation | Exposes `shippingTaxRuleId` & `cod_rules.taxRuleId` linkage discovered during 9G.1 |
 
 ## Checkpoint Summary Matrix
 
 | Checkpoint | Scope | Commit | Remote CI | Status |
 |---|---|---|---|---|
-| **9G.1** | `/settings`: store config, GST registration, mod-36 GSTIN check, tax rules CRUD/lifecycle | Pending commit | Pending push | Local verified (`LIVE_9G1_MERCHANT_SETTINGS_AND_TAX_OK`) |
-| **9G.2** | `/payments`: Razorpay TEST/LIVE integration & credential security | Not started | — | Queued |
+| **9G.1** | `/settings`: store config, GST registration, mod-36 GSTIN check, tax rules CRUD/lifecycle | `874f6a9bad39f3c912639898d71e48fb7de9437a` | `52063994001` | **5/5 passed** (`LIVE_9G1_MERCHANT_SETTINGS_AND_TAX_OK`) |
+| **9G.2** | `/payments`: Razorpay TEST/LIVE integration & credential security | Pending commit | Pending push | Local verified (`LIVE_9G2_PAYMENT_INTEGRATIONS_SECURITY_OK`) |
 | **9G.3** | `/shipping`: shipping zones/rates & Shiprocket integration | Not started | — | Queued |
 
 ## 9G.1 — Merchant Settings, Store Configuration, GST & Tax Rules
@@ -65,3 +65,34 @@ Last updated: 2026-12-26 | Scope: **Phase 9G.1–9G.3** (frontend-only against v
 ### Preserved External Open Gates
 
 - `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, India CA/GST & DPDP statutory sufficiency reviews, production KMS/S3/email infrastructure, field Core Web Vitals, Razorpay iframe accessibility, guest lost-response recovery, Phase `10D`/`10E` entitlements, and `1 low | 1 moderate` transitive npm advisories.
+
+---
+
+## 9G.2 — Payment Integrations, Protected Credentials, TEST/LIVE Mode & MFA
+
+### Implementation Summary
+
+- **API client exports (`packages/api-client/src/index.ts`):** Re-exported `ConfigurePaymentConnectionRequest`, `PaymentConnectionListResponse`, `PaymentConnectionTestResponse`, `PaymentConnectionView`, `PaymentProvider`, `PaymentMode`, `PaymentConnectionStatus`, and `PaymentConnectionValidationStatus`.
+- **Feature module (`apps/merchant-dashboard/src/features/payments/`):**
+  - `api/payments-api.ts`: Tenant-scoped adapters for list, get, upsert/rotate (`If-Match` omitted on create, required on rotate), health validation (`POST /test?mode=`), and disable (`If-Match` required).
+  - `validation/payments-validation.ts`: Exact mirrors of `PaymentConnection.java` (`externalAccountId`, `rzp_test_` / `rzp_live_` mode-prefix enforcement, `12..128` secret lengths, control-character checks, and masked placeholder rejection blocking `****` / `REDACTED` / `••` submission).
+  - `components/PaymentConnectionCard.tsx`: Distinct non-color `MODE: TEST` vs `MODE: LIVE` cards displaying sanitized metadata only (`connectionRef`, `externalAccountId`, `keyIdMasked`, webhook status flag, record/credential versions, `encryptionKeyId`, `lastValidatedAt`, safe validation error), production warning banner on `LIVE`, and permission-scoped actions.
+  - `components/PaymentConnectionDialog.tsx`: Keyed remount dialog (`autoComplete="new-password"`, WCAG 3.3.8 paste enabled, accessible show/hide toggles), explicit `LIVE` acknowledgement checkbox, blank-retains-existing webhook secret grace-window note, immediate secret clearing on save/cancel/step-up-cancel/reload, `useStepUp({ forceFresh: true })` replay on `MFA_STEP_UP_REQUIRED`, and `412 PRECONDITION_FAILED` reload recovery.
+  - `pages/PaymentsPage.tsx` & `AppRouter.tsx`: Lazy-mounted `/payments` route (`PaymentsPage` chunk `23.71 kB` / `7.44 kB` gzip) with `INTEGRATIONS_MANAGE` gating (`FINANCE` makes zero integration API calls and receives links to `/orders/reconciliation`), explicit COD boundary card pointing to `/settings` / `/shipping` / `/orders/reconciliation`, and honest `REAL_RAZORPAY_TEST_VERIFICATION_PENDING` notice (with `break-all` wrapping verified clean at `320px`).
+
+### Acceptance Matrix (`G15`–`G22`, `LIVE_9G2_PAYMENT_INTEGRATIONS_SECURITY_OK`)
+
+| ID | Requirement | Verification | Result |
+|---|---|---|---|
+| G15 | TEST/LIVE separation, mode-matched Key ID prefixes & masked placeholder rejection | `payment-integrations-9g2.test.tsx`, `verify-9g2.mjs` | `PASS` |
+| G16 | Configure TEST with real backend step-up TOTP MFA replay | `payment-integrations-9g2.test.tsx`, `verify-9g2.mjs` | `PASS` |
+| G17 | Secrets cleared on save/cancel/MFA-cancel/reload; zero plaintext in DOM, storage, or `audit_logs` | `payment-integrations-9g2.test.tsx`, `verify-9g2.mjs` | `PASS` |
+| G18 | Synthetic gateway health check (`Test connection` -> `VERIFIED`) | `verify-9g2.mjs` | `PASS` |
+| G19 | Rotation `412 PRECONDITION_FAILED` conflict & reload recovery | `payment-integrations-9g2.test.tsx`, `verify-9g2.mjs` | `PASS` |
+| G20 | Unresolved-attempts disable block (`409 INVALID_TRANSITION`) & clean disable via `ConfirmDialog` | `payment-integrations-9g2.test.tsx`, `verify-9g2.mjs` | `PASS` |
+| G21 | `FINANCE` & `MANAGER` `403` (zero integration fetches on `/payments` for `FINANCE`); forged `X-Tenant-Id` `403`; cross-tenant `404` | `payment-integrations-9g2.test.tsx`, `verify-9g2.mjs` | `PASS` |
+| G22 | `3/3` 5-tag `axe-core` `0` violations, `8/8` widths `0` overflow (`320px` verified after `break-all` fix), `0` console/page errors, persistent PG untouched | `verify-9g2.mjs`, `9g2-*.png` | `PASS` |
+
+### Visual Inspection Notes
+
+- Inspected `docs/evidence/phase-9g/9g2-payments-desktop.png` and `docs/evidence/phase-9g/9g2-payments-mobile.png`: clear TEST vs LIVE separation, masked `rzp_test_****D301`, `"Secret stored (never re-exposed)"`, COD boundary card, zero overflow, zero raw secrets.
