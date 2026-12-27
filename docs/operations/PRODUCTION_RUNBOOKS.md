@@ -19,8 +19,8 @@ Last updated: `2026-12-27` | Companion runbook: [payment-and-refund-runbook.md](
 
 ## 2. Health Verification
 
-- Internal API liveness: `http://api:8081/actuator/health/liveness` -> `200 {"status":"UP"}`.
-- Internal API readiness: `http://api:8081/actuator/health/readiness` -> `200 {"status":"UP"}`.
+- Internal API liveness: `http://127.0.0.1:8081/actuator/health/liveness` (from inside the API container/private network) -> `200 {"status":"UP"}`.
+- Internal API readiness: `http://127.0.0.1:8081/actuator/health/readiness` (from inside the API container/private network) -> `200 {"status":"UP"}`.
 - Public negative checks (MUST NOT expose internals):
   - `https://app.<domain>/actuator/health` -> `404`
   - `https://app.<domain>/internal/domains/tls-eligible` -> `404`

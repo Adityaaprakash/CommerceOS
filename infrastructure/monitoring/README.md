@@ -33,5 +33,5 @@ Before connecting Sentry or centralized log shipping (Loki/CloudWatch):
 2. `GET https://app.<domain>/actuator/health` -> **`404`** (must be blocked publicly).
 3. `GET https://<storefront-host>/robots.txt` -> `200`.
 4. `GET https://<unknown-host>/` -> TLS rejected or `404` neutral page.
-5. Internal-only `http://api:8081/actuator/health/readiness` -> `200 UP`.
+5. Internal-only management port `8081` `/actuator/health/readiness` -> `200 UP`.
 6. Alert for ClamAV (`clamdcheck.sh`), Redis reachability, S3 `403`/`5xx`, and backup age (`commerceos_backup_last_success_epoch_seconds` pushed by scheduled backup job).

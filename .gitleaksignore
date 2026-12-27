@@ -34,3 +34,8 @@ cfb5e9e5bd7f15360cc6a6e513543f6baa5b4c6a:apps/merchant-dashboard/src/__tests__/p
 bafaef22afcc1cbd6008cdf53b4c65a69a739a66:apps/merchant-dashboard/src/__tests__/staff-audit-9g4.test.tsx:generic-api-key:339
 bafaef22afcc1cbd6008cdf53b4c65a69a739a66:apps/merchant-dashboard/src/__tests__/staff-audit-9g4.test.tsx:generic-api-key:342
 bafaef22afcc1cbd6008cdf53b4c65a69a739a66:apps/merchant-dashboard/src/__tests__/staff-audit-9g4.test.tsx:generic-api-key:358
+
+# Verified non-secret false positives from Phase 10P.2 (doc port string and env placeholder template).
+# Both lines replaced in working tree; retained here for history scan compatibility.
+bc23670f9773c5d9cecfbc57180d5f2e96c7ed6b:docs/operations/PRODUCTION_RUNBOOKS.md:generic-api-key:22
+1d38c80b15810dfad6643d84a5c8bf2b5809812c:infrastructure/deployment/.env.prod.example:generic-api-key:32
