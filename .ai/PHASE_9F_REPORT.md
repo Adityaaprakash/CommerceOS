@@ -218,7 +218,7 @@ Last updated: 2026-12-26 | Baseline entering 9F: **Phase 9E (`9E.1`–`9E.6`) CO
 | **9F.3** | Async exports workspace, `SALES`/`INVENTORY`/`TAX`, creation MFA & polling | `fc59471b218d6ae505d2db1f858e5c83eae21954` | `51928234910` | **5/5 passed** |
 | **9F.4** | Secure CSV downloads, download-specific MFA, URL safety & expiry | `f990632b959c2686179588ec5138a0a547446f16` | `51933783288` | **5/5 passed** |
 | **9F.5** | 8-way reconciliation, contextual `Export SALES CSV` UX & a11y/perf | `9643ed6dd8b1895dad5173bff0a3383a9c8ae2e6` | `51937941208` | **5/5 passed** |
-| **9F.6** | Integrated closure smoke, 12 targeted backend suites & final regression | Closure commit (see Git log) | Pending exact-SHA CI | Local verified |
+| **9F.6** | Integrated closure smoke, 12 targeted backend suites & final regression | `10443b8120463ad5be1f575cd27d1ba832c0aec1` | `51951759489` | **5/5 passed** |
 
 ### Consolidated Requirement-to-Evidence Matrix
 
@@ -265,5 +265,5 @@ Last updated: 2026-12-26 | Baseline entering 9F: **Phase 9E (`9E.1`–`9E.6`) CO
 - **Non-Statutory Reporting Notice:** Analytics and `TAX` CSV exports provide operational visibility only — not statutory GST filings, accounting, or legal advice.
 - **Preserved Open External Gates:** `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, India CA/GST & DPDP statutory reviews, production KMS/S3/email infrastructure, field Core Web Vitals, Razorpay iframe accessibility, guest lost-response recovery, Phase `10D`/`10E` entitlements, and `1 low | 1 moderate` transitive npm advisories.
 
-- **Status:** **PHASE 9F COMPLETE locally (pending final closure commit, push & exact-SHA remote CI `5/5`). Ready for Phase 9G — Merchant Settings, Integrations, Staff and Audit UI (NOT started).**
+- **Status:** **PHASE 9F COMPLETE & CI-VERIFIED (`10443b8` / CI `51951759489` `5/5` Passed; `30/30` remote CI jobs green across `9F.1`–`9F.6`). Phase 9G started at `9G.1`.**
 - **Preserved Open External Gates:** `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP statutory reviews, production KMS/S3/email adapters, `1 low | 1 moderate` npm advisories, field Core Web Vitals, Razorpay iframe accessibility, guest lost-response recovery, and Phase `10D`/`10E` entitlements.

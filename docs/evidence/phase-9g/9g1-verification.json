@@ -1,0 +1,69 @@
+{
+  "checkpoint": "9G.1",
+  "marker": "LIVE_9G1_MERCHANT_SETTINGS_AND_TAX_OK",
+  "origSettingsVersion": 1,
+  "overlapConflictVerified": true,
+  "order1TaxBefore": 0,
+  "order1TaxAfter": 0,
+  "order2TotalTax": 51986,
+  "order2TaxOrRate": 1800,
+  "maskedAuditVerified": true,
+  "rawGstinLeaked": false,
+  "rbacMatrix": [
+    {
+      "role": "MANAGER",
+      "getSettings": 403,
+      "patchTaxSettings": 403,
+      "getTaxRules": 403
+    },
+    {
+      "role": "FINANCE",
+      "getSettings": 403,
+      "patchTaxSettings": 403,
+      "getTaxRules": 403
+    },
+    {
+      "role": "CATALOG",
+      "getSettings": 403,
+      "patchTaxSettings": 403,
+      "getTaxRules": 403
+    },
+    {
+      "role": "FULFILMENT",
+      "getSettings": 403,
+      "patchTaxSettings": 403,
+      "getTaxRules": 403
+    }
+  ],
+  "crossTenantForgedSettingsStatus": 403,
+  "crossTenantTaxRuleStatus": 404,
+  "revokedProbeStatus": 403,
+  "suspendedProbeStatus": 403,
+  "axeChecks": [
+    {
+      "label": "settings-store-gst-owner",
+      "violations": 0
+    },
+    {
+      "label": "settings-tax-rules-owner",
+      "violations": 0
+    },
+    {
+      "label": "settings-tax-rule-create-dialog",
+      "violations": 0
+    },
+    {
+      "label": "settings-tax-rules-populated-owner",
+      "violations": 0
+    },
+    {
+      "label": "settings-tax-rule-edit-locked-dialog",
+      "violations": 0
+    }
+  ],
+  "responsiveWidthsChecked": 8,
+  "persistentDbUnchanged": true,
+  "browserStorageEmpty": true,
+  "consoleErrors": 0,
+  "pageErrors": 0
+}

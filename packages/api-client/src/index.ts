@@ -4,10 +4,12 @@
  */
 
 import type {
+  MerchantSettingsResponse,
   MerchantWorkspaceSummary,
   ProductResponse,
   SizeGuideResponse,
   SupportGrantSummary,
+  TaxRuleResponse,
 } from "./generated";
 
 export type {
@@ -60,6 +62,7 @@ export type {
   CreateStaffInvitationRequest,
   CreateStockAdjustmentRequest,
   CreateSupportGrantRequest,
+  CreateTaxRuleRequest,
   CsrfTokenResponse,
   CustomerAddressListResponse,
   CustomerAddressResponse,
@@ -104,6 +107,7 @@ export type {
   MerchantRefundItemView,
   MerchantRefundListResponse,
   MerchantRefundSummaryView,
+  MerchantSettingsResponse,
   MerchantWorkspaceSummary,
   MfaEnrollConfirmResponse,
   MfaEnrollResponse,
@@ -190,14 +194,18 @@ export type {
   SupportGrantSummary,
   StockMovementPageResponse,
   StockMovementResponse,
+  TaxRulePageResponse,
+  TaxRuleResponse,
   TotpCodeRequest,
   TrackingChallengeRequest,
   TrackingChallengeResponse,
   TrackingVerifyRequest,
   UpdateInventoryThresholdRequest,
+  UpdateMerchantSettingsRequest,
   UpdateProductRequest,
   UpdateSizeGuideRequest,
   UpdateStaffRoleRequest,
+  UpdateTaxRuleRequest,
   VerifyEmailRequest,
   VerifyPaymentRequest,
   WorkspaceListResponse,
@@ -212,6 +220,8 @@ export type SupportScope = NonNullable<SupportGrantSummary["scopes"]>[number];
 export type ProductStatus = NonNullable<ProductResponse["status"]>;
 export type ProductTaxClass = NonNullable<ProductResponse["taxClass"]>;
 export type MeasurementUnit = NonNullable<SizeGuideResponse["unitDefault"]>;
+export type GstRegistrationType = NonNullable<MerchantSettingsResponse["gstRegistrationType"]>;
+export type TaxRuleStatus = NonNullable<TaxRuleResponse["status"]>;
 
 export const CSRF_HEADER_NAME = "X-CSRF-Token" as const;
 export const TENANT_HEADER_NAME = "X-Tenant-Id" as const;

@@ -1,0 +1,67 @@
+# CommerceOS — Phase 9G Report (Settings, Tax, Payment & Shipping Integrations)
+
+Last updated: 2026-12-26 | Scope: **Phase 9G.1–9G.3** (frontend-only against verified existing Milestone II controllers; zero backend Java or Flyway changes)
+
+## Verified Backend Contract Matrix
+
+| Route / Checkpoint | Existing Backend Endpoint(s) | Permission & Security Controls | Notes |
+|---|---|---|---|
+| `/settings` (9G.1) | `GET/PATCH /api/v1/merchant/settings` (`If-Match` required) | `STORE_SETTINGS_MANAGE` (plus `TAX_MANAGE` if touching any tax field); `TENANT_SETTINGS_UPDATED` masks GSTIN | Currency (`INR`), country (`IN`), slug, and tenant lifecycle are platform-managed / read-only |
+| `/settings` (9G.1) | `GET/POST /api/v1/merchant/tax-rules`, `GET/PATCH /api/v1/merchant/tax-rules/{taxRuleId}` (`If-Match`) | `TAX_MANAGE`; advisory-locked overlap check (`409`); forward-only immutability on active effective rules; keyset HMAC cursor | Ancillary shipping/COD tax rules are referenced via `rate_rules.shippingTaxRuleId` & `cod_rules.taxRuleId` (`9G.3`) |
+| `/payments` (9G.2) | `GET /api/v1/merchant/integrations/payments`, `GET /{id}`, `PUT`, `POST /test?mode=`, `POST /{id}/disable` | Pending 9G.2 audit & implementation | Store COD switch lives on `PATCH /merchant/settings` (`codEnabled`) |
+| `/shipping` (9G.3) | `GET/POST/PATCH /api/v1/merchant/shipping-zones`, `GET/PUT/POST /test/POST /{id}/disable /api/v1/merchant/integrations/shipping` | Pending 9G.3 audit & implementation | Exposes `shippingTaxRuleId` & `cod_rules.taxRuleId` linkage discovered during 9G.1 |
+
+## Checkpoint Summary Matrix
+
+| Checkpoint | Scope | Commit | Remote CI | Status |
+|---|---|---|---|---|
+| **9G.1** | `/settings`: store config, GST registration, mod-36 GSTIN check, tax rules CRUD/lifecycle | Pending commit | Pending push | Local verified (`LIVE_9G1_MERCHANT_SETTINGS_AND_TAX_OK`) |
+| **9G.2** | `/payments`: Razorpay TEST/LIVE integration & credential security | Not started | — | Queued |
+| **9G.3** | `/shipping`: shipping zones/rates & Shiprocket integration | Not started | — | Queued |
+
+## 9G.1 — Merchant Settings, Store Configuration, GST & Tax Rules
+
+### Implementation Summary
+
+- **API client exports (`packages/api-client/src/index.ts`):** Re-exported `MerchantSettingsResponse`, `UpdateMerchantSettingsRequest`, `TaxRuleResponse`, `TaxRulePageResponse`, `CreateTaxRuleRequest`, `UpdateTaxRuleRequest`, `GstRegistrationType`, and `TaxRuleStatus`.
+- **Feature module (`apps/merchant-dashboard/src/features/settings/`):**
+  - `api/settings-api.ts`: Tenant-scoped HTTP adapters with `If-Match` version forwarding.
+  - `validation/settings-validation.ts`: Exact India state/UT GST code registry (`36` codes excluding `97`), mod-36 GSTIN check-digit validation mirroring `GstinValidator.java`, integer basis-point GST conversion (`BigInt` arithmetic), control/bidi character checks via char-code loops, separated store vs. GST PATCH builders (never mixing `gstin` and `clearGstin`), and forward-only tax-rule lock rules mirroring `TaxRuleInputPolicy.java`.
+  - `components/StoreSettingsSection.tsx`: Platform-managed read-only summary (`INR`, `India (IN)`, store slug, shipping settings version), editable business/support/grievance fields, `reservationTtlMinutes` (`5..30`), store-wide `codEnabled`, dirty tracking, and `412 PRECONDITION_FAILED` reload recovery.
+  - `components/GstSettingsSection.tsx`: Non-statutory CA/GST advisory banner, read-only masked GST view when lacking `TAX_MANAGE`, editable registration type/GSTIN/state/fiscal series/tax-inclusive pricing for dual-permission roles, explicit `Match state to GSTIN prefix` helper button, stock-origin state-match hint (`UNSUPPORTED_TAX_SCENARIO` v1 single-state rule), and `412` conflict reload recovery.
+  - `components/TaxRulesSection.tsx` & `components/TaxRuleDialog.tsx`: Cursor-paginated GST tax rules table with HSN/tax-class/status filters, unclipped mobile empty state, create/edit/view-archived modal (keyed on rule ID + version), exact INR-to-paise band inputs, `409 CONFLICT` overlap handling, locked already-effective terms, prospective-only notice referencing Shipping & zones ancillary rule IDs, and `ConfirmDialog` archival.
+  - `pages/SettingsPage.tsx` & `AppRouter.tsx`: Lazy-mounted `/settings` route (`SettingsPage` chunk `53.79 kB` / `15.09 kB` gzip) with per-section permission gates (`THEME_PUBLISH`-only roles make zero settings/tax-rule requests), tab-switch dirty confirmation guard, `beforeunload` warning, and contextual links to `/payments` and `/shipping`.
+
+### Key Discoveries During Live Verification
+
+1. **Stock origin state coupling (`422 UNSUPPORTED_TAX_SCENARIO`):** Kitroom's seeded stock location `kr-blr-01` is in Karnataka (`KA` / GST code `29`). Setting a different registered state code fails checkout quote calculation because multi-state GSTIN is unsupported in v1. Documented directly as field help text in `GstSettingsSection.tsx`.
+2. **Ancillary charge GST rule linkage (`422 TAX_CONFIGURATION_MISSING`):** `CheckoutAncillaryTaxService` requires explicit `rate_rules.shippingTaxRuleId` and `cod_rules.taxRuleId` references when `REGULAR` GST is active with non-zero shipping/COD charges. Updated `TaxRulesSection.tsx` copy honestly and carried the linkage forward into the 9G.3 plan.
+3. **RBAC enforcement (`OWNER`-only in backend):** Live probing confirmed `MANAGER`, `FINANCE`, `CATALOG`, and `FULFILMENT` each receive `403` on `GET /merchant/settings`, `PATCH /merchant/settings` (tax), and `GET /merchant/tax-rules`.
+
+### Acceptance Matrix (`G01`–`G14`, `LIVE_9G1_MERCHANT_SETTINGS_AND_TAX_OK`)
+
+| ID | Requirement | Verification | Result |
+|---|---|---|---|
+| G01 | Store settings load & save w/ `If-Match`, persisted across reload | `merchant-settings-tax-9g1.test.tsx`, `verify-9g1.mjs` | `PASS` |
+| G02 | Store settings PATCH omits tax fields cleanly | Unit test + live save | `PASS` |
+| G03 | GSTIN mod-36 checksum & state-prefix mismatch blocked; prefix-sync helper saves | Unit test + `verify-9g1.mjs` | `PASS` |
+| G04 | `UNREGISTERED` clears GSTIN via `clearGstin: true` (mutually exclusive) | Unit test | `PASS` |
+| G05 | Audit log records `gstinMasked` only; zero raw GSTIN leaked | `verify-9g1.mjs` SQL assertion | `PASS` |
+| G06 | `412 PRECONDITION_FAILED` conflict detection & reload recovery | Unit test + `verify-9g1.mjs` | `PASS` |
+| G07 | Dirty tab-switch `ConfirmDialog` & `beforeunload` guard | Unit test | `PASS` |
+| G08 | Tax rules create, exact INR→paise & %→bps conversion, populated table | Unit test + `verify-9g1.mjs` | `PASS` |
+| G09 | `409 CONFLICT` overlapping active rule handled cleanly | Unit test + `verify-9g1.mjs` | `PASS` |
+| G10 | Forward-only immutability locks active effective terms; `ARCHIVED` read-only | Unit test + `verify-9g1.mjs` | `PASS` |
+| G11 | Live quote reflects new 18% rule (`0` → `51986` paise at `1800 bps`); Order #1 unchanged (`0`) | `verify-9g1.mjs` | `PASS` |
+| G12 | Permission isolation (`MANAGER`/`FINANCE`/`CATALOG`/`FULFILMENT` `403`, `THEME_PUBLISH` 0 calls, revoked `403`, suspended `403`) | Unit test + `verify-9g1.mjs` | `PASS` |
+| G13 | Cross-tenant isolation (forged `X-Tenant-Id` `403`, Loomcraft tax rule lookup `404`) | `verify-9g1.mjs` | `PASS` |
+| G14 | 5-tag `axe-core` `0` violations across `5` states, `8/8` widths `0` overflow, `0` storage, `0` console/page errors, persistent PG untouched | `verify-9g1.mjs`, `9g1-*.png` | `PASS` |
+
+### Visual Inspection Notes
+
+- Inspected `docs/evidence/phase-9g/9g1-store-settings-desktop.png`, `9g1-store-settings-mobile.png`, `9g1-tax-rules-desktop.png`, `9g1-tax-rules-mobile.png` (before & after fix), and `9g1-tax-rules-populated-desktop.png`.
+- Remediated clipped mobile empty-state text inside `TaxRulesSection.tsx` horizontal scroll container and replaced disabled `UNREGISTERED` GSTIN placeholder with `"Not applicable while unregistered"`.
+
+### Preserved External Open Gates
+
+- `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, India CA/GST & DPDP statutory sufficiency reviews, production KMS/S3/email infrastructure, field Core Web Vitals, Razorpay iframe accessibility, guest lost-response recovery, Phase `10D`/`10E` entitlements, and `1 low | 1 moderate` transitive npm advisories.

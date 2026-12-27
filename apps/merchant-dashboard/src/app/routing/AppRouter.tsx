@@ -132,6 +132,12 @@ const ExportsPage = lazy(() =>
   })),
 );
 
+const SettingsPage = lazy(() =>
+  import("../../features/settings/pages/SettingsPage").then((m) => ({
+    default: m.SettingsPage,
+  })),
+);
+
 function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) {
   const { identity, logout, isSigningOut, logoutError, clearLogoutError } = useMerchantAuth();
   const {
@@ -226,7 +232,8 @@ export function AppRouter() {
           r.id !== "returns" &&
           r.id !== "discounts" &&
           r.id !== "analytics" &&
-          r.id !== "exports",
+          r.id !== "exports" &&
+          r.id !== "settings",
       ).map((route) => (
         <Route
           key={route.id}
@@ -427,6 +434,18 @@ export function AppRouter() {
             <RequireRoutePermission routeId="exports">
               <Suspense fallback={<AppLoadingState label="Loading exports…" />}>
                 <ExportsPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="settings">
+              <Suspense fallback={<AppLoadingState label="Loading settings…" />}>
+                <SettingsPage />
               </Suspense>
             </RequireRoutePermission>
           </ProtectedMerchantShell>
