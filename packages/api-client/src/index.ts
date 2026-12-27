@@ -8,6 +8,8 @@ import type {
   MerchantWorkspaceSummary,
   PaymentConnectionView,
   ProductResponse,
+  ShippingConnectionView,
+  ShippingZoneResponse,
   SizeGuideResponse,
   SupportGrantSummary,
   TaxRuleResponse,
@@ -42,6 +44,7 @@ export type {
   CheckoutQuoteResponse,
   ClientOptions as OpenApiClientOptions,
   ConfigurePaymentConnectionRequest,
+  ConfigureShippingConnectionRequest,
   CouponPageResponse,
   CouponResponse,
   CouponUsageSummaryResponse,
@@ -59,6 +62,7 @@ export type {
   CreateProductRequest,
   CreateShipmentItemRequest,
   CreateShipmentRequest,
+  CreateShippingZoneRequest,
   CreateShiprocketShipmentRequest,
   CreateSizeGuideRequest,
   CreateStaffInvitationRequest,
@@ -169,7 +173,10 @@ export type {
   ShipmentTrackingEventDto,
   ShipmentTrackingHistoryResponse,
   ShippingConnectionListResponse,
+  ShippingConnectionTestResponse,
   ShippingConnectionView,
+  ShippingZonePageResponse,
+  ShippingZoneResponse,
   ShiprocketServiceabilityResponse,
   ShopperOrderAddonView,
   ShopperOrderAddressView,
@@ -208,6 +215,7 @@ export type {
   UpdateInventoryThresholdRequest,
   UpdateMerchantSettingsRequest,
   UpdateProductRequest,
+  UpdateShippingZoneRequest,
   UpdateSizeGuideRequest,
   UpdateStaffRoleRequest,
   UpdateTaxRuleRequest,
@@ -232,6 +240,13 @@ export type PaymentMode = NonNullable<PaymentConnectionView["mode"]>;
 export type PaymentConnectionStatus = NonNullable<PaymentConnectionView["status"]>;
 export type PaymentConnectionValidationStatus = NonNullable<
   PaymentConnectionView["validationStatus"]
+>;
+export type ShippingRateMethod = NonNullable<ShippingZoneResponse["method"]>;
+export type ShippingProvider = NonNullable<ShippingConnectionView["provider"]>;
+export type ShippingMode = NonNullable<ShippingConnectionView["mode"]>;
+export type ShippingConnectionStatus = NonNullable<ShippingConnectionView["status"]>;
+export type ShippingConnectionValidationStatus = NonNullable<
+  ShippingConnectionView["validationStatus"]
 >;
 
 export const CSRF_HEADER_NAME = "X-CSRF-Token" as const;

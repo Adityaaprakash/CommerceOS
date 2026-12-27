@@ -1,0 +1,50 @@
+{
+  "checkpoint": "9G.3",
+  "marker": "LIVE_9G3_SHIPPING_CONFIGURATION_AND_INTEGRATION_OK",
+  "syntheticProviderOnly": true,
+  "realShiprocketGate": "REAL_SHIPROCKET_VERIFICATION_PENDING",
+  "quoteShippingPaise": 14950,
+  "quoteCodFeePaise": 3900,
+  "unsupportedPinServiceable": false,
+  "order1ShippingBefore": 6000,
+  "order1ShippingAfter": 6000,
+  "overlapConflict409Verified": true,
+  "stepUpMfaVerified": true,
+  "outage503HandledCleanly": true,
+  "rotationConflict412Recovered": true,
+  "disableVerified": true,
+  "secretsLeakedInDomOrAudit": 0,
+  "fulfilmentZonesStatus": 403,
+  "fulfilmentConnStatus": 403,
+  "managerConnStatus": 403,
+  "crossTenantForgedStatus": 403,
+  "crossTenantZoneStatus": 404,
+  "crossTenantConnStatus": 404,
+  "axeChecks": [
+    {
+      "label": "shipping-zones-owner",
+      "violations": 0
+    },
+    {
+      "label": "shipping-zone-create-dialog",
+      "violations": 0
+    },
+    {
+      "label": "shiprocket-empty-owner",
+      "violations": 0
+    },
+    {
+      "label": "shiprocket-configure-dialog",
+      "violations": 0
+    },
+    {
+      "label": "shiprocket-verified-owner",
+      "violations": 0
+    }
+  ],
+  "responsiveWidthsChecked": 8,
+  "browserStorageLength": 0,
+  "persistentDbUnchanged": true,
+  "consoleErrors": 0,
+  "pageErrors": 0
+}

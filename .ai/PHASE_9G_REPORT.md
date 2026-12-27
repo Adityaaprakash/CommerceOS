@@ -9,15 +9,15 @@ Last updated: 2026-12-26 | Scope: **Phase 9G.1–9G.3** (frontend-only against v
 | `/settings` (9G.1) | `GET/PATCH /api/v1/merchant/settings` (`If-Match` required) | `STORE_SETTINGS_MANAGE` (plus `TAX_MANAGE` if touching any tax field); `TENANT_SETTINGS_UPDATED` masks GSTIN | Currency (`INR`), country (`IN`), slug, and tenant lifecycle are platform-managed / read-only |
 | `/settings` (9G.1) | `GET/POST /api/v1/merchant/tax-rules`, `GET/PATCH /api/v1/merchant/tax-rules/{taxRuleId}` (`If-Match`) | `TAX_MANAGE`; advisory-locked overlap check (`409`); forward-only immutability on active effective rules; keyset HMAC cursor | Ancillary shipping/COD tax rules are referenced via `rate_rules.shippingTaxRuleId` & `cod_rules.taxRuleId` (`9G.3`) |
 | `/payments` (9G.2) | `GET /api/v1/merchant/integrations/payments`, `GET /{id}`, `PUT`, `POST /test?mode=`, `POST /{id}/disable` | `INTEGRATIONS_MANAGE` (`OWNER`-only) + backend step-up MFA + `If-Match` on rotate/disable; unresolved attempts/refunds block `externalAccountId` change & disable | Store COD switch lives on `PATCH /merchant/settings` (`codEnabled`); `REAL_RAZORPAY_TEST_VERIFICATION_PENDING` |
-| `/shipping` (9G.3) | `GET/POST/PATCH /api/v1/merchant/shipping-zones`, `GET/PUT/POST /test/POST /{id}/disable /api/v1/merchant/integrations/shipping` | Pending 9G.3 audit & implementation | Exposes `shippingTaxRuleId` & `cod_rules.taxRuleId` linkage discovered during 9G.1 |
+| `/shipping` (9G.3) | `GET/POST/PATCH /api/v1/merchant/shipping-zones` (`If-Match`), `GET/PUT/POST /test/POST /{id}/disable /api/v1/merchant/integrations/shipping` | `INVENTORY_MANAGE` for zones; `INTEGRATIONS_MANAGE` (`OWNER`-only) + backend step-up MFA + `If-Match` for Shiprocket connections | Exposes `shippingTaxRuleId` & `cod_rules.taxRuleId` linkage discovered during 9G.1; `REAL_SHIPROCKET_VERIFICATION_PENDING` |
 
 ## Checkpoint Summary Matrix
 
 | Checkpoint | Scope | Commit | Remote CI | Status |
 |---|---|---|---|---|
 | **9G.1** | `/settings`: store config, GST registration, mod-36 GSTIN check, tax rules CRUD/lifecycle | `874f6a9bad39f3c912639898d71e48fb7de9437a` | `52063994001` | **5/5 passed** (`LIVE_9G1_MERCHANT_SETTINGS_AND_TAX_OK`) |
-| **9G.2** | `/payments`: Razorpay TEST/LIVE integration & credential security | Pending commit | Pending push | Local verified (`LIVE_9G2_PAYMENT_INTEGRATIONS_SECURITY_OK`) |
-| **9G.3** | `/shipping`: shipping zones/rates & Shiprocket integration | Not started | — | Queued |
+| **9G.2** | `/payments`: Razorpay TEST/LIVE integration & credential security | `c5da2110ee2468840d372a32c28dd30e9cf57474` (supersedes `cfb5e9e` Gitleaks literal) | `52068145917` | **5/5 passed** (`LIVE_9G2_PAYMENT_INTEGRATIONS_SECURITY_OK`) |
+| **9G.3** | `/shipping`: shipping zones/rates, ancillary GST rule selectors & Shiprocket integration | Pending commit | Pending push | Local verified (`LIVE_9G3_SHIPPING_CONFIGURATION_AND_INTEGRATION_OK`) |
 
 ## 9G.1 — Merchant Settings, Store Configuration, GST & Tax Rules
 
@@ -96,3 +96,41 @@ Last updated: 2026-12-26 | Scope: **Phase 9G.1–9G.3** (frontend-only against v
 ### Visual Inspection Notes
 
 - Inspected `docs/evidence/phase-9g/9g2-payments-desktop.png` and `docs/evidence/phase-9g/9g2-payments-mobile.png`: clear TEST vs LIVE separation, masked `rzp_test_****D301`, `"Secret stored (never re-exposed)"`, COD boundary card, zero overflow, zero raw secrets.
+- **CI remediation (`cfb5e9e` -> `c5da211`):** Remote CI run `52067897516` failed Gitleaks only on a synthetic test literal in `payment-integrations-9g2.test.tsx`; replaced it with `"a".repeat(20)`, recorded the historical commit fingerprint in `.gitleaksignore`, pushed `c5da211`, and confirmed remote CI `52068145917` **`5/5` passed**.
+
+---
+
+## 9G.3 — Shipping Zones, Rates, Ancillary GST Rule Linkage & Shiprocket Integration
+
+### Implementation Summary
+
+- **API client exports (`packages/api-client/src/index.ts`):** Re-exported `ConfigureShippingConnectionRequest`, `CreateShippingZoneRequest`, `ShippingConnectionTestResponse`, `ShippingZonePageResponse`, `ShippingZoneResponse`, `UpdateShippingZoneRequest`, `ShippingRateMethod`, `ShippingProvider`, `ShippingMode`, `ShippingConnectionStatus`, and `ShippingConnectionValidationStatus`.
+- **Feature module (`apps/merchant-dashboard/src/features/shipping/`):**
+  - `api/shipping-api.ts`: Tenant-scoped adapters for shipping zone listing/CRUD (`If-Match` on PATCH) and Shiprocket connection list/get/upsert/rotate/test/disable (`If-Match` on rotate & disable).
+  - `validation/shipping-validation.ts`: Unique 6-digit Indian PIN code validation (max 1,000, non-zero leading digit), flat vs. contiguous integer-gram weight-slab rules with exact INR-to-paise conversion, COD fee/min/max bounds, ancillary GST tax-rule UUID validation, masked Shiprocket email/secret placeholder rejection, and `LIVE` risk acknowledgement requirement.
+  - `components/ShippingZonesSection.tsx` & `components/ShippingZoneDialog.tsx`: Cursor-paginated shipping zone table with unclipped mobile empty state, create/edit modal (keyed remount), flat/weight-slab rate inputs, ancillary `shippingTaxRuleId` & `codRules.taxRuleId` selectors (gated on `TAX_MANAGE`), `409` active PIN overlap handling, `412 PRECONDITION_FAILED` reload recovery, and `ConfirmDialog` activate/deactivate.
+  - `components/ShippingConnectionCard.tsx` & `components/ShippingConnectionDialog.tsx`: Distinct non-color `MODE: TEST` vs `MODE: LIVE` cards displaying masked `emailMasked`, `"Password stored (never re-exposed)"`, webhook configured flag, record/credential versions, `encryptionKeyId`, and IST validation timestamp; keyed credential dialog (`autoComplete="new-password"`, paste enabled, accessible show/hide toggles, secret clearing on save/cancel/MFA-cancel/reload, `useStepUp({ forceFresh: true })` replay, and `412` reload recovery).
+  - `pages/ShippingPage.tsx` & `AppRouter.tsx`: Lazy-mounted `/shipping` route (`ShippingPage` chunk `44.75 kB` / `12.56 kB` gzip) with independent `INVENTORY_MANAGE` and `INTEGRATIONS_MANAGE` tab gating, link to `/settings`, and honest `REAL_SHIPROCKET_VERIFICATION_PENDING` notice with `break-all` wrapping.
+
+### Acceptance Matrix (`G23`–`G32`, `LIVE_9G3_SHIPPING_CONFIGURATION_AND_INTEGRATION_OK`)
+
+| ID | Requirement | Verification | Result |
+|---|---|---|---|
+| G23 | Unique Indian PIN validation, contiguous integer-gram weight slabs & exact INR→paise | `shipping-integrations-9g3.test.tsx`, `verify-9g3.mjs` | `PASS` |
+| G24 | Shipping zone create w/ flat `₹149.50` & COD `₹39.00` reflected in checkout quote (`14950`/`3900` paise); Order #1 unchanged (`6000` paise) | `verify-9g3.mjs` | `PASS` |
+| G25 | Unserviceable PIN (`899999`) returns `serviceable: false`; active PIN overlap returns `409` | `shipping-integrations-9g3.test.tsx`, `verify-9g3.mjs` | `PASS` |
+| G26 | Ancillary `shippingTaxRuleId` & `codRules.taxRuleId` dropdown selectors gated on `TAX_MANAGE` | `shipping-integrations-9g3.test.tsx` | `PASS` |
+| G27 | Shiprocket TEST configure w/ real backend step-up TOTP MFA replay & masked metadata | `shipping-integrations-9g3.test.tsx`, `verify-9g3.mjs` | `PASS` |
+| G28 | Zero plaintext Shiprocket password, webhook secret, or full email in DOM, storage, or `audit_logs` | `shipping-integrations-9g3.test.tsx`, `verify-9g3.mjs` | `PASS` |
+| G29 | Synthetic Shiprocket connectivity check (`VERIFIED`) & `503` outage handled cleanly | `verify-9g3.mjs` | `PASS` |
+| G30 | Rotation `412 PRECONDITION_FAILED` conflict & reload recovery; unresolved-operation `409` disable block & clean disable | `shipping-integrations-9g3.test.tsx`, `verify-9g3.mjs` | `PASS` |
+| G31 | RBAC (`FULFILMENT` `403` zones/connections, `MANAGER` `403` connections, UI hides Shiprocket tab for `INVENTORY_MANAGE`-only); forged `X-Tenant-Id` `403`; cross-tenant `404` | `shipping-integrations-9g3.test.tsx`, `verify-9g3.mjs` | `PASS` |
+| G32 | `5/5` 5-tag `axe-core` `0` violations, `8/8` widths `0` overflow, `0` storage, `0` console/page errors, persistent PG untouched | `verify-9g3.mjs`, `9g3-*.png` | `PASS` |
+
+### Visual Inspection Notes
+
+- Inspected `docs/evidence/phase-9g/9g3-shipping-zones-desktop.png`, `9g3-shipping-zones-mobile.png`, `9g3-shiprocket-desktop.png`, and `9g3-shiprocket-mobile.png`: crisp zone table and TEST/LIVE Shiprocket cards, clear masked `sr****@commerceos.example`, `"Password stored (never re-exposed)"`, `Record v2 · Creds v1 · kek-v1`, zero horizontal overflow, zero raw secrets. (Note: `9g3-shiprocket-desktop.png` was captured full-page prior to scrolling back to `y=0`, so the sticky header overlaps the green verification banner in that PNG; `9g3-shiprocket-mobile.png` displays the full banner unobstructed.)
+
+### External Open Gates Preserved
+
+- `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, India CA/GST & DPDP reviews, prod KMS/S3/email infra, field Core Web Vitals, Razorpay iframe a11y, guest lost-response recovery, Phase `10D`/`10E` entitlements, and `1 low | 1 moderate` transitive npm advisories.
