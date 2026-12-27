@@ -15,7 +15,10 @@ x-common-security: &common-security
   restart: unless-stopped
 
 services:
-  # Serialized one-shot schema migration runner (`docker compose --profile migrate run --rm migrate`).
+  # Serialized one-shot schema migration runner.
+  # NOTE (10P.3 finding): CommerceOsApplication does not auto-exit after startup because of
+  # non-daemon pool threads; in Phase 10P.4 either use a pinned flyway CLI container or add an
+  # explicit opt-in exit-after-migrate runner before relying on `compose run --rm migrate` to exit 0.
   migrate:
     <<: *common-security
     profiles:
@@ -26,7 +29,10 @@ services:
     env_file:
       - ${COMMERCEOS_ENV_FILE:-.env.prod}
     environment:
-      SPRING_PROFILES_ACTIVE: prod,worker
+      # Use non-web api profile so ExecutionProfileGuard enforces scheduling-enabled=false.
+      SPRING_PROFILES_ACTIVE: prod,api
+      SPRING_MAIN_WEB_APPLICATION_TYPE: "none"
+      SPRING_MAIN_KEEP_ALIVE: "false"
       COMMERCEOS_FLYWAY_ENABLED: "true"
       COMMERCEOS_DB_USERNAME: ${COMMERCEOS_FLYWAY_USER:-migration_owner}
       COMMERCEOS_DB_PASSWORD: ${COMMERCEOS_FLYWAY_PASSWORD:?COMMERCEOS_FLYWAY_PASSWORD required}

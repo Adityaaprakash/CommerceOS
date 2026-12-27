@@ -34,7 +34,7 @@ Last updated: `2026-12-27` | Companion runbook: [payment-and-refund-runbook.md](
 
 1. Confirm zero other migration jobs are running.
 2. Verify pre-deploy backup completed (`BACKUP_OK` + valid `.sha256`).
-3. Run: `docker compose -f infrastructure/deployment/compose.prod.yaml --profile migrate run --rm migrate` (uses `migration_owner`, disables all worker schedulers, `clean-disabled=true`, `validate-on-migrate=true`).
+3. Run the serialized migration using `migration_owner` (`compose.prod.yaml` profile `migrate`, configured with `prod,api` + `SPRING_MAIN_WEB_APPLICATION_TYPE=none`, all worker schedulers off, `clean-disabled=true`, `validate-on-migrate=true`). _`10P.3` note:_ `CommerceOsApplication` currently stays alive on non-daemon pool threads after Flyway completes; until Phase `10P.4` wires a pinned `flyway` CLI container or opt-in exit hook, monitor logs for `Successfully applied` / `up to date` + `Started CommerceOsApplication`, then stop the container cleanly.
 4. Confirm exit code `0` and verify `SELECT version, success FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 5;`.
 5. Never run concurrent migrations from multiple replicas.
 

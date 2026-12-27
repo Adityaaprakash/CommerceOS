@@ -1,0 +1,182 @@
+{
+  "phase": "10P.3",
+  "timestampUtc": "2026-12-27T15:09:42.659Z",
+  "environmentNote": "Isolated local Docker rehearsal (cos-10p3-net) only. Production managed PG PITR, cloud KMS, AWS S3 replication, ClamAV freshclam, real email, Razorpay/Shiprocket live providers, and public TLS remain pending.",
+  "prodFailClosedRejections": [
+    {
+      "id": "duplicate-buckets",
+      "rejected": true,
+      "matched": "distinct"
+    },
+    {
+      "id": "missing-exports-bucket",
+      "rejected": true,
+      "matched": "exports-bucket"
+    },
+    {
+      "id": "http-s3-endpoint",
+      "rejected": true,
+      "matched": "https"
+    },
+    {
+      "id": "fake-payment-adapter",
+      "rejected": true,
+      "matched": "fake payment adapter"
+    },
+    {
+      "id": "custom-razorpay-url",
+      "rejected": true,
+      "matched": "Custom Razorpay base URL"
+    },
+    {
+      "id": "unverified-email-sender",
+      "rejected": true,
+      "matched": "verified platform sender"
+    },
+    {
+      "id": "direct-host-resolution",
+      "rejected": true,
+      "matched": "allow-direct-host-resolution"
+    },
+    {
+      "id": "insecure-auth-cookie",
+      "rejected": true,
+      "matched": "cookie.secure=true"
+    }
+  ],
+  "exposureAndHealth": {
+    "internalLiveness": 200,
+    "internalReadiness": 200,
+    "totalMeterCount": 0,
+    "commerceosMeterCount": 0,
+    "httpMetricsPresent": false,
+    "publicActuatorStatus": 404,
+    "publicInternalStatus": 404,
+    "publicApiDocsStatus": 404,
+    "merchantSpaStatus": 200,
+    "caddyApiProxyCsrfStatus": 200
+  },
+  "integratedSmoke": {
+    "orderPlaced": true,
+    "orderNumber": "ORD-2026-00001",
+    "merchantOrdersVisible": true,
+    "inventoryEndpointStatus": 200,
+    "crossTenantRejectedStatus": 403,
+    "paymentConnectionEncryptedEnvelope": true,
+    "paymentTestStatus": 200,
+    "auditLogStatus": 200,
+    "workerContainerRunning": true,
+    "workerJavaAlive": true
+  },
+  "objectStorageAndKek": {
+    "fourDistinctBucketsVerified": {
+      "quarantine": {
+        "bucket": "cos-10p3-quarantine",
+        "restoreBucket": "cos-10p3-quarantine-restored",
+        "sha256": "4c0f0c79bfbff97aae7f4f1beb9fcdd4bcf1d4d188d68bad0a1e6be863c50d14",
+        "match": true
+      },
+      "media": {
+        "bucket": "cos-10p3-media",
+        "restoreBucket": "cos-10p3-media-restored",
+        "sha256": "4b4c0e5e136214bded9c5235824617e983fae92c2ccf3ff5c4e48f8b9bafa2c0",
+        "match": true
+      },
+      "documents": {
+        "bucket": "cos-10p3-documents",
+        "restoreBucket": "cos-10p3-documents-restored",
+        "sha256": "35d0cb39e99e50127d5d22dcbd921691a9dfeef4dd36c8f1fd75511211287c2a",
+        "match": true
+      },
+      "exports": {
+        "bucket": "cos-10p3-exports",
+        "restoreBucket": "cos-10p3-exports-restored",
+        "sha256": "711be733af01764d8402ea40ea1935110d582ee69e512b3d641bc2a34f5d0b97",
+        "match": true
+      }
+    },
+    "kekRotationDecryptionVerified": {
+      "storedEnvelopePrefix": "env:v1:kek-v1:",
+      "activeKekAfterRotation": "kek-v2",
+      "previousKeysSupplied": ["kek-v1"],
+      "testConnectionStatus": 200
+    }
+  },
+  "backupAndRestore": {
+    "backupFilename": "commerceos-10p3-rehearsal-20261227T151453Z.dump",
+    "backupDirectory": "C:\\Projects\\commerceos-backups",
+    "backupTimestampUtc": "2026-12-27T15:14:52.855Z",
+    "backupBytes": 726289,
+    "backupSha256": "417130c0722ad7e4bbd782b134c2f20bbdee4974b8949b8a9b8b22723c4f0a88",
+    "restoreStartUtc": "2026-12-27T15:15:03.523Z",
+    "restoreEndUtc": "2026-12-27T15:15:17.368Z",
+    "restoreElapsedMs": 13845,
+    "safetyGuardRefusedNonDisposable": true,
+    "tamperedChecksumRefused": true,
+    "appRuntimeGrantsPreserved": true,
+    "invariantsMatch": true,
+    "invariants": {
+      "flyway": "061|61|0",
+      "flywayChecksumHash": "56bc921fc87f8f1f34bf8ee40a108a09",
+      "forceRls": 80,
+      "appRuntime": "app_runtime|false|false",
+      "tenants": 2,
+      "products": 12,
+      "orders": 1,
+      "orderItems": 1,
+      "stockMovements": 15,
+      "paymentConnections": 1,
+      "auditLogs": 26,
+      "negativeOnHand": 0,
+      "overCommitted": 0
+    },
+    "restoredApiReadiness": 200,
+    "restoredOrderReadable": true
+  },
+  "failureDrills": {
+    "razorpayOutage": {
+      "statusDuringOutage": 200,
+      "validationStatus": "INVALID",
+      "mockHits": 2,
+      "dbHealthy": true
+    },
+    "apiRestart": {
+      "recoveredToUp": true
+    },
+    "workerRestart": {
+      "javaAlive": true
+    },
+    "redisOutage": {
+      "endpoint": "/api/v1/auth/login",
+      "statusDuringOutage": 503,
+      "statusAfterRecovery": 200
+    },
+    "postgresOutage": {
+      "statusDuringOutage": 503,
+      "readinessDroppedDuringOutage": true,
+      "recoveredToUp": true
+    },
+    "clamAvUnreachable": {
+      "scannerTargetPort": 13319,
+      "nonRehearsalMediaObjectCount": 15,
+      "sampleKeys": [
+        "[2026-12-27 15:14:34 UTC]  17KiB STANDARD media/452fa0ee-0244-4a0d-8094-df3a67e2a36e/6c9dc3b6-a85e-32c7-9e09-3536637c19cd/aa77ddae-c7e9-3814-ad99-37399e9d8a5c/39868b0e-8041-35fe-8bcd-a66db8b67fab.jpg",
+        "[2026-12-27 15:14:33 UTC]  18KiB STANDARD media/452fa0ee-0244-4a0d-8094-df3a67e2a36e/70bce457-b31d-3bc2-b41f-83a1fd60cfcb/17fc1aff-7545-34ea-aa5e-6599eff684c9/5e75a043-6b8b-363c-bc9a-53960e113a0b.jpg",
+        "[2026-12-27 15:14:33 UTC]  17KiB STANDARD media/452fa0ee-0244-4a0d-8094-df3a67e2a36e/70bce457-b31d-3bc2-b41f-83a1fd60cfcb/18a7e6fc-d6b8-3d76-8b4c-c2fe9cc0aa04/ab97bb3b-0612-3323-8962-293ec95dea96.jpg",
+        "[2026-12-27 15:14:33 UTC]  18KiB STANDARD media/452fa0ee-0244-4a0d-8094-df3a67e2a36e/70bce457-b31d-3bc2-b41f-83a1fd60cfcb/5e4b0b51-e143-30e9-891c-1b73fe666763/f206c61d-404f-3b62-a9a2-3018b1251882.jpg",
+        "[2026-12-27 15:14:33 UTC]  18KiB STANDARD media/452fa0ee-0244-4a0d-8094-df3a67e2a36e/70bce457-b31d-3bc2-b41f-83a1fd60cfcb/ffeea250-1af6-34ae-a62f-94ae3d9960a3/7676352a-a5c0-3a6a-bd79-fe21c55af644.jpg"
+      ],
+      "note": "API points to closed ClamAV port; no user media uploads were attempted (also gated by FailClosedEntitlementChecker ENT-01). Real ClamAV scanning is verified in backend CI."
+    }
+  },
+  "deploymentAndRollback": {
+    "compatibleImageSwapOk": true,
+    "ordersPreserved": 1
+  },
+  "markers": ["LIVE_10P3_ISOLATED_DEPLOYMENT_REHEARSAL_OK", "LIVE_10P3_LOGICAL_BACKUP_RESTORE_OK"],
+  "persistentDatabaseUnchanged": true,
+  "historicalSqlBackupsPreserved": [
+    "commerceos-pre-7d6-v055-20261216.sql",
+    "commerceos-pre-7e6-v059-20261217.sql"
+  ]
+}

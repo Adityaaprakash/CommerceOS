@@ -9,8 +9,8 @@ Starting baseline: Milestone III closure commit **`e8e85f2e33450ba6cd405239ea36c
 | Checkpoint | Scope | Commit | Remote CI | Status / Marker |
 |---|---|---|---|---|
 | **10P.1** | Production-readiness audit, assisted-pilot provisioning & entitlement boundary audit, Indian-region architecture & cost worksheet, external gate & risk registers | `e07013e27e4b64df996568334c9e0b46c192ed55` | `52109282890` (**`5/5` passed**) | `PHASE_10P1_PILOT_READINESS_AUDIT_COMPLETE` |
-| **10P.2** | `application-prod.yml`, `StorageStartupValidator` distinct-bucket guard, `merchant-dashboard.Dockerfile`, `compose.prod.yaml`, `Caddyfile`, `.env.prod.example`, env matrix, KMS/monitoring templates & operational runbooks | Pending commit | Pending push | `PHASE_10P2_DEPLOYMENT_ARTIFACTS_VERIFIED` |
-| **10P.3** | Isolated production-like deployment rehearsal, integrated smoke tests, logical backup/restore verification, object/key recovery notes, failure/restart/rollback drills | Not started | — | Pending `10P.2` CI `5/5` |
+| **10P.2** | `application-prod.yml`, `StorageStartupValidator` distinct-bucket guard, `merchant-dashboard.Dockerfile`, `compose.prod.yaml`, `Caddyfile`, `.env.prod.example`, env matrix, KMS/monitoring templates & operational runbooks | `ec10b4b8abf797a4fe140e8047a8e671866be122` (`bc23670` + `1d38c80` + `ec10b4b`) | `52115906424` (**`5/5` passed**) | `PHASE_10P2_DEPLOYMENT_ARTIFACTS_VERIFIED` |
+| **10P.3** | Isolated production-like deployment rehearsal, integrated smoke tests, logical backup/restore verification, object/key recovery notes, failure/restart/rollback drills | Pending commit | Pending push | `LIVE_10P3_ISOLATED_DEPLOYMENT_REHEARSAL_OK`, `LIVE_10P3_LOGICAL_BACKUP_RESTORE_OK` |
 
 ## 10P.1 — Production Readiness & Pilot Architecture Summary
 
@@ -50,6 +50,33 @@ Starting baseline: Milestone III closure commit **`e8e85f2e33450ba6cd405239ea36c
 ### Note on `.github/workflows/ci.yml`
 
 `ci.yml` was kept unchanged in `10P.2` because `actionlint` and `trivy` are not installed locally on this Windows workstation; adding `merchant-dashboard.Dockerfile` and `compose.prod.yaml` to the CI security job can be done cleanly once those validators are verified locally or in a dedicated PR/commit.
+
+## 10P.3 — Isolated Deployment Rehearsal, Backup/Restore & Failure Recovery
+
+Markers: **`LIVE_10P3_ISOLATED_DEPLOYMENT_REHEARSAL_OK`**, **`LIVE_10P3_LOGICAL_BACKUP_RESTORE_OK`** | Evidence: [`docs/evidence/phase-10p/10p3-rehearsal-verification.json`](../docs/evidence/phase-10p/10p3-rehearsal-verification.json) | Script: [`apps/merchant-dashboard/e2e/verify-10p3.mjs`](../apps/merchant-dashboard/e2e/verify-10p3.mjs).
+
+### Real Production Defects Discovered & Fixed During Rehearsal
+
+1. **`compose.prod.yaml` `migrate` profile conflict:** `ExecutionProfileGuard` rejected `prod,worker` with `scheduling-enabled=false`. Fixed `migrate` to use `SPRING_PROFILES_ACTIVE=prod,api`, `SPRING_MAIN_WEB_APPLICATION_TYPE=none`, and `SPRING_MAIN_KEEP_ALIVE=false`.
+2. **`migrate` container auto-exit gap (documented for `10P.4`):** `CommerceOsApplication` remains resident on non-daemon pool threads after Flyway (`v061` in `7.235s`) and Hibernate validation finish; use a pinned `flyway` CLI container or add an opt-in exit-after-migrate runner before running `compose --profile migrate run --rm migrate` unattended.
+3. **`application-prod.yml` readiness probe blind to PostgreSQL outage:** `/actuator/health/readiness` only checks `readinessState` by default and stayed `200 UP` when PostgreSQL stopped. Added `management.endpoint.health.group.readiness.include: readinessState,db`; verified readiness now drops to **`503`** during PG outage and recovers to **`200 UP`**.
+4. **Metrics observation (`MON-01`):** `/actuator/metrics` returned `200` with `0` meters on the idle API node; wire `micrometer-registry-prometheus` / collector checks in `10P.4`.
+
+### Rehearsal Summary (Disposable `cos-10p3-net` Only)
+
+- **Strict `prod` fail-closed boot rejections (`8/8` real packaged JAR boots):** `duplicate-buckets`, `missing-exports-bucket`, `http-s3-endpoint`, `fake-payment-adapter`, `custom-razorpay-url`, `unverified-email-sender`, `direct-host-resolution`, `insecure-auth-cookie`.
+- **Edge & Exposure Boundary (`Caddyfile.rehearsal` + hardened `merchant-dashboard` `UID 1001`):** internal `:8081` liveness/readiness `200`; edge `:28088` `/actuator/health` `404`, `/internal/domains/tls-eligible` `404`, `/v3/api-docs` `404`, merchant SPA `/` `200` (`X-Frame-Options: DENY`), `/api/v1/auth/csrf` `200`.
+- **Integrated Smoke:** One-shot `migration_owner` Flyway (`061|61|0`, `80` `FORCE RLS`), signed storefront COD order (`ORD-2026-00001`), merchant login + TOTP MFA, `/merchant/orders`, `/merchant/inventory` `200`, cross-tenant forged `X-Tenant-Id` `403`, Razorpay `TEST` credentials encrypted as `env:v1:kek-v1:...`, `POST /test?mode=TEST` `200` (`VERIFIED`), audit log clean, worker `pidof java` alive.
+- **Object Storage & KEK Rotation:** All `4` distinct private MinIO buckets (`quarantine`, `media`, `documents`, `exports`) verified put/get/restore SHA-256 match. Restored API booted with `active-kek-id=kek-v2` + `previous-master-keys.kek-v1` decrypted the stored `kek-v1` row cleanly (`200 VERIFIED`).
+- **Logical Backup & Restore (`pg-backup.sh` + `pg-restore-verify.sh`):**
+  - Backup: `C:\Projects\commerceos-backups\commerceos-10p3-rehearsal-20261227T151453Z.dump` (`726,289` bytes, SHA-256 `417130c0722ad7e4bbd782b134c2f20bbdee4974b8949b8a9b8b22723c4f0a88`).
+  - Restore into fresh second disposable PG `16.15`: `13,845 ms` (`2026-12-27T15:15:03.523Z` -> `15:15:17.368Z`).
+  - `TARGET_IS_DISPOSABLE=false` refused: `true`. Tampered SHA-256 refused: `true`.
+  - `app_runtime` privileges preserved (`true|true`, `rolsuper=false`, `rolbypassrls=false`).
+  - Source/restore invariants matched exactly (`061|61|0`, `flywayChecksumHash: 56bc921fc87f8f1f34bf8ee40a108a09`, `forceRls: 80`, `orders: 1`, `stockMovements: 15`, `paymentConnections: 1`, `auditLogs: 26`, `negativeOnHand: 0`, `overCommitted: 0`).
+  - Restored API readiness `200 UP`, MFA login succeeded, `ORD-2026-00001` readable.
+- **Failure & Rollback Drills:** Razorpay `503` -> HTTP `200` with `validationStatus: "INVALID"` (no crash/corruption); API restart recovered `200 UP`; worker restart `javaAlive: true`; Redis stop -> `/api/v1/auth/login` failed closed **`503`** -> restart **`200`**; PG stop -> readiness dropped to **`503`** -> restart **`200 UP`**; ClamAV port closed (`13319`, `15` demo catalog images only, `0` user uploads; real ClamAV CI-verified); compatible API swap preserved `orders: 1`.
+- **Rehearsal Limitations (Pending Real Infrastructure):** Local HTTP rehearsal does NOT prove managed production PostgreSQL PITR (`RPO <= 1h` / `RTO <= 4h`), AWS S3 cross-region replication, cloud KMS IAM policies, `freshclam` production updates, real email delivery, live Razorpay/Shiprocket APIs, public ACME TLS, or merchant pilot sign-off.
 
 ### Persistent Database Baseline Captured (Read-Only)
 
