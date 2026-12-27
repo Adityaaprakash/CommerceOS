@@ -43,7 +43,7 @@ Last updated: `2026-12-27` | Status: **ENGINEERING COMPLETE — SUBJECT TO DOCUM
 | **9G.3** (`/shipping`, zones & Shiprocket) | `fce8fba123f92f4e53c15d1d0b48c9569de4680a` | `52072194456` (`5/5`) | `LIVE_9G3_SHIPPING_CONFIGURATION_AND_INTEGRATION_OK` |
 | **9G.4** (`/staff`, accept, read-only `/audit`) | `eedc2eff76cf233dfb1af4c97a8b8db87256f80c` (supersedes `bafaef2`) | `52081796806` (`5/5`) | `LIVE_9G4_STAFF_RBAC_AND_AUDIT_OK` |
 | **9G.5** (`/onboarding`, `is_test` notification suppression, TEST checkout runner) | `129b41bf322b241ddcb6838eed736a5e61bd75fd` | `52089462539` (`5/5`) | `LIVE_9G5_ONBOARDING_AND_TEST_CHECKOUT_OK` |
-| **9G.6** (Integrated closure & sign-off) | Pending closure commit | Pending push | `LIVE_9G6_MERCHANT_WORKSPACE_CLOSURE_OK` |
+| **9G.6** (Integrated closure & sign-off) | `e8e85f2e33450ba6cd405239ea36cb6d12c8655b` | `52104797190` (`5/5`) | `LIVE_9G6_MERCHANT_WORKSPACE_CLOSURE_OK` |
 
 ---
 
