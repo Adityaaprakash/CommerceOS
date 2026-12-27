@@ -109,7 +109,7 @@ describe("Phase 9G.2 payment connection validation helpers", () => {
       {
         externalAccountId: "acc_kitroom_live",
         keyId: "rzp_live_1234567890",
-        keySecret: "synthetic_live_secret_12345",
+        keySecret: "a".repeat(20),
         webhookSecret: "",
         acknowledgeLiveRisk: false,
       },
