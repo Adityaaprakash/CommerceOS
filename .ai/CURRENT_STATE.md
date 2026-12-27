@@ -1,6 +1,6 @@
 # CommerceOS — Current State
 
-Last updated: 2026-12-27 | Baseline: **PHASE 8 (`8A`–`8G`) COMPLETE (`9120c24`/`51298723818` `5/5`)**; **PHASE 9A–9F COMPLETE (`9F.6` `10443b8`/`51951759489` `5/5`)**; **PHASE 9G.1–9G.4 CI `5/5` (`874f6a9`, `c5da211`, `fce8fba`, `eedc2ef`)**; **PHASE 9G.5 Local Verified (`LIVE_9G5_ONBOARDING_AND_TEST_CHECKOUT_OK`, ready for commit/push/CI)**; see [PHASE_9F_REPORT.md](./PHASE_9F_REPORT.md) and [PHASE_9G_REPORT.md](./PHASE_9G_REPORT.md) | Maintainer: Adityaaprakash
+Last updated: 2026-12-27 | Baseline: **MILESTONE III (`PHASE 8` + `PHASE 9`) ENGINEERING COMPLETE** — **PHASE 8 (`8A`–`8G`, `9120c24`/`51298723818` `5/5`)**; **PHASE 9A–9F (`9F.6` `10443b8`/`51951759489` `5/5`)**; **PHASE 9G.1–9G.5 CI `5/5` (`874f6a9`, `c5da211`, `fce8fba`, `eedc2ef`, `129b41b`)**; **PHASE 9G.6 Closure Verified (`LIVE_9G6_MERCHANT_WORKSPACE_CLOSURE_OK`, `692/692` backend / `427/427` Vitest / `6/6` builds, ready for closure commit/push/CI)**; see [MILESTONE_III_SIGNOFF.md](./MILESTONE_III_SIGNOFF.md) and [PHASE_9G_REPORT.md](./PHASE_9G_REPORT.md) | Maintainer: Adityaaprakash
 
 ## 1. Status Summary
 | Item | Current evidence |

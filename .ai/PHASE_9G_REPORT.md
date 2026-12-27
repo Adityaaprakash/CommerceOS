@@ -21,7 +21,8 @@ Last updated: 2026-12-27 | Scope: **Phase 9G.1–9G.4** (`9G.1`–`9G.3` fronten
 | **9G.2** | `/payments`: Razorpay TEST/LIVE integration & credential security | `c5da2110ee2468840d372a32c28dd30e9cf57474` (supersedes `cfb5e9e` Gitleaks literal) | `52068145917` | **5/5 passed** (`LIVE_9G2_PAYMENT_INTEGRATIONS_SECURITY_OK`) |
 | **9G.3** | `/shipping`: shipping zones/rates, ancillary GST rule selectors & Shiprocket integration | `fce8fba123f92f4e53c15d1d0b48c9569de4680a` | `52072194456` | **5/5 passed** (`LIVE_9G3_SHIPPING_CONFIGURATION_AND_INTEGRATION_OK`) |
 | **9G.4** | `/staff`, `/staff/invitations/accept` & `/audit` (read-only tenant audit API + UI) | `eedc2eff76cf233dfb1af4c97a8b8db87256f80c` (supersedes `bafaef2` Gitleaks literal) | `52081796806` | **5/5 passed** (`LIVE_9G4_STAFF_RBAC_AND_AUDIT_OK`) |
-| **9G.5** | `/onboarding`: live readiness checklist, `is_test` notification suppression, TEST-only checkout runner | Pending commit | Pending push | Local verified (`LIVE_9G5_ONBOARDING_AND_TEST_CHECKOUT_OK`) |
+| **9G.5** | `/onboarding`: live readiness checklist, `is_test` notification suppression, TEST-only checkout runner | `129b41bf322b241ddcb6838eed736a5e61bd75fd` | `52089462539` | **5/5 passed** (`LIVE_9G5_ONBOARDING_AND_TEST_CHECKOUT_OK`) |
+| **9G.6** | Integrated merchant workspace regression, cross-surface TEST isolation, DB verification & Milestone III closure | Pending commit | Pending push | Local verified (`LIVE_9G6_MERCHANT_WORKSPACE_CLOSURE_OK`) |
 
 ## 9G.1 — Merchant Settings, Store Configuration, GST & Tax Rules
 
@@ -222,3 +223,15 @@ Last updated: 2026-12-27 | Scope: **Phase 9G.1–9G.4** (`9G.1`–`9G.3` fronten
 ### Visual Inspection Notes
 
 - Inspected `docs/evidence/phase-9g/9g5-onboarding-desktop.png` and `9g5-onboarding-mobile.png`: top bars cleanly aligned at `y=0`, crisp `9/9` checklist & progress bar, masked `rzp_test_****7D01`, honest Phase `10A` banner with `break-all` gate wrapping at `390px`, clear `MODE: TEST ONLY` & `is_test = true` badges, zero raw secrets, zero clipping or overflow.
+
+---
+
+## 9G.6 — Integrated Merchant Workspace Regression & Milestone III Engineering Closure
+
+- **Integrated Closure Acceptance (`apps/merchant-dashboard/e2e/verify-9g6.mjs` -> `LIVE_9G6_MERCHANT_WORKSPACE_CLOSURE_OK`, `docs/evidence/phase-9g/9g6-verification.json`):**
+  - Executed one end-to-end Milestone III journey across disposable PostgreSQL, Redis, headless `worker` JVM, mock Razorpay, and mock Shiprocket: configured settings, TEST Razorpay (step-up MFA), TEST Shiprocket (step-up MFA), ran isolated `TEST` checkout (`KR-MTSJ-M`, `ORD-2026-00001`, `is_test=true`), placed one real HMAC-signed guest storefront COD order (`ORD-2026-00002`), confirmed headless `worker` rolled up **`analytics.summary.eligibleOrderCount === 1`** (strictly excluding `is_test=true`), verified `/orders`, `/staff`, `/audit`, and `/analytics`, confirmed zero raw secrets/emails in `audit_logs`, switched workspace `Kitroom -> Loomcraft` with zero cross-tenant order leakage, verified dedicated Loomcraft-only `OWNER` received **`403`** forging Kitroom `X-Tenant-Id` across all `6/6` routes (`/merchant/settings`, `/merchant/staff`, `/merchant/audit-logs`, `/merchant/onboarding/readiness`, `/merchant/orders`, `/merchant/analytics`), verified `webStorageLength === 0`, and confirmed sign-out redirected to `/auth/login` with subsequent API **`401`**.
+  - Verified **`8/8` five-tag `axe-core` states (`0` violations)** (`closure-settings`, `closure-payments`, `closure-shipping`, `closure-onboarding`, `closure-orders`, `closure-staff`, `closure-audit`, `closure-analytics`) and **`8/8` responsive widths (`320..1920`, `0` overflow)**.
+  - Visually inspected `docs/evidence/phase-9g/9g6-closure-desktop.png` and `9g6-closure-mobile.png`: crisp `y=0` alignment, masked `rzp_test_****6501`, `9/9` checklist, real `KR-MTSJ-M` runner (`₹3,359.00`), zero clipping or overflow.
+  - Persistent Compose PostgreSQL verified completely untouched (`V061`, `61` successful migrations, `0` failed, `80` `FORCE RLS` tables, `tenants=2`, `orders=0`, `products=12`, `merchantUsers=0`, `memberships=0`, `DATABASE_UPGRADE_NOT_APPLICABLE`).
+  - External SQL backups preserved in `C:\Projects\commerceos-backups\` (`commerceos-pre-7d6-v055-20261216.sql` `1,001,642` bytes, `commerceos-pre-7e6-v059-20261217.sql` `537,525` bytes).
+- **Phase 9G.6 Milestone III Sign-Off:** See [MILESTONE_III_SIGNOFF.md](./MILESTONE_III_SIGNOFF.md). Final local gates passed: **`mvnw clean verify` `692/692` across `130` Surefire suites** (`0` failures, `0` errors, `0` skipped, Spotless `7` format + `902` Java clean, Checkstyle `0`, JAR `102,591,539` bytes, CycloneDX `184` components), **`427/427` Vitest across `96` files**, `typecheck` `6/6`, `build` `6/6`, `prettier` / `peers` / `eslint` / `git diff --check` clean, `audit --audit-level=high` (`0` high/critical; `1 low | 1 moderate`), and `pnpm openapi:check` (`OpenApiContractSyncTest 1/1`, zero drift).

@@ -1,0 +1,53 @@
+{
+  "marker": "LIVE_9G6_MERCHANT_WORKSPACE_CLOSURE_OK",
+  "verifiedAt": "2026-12-27T10:12:40.413Z",
+  "realOrderNumber": "ORD-2026-00002",
+  "analyticsEligibleOrdersExcludingTest": 1,
+  "crossTenantForbidStatuses": {
+    "/merchant/settings": 403,
+    "/merchant/staff": 403,
+    "/merchant/audit-logs": 403,
+    "/merchant/onboarding/readiness": 403,
+    "/merchant/orders": 403,
+    "/merchant/analytics": 403
+  },
+  "logoutStatus": 401,
+  "webStorageLength": 0,
+  "secretsLeaked": false,
+  "axeChecks": [
+    {
+      "label": "closure-settings",
+      "violations": 0
+    },
+    {
+      "label": "closure-payments",
+      "violations": 0
+    },
+    {
+      "label": "closure-shipping",
+      "violations": 0
+    },
+    {
+      "label": "closure-onboarding",
+      "violations": 0
+    },
+    {
+      "label": "closure-orders",
+      "violations": 0
+    },
+    {
+      "label": "closure-staff",
+      "violations": 0
+    },
+    {
+      "label": "closure-audit",
+      "violations": 0
+    },
+    {
+      "label": "closure-analytics",
+      "violations": 0
+    }
+  ],
+  "responsiveWidthsVerified": 8,
+  "persistentDbUnchanged": true
+}
