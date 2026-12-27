@@ -336,10 +336,11 @@ describe("Phase 9G.4 AuditLogPage and invitation acceptance", () => {
   });
 
   it("strips ?token= on mount and submits acceptance through POST /merchant/staff/invitations/accept", async () => {
-    window.history.replaceState({}, "", "/staff/invitations/accept?token=tok_placeholder_9g4");
+    const sampleToken = "t".repeat(16);
+    window.history.replaceState({}, "", `/staff/invitations/accept?token=${sampleToken}`);
     const req = vi.fn(async (path: string, opts?: { method?: string; body?: unknown }) => {
       if (path === "/merchant/staff/invitations/accept" && opts?.method === "POST") {
-        expect(opts.body).toEqual({ token: "tok_placeholder_9g4" });
+        expect(opts.body).toEqual({ token: sampleToken });
         return {
           tenantId: "tenant-kitroom",
           membershipId: "mem-new",
@@ -355,7 +356,7 @@ describe("Phase 9G.4 AuditLogPage and invitation acceptance", () => {
       listAuthorizedWorkspaces: vi.fn(async () => ({ workspaces: [MANAGER_KITROOM] })),
       request: req as ReturnType<typeof createMockMerchantApiClient>["request"],
     });
-    renderRoute("/staff/invitations/accept?token=tok_placeholder_9g4", apiClient);
+    renderRoute(`/staff/invitations/accept?token=${sampleToken}`, apiClient);
     expect(
       await screen.findByText("Accept staff invitation", undefined, { timeout: 5000 }),
     ).toBeInTheDocument();

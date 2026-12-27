@@ -28,3 +28,9 @@ a568e6524739ca8a7e5b12a7bef5aee3df009526:apps/backend/src/test/java/com/commerce
 # Verified synthetic test placeholder literal from Phase 9G.2 validation unit test (commit cfb5e9e5bd7f15360cc6a6e513543f6baa5b4c6a).
 # Non-functional dummy string replaced with low-entropy expression in working tree; retained here for history scan compatibility.
 cfb5e9e5bd7f15360cc6a6e513543f6baa5b4c6a:apps/merchant-dashboard/src/__tests__/payment-integrations-9g2.test.tsx:generic-api-key:112
+
+# Verified synthetic test placeholder literals from Phase 9G.4 invitation-acceptance test (commit bafaef22afcc1cbd6008cdf53b4c65a69a739a66).
+# Non-functional dummy string replaced with low-entropy expression in working tree; retained here for history scan compatibility.
+bafaef22afcc1cbd6008cdf53b4c65a69a739a66:apps/merchant-dashboard/src/__tests__/staff-audit-9g4.test.tsx:generic-api-key:339
+bafaef22afcc1cbd6008cdf53b4c65a69a739a66:apps/merchant-dashboard/src/__tests__/staff-audit-9g4.test.tsx:generic-api-key:342
+bafaef22afcc1cbd6008cdf53b4c65a69a739a66:apps/merchant-dashboard/src/__tests__/staff-audit-9g4.test.tsx:generic-api-key:358
