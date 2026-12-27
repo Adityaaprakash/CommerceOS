@@ -152,6 +152,14 @@ export const MERCHANT_MODULE_ROUTES: readonly MerchantModuleRoute[] = [
     phase: "9G",
     description: "Immutable security and operational audit log viewer.",
   },
+  {
+    id: "onboarding",
+    label: "Onboarding",
+    path: "/onboarding",
+    group: "administration",
+    phase: "9G",
+    description: "Pre-launch readiness checklist and isolated TEST checkout verification.",
+  },
 ] as const;
 
 export const MERCHANT_NAV_GROUPS: readonly {

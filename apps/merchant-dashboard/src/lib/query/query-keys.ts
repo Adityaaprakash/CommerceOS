@@ -55,6 +55,7 @@ export const merchantQueryKeys = {
       shipping: () => [...scope, "shipping"] as const,
       staff: () => [...scope, "staff"] as const,
       audit: () => [...scope, "audit"] as const,
+      onboarding: () => [...scope, "onboarding"] as const,
     };
   },
 } as const;

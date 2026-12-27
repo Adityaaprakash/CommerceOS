@@ -38,6 +38,7 @@ export const MERCHANT_ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission
   shipping: { anyOf: ["INTEGRATIONS_MANAGE", "INVENTORY_MANAGE"] },
   staff: { anyOf: ["STAFF_ADMIN"], ownerOnly: true },
   audit: { anyOf: ["AUDIT_VIEW_FULL", "AUDIT_VIEW_SCOPED"] },
+  onboarding: { anyOf: ["STORE_SETTINGS_MANAGE"], ownerOnly: true },
 };
 
 export interface WorkspacePermissionEvaluator {

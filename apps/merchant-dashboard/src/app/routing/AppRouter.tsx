@@ -168,6 +168,12 @@ const AuditLogPage = lazy(() =>
   })),
 );
 
+const OnboardingPage = lazy(() =>
+  import("../../features/onboarding/pages/OnboardingPage").then((m) => ({
+    default: m.OnboardingPage,
+  })),
+);
+
 function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) {
   const { identity, logout, isSigningOut, logoutError, clearLogoutError } = useMerchantAuth();
   const {
@@ -267,7 +273,8 @@ export function AppRouter() {
           r.id !== "payments" &&
           r.id !== "shipping" &&
           r.id !== "staff" &&
-          r.id !== "audit",
+          r.id !== "audit" &&
+          r.id !== "onboarding",
       ).map((route) => (
         <Route
           key={route.id}
@@ -538,6 +545,18 @@ export function AppRouter() {
             <RequireRoutePermission routeId="audit">
               <Suspense fallback={<AppLoadingState label="Loading audit log…" />}>
                 <AuditLogPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/onboarding"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="onboarding">
+              <Suspense fallback={<AppLoadingState label="Loading onboarding checklist…" />}>
+                <OnboardingPage />
               </Suspense>
             </RequireRoutePermission>
           </ProtectedMerchantShell>

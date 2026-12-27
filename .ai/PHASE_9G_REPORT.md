@@ -20,7 +20,8 @@ Last updated: 2026-12-27 | Scope: **Phase 9G.1–9G.4** (`9G.1`–`9G.3` fronten
 | **9G.1** | `/settings`: store config, GST registration, mod-36 GSTIN check, tax rules CRUD/lifecycle | `874f6a9bad39f3c912639898d71e48fb7de9437a` | `52063994001` | **5/5 passed** (`LIVE_9G1_MERCHANT_SETTINGS_AND_TAX_OK`) |
 | **9G.2** | `/payments`: Razorpay TEST/LIVE integration & credential security | `c5da2110ee2468840d372a32c28dd30e9cf57474` (supersedes `cfb5e9e` Gitleaks literal) | `52068145917` | **5/5 passed** (`LIVE_9G2_PAYMENT_INTEGRATIONS_SECURITY_OK`) |
 | **9G.3** | `/shipping`: shipping zones/rates, ancillary GST rule selectors & Shiprocket integration | `fce8fba123f92f4e53c15d1d0b48c9569de4680a` | `52072194456` | **5/5 passed** (`LIVE_9G3_SHIPPING_CONFIGURATION_AND_INTEGRATION_OK`) |
-| **9G.4** | `/staff`, `/staff/invitations/accept` & `/audit` (read-only tenant audit API + UI) | Pending commit | Pending push | Local verified (`LIVE_9G4_STAFF_RBAC_AND_AUDIT_OK`) |
+| **9G.4** | `/staff`, `/staff/invitations/accept` & `/audit` (read-only tenant audit API + UI) | `eedc2eff76cf233dfb1af4c97a8b8db87256f80c` (supersedes `bafaef2` Gitleaks literal) | `52081796806` | **5/5 passed** (`LIVE_9G4_STAFF_RBAC_AND_AUDIT_OK`) |
+| **9G.5** | `/onboarding`: live readiness checklist, `is_test` notification suppression, TEST-only checkout runner | Pending commit | Pending push | Local verified (`LIVE_9G5_ONBOARDING_AND_TEST_CHECKOUT_OK`) |
 
 ## 9G.1 — Merchant Settings, Store Configuration, GST & Tax Rules
 
@@ -181,3 +182,43 @@ Last updated: 2026-12-27 | Scope: **Phase 9G.1–9G.4** (`9G.1`–`9G.3` fronten
 - Staff seat entitlement enforcement is not implemented yet in `StaffAdministrationService` (`BLOCKED_BY_EXISTING_ENTITLEMENT` / Phase `10E` pending).
 - Dedicated invitation resend endpoint does not exist in `MerchantStaffController`; resending requires revoking a pending invite and creating a new one.
 - All external open gates remain preserved (`G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP reviews, prod KMS/S3/email infra, field Core Web Vitals, Razorpay iframe a11y, guest lost-response recovery, Phase `10D`/`10E` entitlements, `1 low | 1 moderate` npm advisories).
+
+---
+
+## 9G.5 — Merchant Onboarding Checklist, Isolated TEST Checkout & Readiness Gate
+
+### Backend Additions & Isolation Hardening (zero Flyway migrations)
+
+- **Closed genuine `is_test` notification gap:** Updated `CommerceOrderNotificationContextService.java` and `TransactionalNotificationComposer.java` to suppress customer emails for `is_test = true` orders with reason `"TEST_ORDER"` (verified via `MerchantOnboardingIntegrationTests`, `NotificationDeliveryWorkerIntegrationTest 3/3`, `NotificationPolicyAndRenderingUnitTests 5/5`).
+- **Strictly TEST-only payment initiation adapter (`payments`):** Created `TestPaymentInitiationPort.java` and `DefaultTestPaymentInitiationService.java`, unconditionally rejecting `LIVE` connections, executing provider HTTP outside DB transactions, managing lease-fenced `INITIATING -> PENDING/FAILED` `payment_attempts`, and generating schema-compliant 37-char `local_operation_key` (`tchk_<uuid-hex>`, also reused as the Razorpay receipt).
+- **Onboarding readiness & isolated TEST checkout API (`platformops`):** Added `MerchantOnboardingDtos.java`, `MerchantOnboardingService.java`, `MerchantOnboardingController.java` (`GET /api/v1/merchant/onboarding/readiness`, `POST /api/v1/merchant/onboarding/test-checkout`), and `MerchantOnboardingSecurityConfigurer.java`. Enforces `OWNER`-only `STORE_SETTINGS_MANAGE`, step-up MFA, `Idempotency-Key` replay, internal HMAC-hashed `guestAccessHash`, `taxablePaise == grandTotalPaise` reconciliation (`taxPaise == 0`), automatic stock reservation release on both success and failure, and `onboarding_states.test_checkout_verified_at` updates only on verified provider order creation.
+- **OpenAPI & architecture checks:** Regenerated `packages/api-client/openapi/openapi.json` and TypeScript client (`OpenApiContractSyncTest 1/1`), `ModuleArchitectureTests 2/2`, `MerchantOnboardingIntegrationTests 1/1`, Spotless clean, `0` Checkstyle violations, backend JAR packaged (`184` CycloneDX components).
+
+### Frontend Implementation (`apps/merchant-dashboard`)
+
+- **API client exports (`packages/api-client/src/index.ts`):** Re-exported `MerchantOnboardingReadinessResponse`, `OnboardingChecklistItem`, `EligibleTestVariantView`, `LastTestOrderView`, `RunTestCheckoutRequest`, and `TestCheckoutResultResponse`.
+- **Onboarding feature (`src/features/onboarding/`):** `onboarding-api.ts` and `OnboardingPage.tsx` (lazy chunk `12.71 kB` / `4.59 kB` gzip; live `staleTime: 0` + `refetchOnMount: "always"` so returning from `/payments` immediately unlocks the runner, tenant-keyed `<TestCheckoutRunner key={tenantId} />` preventing cross-tenant form leakage, honest Phase `10A` boundary banner, zero fake publish button, `Idempotency-Key` step-up MFA replay).
+- **Routing & permissions:** Mounted `/onboarding` in `routes.ts`, `permissions.ts` (`STORE_SETTINGS_MANAGE`, `ownerOnly: true`), `query-keys.ts`, and `AppRouter.tsx`.
+
+### Live Verification Bugs Caught & Remediated
+
+1. **Stale readiness cache:** Returning to `/onboarding` after verifying TEST Razorpay on `/payments` showed cached `canRunTestCheckout: false` until manual refresh -> fixed via `staleTime: 0` and `refetchOnMount: "always"`.
+2. **`local_operation_key` length overflow (hidden by `@MockitoBean`):** `"test-chk-" + orderId` (45 chars) violated `payment_attempts.local_operation_key varchar(40)` -> fixed to `"tchk_" + orderId.toString().replace("-", "")` (37 chars), reused as Razorpay receipt, and strengthened `verify-9g5.mjs` to verify explicit `"TEST payment checkout failed"` alert on mock HTTP `502`.
+
+### Acceptance Matrix (`G42`–`G50`, `LIVE_9G5_ONBOARDING_AND_TEST_CHECKOUT_OK`)
+
+| ID | Requirement | Verification | Result |
+|---|---|---|---|
+| G42 | Live checklist reflects authoritative PG state & refreshes on navigation from `/payments` | `merchant-onboarding-9g5.test.tsx`, `verify-9g5.mjs` | `PASS` |
+| G43 | Honest Phase `10A` platform-controlled notice & zero fake merchant publish button (`fakePublishButtonCount: 0`) | `merchant-onboarding-9g5.test.tsx`, `verify-9g5.mjs` | `PASS` |
+| G44 | Unserviceable PIN rejected (`422`), leaves `test_checkout_verified_at` null | `MerchantOnboardingIntegrationTests`, `verify-9g5.mjs` | `PASS` |
+| G45 | Provider HTTP `502` surfaces failure alert, releases stock hold (`10:0:0:0`), keeps unverified (`provider502StayedUnverified: true`) | `merchant-onboarding-9g5.test.tsx`, `verify-9g5.mjs` | `PASS` |
+| G46 | Step-up MFA replay preserves `Idempotency-Key`; duplicate submission replays idempotently | `merchant-onboarding-9g5.test.tsx`, `MerchantOnboardingIntegrationTests` | `PASS` |
+| G47 | Isolated TEST order sets `is_test=true`, `payment_attempts.mode='TEST'`, untouched stock `10:0:0:0`, `daily_metrics=0`, `invoices=0`, `test_checkout_verified_at` populated | `verify-9g5.mjs` | `PASS` |
+| G48 | `is_test=true` orders suppressed from customer notifications (`testOrder=true`, `eligibleForDelivery=false`, reason `TEST_ORDER`) | `MerchantOnboardingIntegrationTests`, `NotificationDeliveryWorkerIntegrationTest` | `PASS` |
+| G49 | `MANAGER` & `CATALOG` denied (`Permission required`, zero fetches, API `403`); forged `X-Tenant-Id` `403`; zero secrets leaked in DOM/audit | `merchant-onboarding-9g5.test.tsx`, `verify-9g5.mjs` | `PASS` |
+| G50 | `3/3` 5-tag `axe-core` `0` violations, `8/8` widths `0` overflow, `y=0` screenshots inspected, persistent PG untouched | `verify-9g5.mjs`, `9g5-*.png` | `PASS` |
+
+### Visual Inspection Notes
+
+- Inspected `docs/evidence/phase-9g/9g5-onboarding-desktop.png` and `9g5-onboarding-mobile.png`: top bars cleanly aligned at `y=0`, crisp `9/9` checklist & progress bar, masked `rzp_test_****7D01`, honest Phase `10A` banner with `break-all` gate wrapping at `390px`, clear `MODE: TEST ONLY` & `is_test = true` badges, zero raw secrets, zero clipping or overflow.

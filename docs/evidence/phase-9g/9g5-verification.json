@@ -1,0 +1,35 @@
+{
+  "marker": "LIVE_9G5_ONBOARDING_AND_TEST_CHECKOUT_OK",
+  "verifiedAt": "2026-12-27T09:32:39.095Z",
+  "fakePublishButtonCount": 0,
+  "unserviceablePinStatus": 422,
+  "provider502Inventory": "10:0:0:0",
+  "provider502StayedUnverified": true,
+  "testDbCheck": {
+    "testOrders": 2,
+    "testAttempts": 1,
+    "inv": "10:0:0:0",
+    "dailyMetrics": 0,
+    "invoices": 0,
+    "verified": true
+  },
+  "forgedTenantStatus": 403,
+  "managerApiStatus": 403,
+  "secretsLeaked": false,
+  "axeChecks": [
+    {
+      "label": "onboarding-incomplete-owner",
+      "violations": 0
+    },
+    {
+      "label": "onboarding-verified-owner",
+      "violations": 0
+    },
+    {
+      "label": "onboarding-denied-manager",
+      "violations": 0
+    }
+  ],
+  "responsiveWidthsVerified": 8,
+  "persistentDbUnchanged": true
+}

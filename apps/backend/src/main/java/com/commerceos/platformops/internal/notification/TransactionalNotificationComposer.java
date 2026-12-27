@@ -56,10 +56,11 @@ public class TransactionalNotificationComposer {
         HydratedNotificationContext context =
                 contextService.loadForCommerceEvent(claim.tenantId(), decision, verifiedSender.fromAddress());
         if (!context.eligibleForDelivery()) {
-            return Optional.of(ComposedNotification.skip(
-                    context.anonymized() ? "CUSTOMER_ANONYMIZED" : "RECIPIENT_UNAVAILABLE",
-                    verifiedSender.fromAddress(),
-                    context.replyToDomain()));
+            String reason = context.testOrder()
+                    ? "TEST_ORDER"
+                    : (context.anonymized() ? "CUSTOMER_ANONYMIZED" : "RECIPIENT_UNAVAILABLE");
+            return Optional.of(
+                    ComposedNotification.skip(reason, verifiedSender.fromAddress(), context.replyToDomain()));
         }
 
         RecipientIdentity recipientIdentity =

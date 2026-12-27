@@ -1048,6 +1048,19 @@ export type DispatchShipmentRequest = {
 };
 
 /**
+ * Eligible published product variant available for isolated TEST checkout
+ */
+export type EligibleTestVariantView = {
+  availableQty?: number;
+  optionSignature?: string;
+  productId?: string;
+  productTitle?: string;
+  sku?: string;
+  unitPricePaise?: number;
+  variantId?: string;
+};
+
+/**
  * Password recovery initiation / verification resend email payload.
  */
 export type EmailActionRequest = {
@@ -1278,6 +1291,19 @@ export type InvoiceSellerSnapshot = {
 };
 
 export type JsonNode = unknown;
+
+/**
+ * Safe summary of the latest isolated TEST order (never affects commercial metrics)
+ */
+export type LastTestOrderView = {
+  createdAt?: string;
+  currency?: string;
+  grandTotalPaise?: number;
+  orderId?: string;
+  orderNumber?: string;
+  providerOrderId?: string;
+  status?: string;
+};
 
 export type LinkedNotificationSummary = {
   acceptedAt?: string;
@@ -1510,6 +1536,22 @@ export type MerchantExportPageResponse = {
   hasMore?: boolean;
   items?: Array<MerchantExportJobResponse>;
   nextCursor?: string;
+};
+
+/**
+ * Tenant-scoped onboarding checklist and TEST checkout readiness snapshot
+ */
+export type MerchantOnboardingReadinessResponse = {
+  allEngineeringChecksReady?: boolean;
+  canRunTestCheckout?: boolean;
+  eligibleTestVariants?: Array<EligibleTestVariantView>;
+  items?: Array<OnboardingChecklistItem>;
+  lastTestOrder?: LastTestOrderView;
+  publicationGateStatus?: string;
+  sampleServiceablePin?: string;
+  storefrontPublished?: boolean;
+  tenantId?: string;
+  testCheckoutVerifiedAt?: string;
 };
 
 export type MerchantOrderAddonView = {
@@ -1994,6 +2036,19 @@ export type NormalizedAddonSelection = {
   normalizedValue?: string;
   pricePaise?: number;
   type?: "TEXT" | "NUMBER" | "OPTION_COMPONENT";
+};
+
+/**
+ * Authoritative readiness item derived live from tenant PostgreSQL state
+ */
+export type OnboardingChecklistItem = {
+  actionPath?: string;
+  detail?: string;
+  externalGate?: string;
+  id?: string;
+  requiredForPublish?: boolean;
+  status?: string;
+  title?: string;
 };
 
 export type OrderCreditNoteListResponse = {
@@ -3015,6 +3070,16 @@ export type RevokeSupportGrantRequest = {
   reason?: string;
 };
 
+/**
+ * Request to run an isolated TEST-mode checkout using verified TEST Razorpay credentials
+ */
+export type RunTestCheckoutRequest = {
+  postalCode: string;
+  quantity?: number;
+  stateCode?: string;
+  variantId: string;
+};
+
 export type ServiceabilityResponse = {
   codAvailable?: boolean;
   postalCode?: string;
@@ -3780,6 +3845,25 @@ export type TaxRuleResponse = {
   taxClass?: "STANDARD" | "REDUCED" | "EXEMPT" | "ZERO_RATED";
   updatedAt?: string;
   version?: number;
+};
+
+/**
+ * Result of an isolated TEST checkout run with automatic inventory hold release
+ */
+export type TestCheckoutResultResponse = {
+  currency?: string;
+  grandTotalPaise?: number;
+  idempotentReplay?: boolean;
+  orderId?: string;
+  orderNumber?: string;
+  paymentAttemptId?: string;
+  paymentMode?: string;
+  providerOrderId?: string;
+  reservationReleased?: boolean;
+  shippingPaise?: number;
+  status?: string;
+  subtotalPaise?: number;
+  testCheckoutVerifiedAt?: string;
 };
 
 export type ThemeFooterConfig = {
@@ -6479,6 +6563,45 @@ export type CompleteUploadResponses = {
 };
 
 export type CompleteUploadResponse = CompleteUploadResponses[keyof CompleteUploadResponses];
+
+export type GetReadinessData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/onboarding/readiness";
+};
+
+export type GetReadinessResponses = {
+  /**
+   * OK
+   */
+  200: MerchantOnboardingReadinessResponse;
+};
+
+export type GetReadinessResponse = GetReadinessResponses[keyof GetReadinessResponses];
+
+export type RunTestCheckoutData = {
+  body: RunTestCheckoutRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "Idempotency-Key": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/onboarding/test-checkout";
+};
+
+export type RunTestCheckoutResponses = {
+  /**
+   * OK
+   */
+  200: TestCheckoutResultResponse;
+};
+
+export type RunTestCheckoutResponse = RunTestCheckoutResponses[keyof RunTestCheckoutResponses];
 
 export type ListOrdersData = {
   body?: never;

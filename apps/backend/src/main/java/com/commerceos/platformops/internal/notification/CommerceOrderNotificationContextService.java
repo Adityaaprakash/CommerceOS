@@ -72,6 +72,10 @@ public class CommerceOrderNotificationContextService {
 
             OrderDetailProjection detail = orderReadService.getOrderDetail(tenantId, orderId);
             Order order = detail.order();
+            if (order.testOrder()) {
+                return HydratedNotificationContext.testOrder(
+                        merchantName, replyTo.replyToAddress(), replyTo.replyToDomain());
+            }
             if (order.anonymizedAt() != null) {
                 return HydratedNotificationContext.anonymized(
                         merchantName, replyTo.replyToAddress(), replyTo.replyToDomain());
@@ -99,7 +103,7 @@ public class CommerceOrderNotificationContextService {
                     items);
 
             return new HydratedNotificationContext(
-                    true, false, contact.email(), replyTo.replyToAddress(), replyTo.replyToDomain(), model);
+                    true, false, false, contact.email(), replyTo.replyToAddress(), replyTo.replyToDomain(), model);
         });
     }
 
@@ -256,17 +260,22 @@ public class CommerceOrderNotificationContextService {
     public record HydratedNotificationContext(
             boolean eligibleForDelivery,
             boolean anonymized,
+            boolean testOrder,
             String recipientEmail,
             String replyToAddress,
             String replyToDomain,
             TemplateModel templateModel) {
 
+        static HydratedNotificationContext testOrder(String merchantName, String replyTo, String replyToDomain) {
+            return new HydratedNotificationContext(false, false, true, null, replyTo, replyToDomain, null);
+        }
+
         static HydratedNotificationContext anonymized(String merchantName, String replyTo, String replyToDomain) {
-            return new HydratedNotificationContext(false, true, null, replyTo, replyToDomain, null);
+            return new HydratedNotificationContext(false, true, false, null, replyTo, replyToDomain, null);
         }
 
         static HydratedNotificationContext missingRecipient(String merchantName, String replyTo, String replyToDomain) {
-            return new HydratedNotificationContext(false, false, null, replyTo, replyToDomain, null);
+            return new HydratedNotificationContext(false, false, false, null, replyTo, replyToDomain, null);
         }
     }
 }

@@ -2598,6 +2598,37 @@
         },
         "type": "object"
       },
+      "EligibleTestVariantView": {
+        "description": "Eligible published product variant available for isolated TEST checkout",
+        "properties": {
+          "availableQty": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "optionSignature": {
+            "type": "string"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "productTitle": {
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "unitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "EmailActionRequest": {
         "description": "Password recovery initiation / verification resend email payload.",
         "properties": {
@@ -3233,6 +3264,36 @@
         "type": "object"
       },
       "JsonNode": {},
+      "LastTestOrderView": {
+        "description": "Safe summary of the latest isolated TEST order (never affects commercial metrics)",
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "grandTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "providerOrderId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "LinkedNotificationSummary": {
         "properties": {
           "acceptedAt": {
@@ -3817,6 +3878,50 @@
             "type": "array"
           },
           "nextCursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantOnboardingReadinessResponse": {
+        "description": "Tenant-scoped onboarding checklist and TEST checkout readiness snapshot",
+        "properties": {
+          "allEngineeringChecksReady": {
+            "type": "boolean"
+          },
+          "canRunTestCheckout": {
+            "type": "boolean"
+          },
+          "eligibleTestVariants": {
+            "items": {
+              "$ref": "#/components/schemas/EligibleTestVariantView"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OnboardingChecklistItem"
+            },
+            "type": "array"
+          },
+          "lastTestOrder": {
+            "$ref": "#/components/schemas/LastTestOrderView"
+          },
+          "publicationGateStatus": {
+            "type": "string"
+          },
+          "sampleServiceablePin": {
+            "type": "string"
+          },
+          "storefrontPublished": {
+            "type": "boolean"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "testCheckoutVerifiedAt": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -5077,6 +5182,33 @@
           },
           "type": {
             "enum": ["TEXT", "NUMBER", "OPTION_COMPONENT"],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "OnboardingChecklistItem": {
+        "description": "Authoritative readiness item derived live from tenant PostgreSQL state",
+        "properties": {
+          "actionPath": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "externalGate": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "requiredForPublish": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
             "type": "string"
           }
         },
@@ -7910,6 +8042,33 @@
         },
         "type": "object"
       },
+      "RunTestCheckoutRequest": {
+        "description": "Request to run an isolated TEST-mode checkout using verified TEST Razorpay credentials",
+        "properties": {
+          "postalCode": {
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{5}$",
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "maximum": 5,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "stateCode": {
+            "maxLength": 8,
+            "minLength": 0,
+            "type": "string"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": ["postalCode", "variantId"],
+        "type": "object"
+      },
       "ServiceabilityResponse": {
         "properties": {
           "codAvailable": {
@@ -9883,6 +10042,57 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "TestCheckoutResultResponse": {
+        "description": "Result of an isolated TEST checkout run with automatic inventory hold release",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "grandTotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "paymentAttemptId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "paymentMode": {
+            "type": "string"
+          },
+          "providerOrderId": {
+            "type": "string"
+          },
+          "reservationReleased": {
+            "type": "boolean"
+          },
+          "shippingPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subtotalPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "testCheckoutVerifiedAt": {
+            "format": "date-time",
+            "type": "string"
           }
         },
         "type": "object"
@@ -15368,6 +15578,84 @@
         "tags": ["Merchant Media"]
       }
     },
+    "/api/v1/merchant/onboarding/readiness": {
+      "get": {
+        "operationId": "getReadiness",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantOnboardingReadinessResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Compute live onboarding readiness checklist and TEST checkout eligibility (OWNER)",
+        "tags": ["Merchant Onboarding"]
+      }
+    },
+    "/api/v1/merchant/onboarding/test-checkout": {
+      "post": {
+        "operationId": "runTestCheckout",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunTestCheckoutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCheckoutResultResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Run an isolated TEST-mode checkout against verified TEST Razorpay credentials (OWNER + step-up MFA + Idempotency-Key)",
+        "tags": ["Merchant Onboarding"]
+      }
+    },
     "/api/v1/merchant/orders": {
       "get": {
         "operationId": "listOrders",
@@ -20345,6 +20633,10 @@
     {
       "description": "Domain-neutral reusable size-guide template APIs",
       "name": "Merchant Size Guides"
+    },
+    {
+      "description": "Authoritative workspace readiness checklist and isolated TEST checkout runner",
+      "name": "Merchant Onboarding"
     },
     {
       "description": "Storefront checkout payment attempt initiation and gateway handshake",
