@@ -1,6 +1,6 @@
-# CommerceOS — Phase 9G Report (Settings, Tax, Payment & Shipping Integrations)
+# CommerceOS — Phase 9G Report (Settings, Tax, Integrations, Staff, Audit & Onboarding)
 
-Last updated: 2026-12-26 | Scope: **Phase 9G.1–9G.3** (frontend-only against verified existing Milestone II controllers; zero backend Java or Flyway changes)
+Last updated: 2026-12-27 | Scope: **Phase 9G.1–9G.4** (`9G.1`–`9G.3` frontend-only; `9G.4` adds minimal read-only `GET /api/v1/merchant/audit-logs` in `platformops` with zero Flyway migrations)
 
 ## Verified Backend Contract Matrix
 
@@ -10,6 +10,8 @@ Last updated: 2026-12-26 | Scope: **Phase 9G.1–9G.3** (frontend-only against v
 | `/settings` (9G.1) | `GET/POST /api/v1/merchant/tax-rules`, `GET/PATCH /api/v1/merchant/tax-rules/{taxRuleId}` (`If-Match`) | `TAX_MANAGE`; advisory-locked overlap check (`409`); forward-only immutability on active effective rules; keyset HMAC cursor | Ancillary shipping/COD tax rules are referenced via `rate_rules.shippingTaxRuleId` & `cod_rules.taxRuleId` (`9G.3`) |
 | `/payments` (9G.2) | `GET /api/v1/merchant/integrations/payments`, `GET /{id}`, `PUT`, `POST /test?mode=`, `POST /{id}/disable` | `INTEGRATIONS_MANAGE` (`OWNER`-only) + backend step-up MFA + `If-Match` on rotate/disable; unresolved attempts/refunds block `externalAccountId` change & disable | Store COD switch lives on `PATCH /merchant/settings` (`codEnabled`); `REAL_RAZORPAY_TEST_VERIFICATION_PENDING` |
 | `/shipping` (9G.3) | `GET/POST/PATCH /api/v1/merchant/shipping-zones` (`If-Match`), `GET/PUT/POST /test/POST /{id}/disable /api/v1/merchant/integrations/shipping` | `INVENTORY_MANAGE` for zones; `INTEGRATIONS_MANAGE` (`OWNER`-only) + backend step-up MFA + `If-Match` for Shiprocket connections | Exposes `shippingTaxRuleId` & `cod_rules.taxRuleId` linkage discovered during 9G.1; `REAL_SHIPROCKET_VERIFICATION_PENDING` |
+| `/staff` (9G.4) | `GET /api/v1/merchant/staff`, `PATCH/DELETE /{membershipId}`, `GET/POST /invitations`, `DELETE /invitations/{id}`, `POST /invitations/accept` | `STAFF_ADMIN` (`OWNER`-only) + backend step-up MFA + `If-Match` on role update; verified `MERCHANT` session on accept | Race-safe last-owner protection (`409 LAST_OWNER_CONFLICT`); no staff-seat entitlement enforcement yet (Phase `10E`); no resend endpoint; `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING` |
+| `/audit` (9G.4) | `GET /api/v1/merchant/audit-logs` (minimal read-only API added in `platformops`) | `AUDIT_VIEW_FULL` (`OWNER`) or `AUDIT_VIEW_SCOPED` (`MANAGER`, `FINANCE`) | Zero new Flyway migrations (`public.audit_logs` + `FORCE RLS`); shared `KeysetCursorCodec`; strict allowlisted `safe_diff` projection; excludes `platform_audit_logs` |
 
 ## Checkpoint Summary Matrix
 
@@ -17,7 +19,8 @@ Last updated: 2026-12-26 | Scope: **Phase 9G.1–9G.3** (frontend-only against v
 |---|---|---|---|---|
 | **9G.1** | `/settings`: store config, GST registration, mod-36 GSTIN check, tax rules CRUD/lifecycle | `874f6a9bad39f3c912639898d71e48fb7de9437a` | `52063994001` | **5/5 passed** (`LIVE_9G1_MERCHANT_SETTINGS_AND_TAX_OK`) |
 | **9G.2** | `/payments`: Razorpay TEST/LIVE integration & credential security | `c5da2110ee2468840d372a32c28dd30e9cf57474` (supersedes `cfb5e9e` Gitleaks literal) | `52068145917` | **5/5 passed** (`LIVE_9G2_PAYMENT_INTEGRATIONS_SECURITY_OK`) |
-| **9G.3** | `/shipping`: shipping zones/rates, ancillary GST rule selectors & Shiprocket integration | Pending commit | Pending push | Local verified (`LIVE_9G3_SHIPPING_CONFIGURATION_AND_INTEGRATION_OK`) |
+| **9G.3** | `/shipping`: shipping zones/rates, ancillary GST rule selectors & Shiprocket integration | `fce8fba123f92f4e53c15d1d0b48c9569de4680a` | `52072194456` | **5/5 passed** (`LIVE_9G3_SHIPPING_CONFIGURATION_AND_INTEGRATION_OK`) |
+| **9G.4** | `/staff`, `/staff/invitations/accept` & `/audit` (read-only tenant audit API + UI) | Pending commit | Pending push | Local verified (`LIVE_9G4_STAFF_RBAC_AND_AUDIT_OK`) |
 
 ## 9G.1 — Merchant Settings, Store Configuration, GST & Tax Rules
 
@@ -134,3 +137,47 @@ Last updated: 2026-12-26 | Scope: **Phase 9G.1–9G.3** (frontend-only against v
 ### External Open Gates Preserved
 
 - `G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, India CA/GST & DPDP reviews, prod KMS/S3/email infra, field Core Web Vitals, Razorpay iframe a11y, guest lost-response recovery, Phase `10D`/`10E` entitlements, and `1 low | 1 moderate` transitive npm advisories.
+
+---
+
+## 9G.4 — Staff Management, Invitations, Roles, Permissions & Tenant Audit Viewer
+
+### Minimal Backend Addition (`platformops`, zero Flyway migrations)
+
+- Added strictly read-only tenant-scoped audit API (`GET /api/v1/merchant/audit-logs`) backed by existing `public.audit_logs` (`FORCE RLS`, `idx_audit_logs_tenant_occurred_at`):
+  - `MerchantAuditDtos.java`, `MerchantAuditQueryService.java`, `MerchantAuditController.java`, `MerchantAuditSecurityConfigurer.java`
+  - Enforces `AUDIT_VIEW_FULL` (`OWNER`) vs. `AUDIT_VIEW_SCOPED` (`MANAGER`, `FINANCE`, excluding `STAFF_*`, `PAYMENT_CONNECTION_*`, `SHIPPING_CONNECTION_*`, `MFA_*`, `TENANT_SETTINGS_*`, `SUPPORT_GRANT_*`, `WORKSPACE_*`, `PLATFORM_USER`, and support-grant rows).
+  - Tamper-evident HMAC-SHA256 cursor pagination (`KeysetCursorCodec`), date-window validation, `action`/`actorId`/`resource`/`result` filters, and explicit `safe_diff` key allowlist (never returns raw JSON or `support_grant_id` UUID).
+  - Regenerated `packages/api-client/openapi/openapi.json` and TypeScript client (`OpenApiContractSyncTest 1/1`).
+  - Added `MerchantAuditIntegrationTests` (`1/1` passed); verified `StaffInvitationIntegrationTests`, `WorkspaceRbacAndLastOwnerIntegrationTests`, `ModularArchitectureTests`, `RbacPermissionMatrixUnitTests` (`112/112` passed), Spotless clean, and `0` Checkstyle violations.
+
+### Frontend Implementation (`apps/merchant-dashboard`)
+
+- **API client exports (`packages/api-client/src/index.ts`):** Re-exported `MerchantAuditEntryView`, `MerchantAuditPageResponse`, `MembershipStatus`, and `InvitationStatus` alongside existing staff/invitation DTOs.
+- **Staff feature (`src/features/staff/`):** `staff-api.ts`, `staff-validation.ts`, `InviteStaffDialog.tsx`, `EditStaffRoleDialog.tsx`, `StaffPage.tsx` (chunk `21.34 kB` / `6.33 kB` gzip), and `AcceptInvitationPage.tsx` (chunk `2.53 kB` / `1.23 kB` gzip; mounted at `/staff/invitations/accept` under `RequireMerchantAuth` without `RequireMerchantWorkspace`, strips `?token=` from URL immediately on mount).
+- **Audit feature (`src/features/audit/`):** `audit-api.ts`, `AuditLogPage.tsx` (chunk `8.39 kB` / `3.04 kB` gzip; server-side filters, cursor paging, strictly allowlisted `summaryFields` display, `FULL` vs `SCOPED` badge, immutable read-only presentation).
+- **Routing (`AppRouter.tsx`):** Lazy-mounted `/staff`, `/staff/invitations/accept`, and `/audit`.
+
+### Acceptance Matrix (`G33`–`G41`, `LIVE_9G4_STAFF_RBAC_AND_AUDIT_OK`)
+
+| ID | Requirement | Verification | Result |
+|---|---|---|---|
+| G33 | `OWNER` views `/staff`, team members & invitations with masked emails and zero raw tokens | `staff-audit-9g4.test.tsx`, `verify-9g4.mjs` | `PASS` |
+| G34 | Create invitation requires fresh step-up MFA; cancelled MFA creates zero rows | `staff-audit-9g4.test.tsx`, `verify-9g4.mjs` | `PASS` |
+| G35 | Pending invitation acceptance via `/staff/invitations/accept?token=...` strips URL token & activates membership (note: local email sender redacts tokens; token hash seeded for disposable UI test, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`) | `staff-audit-9g4.test.tsx`, `verify-9g4.mjs`, `StaffInvitationIntegrationTests` | `PASS` |
+| G36 | Role edit & `If-Match` `412` conflict reload recovery | `staff-audit-9g4.test.tsx`, `verify-9g4.mjs` | `PASS` |
+| G37 | Last-owner revoke/demote blocked (`409 LAST_OWNER_CONFLICT`); non-last revoke immediately yields `403` | `staff-audit-9g4.test.tsx`, `verify-9g4.mjs`, `WorkspaceRbacAndLastOwnerIntegrationTests` | `PASS` |
+| G38 | `FULL` audit viewer displays staff lifecycle events with allowlisted summary fields only; zero leaked tokens/emails/`platform_audit_logs` | `MerchantAuditIntegrationTests`, `verify-9g4.mjs` | `PASS` |
+| G39 | `SCOPED` audit viewer (`MANAGER`) excludes `STAFF_*`, credential, settings, and `PLATFORM_USER` events | `MerchantAuditIntegrationTests`, `staff-audit-9g4.test.tsx`, `verify-9g4.mjs` | `PASS` |
+| G40 | `CATALOG` denied `403` on staff & audit (zero fetches in UI); forged `X-Tenant-Id` `403`; zero cross-tenant audit leak | `MerchantAuditIntegrationTests`, `staff-audit-9g4.test.tsx`, `verify-9g4.mjs` | `PASS` |
+| G41 | `5/5` 5-tag `axe-core` `0` violations, `8/8` widths `0` overflow, `0` storage, `0` console/page errors, persistent PG untouched | `verify-9g4.mjs`, `9g4-*.png` | `PASS` |
+
+### Visual Inspection Notes
+
+- Inspected `docs/evidence/phase-9g/9g4-staff-desktop.png`, `9g4-staff-mobile.png`, `9g4-audit-desktop.png`, and `9g4-audit-mobile.png`: top bars cleanly aligned at `y=0`, `"Cannot revoke last active OWNER"` banner legible, masked emails & effective permission counts accurate, allowlisted audit summary fields rendered cleanly with zero raw JSON or secrets, and mobile tables scroll inside card bounds without page-level overflow.
+
+### Preserved Notes & Open Gates
+
+- Staff seat entitlement enforcement is not implemented yet in `StaffAdministrationService` (`BLOCKED_BY_EXISTING_ENTITLEMENT` / Phase `10E` pending).
+- Dedicated invitation resend endpoint does not exist in `MerchantStaffController`; resending requires revoking a pending invite and creating a new one.
+- All external open gates remain preserved (`G80 MANUAL_NVDA_PENDING`, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`, `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`, `MAIN_PROTECTED=False`, `R-02`–`R-05`, `R-07`, CA/GST & DPDP reviews, prod KMS/S3/email infra, field Core Web Vitals, Razorpay iframe a11y, guest lost-response recovery, Phase `10D`/`10E` entitlements, `1 low | 1 moderate` npm advisories).

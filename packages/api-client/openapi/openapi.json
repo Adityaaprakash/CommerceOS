@@ -3399,6 +3399,68 @@
         },
         "type": "object"
       },
+      "MerchantAuditEntryView": {
+        "description": "Sanitized, read-only tenant audit event summary",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string"
+          },
+          "actorType": {
+            "type": "string"
+          },
+          "correlationId": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "summaryFields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "supportAccessUsed": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantAuditPageResponse": {
+        "description": "Keyset cursor-paginated page of tenant-scoped audit events",
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantAuditEntryView"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "MerchantCodCollectionPageResponse": {
         "description": "Keyset cursor paginated merchant COD collection ledger list.",
         "properties": {
@@ -13053,6 +13115,111 @@
         "tags": ["Merchant Attributes"]
       }
     },
+    "/api/v1/merchant/audit-logs": {
+      "get": {
+        "operationId": "listAuditLogs",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive ISO-8601 start timestamp (UTC/offset)",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive ISO-8601 end timestamp (UTC/offset)",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact uppercase audit action filter (e.g. STAFF_INVITATION_CREATED)",
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact actor identifier filter",
+            "in": "query",
+            "name": "actorId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Resource prefix filter (e.g. membership: or order:)",
+            "in": "query",
+            "name": "resource",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional result filter: SUCCESS, FAILURE, or DENIED",
+            "in": "query",
+            "name": "result",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Opaque HMAC-signed keyset pagination cursor",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size (default 25, max 100)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantAuditPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List tenant-scoped audit events with keyset cursor pagination (AUDIT_VIEW_FULL or AUDIT_VIEW_SCOPED)",
+        "tags": ["Merchant Audit"]
+      }
+    },
     "/api/v1/merchant/cancellations/{requestId}/approve": {
       "post": {
         "operationId": "approve_1",
@@ -20214,6 +20381,10 @@
     {
       "description": "Identity, session, and workspace discovery endpoints",
       "name": "Authentication"
+    },
+    {
+      "description": "Read-only tenant-scoped audit history with FULL vs. SCOPED RBAC visibility",
+      "name": "Merchant Audit"
     },
     {
       "description": "Verified OTP challenge and scoped guest order access",

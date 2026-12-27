@@ -1,0 +1,44 @@
+{
+  "checkpoint": "9G.4",
+  "marker": "LIVE_9G4_STAFF_RBAC_AND_AUDIT_OK",
+  "acceptanceTokenHashSeeded": true,
+  "realNotificationGate": "REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING",
+  "cancelledMfaZeroInvitations": true,
+  "urlTokenStrippedOnAccept": true,
+  "roleEditPersisted": true,
+  "lastOwnerConflict409Verified": true,
+  "revokedStaffApiStatus": 403,
+  "scopedAuditExcludesStaffEvents": true,
+  "fullAuditIncludesStaffLifecycle": true,
+  "rawTokenOrEmailLeakedInAudit": 0,
+  "catalogStaffStatus": 403,
+  "catalogAuditStatus": 403,
+  "crossTenantForgedStatus": 403,
+  "axeChecks": [
+    {
+      "label": "staff-list-owner",
+      "violations": 0
+    },
+    {
+      "label": "staff-invite-dialog",
+      "violations": 0
+    },
+    {
+      "label": "audit-scoped-manager",
+      "violations": 0
+    },
+    {
+      "label": "staff-edit-role-dialog",
+      "violations": 0
+    },
+    {
+      "label": "audit-full-owner",
+      "violations": 0
+    }
+  ],
+  "responsiveWidthsChecked": 8,
+  "browserStorageLength": 0,
+  "persistentDbUnchanged": true,
+  "consoleErrors": 0,
+  "pageErrors": 0
+}

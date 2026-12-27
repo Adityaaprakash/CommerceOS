@@ -150,6 +150,24 @@ const ShippingPage = lazy(() =>
   })),
 );
 
+const StaffPage = lazy(() =>
+  import("../../features/staff/pages/StaffPage").then((m) => ({
+    default: m.StaffPage,
+  })),
+);
+
+const AcceptInvitationPage = lazy(() =>
+  import("../../features/staff/pages/AcceptInvitationPage").then((m) => ({
+    default: m.AcceptInvitationPage,
+  })),
+);
+
+const AuditLogPage = lazy(() =>
+  import("../../features/audit/pages/AuditLogPage").then((m) => ({
+    default: m.AuditLogPage,
+  })),
+);
+
 function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) {
   const { identity, logout, isSigningOut, logoutError, clearLogoutError } = useMerchantAuth();
   const {
@@ -247,7 +265,9 @@ export function AppRouter() {
           r.id !== "exports" &&
           r.id !== "settings" &&
           r.id !== "payments" &&
-          r.id !== "shipping",
+          r.id !== "shipping" &&
+          r.id !== "staff" &&
+          r.id !== "audit",
       ).map((route) => (
         <Route
           key={route.id}
@@ -484,6 +504,40 @@ export function AppRouter() {
             <RequireRoutePermission routeId="shipping">
               <Suspense fallback={<AppLoadingState label="Loading shipping…" />}>
                 <ShippingPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/staff"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="staff">
+              <Suspense fallback={<AppLoadingState label="Loading staff…" />}>
+                <StaffPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/staff/invitations/accept"
+        element={
+          <RequireMerchantAuth>
+            <Suspense fallback={<AppLoadingState label="Loading invitation…" />}>
+              <AcceptInvitationPage />
+            </Suspense>
+          </RequireMerchantAuth>
+        }
+      />
+      <Route
+        path="/audit"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="audit">
+              <Suspense fallback={<AppLoadingState label="Loading audit log…" />}>
+                <AuditLogPage />
               </Suspense>
             </RequireRoutePermission>
           </ProtectedMerchantShell>

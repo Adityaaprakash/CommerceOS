@@ -1346,6 +1346,34 @@ export type MerchantAnalyticsResponse = {
 };
 
 /**
+ * Sanitized, read-only tenant audit event summary
+ */
+export type MerchantAuditEntryView = {
+  action?: string;
+  actorId?: string;
+  actorType?: string;
+  correlationId?: string;
+  id?: string;
+  occurredAt?: string;
+  resource?: string;
+  result?: string;
+  summaryFields?: {
+    [key: string]: string;
+  };
+  supportAccessUsed?: boolean;
+};
+
+/**
+ * Keyset cursor-paginated page of tenant-scoped audit events
+ */
+export type MerchantAuditPageResponse = {
+  hasMore?: boolean;
+  items?: Array<MerchantAuditEntryView>;
+  nextCursor?: string;
+  scope?: string;
+};
+
+/**
  * Keyset cursor paginated merchant COD collection ledger list.
  */
 export type MerchantCodCollectionPageResponse = {
@@ -5392,6 +5420,58 @@ export type UpdateAttributeValueResponses = {
 
 export type UpdateAttributeValueResponse =
   UpdateAttributeValueResponses[keyof UpdateAttributeValueResponses];
+
+export type ListAuditLogsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    /**
+     * Inclusive ISO-8601 start timestamp (UTC/offset)
+     */
+    from?: string;
+    /**
+     * Inclusive ISO-8601 end timestamp (UTC/offset)
+     */
+    to?: string;
+    /**
+     * Exact uppercase audit action filter (e.g. STAFF_INVITATION_CREATED)
+     */
+    action?: string;
+    /**
+     * Exact actor identifier filter
+     */
+    actorId?: string;
+    /**
+     * Resource prefix filter (e.g. membership: or order:)
+     */
+    resource?: string;
+    /**
+     * Optional result filter: SUCCESS, FAILURE, or DENIED
+     */
+    result?: string;
+    /**
+     * Opaque HMAC-signed keyset pagination cursor
+     */
+    cursor?: string;
+    /**
+     * Page size (default 25, max 100)
+     */
+    limit?: number;
+  };
+  url: "/api/v1/merchant/audit-logs";
+};
+
+export type ListAuditLogsResponses = {
+  /**
+   * OK
+   */
+  200: MerchantAuditPageResponse;
+};
+
+export type ListAuditLogsResponse = ListAuditLogsResponses[keyof ListAuditLogsResponses];
 
 export type Approve1Data = {
   body: ReviewCancellationRequest;

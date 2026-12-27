@@ -1,26 +1,18 @@
 # CommerceOS — Phase 9G Recovery Record
 
-Last updated: 2026-12-27T12:25:00+05:30
+Last updated: 2026-12-27T13:29:00+05:30
 
 ## Current State
 
-- **Active checkpoint:** `9G.3` (`LOCAL_VERIFICATION_COMPLETE` — running final gates before commit/push/CI)
-- **Last verified commit / `origin/main`:** `c5da2110ee2468840d372a32c28dd30e9cf57474` (Phase `9G.2` + Gitleaks remediation, CI `52068145917` **`5/5` passed**)
-- **Docker:** Linux Engine `29.9.3`; `commerceos-postgres` (`5432`), `commerceos-redis` (`6379`), `commerceos-minio` (`9000/9001`) all healthy
-- **Changed tracked files (`9G.3`):** `.ai/CURRENT_STATE.md`, `.ai/PHASE_9G_REPORT.md`, `.ai/PHASE_9G_RESUME.md`, `apps/merchant-dashboard/src/app/routing/AppRouter.tsx`, `packages/api-client/src/index.ts`
-- **Untracked `9G.3` files:** `apps/merchant-dashboard/e2e/verify-9g3.mjs`, `apps/merchant-dashboard/src/__tests__/shipping-integrations-9g3.test.tsx`, `apps/merchant-dashboard/src/features/shipping/**`, `docs/evidence/phase-9g/9g3-*`
+- **Active checkpoint:** `9G.4` (`LOCAL_VERIFICATION_COMPLETE` — running workspace gates before commit/push/CI)
+- **Last verified commit / `origin/main`:** `fce8fba123f92f4e53c15d1d0b48c9569de4680a` (Phase `9G.3`, CI `52072194456` **`5/5` passed**)
+- **Docker:** Linux Engine `29.9.3`; `commerceos-postgres` (`5432`), `commerceos-redis` (`6379`), `commerceos-minio` (`9000/9001`) healthy
+- **Previous completed checkpoints:** `9G.1` (`874f6a9`/`52063994001` `5/5`), `9G.2` (`c5da211`/`52068145917` `5/5`), `9G.3` (`fce8fba`/`52072194456` `5/5`)
+- **9G.4 verified:** `MerchantAuditIntegrationTests` (`1/1`), `StaffInvitationIntegrationTests` + `WorkspaceRbacAndLastOwnerIntegrationTests` + `ModularArchitectureTests` + `RbacPermissionMatrixUnitTests` (`112/112`), `OpenApiContractSyncTest` (`1/1`), Spotless & Checkstyle (`0` violations), `staff-audit-9g4.test.tsx` (`6/6`), `LIVE_9G4_STAFF_RBAC_AND_AUDIT_OK` (`5/5` 5-tag axe `0`, `8/8` widths `0` overflow, `0` leaked tokens/emails, persistent PG untouched), visual QA inspected (`9g4-staff-{desktop,mobile}.png`, `9g4-audit-{desktop,mobile}.png`)
 
-## Completed Checkpoints
+## Next Action
 
-- **9G.1 (`COMPLETE_CI_VERIFIED`):** `874f6a9bad39f3c912639898d71e48fb7de9437a` / CI `52063994001` **`5/5` passed** (`LIVE_9G1_MERCHANT_SETTINGS_AND_TAX_OK`, `407/407` Vitest across `92` files)
-- **9G.2 (`COMPLETE_CI_VERIFIED`):** `c5da2110ee2468840d372a32c28dd30e9cf57474` (supersedes `cfb5e9e`) / CI `52068145917` **`5/5` passed** (`LIVE_9G2_PAYMENT_INTEGRATIONS_SECURITY_OK`, `411/411` Vitest across `93` files)
-- **9G.3 (live & visual verified):** `verify-9g3.mjs` passed (`LIVE_9G3_SHIPPING_CONFIGURATION_AND_INTEGRATION_OK`, `docs/evidence/phase-9g/9g3-verification.json`, `5/5` 5-tag axe `0`, `8/8` widths `0` overflow, `0` secrets leaked, persistent PG unchanged); visual QA inspected `9g3-shipping-zones-{desktop,mobile}.png` and `9g3-shiprocket-{desktop,mobile}.png`
-
-## Remaining Steps
-
-1. Run `prettier --write` on 9G.3 files, then `pnpm format:check`, `pnpm -r peers check`, `pnpm typecheck`, `pnpm lint`, `pnpm -r --workspace-concurrency=1 test`, `pnpm build`, `pnpm audit --audit-level=high`, and `git diff --check`.
-2. Commit `feat(merchant): implement phase 9g3 shipping rules and secure shiprocket integration` (9G.3 files only), push `origin/main`, and verify exact-SHA remote CI passes **`5/5`**.
-3. Deliver final completion report (Sections A–F) and stop before `9G.4`.
+Run `prettier --write`, full workspace gates (`format:check`, `peers check`, `typecheck`, `lint`, `test`, `build`, `audit --audit-level=high`, `openapi:check`, `git diff --check`), commit `feat(merchant): implement phase 9g4 staff management permissions and audit viewer`, push `origin/main`, verify **`5/5` remote CI**, then begin **`9G.5`**.
 
 ## External Open Gates (Preserved)
 

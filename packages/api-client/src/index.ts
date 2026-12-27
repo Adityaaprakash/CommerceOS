@@ -11,6 +11,8 @@ import type {
   ShippingConnectionView,
   ShippingZoneResponse,
   SizeGuideResponse,
+  StaffInvitationSummary,
+  StaffMemberSummary,
   SupportGrantSummary,
   TaxRuleResponse,
 } from "./generated";
@@ -90,6 +92,8 @@ export type {
   MeasurementColumnDto,
   MeasurementRowDto,
   MerchantAnalyticsResponse,
+  MerchantAuditEntryView,
+  MerchantAuditPageResponse,
   MerchantCodCollectionPageResponse,
   MerchantCodCollectionView,
   MerchantCustomerDetailResponse,
@@ -248,6 +252,8 @@ export type ShippingConnectionStatus = NonNullable<ShippingConnectionView["statu
 export type ShippingConnectionValidationStatus = NonNullable<
   ShippingConnectionView["validationStatus"]
 >;
+export type MembershipStatus = NonNullable<StaffMemberSummary["status"]>;
+export type InvitationStatus = NonNullable<StaffInvitationSummary["status"]>;
 
 export const CSRF_HEADER_NAME = "X-CSRF-Token" as const;
 export const TENANT_HEADER_NAME = "X-Tenant-Id" as const;
