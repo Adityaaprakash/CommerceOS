@@ -62,7 +62,9 @@ public class TenancySecurityConfigurer {
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) {
         MerchantWorkspaceFilter workspaceFilter = new MerchantWorkspaceFilter(authorizationGuard, exceptionResolver);
         return http -> http.addFilterBefore(workspaceFilter, AnonymousAuthenticationFilter.class)
-                .authorizeHttpRequests(auth -> auth.requestMatchers(
+                .authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.POST, "/api/v1/platform/signup")
+                        .permitAll()
+                        .requestMatchers(
                                 "/api/v1/merchant/staff",
                                 "/api/v1/merchant/staff/invitations",
                                 "/api/v1/merchant/staff/invitations/accept",

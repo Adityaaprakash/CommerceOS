@@ -6,12 +6,12 @@ Starting baseline: Phase `10P.4A` closure commit **`72959807c610197f6a8d035d9b75
 
 ## Checkpoint Matrix
 
-| Checkpoint | Scope | Commit | Remote CI | Status / Marker |
-| --- | --- | --- | --- | --- |
-| **10A.0** | Formal roadmap revision & Assisted Pilot deferral (`ADR-017`) | Pending commit | Pending push | `PHASE_10A0_ROADMAP_DEFERRAL_RECORDED` |
-| **10A.1** | Self-service merchant signup contracts, validation & verified identity foundation | Not started | — | Pending |
-| **10A.2** | Atomic tenant provisioning, permanent subdomain reservation & `OWNER` membership | Not started | — | Pending |
-| **10A.3** | Trial initialization, onboarding persistence, idempotency & concurrency verification | Not started | — | Pending |
+| Checkpoint | Scope                                                                             | Commit                                     | Remote CI             | Status / Marker                                 |
+| ---------- | --------------------------------------------------------------------------------- | ------------------------------------------ | --------------------- | ----------------------------------------------- |
+| **10A.0**  | Formal roadmap revision & Assisted Pilot deferral (`ADR-017`)                     | `0a74940fb4f8d58a807229b7ea038980a37ed370` | `52258030391` (`5/5`) | `PHASE_10A0_ROADMAP_DEFERRAL_RECORDED`          |
+| **10A.1**  | Self-service merchant signup contracts, validation & verified identity foundation | Pending commit                             | Pending push          | `PHASE_10A1_SIGNUP_IDENTITY_FOUNDATION_VERIFIED` |
+| **10A.2**  | Atomic tenant provisioning, permanent subdomain reservation & `OWNER` membership  | Not started                                | —                     | Pending                                         |
+| **10A.3**  | Trial initialization, onboarding persistence, idempotency & concurrency           | Not started                                | —                     | Pending                                         |
 
 ---
 
@@ -19,7 +19,7 @@ Starting baseline: Phase `10P.4A` closure commit **`72959807c610197f6a8d035d9b75
 
 ### Decision Recorded (`ADR-017`)
 
-Recorded **`ADR-017: Defer Assisted Pilot Production Validation Until SaaS Productization Is Complete`** in [`ARCHITECTURE_DECISIONS.md`](./ARCHITECTURE_DECISIONS.md):
+Recorded **`ADR-017: Defer Assisted Pilot Production Validation Until SaaS Productization Is Complete`** in [`ARCHITECTURE_DECISIONS.md`](./ARCHITECTURE_DECISIONS.md) (commit **`0a74940fb4f8d58a807229b7ea038980a37ed370`**, CI **`52258030391`**, **`5/5` passed**):
 
 - **Owner approval:** Aditya approved **Option B** — complete permanent SaaS productization (`10A–10G`) locally before executing actual production infrastructure provisioning and the live Assisted Pilot (`Remaining 10P`).
 - **Approved execution order:** `Milestones 0–III` -> `10P.1–10P.4A` engineering preparation -> `10A` -> `10B` -> `10C` -> `10D` -> `10E` -> `10F` -> `10G` -> `Remaining 10P` (authorized production deployment & live Assisted Pilot) -> `11A–11E` (hardening & Commercial v1 release).
@@ -27,14 +27,58 @@ Recorded **`ADR-017: Defer Assisted Pilot Production Validation Until SaaS Produ
 
 ### Honest Blocker Reclassification
 
-| Blocker | Revised Treatment (`ADR-017`) | Current Status |
-| --- | --- | --- |
-| **`PROV-01`** | Permanent resolution scheduled in `Phase 10A` (replaces temporary pilot CLI/API; **not marked resolved** until `10A` passes acceptance) | `BLOCKED` _(scheduled in `10A`)_ |
-| **`ENT-01`** | Permanent resolution scheduled in `Phase 10E` (replaces temporary `pilot_entitlement_grants`; `FailClosedEntitlementChecker` remains fail-closed until `10E` passes acceptance) | `BLOCKED` _(scheduled in `10E`)_ |
-| **`EMAIL-01`** | Production email provider selection (`R-07`), DNS SPF/DKIM/DMARC (`R-01`), and production `EmailProviderPort` adapter remain required (`REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`) | `BLOCKED` / `PENDING_USER_DECISION` |
-| **`KMS-01`** | Local env-var KEK rotation verified in `10P.3`; actual production cloud KMS integration pending `R-07` | `PENDING_USER_ACTION` |
-| **`TLS-01`** | Custom domain/TLS engineering scheduled in `Phase 10C`; real production DNS & CA TLS activation pending `R-01`/`R-07` | `PENDING_USER_ACTION` |
-| **`PITR-01`** | Local logical backup/restore verified in `10P.3`; actual managed production PostgreSQL PITR restore evidence pending `R-07` | `PENDING_EXTERNAL_VERIFICATION` |
-| **`MON-01`** | Internal Prometheus/worker endpoints & latency histograms verified in `10P.4A`; external alert delivery pending account/DPA selection | `PENDING_USER_DECISION` |
-| **`CADDY-CVE`** | `22 HIGH` Go `stdlib v1.27.3` CVEs (`0` CRITICAL) in `caddy:2.11.9-alpine` tracked for upstream Go `>= 1.27.5` rebuild | `PENDING_EXTERNAL_VERIFICATION` |
-| **Actual pilot merchant (`R-02` / `10P`)** | Deferred until after `10G`, **never waived**; mandatory prerequisite for `11A–11E` | `PENDING_USER_ACTION` |
+| Blocker                                    | Revised Treatment (`ADR-017`)                                                                                                                                            | Current Status                         |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| **`PROV-01`**                              | Permanent resolution scheduled in `Phase 10A` (replaces temporary pilot CLI/API; **not marked resolved** until `10A` passes acceptance)                                  | `BLOCKED` _(scheduled in `10A`)_       |
+| **`ENT-01`**                               | Permanent resolution scheduled in `Phase 10E` (replaces temporary `pilot_entitlement_grants`; `FailClosedEntitlementChecker` remains fail-closed until `10E` acceptance) | `BLOCKED` _(scheduled in `10E`)_       |
+| **`EMAIL-01`**                             | Production email provider selection (`R-07`), DNS SPF/DKIM/DMARC (`R-01`), and production `EmailProviderPort` adapter remain required                                    | `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING` |
+| **`KMS-01`**                               | Local env-var KEK rotation verified in `10P.3`; actual production cloud KMS integration pending `R-07`                                                                   | `PENDING_USER_ACTION`                  |
+| **`TLS-01`**                               | Custom domain/TLS engineering scheduled in `Phase 10C`; real production DNS & CA TLS activation pending `R-01`/`R-07`                                                    | `PENDING_USER_ACTION`                  |
+| **`PITR-01`**                              | Local logical backup/restore verified in `10P.3`; actual managed production PostgreSQL PITR restore evidence pending `R-07`                                              | `PENDING_EXTERNAL_VERIFICATION`        |
+| **`MON-01`**                               | Internal Prometheus/worker endpoints & latency histograms verified in `10P.4A`; external alert delivery pending account/DPA selection                                    | `PENDING_USER_DECISION`                |
+| **`CADDY-CVE`**                            | `22 HIGH` Go `stdlib v1.27.3` CVEs (`0` CRITICAL) in `caddy:2.11.9-alpine` tracked for upstream Go `>= 1.27.5` rebuild                                                   | `PENDING_EXTERNAL_VERIFICATION`        |
+| **Actual pilot merchant (`R-02` / `10P`)** | Deferred until after `10G`, **never waived**; mandatory prerequisite for `11A–11E`                                                                                       | `PENDING_USER_ACTION`                  |
+
+---
+
+## Recovered Existing-Capability Contract Matrix (`identity`, `tenancy`, `storefront`, `platformops`)
+
+| Capability               | Existing Implementation                                                       | Current Behavior                                                                                         | Missing `10A` Requirement                                                                       |
+| ------------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Merchant identity pool   | `AuthController`, `AuthService`, `IdentityJdbcRepository`, `V003`             | Separate `merchant_users`, `merchant_sessions`, `merchant_verification_tokens`; Argon2id (`12–128` char) | Public signup facade in `identity.application` + signup intent persistence (`10A.1`)            |
+| Email verification       | `POST /api/v1/auth/verify-email`, `/verify-email/resend`                      | Single-use SHA-256 tokens (`24h` TTL), replay/expiry rejection, non-enumerating resend                   | Upfront `assertDeliveryReady()` fail-closed check before signup DB writes (`10A.1`)             |
+| Platform route security  | `IdentityAuthFilter`, `IdentitySecurityConfigurer`, `TenancySecurityConfigurer` | All `/api/v1/platform/**` previously forced `PLATFORM` audience + authenticated + MFA                    | Narrow carve-out routing `/api/v1/platform/signup{,/**}` to `MERCHANT` audience (`10A.1`)       |
+| Rate limiting            | `RedisAuthRateLimiter`                                                        | Redis Lua fixed-window limits, `FAIL_CLOSED` `503` on Redis outage                                       | `Action.SIGNUP` IP + per-account limits (`10A.1`)                                               |
+| Tenant provisioning      | `TenantProvisioningService`, `TenancyJdbcRepository`, `V005`                  | Atomic TX: `tenants`, `reserved_subdomains`, `tenant_domains`, `tenant_settings`, `onboarding_states`, `OWNER` | Public ownership-verified `POST /api/v1/platform/signup/provision` (`10A.2`)                    |
+| Storefront defaults      | `StorefrontProvisioningInitializer` (`@EventListener`)                        | Synchronous `TenantProvisionedEvent` listener creating unpublished `EDITORIAL_DEFAULT` storefront        | Reuse automatically inside `10A.2` provisioning TX                                              |
+| Trial / plans            | `V006` (`plans`, `entitlements`), `PlanCatalogService`                        | Seeded `STARTER`/`GROWTH`/`PRO` v1 (`Provisional` pricing under `R-02`), no `subscriptions` table yet    | `V063` `subscriptions` (`FORCE RLS`) + `TrialProvisioningInitializer` (`10A.3`)                 |
+| Onboarding & entitlement | `MerchantOnboardingService` (`9G.5`), `FailClosedEntitlementChecker`          | Live-computed checklist; `FailClosedEntitlementChecker` returns `403` (`BLOCKED_BY_PENDING_PHASE_10E`)   | Preserve fail-closed checker; verify fresh signup reports all prerequisites incomplete (`10A.3`) |
+
+---
+
+## 10A.1 — Self-Service Merchant Signup & Verified Identity Foundation (`PHASE_10A1_SIGNUP_IDENTITY_FOUNDATION_VERIFIED`)
+
+### Implemented Changes
+
+- **Schema (`V062__self_service_merchant_signup.sql`, pure LF):**
+  - Added global pre-tenant table `public.merchant_signup_intents` (`id`, `merchant_user_id`, `normalized_subdomain`, `store_display_name`, `terms_accepted_at`, `signup_key_hash`, `status`, `provisioned_tenant_id`, `expires_at`, `created_at`, `updated_at`) with format/expiry/completed-tenant `CHECK` constraints, `UNIQUE (signup_key_hash)`, indexes, and least-privilege grants (`REVOKE ALL FROM PUBLIC`; `SELECT, INSERT, UPDATE` only to `app_runtime`). Zero subdomains are reserved prior to email verification.
+  - Added nullable `actor_user_id uuid NULL REFERENCES public.merchant_users(id)` to `public.platform_idempotency_records` (stays `NULL` on anonymous `SELF_SERVICE_SIGNUP` rows to avoid leaking account linkage).
+- **Identity & security boundary (`identity`):**
+  - `IdentityAuthFilter`: routes `/api/v1/platform/signup` and `/api/v1/platform/signup/**` to `AuthAudience.MERCHANT`, exempts them from `requiresAuthenticatedSession` and `assertCompletedPlatformMfa` while keeping all other `/api/v1/platform/**` routes strictly `PLATFORM` + authenticated + MFA.
+  - `MerchantSignupIdentityService`: clean `identity.application` facade (`@ConditionalOnWebApplication(SERVLET)`) enforcing upfront email/origin readiness checks, `RedisAuthRateLimiter.Action.SIGNUP` IP + per-account limits, `EmailNormalizer`, merchant `12–128` char Argon2id hashing outside DB transactions, non-mutating duplicate handling, and post-commit email dispatch.
+  - `AuthEmailDeliveryPort` / `DefaultAuthEmailDeliveryAdapter`: added `assertDeliveryReady()` so missing `EmailProviderPort` fails closed with `503 AUTH_INFRASTRUCTURE_UNAVAILABLE` uniformly before any DB write (`EMAIL-01` / `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING` preserved; `LoggingEmailProviderAdapter` remains strictly forbidden in `prod`).
+- **Tenancy signup contract (`tenancy`):**
+  - `SelfServiceSignupController` (`POST /api/v1/platform/signup` -> `202 Accepted` with `Cache-Control: no-store, private`, `Referrer-Policy: no-referrer`, `@ApiResponse(responseCode = "202")`), `SelfServiceSignupDtos`, `SelfServiceSignupService`, `TenancySecurityConfigurer` (`permitAll()` strictly for `POST /api/v1/platform/signup`), and `TenancyJdbcRepository` (`insertSignupIntent` + `actor_user_id`-aware idempotency overloads).
+  - Global Jackson `fail-on-unknown-properties: true` rejects client-supplied privileged fields (`role`, `extraPermissions`, `tenantId`, `trialDays`, `entitlements`, `subscriptionState`, `storefrontPublished`, `verified`, `mfaEnabled`, `planCode`) with `400 MALFORMED_REQUEST`.
+  - Pre-tenant idempotency (`SELF_SERVICE_SIGNUP` / `MERCHANT_SIGNUP`) uses nested keyed `HmacSHA256` (`commerceos.tenancy.internal-hmac-secret`) over canonical fields including password digest, rejecting conflicting payload/password replays with `409 IDEMPOTENCY_CONFLICT` without storing reversible credentials or user/intent IDs.
+  - NFC Unicode normalization and control/BiDi/FORMAT character rejection on `ownerDisplayName` and `storeDisplayName`; visible ASCII `1–128` char validation on `Idempotency-Key`; explicit `termsAccepted == true`; `SubdomainPolicy` + existing tenant/reservation collision rejection (`409 CONFLICT`).
+- **OpenAPI & SDK:** Regenerated `packages/api-client/openapi/openapi.json` and `packages/api-client/src/generated/*` (`202: SelfServiceSignupAcceptedResponse`) and exported `SelfServiceSignupRequest` and `SelfServiceSignupAcceptedResponse` from `packages/api-client/src/index.ts`.
+- **Updated existing migration/isolation suites:** `PostgresRolesAndFlywayIntegrationTest` (`60` upgrades from `V002`, target `"062"`, `62` applied, `merchant_signup_intents` least-privilege checks), `PopulatedV042ToV043UpgradeIntegrationTest` (`62` applied, `"062"` key), and `IsolationTestSupport` truncation order.
+
+### Verification Evidence (`10A.1`)
+
+- **Targeted suites:** `SelfServiceSignupValidationUnitTests` (`20/20`), `SelfServiceSignupIntegrationTests` (`17/17`), plus `ModuleArchitectureTests`, `AuthPoolSessionCsrfIntegrationTests`, `AuthServletHttpIntegrationTest`, `PostgresRolesAndFlywayIntegrationTest`, `PopulatedV042ToV043UpgradeIntegrationTest` (`39/39`) — **`56/56` passed**; `OpenApiContractSyncTest` `1/1` (`pnpm openapi:generate` exit `0`).
+- **Full backend regression (`mvnw clean verify`):** **`736/736` tests across `135` Surefire suites** (`0` failures, `0` errors, `0` skipped; `+37` net new tests over `699/699`), `Spotless` clean (`915` Java + `8` format files), `Checkstyle` `0` violations, `CycloneDX` `191` components, packaged JAR `105,073,095` bytes.
+- **Sequential workspace gates:** `pnpm format:check` passed, `pnpm typecheck` `6/6`, `pnpm lint` `0` errors/warnings, `pnpm -r --workspace-concurrency=1 test` **`427/427` Vitest across `96` files**, `pnpm build` `6/6`, `pnpm audit --audit-level=high` exit `0` (`1 low | 1 moderate`, `0` high/critical), `git diff --check` clean.
+- **Persistent DB preservation:** Compose `commerceos-postgres` verified untouched at **`061|61|0`** with **`80` `FORCE RLS` tables** (all `V062` tests ran solely on disposable Testcontainers PostgreSQL).
+- **Acceptance coverage (`10A-001`–`10A-018`):** valid non-enumerating `202` signup, no pre-verification subdomain reservation/tenant creation, login blocked until verification, single-use `/api/v1/auth/verify-email` + replay rejection + expiry/resend, merchant/platform pool separation, existing account non-mutation & byte-identical `202` non-enumeration, idempotency replay & `409 IDEMPOTENCY_CONFLICT` on changed password/subdomain, `10` unknown privileged fields rejected `400`, reserved & taken subdomain `409`, weak password / missing terms / missing `Idempotency-Key` / invalid email `422`, Unicode NFC + BiDi/control rejections, missing Origin `403`, `PLATFORM`/`SHOPPER` audience rejection `403`, missing CSRF `403`, per-account `429` rate limit, zero raw token/password/email in responses/DB/audit, and `prod` fail-closed email `503` before any DB write.

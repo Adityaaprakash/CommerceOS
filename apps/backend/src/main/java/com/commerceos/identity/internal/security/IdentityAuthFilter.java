@@ -91,6 +91,10 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
         return "/api/v1/payments/verify".equals(path);
     }
 
+    private static boolean isSelfServiceSignupPath(String path) {
+        return "/api/v1/platform/signup".equals(path) || path.startsWith("/api/v1/platform/signup/");
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
@@ -163,7 +167,7 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
         if (actor == null && requiresAuthenticatedSession(path)) {
             throw CommerceOsException.of(ApiErrorCode.AUTHENTICATION_REQUIRED, "Authentication is required.");
         }
-        if (actor != null && path != null && path.startsWith("/api/v1/platform")) {
+        if (actor != null && path != null && path.startsWith("/api/v1/platform") && !isSelfServiceSignupPath(path)) {
             assertCompletedPlatformMfa(actor);
         }
         if (!safeRead) {
@@ -205,7 +209,9 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
                 || isPaymentsVerifyPath(path)) {
             return AuthAudience.SHOPPER;
         }
-        if (path.startsWith("/api/v1/merchant") || "/api/v1/auth/workspaces".equals(path)) {
+        if (path.startsWith("/api/v1/merchant")
+                || "/api/v1/auth/workspaces".equals(path)
+                || isSelfServiceSignupPath(path)) {
             return AuthAudience.MERCHANT;
         }
         if (path.startsWith("/api/v1/platform")) {
@@ -254,7 +260,7 @@ public class IdentityAuthFilter extends OncePerRequestFilter {
     }
 
     private static boolean requiresAuthenticatedSession(String path) {
-        if (path == null) {
+        if (path == null || isSelfServiceSignupPath(path)) {
             return false;
         }
         return "/api/v1/auth/logout".equals(path)

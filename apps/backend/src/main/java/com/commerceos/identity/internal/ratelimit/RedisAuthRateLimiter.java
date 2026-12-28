@@ -57,6 +57,7 @@ public class RedisAuthRateLimiter {
     public enum Action {
         LOGIN,
         REGISTER,
+        SIGNUP,
         PASSWORD_RESET_REQUEST,
         PASSWORD_RESET_COMPLETE,
         VERIFY_EMAIL_RESEND,
@@ -162,7 +163,7 @@ public class RedisAuthRateLimiter {
         AuthProperties.RateLimitProperties cfg = properties.rateLimit();
         return switch (action) {
             case LOGIN -> cfg.loginMaxPerIp();
-            case REGISTER -> cfg.registerMaxPerIp();
+            case REGISTER, SIGNUP -> cfg.registerMaxPerIp();
             case PASSWORD_RESET_REQUEST, PASSWORD_RESET_COMPLETE -> cfg.resetMaxPerIp();
             case VERIFY_EMAIL_RESEND -> cfg.verifyResendMaxPerIp();
             case MFA_VERIFY, MFA_ENROLL_CONFIRM, MFA_STEP_UP, MFA_RECOVERY -> cfg.mfaMaxPerIp();
@@ -172,7 +173,7 @@ public class RedisAuthRateLimiter {
     private int maxAccountLimit(Action action) {
         AuthProperties.RateLimitProperties cfg = properties.rateLimit();
         return switch (action) {
-            case LOGIN -> cfg.loginMaxPerAccount();
+            case LOGIN, SIGNUP -> cfg.loginMaxPerAccount();
             case PASSWORD_RESET_REQUEST, PASSWORD_RESET_COMPLETE -> cfg.resetMaxPerAccount();
             case VERIFY_EMAIL_RESEND -> cfg.verifyResendMaxPerAccount();
             case MFA_VERIFY, MFA_ENROLL_CONFIRM, MFA_STEP_UP, MFA_RECOVERY -> cfg.mfaMaxPerAccount();

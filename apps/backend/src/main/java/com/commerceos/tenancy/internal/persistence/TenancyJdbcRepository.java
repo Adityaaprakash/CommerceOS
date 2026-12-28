@@ -40,7 +40,12 @@ public class TenancyJdbcRepository {
     }
 
     public record IdempotencyRecord(
-            UUID id, String requestHash, UUID resourceId, String responseState, Instant expiresAt) {}
+            UUID id, String requestHash, UUID resourceId, String responseState, Instant expiresAt, UUID actorUserId) {
+        public IdempotencyRecord(
+                UUID id, String requestHash, UUID resourceId, String responseState, Instant expiresAt) {
+            this(id, requestHash, resourceId, responseState, expiresAt, null);
+        }
+    }
 
     public boolean tryReservePlatformIdempotency(
             UUID id,
@@ -50,14 +55,26 @@ public class TenancyJdbcRepository {
             String requestHash,
             Instant expiresAt,
             Instant now) {
+        return tryReservePlatformIdempotency(id, actorScope, operation, keyHash, requestHash, expiresAt, now, null);
+    }
+
+    public boolean tryReservePlatformIdempotency(
+            UUID id,
+            String actorScope,
+            String operation,
+            String keyHash,
+            String requestHash,
+            Instant expiresAt,
+            Instant now,
+            UUID actorUserId) {
         int rows = jdbcClient
                 .sql("""
                         INSERT INTO public.platform_idempotency_records (
                             id, actor_scope, operation, key_hash, request_hash, resource_id,
-                            response_state, expires_at, created_at
+                            response_state, expires_at, created_at, actor_user_id
                         ) VALUES (
                             :id, :actorScope, :operation, :keyHash, :requestHash, NULL,
-                            'IN_PROGRESS', :expiresAt, :now
+                            'IN_PROGRESS', :expiresAt, :now, :actorUserId
                         )
                         ON CONFLICT (actor_scope, operation, key_hash) DO NOTHING
                         """)
@@ -68,6 +85,7 @@ public class TenancyJdbcRepository {
                 .param("requestHash", requestHash)
                 .param("expiresAt", toUtcOffset(expiresAt))
                 .param("now", toUtcOffset(now))
+                .param("actorUserId", actorUserId)
                 .update();
         return rows == 1;
     }
@@ -75,7 +93,7 @@ public class TenancyJdbcRepository {
     public Optional<IdempotencyRecord> lockPlatformIdempotency(String actorScope, String operation, String keyHash) {
         return jdbcClient
                 .sql("""
-                        SELECT id, request_hash, resource_id, response_state, expires_at
+                        SELECT id, request_hash, resource_id, response_state, expires_at, actor_user_id
                         FROM public.platform_idempotency_records
                         WHERE actor_scope = :actorScope
                           AND operation = :operation
@@ -90,8 +108,42 @@ public class TenancyJdbcRepository {
                         rs.getString("request_hash"),
                         rs.getObject("resource_id", UUID.class),
                         rs.getString("response_state"),
-                        rs.getObject("expires_at", OffsetDateTime.class).toInstant()))
+                        rs.getObject("expires_at", OffsetDateTime.class).toInstant(),
+                        rs.getObject("actor_user_id", UUID.class)))
                 .optional();
+    }
+
+    public void insertSignupIntent(
+            UUID id,
+            UUID merchantUserId,
+            String normalizedSubdomain,
+            String storeDisplayName,
+            Instant termsAcceptedAt,
+            String signupKeyHash,
+            Instant expiresAt,
+            Instant now) {
+        OffsetDateTime utcNow = toUtcOffset(now);
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.merchant_signup_intents (
+                            id, merchant_user_id, normalized_subdomain, store_display_name,
+                            terms_accepted_at, signup_key_hash, status, provisioned_tenant_id,
+                            expires_at, created_at, updated_at
+                        ) VALUES (
+                            :id, :merchantUserId, :normalizedSubdomain, :storeDisplayName,
+                            :termsAcceptedAt, :signupKeyHash, 'PENDING_VERIFICATION', NULL,
+                            :expiresAt, :now, :now
+                        )
+                        """)
+                .param("id", id)
+                .param("merchantUserId", merchantUserId)
+                .param("normalizedSubdomain", normalizedSubdomain)
+                .param("storeDisplayName", storeDisplayName)
+                .param("termsAcceptedAt", toUtcOffset(termsAcceptedAt))
+                .param("signupKeyHash", signupKeyHash)
+                .param("expiresAt", toUtcOffset(expiresAt))
+                .param("now", utcNow)
+                .update();
     }
 
     public void completePlatformIdempotency(UUID id, UUID resourceId, String responseState) {

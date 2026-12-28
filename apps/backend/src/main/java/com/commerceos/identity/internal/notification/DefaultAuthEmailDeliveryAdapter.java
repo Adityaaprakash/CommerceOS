@@ -29,6 +29,15 @@ public class DefaultAuthEmailDeliveryAdapter implements AuthEmailDeliveryPort {
     }
 
     @Override
+    public void assertDeliveryReady() {
+        EmailProviderPort provider = emailProvider.getIfAvailable();
+        if (provider == null) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.AUTH_INFRASTRUCTURE_UNAVAILABLE, "Transactional email provider is unavailable.");
+        }
+    }
+
+    @Override
     public boolean dispatchAuthEmail(AuthEmailMessage message) {
         Objects.requireNonNull(message, "message must not be null");
         EmailProviderPort provider = emailProvider.getIfAvailable();

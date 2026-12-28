@@ -3080,6 +3080,27 @@ export type RunTestCheckoutRequest = {
   variantId: string;
 };
 
+/**
+ * Non-enumerating acceptance response for self-service merchant signup.
+ */
+export type SelfServiceSignupAcceptedResponse = {
+  accepted?: boolean;
+  message?: string;
+  status?: string;
+};
+
+/**
+ * Self-service merchant signup payload creating an unverified merchant identity and intent.
+ */
+export type SelfServiceSignupRequest = {
+  email: string;
+  ownerDisplayName: string;
+  password: string;
+  storeDisplayName: string;
+  subdomain: string;
+  termsAccepted: boolean;
+};
+
 export type ServiceabilityResponse = {
   codAvailable?: boolean;
   postalCode?: string;
@@ -8515,6 +8536,28 @@ export type ReplayOutboxEventResponses = {
 
 export type ReplayOutboxEventResponse =
   ReplayOutboxEventResponses[keyof ReplayOutboxEventResponses];
+
+export type SignupData = {
+  body: SelfServiceSignupRequest;
+  headers: {
+    /**
+     * Required idempotency key (1-128 visible ASCII characters).
+     */
+    "Idempotency-Key": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/platform/signup";
+};
+
+export type SignupResponses = {
+  /**
+   * Signup request accepted pending email verification
+   */
+  202: SelfServiceSignupAcceptedResponse;
+};
+
+export type SignupResponse = SignupResponses[keyof SignupResponses];
 
 export type ListGrantsData = {
   body?: never;

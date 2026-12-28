@@ -33,5 +33,11 @@ public interface AuthEmailDeliveryPort {
         }
     }
 
+    /**
+     * Verifies upfront that outbound email infrastructure is wired without dispatching any message
+     * or leaking account existence. Defaults to ready for controlled in-memory test captors.
+     */
+    default void assertDeliveryReady() {}
+
     boolean dispatchAuthEmail(AuthEmailMessage message);
 }

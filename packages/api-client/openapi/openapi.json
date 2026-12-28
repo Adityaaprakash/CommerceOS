@@ -8069,6 +8069,63 @@
         "required": ["postalCode", "variantId"],
         "type": "object"
       },
+      "SelfServiceSignupAcceptedResponse": {
+        "description": "Non-enumerating acceptance response for self-service merchant signup.",
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SelfServiceSignupRequest": {
+        "description": "Self-service merchant signup payload creating an unverified merchant identity and intent.",
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "minLength": 0,
+            "type": "string"
+          },
+          "ownerDisplayName": {
+            "maxLength": 120,
+            "minLength": 2,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          },
+          "storeDisplayName": {
+            "maxLength": 120,
+            "minLength": 2,
+            "type": "string"
+          },
+          "subdomain": {
+            "maxLength": 63,
+            "minLength": 3,
+            "type": "string"
+          },
+          "termsAccepted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "email",
+          "ownerDisplayName",
+          "password",
+          "storeDisplayName",
+          "subdomain",
+          "termsAccepted"
+        ],
+        "type": "object"
+      },
       "ServiceabilityResponse": {
         "properties": {
           "codAvailable": {
@@ -19746,6 +19803,46 @@
         "tags": ["Platform Operations"]
       }
     },
+    "/api/v1/platform/signup": {
+      "post": {
+        "operationId": "signup",
+        "parameters": [
+          {
+            "description": "Required idempotency key (1-128 visible ASCII characters).",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelfServiceSignupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfServiceSignupAcceptedResponse"
+                }
+              }
+            },
+            "description": "Signup request accepted pending email verification"
+          }
+        },
+        "summary": "Submit a self-service merchant signup request (non-enumerating, email verification required)",
+        "tags": ["Self-Service Onboarding"]
+      }
+    },
     "/api/v1/platform/support-grants": {
       "get": {
         "operationId": "listGrants",
@@ -20617,6 +20714,10 @@
     {
       "description": "Tenant-scoped India GST tax rate rules and lifecycle management",
       "name": "Merchant Tax Rules"
+    },
+    {
+      "description": "Merchant signup and verified self-service workspace onboarding",
+      "name": "Self-Service Onboarding"
     },
     {
       "description": "Domain-neutral generic catalog add-on definitions",
