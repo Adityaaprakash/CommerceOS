@@ -14,7 +14,8 @@ Starting baseline: Milestone III closure commit **`e8e85f2e33450ba6cd405239ea36c
 | **10P.4A.1** | Deterministic `MigrationRunnerMain` one-shot runner (`PropertiesLauncher`, role guards, bounded timeout, advisory-lock serialization) | `49113176fddc18cdeefc3c1376a4dc4ac3ee225c` | `52227778300` (**`5/5` passed**) | `LIVE_10P4A1_MIGRATION_RUNNER_OK` |
 | **10P.4A.2** | `micrometer-registry-prometheus`, port-scoped `SecurityConfig` metrics rule, `WorkerHeartbeatTracker` + `WorkerObservabilityServer` (`:8082`), `promtool` validation | `2658d0a76447bf11764da863633d8ca1ba9774f5` | `52232515824` (**`5/5` passed**) | `LIVE_10P4A2_PRODUCTION_METRICS_OK` |
 | **10P.4A.3** | Production deployment CI coverage (`merchant-dashboard.Dockerfile` -> patched `nginx:1.30.9-alpine-slim` `0` CVEs, `caddy:2.11.9-alpine`, `compose.prod.yaml`, Caddy/Promtool/env hygiene) | `eada48c932de00c451452a27738e2d16289e0a9f` | `52236603896` (**`5/5` passed**) | `PHASE_10P4A3_PRODUCTION_CI_COVERAGE_VERIFIED` |
-| **10P.4A.4** | Pilot blocker decision proposals (`EMAIL-01`, `PROV-01`, `ENT-01`, `KMS-01`, `CADDY-CVE`) & owner infrastructure checklist (zero unauthorized bypasses) | Pending commit | Pending push | `PENDING_USER_DECISION` _(docs prepared)_ |
+| **10P.4A.4** | Pilot blocker decision proposals (`EMAIL-01`, `PROV-01`, `ENT-01`, `KMS-01`, `CADDY-CVE`) & owner infrastructure checklist (zero unauthorized bypasses) | `af1f83a38ff49b87b7c302631612eddcf3ab59fb` | `52239716943` (**`5/5` passed**) | `PENDING_USER_DECISION` _(docs prepared)_ |
+| **10P.4A.5** | Integrated verification (`MigrationRunnerMain` -> API + Worker + `nginx` SPA + `caddy:2.11.9-alpine`), `application-prod.yml` Prometheus histogram fix, full backend/workspace regression & final decision pack | Pending commit | Pending push | `PHASE_10P4A_ENGINEERING_PREPARATION_VERIFIED` |
 
 ## 10P.1 — Production Readiness & Pilot Architecture Summary
 
@@ -120,6 +121,19 @@ Deliverable: [`docs/operations/PILOT_INFRASTRUCTURE_DECISIONS.md`](../docs/opera
 - **`PROV-01` (`BLOCKED` / `PENDING_USER_DECISION`):** Confirmed zero `prod` caller for `TenantProvisioningService` outside `DevDemoTenantSeeder` (`local`) and zero existing spec authorizing an ad-hoc prod bypass. Proposed Option 1 (one-shot audited `TenantProvisioningMain` CLI) vs Option 2 (narrow `platform_users` MFA admin API subset of `10F`).
 - **`ENT-01` (`BLOCKED` / `PENDING_USER_DECISION`):** Left `FailClosedEntitlementChecker` unchanged (`403` across `ProductService`, `VariantService`, `AddonService`, `MediaService`). Proposed signed ADR + DB-backed `pilot_entitlement_grants` mapped strictly to `V006` provisional `STARTER`/`GROWTH` limits (`<=90d`, audited, row-locked counts, non-pilot tenants strictly `403`, clean migration path to Phase `10E`).
 - **`KMS-01` & `CADDY-CVE`:** Separated verified `10P.3` local env-var KEK rotation from post-`R-07` cloud KMS IAM/`KekResolver` tasks, and documented `caddy:2.11.9-alpine` remaining `22 HIGH` Go `stdlib v1.27.3` CVE tracking (target Go `1.27.5` rebuild).
+
+## 10P.4A.5 — Integrated Verification & Production-Readiness Sign-Off
+
+Markers: **`LIVE_10P4A5_INTEGRATED_STACK_OK`**, **`PHASE_10P4A_ENGINEERING_PREPARATION_VERIFIED`** | Evidence: [`docs/evidence/phase-10p/10p4a5-integrated-verification.json`](../docs/evidence/phase-10p/10p4a5-integrated-verification.json) | Script: [`apps/merchant-dashboard/e2e/verify-10p4a5.mjs`](../apps/merchant-dashboard/e2e/verify-10p4a5.mjs).
+
+- **Real defect caught & fixed:** Live scrape check failed on missing `http_server_requests_seconds_bucket`, which would have caused `CommerceOsApiHighLatencyP95` in `alerts.yml` to evaluate empty in production. Added `management.metrics.distribution.percentiles-histogram."[http.server.requests]": true` to [`application-prod.yml`](../apps/backend/src/main/resources/application-prod.yml) (pure LF) and verified all **8** always-emitted alert metrics live across API + Worker scrapes.
+- **Integrated stack smoke (`cos-10p4a5-net`):** `MigrationRunnerMain` exited `0` (`14,170 ms`, `061|61|0`, `80` `FORCE RLS`, `app_runtime|false|false`); API liveness/readiness `200`, `:8081/actuator/prometheus` `200`, `:8080/actuator/prometheus` `401`; Worker `:8082/healthz` `200 UP` (all **6** loops live), `:8082/metrics` `200`; zero forbidden PII/high-cardinality labels; Caddy `2.11.9-alpine` blocked all **5** internal paths (`404`) and proxied `/api/v1/auth/csrf` (`200`); hardened merchant SPA (`nginx/1.30.9`) ran `UID 1001` under `cap_drop: [ALL]` + `no-new-privileges:true` (`/orders` `HEAD` `200`, `X-Frame-Options: DENY`, `Cache-Control: private, no-store`).
+- **Final regression totals:**
+  - Backend `mvnw clean verify`: **`699/699` tests** across **`133` Surefire suites**, `0` failures/errors/skipped, Spotless clean (`8` format + `909` Java), Checkstyle **`0` violations**, CycloneDX BOM `1.5` (`191` components), JAR `105,051,364` bytes.
+  - Workspace Vitest: **`427/427` tests** across **`96` files** (`api-client` `8/1`, `ui` `5/1`, `validation` `7/1`, `merchant-dashboard` `169/38`, `platform-admin` `1/1`, `storefront` `237/54`).
+  - TypeScript `6/6`, ESLint `0` errors/warnings, Prettier clean, peer check clean, production builds `6/6`, `pnpm audit --audit-level=high` (`0` high/critical; `1 low | 1 moderate` preserved).
+- **Persistent DB & external backups preserved:** `061|61|0`, `80` `FORCE RLS`, `app_runtime|false|false`, `2|12|0|0|0`; all 4 files in `C:\Projects\commerceos-backups\` intact (rehearsal dump SHA-256 `417130c0722ad7e4bbd782b134c2f20bbdee4974b8949b8a9b8b22723c4f0a88`).
+- **Actual production deployment NOT performed.** Phase `10P.4` live provisioning/launch remains blocked on owner decisions (`PILOT_INFRASTRUCTURE_DECISIONS.md`) and external gates (`PILOT_EXTERNAL_GATE_REGISTER.md`).
 
 ### Persistent Database Baseline Captured (Read-Only)
 

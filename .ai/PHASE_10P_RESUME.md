@@ -4,15 +4,18 @@ Last updated: `2026-12-28T11:32:00+05:30`
 
 ## Current State
 
-- **Active checkpoint:** `10P.4A.4` (`DOCS_PREPARED_READY_TO_COMMIT`)
-- **Last verified commit / `origin/main`:** `eada48c932de00c451452a27738e2d16289e0a9f` (`10P.4A.3`, CI `52236603896` **`5/5` passed**)
-- **Completed in `10P.4A.4`:**
-  - Created `docs/operations/PILOT_INFRASTRUCTURE_DECISIONS.md` documenting `EMAIL-01`, `PROV-01`, `ENT-01`, `KMS-01`, `CADDY-CVE`, and the 19-item owner decision checklist (zero vendor selection, zero entitlement bypass, zero unauthorized provisioning entrypoint).
-  - Updated `PHASE_10P_REPORT.md` (stamped `10P.4A.3` `eada48c` / `52236603896` `5/5`), `CURRENT_STATE.md`, and `PILOT_EXTERNAL_GATE_REGISTER.md`.
-- **Remaining:** Format check, commit `docs(pilot): document required pilot blocker decisions and policy proposals`, push `origin/main`, verify `5/5` remote CI -> then `10P.4A.5`.
-- **Running background task / log:** None.
-- **External blockers (preserved):** `R-01`–`R-05`, `R-07`, `EMAIL-01`, `PROV-01`, `ENT-01`, `TLS-01`, `PITR-01`, `A11Y-01` (`G80 MANUAL_NVDA_PENDING`), `GH-01` (`MAIN_PROTECTED=False`), `KMS-01`, `MON-01`, `DEP-01` (`1 low | 1 moderate` npm advisories), `CADDY-CVE` (`22 HIGH` Go `stdlib v1.27.3`).
+- **Active checkpoint:** `10P.4A.5` (`LOCAL_VERIFICATION_COMPLETE_READY_TO_COMMIT`)
+- **Last verified commit / `origin/main`:** `af1f83a38ff49b87b7c302631612eddcf3ab59fb` (`10P.4A.4`, CI `52239716943` **`5/5` passed**)
+- **Completed in `10P.4A.5`:**
+  - Caught & fixed missing `http_server_requests_seconds_bucket` in `application-prod.yml` (`management.metrics.distribution.percentiles-histogram."[http.server.requests]": true`).
+  - `verify-10p4a5.mjs` passed: `LIVE_10P4A5_INTEGRATED_STACK_OK`, `PHASE_10P4A_ENGINEERING_PREPARATION_VERIFIED`.
+  - Backend `mvnw clean verify`: `699/699` tests across `133` suites, `0` Checkstyle, `191` CycloneDX components, JAR `105,051,364` bytes.
+  - Workspace: `427/427` Vitest across `96` files, `6/6` typecheck/builds, Prettier/ESLint/peers/audit clean (`0` high/critical; `1 low | 1 moderate`).
+  - Persistent DB (`061|61|0`, `80` `FORCE RLS`, `2|12|0|0|0`) & all 4 backups preserved.
+- **Remaining:** Confirm `ProductionConfigValidationUnitTests` + `pnpm openapi:check`, commit `chore(pilot): complete phase 10p4a engineering readiness verification`, push `origin/main`, verify exact-SHA `5/5` remote CI.
+- **Running background task / log:** `task-11736` (`ProductionConfigValidationUnitTests` + `openapi:check`).
+- **External blockers (preserved):** `R-01`–`R-05`, `R-07`, `EMAIL-01`, `PROV-01`, `ENT-01`, `TLS-01`, `PITR-01`, `A11Y-01` (`G80 MANUAL_NVDA_PENDING`), `GH-01` (`MAIN_PROTECTED=False`), `KMS-01`, `MON-01` (delivery), `DEP-01` (`1 low | 1 moderate`), `CADDY-CVE` (`22 HIGH` Go `stdlib v1.27.3`).
 
 ## Exact Next Action
 
-Commit & push `10P.4A.4`, watch exact-SHA `5/5` remote CI, then run `10P.4A.5` integrated verification, full workspace + backend regression, finalize docs, commit, push, and verify `5/5` remote CI.
+Confirm `task-11736` passes, format/diff-check, commit & push `10P.4A.5`, watch exact-SHA `5/5` remote CI, and deliver final Phase `10P.4A` report. Await Aditya's infrastructure & pilot policy decisions before any production provisioning.

@@ -1,6 +1,6 @@
 # CommerceOS — Production Operational Runbooks (`10P.2`)
 
-Last updated: `2026-12-27` | Companion runbook: [payment-and-refund-runbook.md](./payment-and-refund-runbook.md) (deep Razorpay/COD procedures).
+Last updated: `2026-12-28` | Companion runbook: [payment-and-refund-runbook.md](./payment-and-refund-runbook.md) (deep Razorpay/COD procedures).
 
 > **Universal Safety Rule:** Never issue blind duplicate provider refunds/shipments, never run `flyway clean` or destructive schema downgrades, never directly edit/delete financial or audit rows in PostgreSQL, and never expose internal ports (`5432`, `6379`, `3310`, `8081`).
 
@@ -21,7 +21,7 @@ Last updated: `2026-12-27` | Companion runbook: [payment-and-refund-runbook.md](
 
 - Internal API liveness: `http://127.0.0.1:8081/actuator/health/liveness` (from inside the API container/private network) -> `200 {"status":"UP"}`.
 - Internal API readiness: `http://127.0.0.1:8081/actuator/health/readiness` (from inside the API container/private network) -> `200 {"status":"UP"}` (includes `db`; drops to `503` during PostgreSQL outage).
-- Internal API metrics: `/actuator/prometheus` and `/actuator/metrics` on internal management port `8081` only (`SecurityConfig` denies them on app port `8080` and Caddy blocks `/actuator*` with `404`).
+- Internal API metrics: `/actuator/prometheus` and `/actuator/metrics` on internal management port `8081` only (`SecurityConfig` denies them on app port `8080` and Caddy blocks `/actuator*` with `404`); `http.server.requests` histogram buckets are enabled in `application-prod.yml` so `CommerceOsApiHighLatencyP95` evaluates real `p95` data.
 - Public negative checks (MUST NOT expose internals):
   - `https://app.<domain>/actuator/health` -> `404`
   - `https://app.<domain>/actuator/prometheus` -> `404`

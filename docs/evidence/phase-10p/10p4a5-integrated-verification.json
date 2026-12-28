@@ -1,0 +1,74 @@
+{
+  "phase": "10P.4A.5",
+  "timestampUtc": "2026-12-28T07:51:12.498Z",
+  "caddyImage": "caddy:2.11.9-alpine",
+  "merchantImage": "commerceos-merchant-dashboard:local",
+  "migration": {
+    "exitCode": 0,
+    "wallMs": 14170,
+    "flyway": "061|61|0",
+    "forceRlsTables": 80,
+    "appRuntimeRole": "app_runtime|false|false"
+  },
+  "api": {
+    "livenessStatus": 200,
+    "readinessStatus": 200,
+    "prometheusStatus": 200,
+    "appPortPrometheusDeniedStatus": 401,
+    "forbiddenLabelsFound": false
+  },
+  "worker": {
+    "healthzStatus": 200,
+    "healthzBodyStatus": "UP",
+    "loops": {
+      "analytics_aggregation": 1798444331,
+      "exports": 1798444330,
+      "outbox": 1798444331,
+      "payment_reconciliation": 1798444325,
+      "retention": 1798444325,
+      "shipping_reconciliation": 1798444325
+    },
+    "prometheusStatus": 200,
+    "forbiddenLabelsFound": false
+  },
+  "prometheusAlignment": {
+    "verifiedAlwaysEmittedMetrics": [
+      "http_server_requests_seconds_count",
+      "http_server_requests_seconds_bucket",
+      "hikaricp_connections_active",
+      "hikaricp_connections_max",
+      "commerceos_worker_last_success_epoch_seconds",
+      "commerceos_worker_cycles_total",
+      "commerceos_analytics_last_success_epoch_seconds",
+      "commerceos_retention_last_success_epoch_seconds"
+    ],
+    "deferredEventOrExternalMetrics": [
+      "commerceos_payments_reconciliation_oldest_webhook_age_seconds",
+      "commerceos_payments_refunds_backlog_exceptions",
+      "commerceos_payments_refunds_backlog_ambiguous",
+      "commerceos_notifications_dead_letter_total",
+      "commerceos_exports_jobs_failed_total",
+      "commerceos_backup_last_success_epoch_seconds",
+      "probe_ssl_earliest_cert_expiry"
+    ]
+  },
+  "edgeExposure": {
+    "blockedPaths": {
+      "/actuator/health": 404,
+      "/actuator/prometheus": 404,
+      "/actuator/metrics": 404,
+      "/internal/domains/tls-eligible": 404,
+      "/v3/api-docs": 404
+    },
+    "csrfProxyStatus": 200
+  },
+  "merchantSpa": {
+    "uid": "1001",
+    "capDropAll": true,
+    "noNewPrivileges": true,
+    "spaOrdersHeadStatus": 200,
+    "xFrameOptions": "DENY",
+    "cacheControl": "private, no-store"
+  },
+  "markers": ["LIVE_10P4A5_INTEGRATED_STACK_OK", "PHASE_10P4A_ENGINEERING_PREPARATION_VERIFIED"]
+}

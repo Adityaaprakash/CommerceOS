@@ -1,6 +1,6 @@
 # CommerceOS — Assisted Pilot Production Readiness Assessment (`10P.1`)
 
-Last updated: `2026-12-27` | Marker: **`PHASE_10P1_PILOT_READINESS_AUDIT_COMPLETE`** (Engineering readiness audit complete; **does NOT constitute production launch approval**.)
+Last updated: `2026-12-28` | Historical audit marker: **`PHASE_10P1_PILOT_READINESS_AUDIT_COMPLETE`** | Current engineering prep marker: **`PHASE_10P4A_ENGINEERING_PREPARATION_VERIFIED`** (Engineering preparation complete; **does NOT constitute production launch approval** — see [PILOT_INFRASTRUCTURE_DECISIONS.md](./PILOT_INFRASTRUCTURE_DECISIONS.md) and [PHASE_10P_REPORT.md](../../.ai/PHASE_10P_REPORT.md).)
 
 Starting baseline: Milestone III closure commit `e8e85f2e33450ba6cd405239ea36cb6d12c8655b` (`main`, remote CI `52104797190` **`5/5` passed**; `692/692` backend tests across `130` suites; `427/427` workspace Vitest tests across `96` files; `6/6` builds; Flyway `V061`, `61/61` applied, `0` failed, `80` `FORCE RLS` tables).
 
