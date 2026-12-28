@@ -45,6 +45,56 @@ jobs:
               exit 1
             fi
           done < <(find apps infrastructure -type f \( -name '*.sql' -o -name '*.sh' \) -print0)
+          # Ensure placeholder .env.prod.example carries no populated secret values.
+          if grep -E '^(COMMERCEOS_.*(PASSWORD|SECRET|KEY|TOKEN))=.+$' infrastructure/deployment/.env.prod.example; then
+            echo "::error::Populated secret-like variable detected in infrastructure/deployment/.env.prod.example"
+            exit 1
+          fi
+
+      - name: Validate production Compose, Caddy & Prometheus templates
+        run: |
+          set -euo pipefail
+          COMMERCEOS_ENV_FILE=.env.prod.example \
+          COMMERCEOS_DB_URL=jdbc:postgresql://pg:5432/commerceos \
+          COMMERCEOS_FLYWAY_PASSWORD=placeholder \
+          COMMERCEOS_TENANCY_BASE_DOMAIN=example.invalid \
+          COMMERCEOS_TENANCY_INTERNAL_HMAC_SECRET=placeholder \
+          COMMERCEOS_TENANCY_INTERNAL_CONTROL_TOKEN=placeholder \
+          COMMERCEOS_ACME_EMAIL=ops@example.invalid \
+            docker compose -f infrastructure/deployment/compose.prod.yaml \
+              --profile migrate \
+              --env-file infrastructure/deployment/.env.prod.example config --format json \
+            | python3 -c '
+          import json, sys
+          cfg = json.load(sys.stdin)
+          services = cfg["services"]
+          for name, svc in services.items():
+              assert not svc.get("privileged", False), f"{name}: privileged forbidden"
+              assert svc.get("network_mode") != "host", f"{name}: host network forbidden"
+              assert "ALL" in svc.get("cap_drop", []), f"{name}: cap_drop ALL required"
+              assert "no-new-privileges:true" in svc.get("security_opt", []), f"{name}: no-new-privileges required"
+              if name != "caddy":
+                  assert not svc.get("ports"), f"{name}: must not publish host ports"
+          for name in ("api", "worker"):
+              assert services[name]["environment"].get("COMMERCEOS_FLYWAY_ENABLED") == "false", f"{name}: flyway must be disabled"
+          assert "-Dloader.main=com.commerceos.MigrationRunnerMain" in services["migrate"].get("entrypoint", []), "migrate must invoke MigrationRunnerMain"
+          print(f"COMPOSE_HARDENING_OK ({len(services)} services)")
+          '
+          for cfg in Caddyfile Caddyfile.rehearsal; do
+            docker run --rm \
+              -e COMMERCEOS_ACME_EMAIL=ops@example.invalid \
+              -e COMMERCEOS_TENANCY_BASE_DOMAIN=example.invalid \
+              -e COMMERCEOS_TENANCY_INTERNAL_CONTROL_TOKEN=placeholder-token \
+              -v "$PWD/infrastructure/deployment:/etc/caddy:ro" \
+              caddy:2.11.9-alpine caddy validate --config "/etc/caddy/$cfg" --adapter caddyfile
+          done
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/infrastructure/monitoring:/etc/prometheus:ro" \
+            prom/prometheus:v2.54.1 check config /etc/prometheus/prometheus.yml
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/infrastructure/monitoring:/etc/prometheus:ro" \
+            prom/prometheus:v2.54.1 check rules /etc/prometheus/alerts.yml
+          sh -n infrastructure/deployment/pg-backup.sh infrastructure/deployment/pg-restore-verify.sh
 
       - name: Run pinned actionlint v1.7.12
         run: |
@@ -210,8 +260,22 @@ jobs:
           set -euo pipefail
           docker build -f infrastructure/docker/backend.Dockerfile -t commerceos-backend:ci .
           docker build -f infrastructure/docker/storefront.Dockerfile -t commerceos-storefront:ci .
+          docker build -f infrastructure/docker/merchant-dashboard.Dockerfile -t commerceos-merchant-dashboard:ci .
           test "$(docker run --rm --entrypoint id commerceos-backend:ci -u)" = "1001"
           test "$(docker run --rm --entrypoint id commerceos-storefront:ci -u)" = "1001"
+          test "$(docker run --rm --entrypoint id commerceos-merchant-dashboard:ci -u)" = "1001"
+          # Verify merchant SPA runs under cap_drop ALL + no-new-privileges with security headers.
+          docker run -d --rm --name ci-merchant-check \
+            --cap-drop ALL --security-opt no-new-privileges:true \
+            -p 127.0.0.1:18080:8080 commerceos-merchant-dashboard:ci
+          trap 'docker stop ci-merchant-check >/dev/null 2>&1 || true' EXIT
+          sleep 2
+          curl -fsS http://127.0.0.1:18080/healthz | grep -q '^ok$'
+          headers="$(curl -fsSI http://127.0.0.1:18080/orders)"
+          echo "$headers" | grep -iq 'x-frame-options: DENY'
+          echo "$headers" | grep -iq 'cache-control: private, no-store'
+          docker stop ci-merchant-check >/dev/null
+          trap - EXIT
 
       - name: Scan Dockerfile configuration with pinned Trivy v0.76.2
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -223,16 +287,19 @@ jobs:
           severity: "MEDIUM,HIGH,CRITICAL"
           exit-code: "1"
 
-      - name: Scan Compose config, pnpm lockfile, Maven SBOM & container images
+      - name: Scan pnpm lockfile, Maven SBOM & container images
         env:
           TRIVY_CACHE_DIR: /tmp/trivy-cache
         run: |
           set -euo pipefail
+          # Note: Trivy v0.76.2 misconfig scanner ignores Docker Compose YAML files (num=0);
+          # compose.prod.yaml invariants are explicitly asserted in workflow-hygiene.
           trivy config --severity MEDIUM,HIGH,CRITICAL --exit-code 1 compose.yaml
           trivy fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 pnpm-lock.yaml
           trivy sbom --severity HIGH,CRITICAL --exit-code 1 apps/backend/target/bom.json
           trivy image --severity HIGH,CRITICAL --exit-code 1 --timeout 10m commerceos-backend:ci
           trivy image --severity HIGH,CRITICAL --exit-code 1 --timeout 10m commerceos-storefront:ci
+          trivy image --severity HIGH,CRITICAL --exit-code 1 --timeout 10m commerceos-merchant-dashboard:ci
 
       - name: Generate CycloneDX SBOMs for all artifacts
         env:
@@ -244,6 +311,7 @@ jobs:
           trivy fs --skip-db-update --format cyclonedx --output /tmp/commerceos-sboms/sbom-frontend-pnpm.cdx.json pnpm-lock.yaml
           trivy image --skip-db-update --skip-java-db-update --format cyclonedx --output /tmp/commerceos-sboms/sbom-backend-image.cdx.json commerceos-backend:ci
           trivy image --skip-db-update --skip-java-db-update --format cyclonedx --output /tmp/commerceos-sboms/sbom-storefront-image.cdx.json commerceos-storefront:ci
+          trivy image --skip-db-update --skip-java-db-update --format cyclonedx --output /tmp/commerceos-sboms/sbom-merchant-dashboard-image.cdx.json commerceos-merchant-dashboard:ci
 
       - name: Upload CycloneDX SBOM artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

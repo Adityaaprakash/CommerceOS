@@ -12,7 +12,8 @@ Starting baseline: Milestone III closure commit **`e8e85f2e33450ba6cd405239ea36c
 | **10P.2** | `application-prod.yml`, `StorageStartupValidator` distinct-bucket guard, `merchant-dashboard.Dockerfile`, `compose.prod.yaml`, `Caddyfile`, `.env.prod.example`, env matrix, KMS/monitoring templates & operational runbooks | `ec10b4b8abf797a4fe140e8047a8e671866be122` (`bc23670` + `1d38c80` + `ec10b4b`) | `52115906424` (**`5/5` passed**) | `PHASE_10P2_DEPLOYMENT_ARTIFACTS_VERIFIED` |
 | **10P.3** | Isolated production-like deployment rehearsal, integrated smoke tests, logical backup/restore verification, object/key recovery notes, failure/restart/rollback drills | `00fe180a45f4200c6284794643dc02e155b009bd` | `52129503121` (**`5/5` passed**) | `LIVE_10P3_ISOLATED_DEPLOYMENT_REHEARSAL_OK`, `LIVE_10P3_LOGICAL_BACKUP_RESTORE_OK` |
 | **10P.4A.1** | Deterministic `MigrationRunnerMain` one-shot runner (`PropertiesLauncher`, role guards, bounded timeout, advisory-lock serialization) | `49113176fddc18cdeefc3c1376a4dc4ac3ee225c` | `52227778300` (**`5/5` passed**) | `LIVE_10P4A1_MIGRATION_RUNNER_OK` |
-| **10P.4A.2** | `micrometer-registry-prometheus`, port-scoped `SecurityConfig` metrics rule, `WorkerHeartbeatTracker` + `WorkerObservabilityServer` (`:8082`), `promtool` validation | Pending commit | Pending push | `LIVE_10P4A2_PRODUCTION_METRICS_OK` |
+| **10P.4A.2** | `micrometer-registry-prometheus`, port-scoped `SecurityConfig` metrics rule, `WorkerHeartbeatTracker` + `WorkerObservabilityServer` (`:8082`), `promtool` validation | `2658d0a76447bf11764da863633d8ca1ba9774f5` | `52232515824` (**`5/5` passed**) | `LIVE_10P4A2_PRODUCTION_METRICS_OK` |
+| **10P.4A.3** | Production deployment CI coverage (`merchant-dashboard.Dockerfile` -> patched `nginx:1.30.9-alpine-slim` `0` CVEs, `caddy:2.11.9-alpine`, `compose.prod.yaml`, Caddy/Promtool/env hygiene) | Pending commit | Pending push | `PHASE_10P4A3_PRODUCTION_CI_COVERAGE_VERIFIED` |
 
 ## 10P.1 — Production Readiness & Pilot Architecture Summary
 
@@ -98,6 +99,17 @@ Marker: **`LIVE_10P4A2_PRODUCTION_METRICS_OK`** | Evidence: [`docs/evidence/phas
 - Added `com.commerceos.shared.observability.WorkerHeartbeatTracker` (`@NamedInterface("observability")`, bounded 6-loop set, zero tenant/order/customer/email labels) and `WorkerObservabilityServer` (`@Profile("worker")`, internal-only `:8082/healthz` DB `SELECT 1` + outbox heartbeat check and `:8082/metrics` Prometheus scrape); wired all 6 worker schedulers.
 - Updated `compose.prod.yaml` (`worker` healthcheck now probes `:8082/healthz`), `infrastructure/monitoring/{prometheus.yml,alerts.yml,README.md}`, and `PRODUCTION_RUNBOOKS.md` §2.
 - Verification: `WorkerHeartbeatAndObservabilityUnitTests` `1/1`, `ModuleArchitectureTests` `2/2`, Spotless clean, Checkstyle `0`, `promtool check config` + `promtool check rules` valid. Live disposable stack confirmed `114` API meters, `/actuator/prometheus` `200` on `:8081`, `401` denied on `:8080`, `404` blocked on Caddy edge, worker `/healthz` `200` (all 6 loops live) dropping to `503` on PG stop and recovering to `200`, zero forbidden labels.
+
+## 10P.4A.3 — Production Deployment CI Coverage
+
+Marker: **`PHASE_10P4A3_PRODUCTION_CI_COVERAGE_VERIFIED`**.
+
+- **Pre-scan catch:** Trivy `v0.76.2` flagged **`71 HIGH + 5 CRITICAL`** CVEs in `caddy:2.10.2-alpine` and `22 HIGH` Go stdlib CVEs in `caddy:2.11.9-alpine` (fixed in Go `1.27.5`).
+- Switched `infrastructure/docker/merchant-dashboard.Dockerfile` to hardened non-root **`nginx:1.30.9-alpine-slim`** (`UID 1001`, `apk upgrade --no-cache`, `infrastructure/deployment/nginx-merchant-spa.conf`) and removed superseded `Caddyfile.merchant-spa` — verified **`0` HIGH/CRITICAL vulnerabilities**, `UID 1001`, `/healthz` `200:ok`, SPA `/orders` `200`, `Cache-Control: private, no-store`, `X-Frame-Options: DENY` under `cap_drop: [ALL]` + `no-new-privileges:true`.
+- Upgraded edge ingress `caddy` in `compose.prod.yaml` from `2.10.2-alpine` to `2.11.9-alpine` (eliminates `54` CVEs: all `5` CRITICAL + `49` HIGH; `22` HIGH Go `stdlib v1.27.3` CVEs remain tracked for upstream Go `1.27.5` rebuild).
+- Extended `.github/workflows/ci.yml` (preserving all 5 required jobs and minimal `permissions: contents: read`):
+  - `workflow-hygiene`: `.env.prod.example` blank-secret check, `compose.prod.yaml` schema + Python hardening assertions (because Trivy `v0.76.2` skips Compose YAML files with `num=0`), `caddy validate` (`2.11.9-alpine`), `promtool check config`/`rules` (`v2.54.1`), `sh -n` on backup/restore scripts.
+  - `security-supply-chain`: builds `merchant-dashboard.Dockerfile`, verifies `UID 1001` + `cap_drop: [ALL]` + `no-new-privileges:true` + `/healthz` + `HEAD /orders` headers, runs Trivy image scan on `commerceos-merchant-dashboard:ci`, emits `sbom-merchant-dashboard-image.cdx.json`.
 
 ### Persistent Database Baseline Captured (Read-Only)
 

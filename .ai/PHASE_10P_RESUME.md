@@ -1,19 +1,20 @@
 # CommerceOS — Phase 10P Recovery Record
 
-Last updated: `2026-12-28T11:02:00+05:30`
+Last updated: `2026-12-28T11:32:00+05:30`
 
 ## Current State
 
-- **Active checkpoint:** `10P.4A.2` (`LOCAL_VERIFIED_READY_TO_COMMIT`)
-- **Last verified commit / `origin/main`:** `49113176fddc18cdeefc3c1376a4dc4ac3ee225c` (`10P.4A.1`, CI `52227778300` **`5/5` passed**)
-- **Completed in `10P.4A.2`:**
-  - Added `io.micrometer:micrometer-registry-prometheus` (CycloneDX `191` components), port-scoped `SecurityConfig` metrics rule (`401` on `:8080`, `200` on `:8081`), `WorkerHeartbeatTracker` (`@NamedInterface("observability")`), `WorkerObservabilityServer` (`:8082/healthz` + `/metrics`), wired all 6 worker schedulers.
-  - Updated `application-prod.yml`, `application-worker.yml`, `compose.prod.yaml`, `infrastructure/monitoring/{prometheus.yml,alerts.yml,README.md}`, `PRODUCTION_RUNBOOKS.md` §2.
-  - Executed `verify-10p4a2.mjs` -> **`LIVE_10P4A2_PRODUCTION_METRICS_OK`** (`114` meters, `promtool` config/rules valid, all 6 worker loops live, PG stop -> `503` -> `200`, edge `404`, zero forbidden labels).
-- **Remaining:** Commit/push/CI `5/5` for `10P.4A.2`, then `10P.4A.3` (production CI coverage), `10P.4A.4` (EMAIL-01/PROV-01/ENT-01/KMS), `10P.4A.5` (integrated verification & sign-off).
+- **Active checkpoint:** `10P.4A.3` (`LOCAL_VERIFICATION_READY_TO_COMMIT`)
+- **Last verified commit / `origin/main`:** `2658d0a76447bf11764da863633d8ca1ba9774f5` (`10P.4A.2`, CI `52232515824` **`5/5` passed**)
+- **Completed in `10P.4A.3`:**
+  - Trivy pre-scan caught `71 HIGH + 5 CRITICAL` CVEs in `caddy:2.10.2-alpine` (`22 HIGH` remaining in `2.11.9-alpine` Go stdlib).
+  - Switched `merchant-dashboard.Dockerfile` to patched non-root `nginx:1.30.9-alpine-slim` (`nginx-merchant-spa.conf`) -> **`0` CVEs**, `UID 1001`, `cap_drop: [ALL]` + `no-new-privileges:true`, `/healthz` `200:ok`, SPA `200`, `XFO=DENY`, `CC=private, no-store`.
+  - Upgraded `compose.prod.yaml` edge `caddy` to `2.11.9-alpine` (`0` CRITICAL).
+  - Extended `.github/workflows/ci.yml` (`workflow-hygiene` + `security-supply-chain`) keeping all 5 required jobs & minimal permissions.
+- **Remaining:** Confirm local `actionlint`/Trivy/Caddy/HEAD check, commit `ci(ops): verify production deployment artifacts and merchant container`, push `origin/main`, verify `5/5` remote CI -> then `10P.4A.4` and `10P.4A.5`.
 - **Running background task / log:** None.
-- **External blockers (preserved):** `R-01`–`R-05`, `R-07`, `EMAIL-01`, `PROV-01`, `ENT-01`, `TLS-01`, `PITR-01`, `A11Y-01` (`G80 MANUAL_NVDA_PENDING`), `GH-01` (`MAIN_PROTECTED=False`), `KMS-01`, `MON-01` (external delivery pending), `DEP-01` (`1 low | 1 moderate` npm advisories).
+- **External blockers (preserved):** `R-01`–`R-05`, `R-07`, `EMAIL-01`, `PROV-01`, `ENT-01`, `TLS-01`, `PITR-01`, `A11Y-01` (`G80 MANUAL_NVDA_PENDING`), `GH-01` (`MAIN_PROTECTED=False`), `KMS-01`, `MON-01`, `DEP-01` (`1 low | 1 moderate` npm advisories).
 
 ## Exact Next Action
 
-Format/lint/compose-check, commit `feat(ops): enable production metrics and verify worker observability`, push `origin/main`, verify exact-SHA `5/5` remote CI, then begin `10P.4A.3`.
+Confirm local `actionlint`/Trivy/Caddy/HEAD check passes, commit & push `10P.4A.3`, watch exact-SHA `5/5` remote CI, then begin `10P.4A.4`.

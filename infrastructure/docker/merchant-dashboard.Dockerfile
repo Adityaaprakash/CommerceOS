@@ -25,23 +25,18 @@ ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 
 RUN pnpm --filter @commerceos/merchant-dashboard build
 
-FROM caddy:2.10.2-alpine AS runtime
-# Strip file capabilities (cap_net_bind_service) so non-root UID 1001 runs under
-# cap_drop: [ALL] + no-new-privileges:true while serving unprivileged port 8080.
+# Use minimal nginx:1.30.9-alpine-slim (zero Go stdlib CVEs) running non-root UID 1001
+# under cap_drop: [ALL] + no-new-privileges:true on unprivileged port 8080.
+FROM nginx:1.30.9-alpine-slim AS runtime
 RUN apk upgrade --no-cache \
-    && cp /usr/bin/caddy /usr/bin/caddy.nocaps \
-    && mv /usr/bin/caddy.nocaps /usr/bin/caddy \
-    && chmod 0755 /usr/bin/caddy \
     && addgroup -g 1001 -S commerceos \
     && adduser -S commerceos -u 1001 -G commerceos \
-    && mkdir -p /srv/merchant /tmp/caddy-data /tmp/caddy-config \
-    && chown -R commerceos:commerceos /srv/merchant /tmp/caddy-data /tmp/caddy-config
-
-ENV XDG_DATA_HOME=/tmp/caddy-data
-ENV XDG_CONFIG_HOME=/tmp/caddy-config
+    && mkdir -p /srv/merchant /tmp/nginx_client_temp /tmp/nginx_proxy_temp \
+        /tmp/nginx_fastcgi_temp /tmp/nginx_uwsgi_temp /tmp/nginx_scgi_temp \
+    && chown -R commerceos:commerceos /srv/merchant /tmp/nginx_* /var/cache/nginx /var/log/nginx
 
 COPY --from=build --chown=commerceos:commerceos /workspace/apps/merchant-dashboard/dist /srv/merchant
-COPY --chown=commerceos:commerceos infrastructure/deployment/Caddyfile.merchant-spa /etc/caddy/Caddyfile
+COPY --chown=commerceos:commerceos infrastructure/deployment/nginx-merchant-spa.conf /etc/nginx/nginx.conf
 
 USER 1001
 EXPOSE 8080
@@ -49,4 +44,4 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
   CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
 
-CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+CMD ["nginx", "-g", "daemon off;"]
