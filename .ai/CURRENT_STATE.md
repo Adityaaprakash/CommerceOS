@@ -1,6 +1,6 @@
 # CommerceOS — Current State
 
-Last updated: 2026-12-28 | Baseline: **MILESTONE III (`PHASE 8` + `PHASE 9`) COMPLETE (`e8e85f2`/`52104797190` `5/5`)**; **PHASE `10P.1`–`10P.3` Complete (`e07013e`/`52109282890`, `ec10b4b`/`52115906424`, `00fe180`/`52129503121` — all `5/5`)**; **PHASE `10P.4A.1` Deterministic Migration Runner Verified (`LIVE_10P4A1_MIGRATION_RUNNER_OK` — engineering preparation only, production deployment pending)**; see [MILESTONE_III_SIGNOFF.md](./MILESTONE_III_SIGNOFF.md) and [PHASE_10P_REPORT.md](./PHASE_10P_REPORT.md) | Maintainer: Adityaaprakash
+Last updated: 2026-12-28 | Baseline: **MILESTONE III (`PHASE 8` + `PHASE 9`) COMPLETE (`e8e85f2`/`52104797190` `5/5`)**; **PHASE `10P.1`–`10P.3` Complete (`e07013e`, `ec10b4b`, `00fe180` — all `5/5`)**; **`10P.4A.1` Complete (`4911317`/`52227778300` `5/5`)**; **`10P.4A.2` Production Metrics & Worker Observability Verified (`LIVE_10P4A2_PRODUCTION_METRICS_OK`)**; see [MILESTONE_III_SIGNOFF.md](./MILESTONE_III_SIGNOFF.md) and [PHASE_10P_REPORT.md](./PHASE_10P_REPORT.md) | Maintainer: Adityaaprakash
 
 ## 1. Status Summary
 | Item | Current evidence |

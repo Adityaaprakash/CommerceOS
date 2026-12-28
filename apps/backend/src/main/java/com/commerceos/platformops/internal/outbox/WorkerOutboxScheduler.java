@@ -1,5 +1,6 @@
 package com.commerceos.platformops.internal.outbox;
 
+import com.commerceos.shared.observability.WorkerHeartbeatTracker;
 import com.commerceos.shared.outbox.OutboxScope;
 import com.commerceos.tenancy.application.TenantDirectory;
 import java.time.Duration;
@@ -9,6 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
@@ -36,15 +38,35 @@ public class WorkerOutboxScheduler {
     private final int maxTenantsPerCycle;
     private final int perTenantBatchSize;
     private final Duration leaseDuration;
+    private final WorkerHeartbeatTracker heartbeatTracker;
     private final AtomicReference<UUID> lastPolledTenantCursor = new AtomicReference<>();
 
+    public WorkerOutboxScheduler(
+            OutboxCoordinator outboxCoordinator,
+            TenantDirectory tenantDirectory,
+            boolean tenantOutboxEnabled,
+            int maxTenantsPerCycle,
+            int perTenantBatchSize,
+            long leaseSeconds) {
+        this(
+                outboxCoordinator,
+                tenantDirectory,
+                tenantOutboxEnabled,
+                maxTenantsPerCycle,
+                perTenantBatchSize,
+                leaseSeconds,
+                null);
+    }
+
+    @Autowired
     public WorkerOutboxScheduler(
             OutboxCoordinator outboxCoordinator,
             TenantDirectory tenantDirectory,
             @Value("${commerceos.worker.tenant-outbox-enabled:true}") boolean tenantOutboxEnabled,
             @Value("${commerceos.worker.tenant-outbox-max-tenants-per-cycle:50}") int maxTenantsPerCycle,
             @Value("${commerceos.worker.tenant-outbox-batch-size:10}") int perTenantBatchSize,
-            @Value("${commerceos.worker.outbox-lease-seconds:30}") long leaseSeconds) {
+            @Value("${commerceos.worker.outbox-lease-seconds:30}") long leaseSeconds,
+            WorkerHeartbeatTracker heartbeatTracker) {
         this.outboxCoordinator = Objects.requireNonNull(outboxCoordinator, "outboxCoordinator must not be null");
         this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         if (maxTenantsPerCycle < 1 || maxTenantsPerCycle > 500) {
@@ -60,12 +82,23 @@ public class WorkerOutboxScheduler {
         this.maxTenantsPerCycle = maxTenantsPerCycle;
         this.perTenantBatchSize = perTenantBatchSize;
         this.leaseDuration = Duration.ofSeconds(leaseSeconds);
+        this.heartbeatTracker = heartbeatTracker;
         this.workerInstanceId = "worker-" + UUID.randomUUID();
     }
 
     @Scheduled(fixedDelayString = "${commerceos.worker.outbox-poll-delay-ms:5000}")
     public void pollPlatformOutbox() {
-        outboxCoordinator.processOnce(OutboxScope.PLATFORM, workerInstanceId);
+        try {
+            outboxCoordinator.processOnce(OutboxScope.PLATFORM, workerInstanceId);
+            if (heartbeatTracker != null) {
+                heartbeatTracker.recordSuccess("outbox");
+            }
+        } catch (RuntimeException ex) {
+            if (heartbeatTracker != null) {
+                heartbeatTracker.recordFailure("outbox");
+            }
+            throw ex;
+        }
     }
 
     @Scheduled(fixedDelayString = "${commerceos.worker.outbox-poll-delay-ms:5000}")

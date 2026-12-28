@@ -1,0 +1,47 @@
+{
+  "phase": "10P.4A.2",
+  "timestampUtc": "2026-12-28T05:30:07.735Z",
+  "promtoolConfigValid": true,
+  "promtoolRulesValid": true,
+  "apiObservability": {
+    "actuatorMeterCount": 114,
+    "prometheusStatus": 200,
+    "appPortPrometheusDeniedStatus": 401,
+    "verifiedMetrics": [
+      "http_server_requests_seconds_count",
+      "jvm_memory_used_bytes",
+      "jvm_threads_live_threads",
+      "hikaricp_connections_active",
+      "commerceos_analytics_last_success_epoch_seconds",
+      "commerceos_retention_last_success_epoch_seconds"
+    ],
+    "forbiddenLabelsFound": false
+  },
+  "workerObservability": {
+    "healthyLoops": {
+      "analytics_aggregation": 1798435888,
+      "exports": 1798435889,
+      "outbox": 1798435888,
+      "payment_reconciliation": 1798435884,
+      "retention": 1798435884,
+      "shipping_reconciliation": 1798435884
+    },
+    "prometheusStatus": 200,
+    "verifiedMetrics": [
+      "commerceos_worker_last_success_epoch_seconds{loop=\"outbox\"}",
+      "commerceos_worker_cycles_total{loop=\"outbox\",outcome=\"ok\"}",
+      "commerceos_analytics_last_success_epoch_seconds",
+      "commerceos_retention_last_success_epoch_seconds",
+      "hikaricp_connections_active"
+    ],
+    "forbiddenLabelsFound": false,
+    "outageHealthStatus": 503,
+    "recoveredHealthStatus": 200
+  },
+  "edgeExposure": {
+    "actuatorPrometheus": 404,
+    "actuatorMetrics": 404,
+    "actuatorHealth": 404
+  },
+  "markers": ["LIVE_10P4A2_PRODUCTION_METRICS_OK"]
+}

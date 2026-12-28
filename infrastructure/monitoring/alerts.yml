@@ -36,6 +36,33 @@ groups:
 
   - name: commerceos-pilot-worker-and-payments
     rules:
+      - alert: CommerceOsWorkerDown
+        expr: up{job="commerceos-worker"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CommerceOS worker unreachable on internal observability port"
+          runbook: "docs/operations/PRODUCTION_RUNBOOKS.md#2-health-verification"
+
+      - alert: CommerceOsWorkerOutboxStale
+        expr: (time() - commerceos_worker_last_success_epoch_seconds{loop="outbox"}) > 180
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Worker outbox loop has not completed a healthy cycle for over 3 minutes"
+          runbook: "docs/operations/PRODUCTION_RUNBOOKS.md#2-health-verification"
+
+      - alert: CommerceOsShippingReconcileFailures
+        expr: increase(commerceos_worker_cycles_total{loop="shipping_reconciliation",outcome="error"}[15m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Shipping reconciliation worker loop reported errors"
+          runbook: "docs/operations/PRODUCTION_RUNBOOKS.md#9-shipping-reconciliation"
+
       - alert: CommerceOsWebhookBacklogAging
         expr: commerceos_payments_reconciliation_oldest_webhook_age_seconds > 600
         for: 5m

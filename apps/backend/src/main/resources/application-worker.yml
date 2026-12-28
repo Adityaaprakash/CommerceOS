@@ -7,6 +7,9 @@ commerceos:
     mode: worker
   worker:
     scheduling-enabled: true
+    management-port: ${COMMERCEOS_WORKER_MANAGEMENT_PORT:8082}
+    startup-grace-seconds: ${COMMERCEOS_WORKER_STARTUP_GRACE_SECONDS:90}
+    stale-threshold-seconds: ${COMMERCEOS_WORKER_STALE_THRESHOLD_SECONDS:180}
     outbox-poll-delay-ms: ${COMMERCEOS_OUTBOX_POLL_DELAY_MS:5000}
     outbox-batch-size: ${COMMERCEOS_OUTBOX_BATCH_SIZE:25}
     outbox-lease-seconds: ${COMMERCEOS_OUTBOX_LEASE_SECONDS:30}

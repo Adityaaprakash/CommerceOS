@@ -3,6 +3,7 @@ package com.commerceos.fulfilment.application;
 import com.commerceos.fulfilment.application.ShippingReconciliationService.ShippingReconcileCycleOutcome;
 import com.commerceos.fulfilment.internal.config.ShippingProperties;
 import com.commerceos.fulfilment.internal.config.ShippingProperties.ReconciliationConfig;
+import com.commerceos.shared.observability.WorkerHeartbeatTracker;
 import com.commerceos.tenancy.application.TenantDirectory;
 import java.util.List;
 import java.util.Objects;
@@ -33,6 +34,7 @@ public class WorkerShippingReconciliationScheduler {
     private final ShippingReconciliationService reconciliationService;
     private final TenantDirectory tenantDirectory;
     private final ReconciliationConfig config;
+    private final WorkerHeartbeatTracker heartbeatTracker;
     private final AtomicReference<UUID> lastPolledTenantCursor = new AtomicReference<>();
     private final AtomicBoolean cycleInProgress = new AtomicBoolean(false);
     private final String workerId =
@@ -41,12 +43,14 @@ public class WorkerShippingReconciliationScheduler {
     public WorkerShippingReconciliationScheduler(
             ShippingReconciliationService reconciliationService,
             TenantDirectory tenantDirectory,
-            ShippingProperties shippingProperties) {
+            ShippingProperties shippingProperties,
+            WorkerHeartbeatTracker heartbeatTracker) {
         this.reconciliationService =
                 Objects.requireNonNull(reconciliationService, "reconciliationService must not be null");
         this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.config = Objects.requireNonNull(shippingProperties, "shippingProperties must not be null")
                 .reconciliation();
+        this.heartbeatTracker = Objects.requireNonNull(heartbeatTracker, "heartbeatTracker must not be null");
     }
 
     @Scheduled(fixedDelayString = "${commerceos.shipping.reconciliation.poll-delay-ms:300000}")
@@ -54,7 +58,13 @@ public class WorkerShippingReconciliationScheduler {
         if (!config.enabled()) {
             return;
         }
-        runBoundedReconciliationCycle();
+        try {
+            runBoundedReconciliationCycle();
+            heartbeatTracker.recordSuccess("shipping_reconciliation");
+        } catch (RuntimeException ex) {
+            heartbeatTracker.recordFailure("shipping_reconciliation");
+            throw ex;
+        }
     }
 
     public int runBoundedReconciliationCycle() {

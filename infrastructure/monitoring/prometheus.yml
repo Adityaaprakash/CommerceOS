@@ -1,8 +1,7 @@
 # CommerceOS Internal Prometheus Scrape Config Template
 # Activation pending R-07 monitoring stack selection (MON-01).
-# Note: Spring Boot `management.endpoints.web.exposure.include=health,metrics` serves
-# Actuator JSON on internal-only port 8081. Add `micrometer-registry-prometheus` before
-# switching `metrics_path` to `/actuator/prometheus`, or deploy an OTEL/Prometheus exporter.
+# API serves /actuator/prometheus on internal-only port 8081.
+# Worker serves /metrics on internal-only port 8082 (never exposed on public ingress).
 
 global:
   scrape_interval: 30s
@@ -18,6 +17,14 @@ scrape_configs:
       - targets: ["api:8081"]
         labels:
           service: api
+          environment: pilot
+
+  - job_name: commerceos-worker
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["worker:8082"]
+        labels:
+          service: worker
           environment: pilot
 
   - job_name: commerceos-cadvisor-or-node

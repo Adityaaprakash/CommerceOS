@@ -1,5 +1,6 @@
 package com.commerceos.platformops.internal.retention;
 
+import com.commerceos.shared.observability.WorkerHeartbeatTracker;
 import java.util.Objects;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
@@ -18,14 +19,23 @@ import org.springframework.scheduling.annotation.Scheduled;
 public class WorkerRetentionScheduler {
 
     private final RetentionCoordinator retentionCoordinator;
+    private final WorkerHeartbeatTracker heartbeatTracker;
 
-    public WorkerRetentionScheduler(RetentionCoordinator retentionCoordinator) {
+    public WorkerRetentionScheduler(
+            RetentionCoordinator retentionCoordinator, WorkerHeartbeatTracker heartbeatTracker) {
         this.retentionCoordinator =
                 Objects.requireNonNull(retentionCoordinator, "retentionCoordinator must not be null");
+        this.heartbeatTracker = Objects.requireNonNull(heartbeatTracker, "heartbeatTracker must not be null");
     }
 
     @Scheduled(fixedDelayString = "${commerceos.retention.poll-delay-ms:3600000}")
     public void runRetentionMaintenance() {
-        retentionCoordinator.runBoundedCycle();
+        try {
+            retentionCoordinator.runBoundedCycle();
+            heartbeatTracker.recordSuccess("retention");
+        } catch (RuntimeException ex) {
+            heartbeatTracker.recordFailure("retention");
+            throw ex;
+        }
     }
 }

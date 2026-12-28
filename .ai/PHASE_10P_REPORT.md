@@ -11,7 +11,8 @@ Starting baseline: Milestone III closure commit **`e8e85f2e33450ba6cd405239ea36c
 | **10P.1** | Production-readiness audit, assisted-pilot provisioning & entitlement boundary audit, Indian-region architecture & cost worksheet, external gate & risk registers | `e07013e27e4b64df996568334c9e0b46c192ed55` | `52109282890` (**`5/5` passed**) | `PHASE_10P1_PILOT_READINESS_AUDIT_COMPLETE` |
 | **10P.2** | `application-prod.yml`, `StorageStartupValidator` distinct-bucket guard, `merchant-dashboard.Dockerfile`, `compose.prod.yaml`, `Caddyfile`, `.env.prod.example`, env matrix, KMS/monitoring templates & operational runbooks | `ec10b4b8abf797a4fe140e8047a8e671866be122` (`bc23670` + `1d38c80` + `ec10b4b`) | `52115906424` (**`5/5` passed**) | `PHASE_10P2_DEPLOYMENT_ARTIFACTS_VERIFIED` |
 | **10P.3** | Isolated production-like deployment rehearsal, integrated smoke tests, logical backup/restore verification, object/key recovery notes, failure/restart/rollback drills | `00fe180a45f4200c6284794643dc02e155b009bd` | `52129503121` (**`5/5` passed**) | `LIVE_10P3_ISOLATED_DEPLOYMENT_REHEARSAL_OK`, `LIVE_10P3_LOGICAL_BACKUP_RESTORE_OK` |
-| **10P.4A.1** | Deterministic `MigrationRunnerMain` one-shot runner (`PropertiesLauncher`, role guards, bounded timeout, advisory-lock serialization) | Pending commit | Pending push | `LIVE_10P4A1_MIGRATION_RUNNER_OK` |
+| **10P.4A.1** | Deterministic `MigrationRunnerMain` one-shot runner (`PropertiesLauncher`, role guards, bounded timeout, advisory-lock serialization) | `49113176fddc18cdeefc3c1376a4dc4ac3ee225c` | `52227778300` (**`5/5` passed**) | `LIVE_10P4A1_MIGRATION_RUNNER_OK` |
+| **10P.4A.2** | `micrometer-registry-prometheus`, port-scoped `SecurityConfig` metrics rule, `WorkerHeartbeatTracker` + `WorkerObservabilityServer` (`:8082`), `promtool` validation | Pending commit | Pending push | `LIVE_10P4A2_PRODUCTION_METRICS_OK` |
 
 ## 10P.1 — Production Readiness & Pilot Architecture Summary
 
@@ -87,6 +88,16 @@ Marker: **`LIVE_10P4A1_MIGRATION_RUNNER_OK`** | Evidence: [`docs/evidence/phase-
 - Rejects `app_runtime`, `SUPERUSER`, and `BYPASSRLS` identities (`exit 2`), validates config bounds (`COMMERCEOS_MIGRATION_TIMEOUT_SECONDS` `1..1800` -> watchdog `exit 124`, `COMMERCEOS_MIGRATION_LOCK_RETRY_COUNT` `0..600`), enforces `cleanDisabled(true)`, `baselineOnMigrate(false)`, `validateOnMigrate(true)`, redacts passwords from SLF4J errors, and exits deterministically (`0`, `1`, `2`, `124`).
 - Updated `compose.prod.yaml` `migrate` profile to launch `MigrationRunnerMain` with least-privilege migration env vars only (`COMMERCEOS_DB_URL`, `COMMERCEOS_FLYWAY_USER`, `COMMERCEOS_FLYWAY_PASSWORD`, `COMMERCEOS_MIGRATION_TIMEOUT_SECONDS`).
 - Verification: `MigrationRunnerMainUnitTests` `3/3`, `ModuleArchitectureTests` `2/2`, Spotless clean, Checkstyle `0`. Live disposable PostgreSQL verification passed fresh `061` (`61` applied, `16,585 ms` Flyway / `21,749 ms` wall), idempotent second run (`0` applied, `2,047 ms` Flyway / `5,707 ms` wall), `61|0|80|false/false|false/false` + runtime DDL denied, all failure exit codes (`1`/`2`/`2`/`2`/`1`, zero password leak), bounded timeout (`10s` -> `exit 124` in `13,310 ms`), concurrent runners (`[0, 0]`, `[0, 61]` applied, `61|0|61`), zero lingering containers, and unchanged persistent DB.
+
+## 10P.4A.2 — Production Metrics & Worker Observability
+
+Marker: **`LIVE_10P4A2_PRODUCTION_METRICS_OK`** | Evidence: [`docs/evidence/phase-10p/10p4a2-metrics-observability.json`](../docs/evidence/phase-10p/10p4a2-metrics-observability.json) | Script: [`apps/merchant-dashboard/e2e/verify-10p4a2.mjs`](../apps/merchant-dashboard/e2e/verify-10p4a2.mjs).
+
+- **Root cause of `10P.3`'s empty `/actuator/metrics`:** `SecurityConfig` only permitted `/actuator/health/**` and fell through to `anyRequest().denyAll()`, returning `401` even on internal management port `8081` (no `names` field in error payload).
+- Added Spring-Boot-managed `io.micrometer:micrometer-registry-prometheus` (BOM `1.18.0`, CycloneDX `184 -> 191` components), exposed `health,metrics,prometheus` in `application-prod.yml`, and updated `SecurityConfig` to permit `/actuator/prometheus` and `/actuator/metrics/**` strictly when `req.getLocalPort() == managementPort` (`managementPort != serverPort`).
+- Added `com.commerceos.shared.observability.WorkerHeartbeatTracker` (`@NamedInterface("observability")`, bounded 6-loop set, zero tenant/order/customer/email labels) and `WorkerObservabilityServer` (`@Profile("worker")`, internal-only `:8082/healthz` DB `SELECT 1` + outbox heartbeat check and `:8082/metrics` Prometheus scrape); wired all 6 worker schedulers.
+- Updated `compose.prod.yaml` (`worker` healthcheck now probes `:8082/healthz`), `infrastructure/monitoring/{prometheus.yml,alerts.yml,README.md}`, and `PRODUCTION_RUNBOOKS.md` §2.
+- Verification: `WorkerHeartbeatAndObservabilityUnitTests` `1/1`, `ModuleArchitectureTests` `2/2`, Spotless clean, Checkstyle `0`, `promtool check config` + `promtool check rules` valid. Live disposable stack confirmed `114` API meters, `/actuator/prometheus` `200` on `:8081`, `401` denied on `:8080`, `404` blocked on Caddy edge, worker `/healthz` `200` (all 6 loops live) dropping to `503` on PG stop and recovering to `200`, zero forbidden labels.
 
 ### Persistent Database Baseline Captured (Read-Only)
 

@@ -3,6 +3,7 @@ package com.commerceos.payments.application;
 import com.commerceos.payments.application.PaymentReconciliationService.ReconcileCycleOutcome;
 import com.commerceos.payments.internal.config.PaymentProperties;
 import com.commerceos.payments.internal.config.PaymentProperties.ReconciliationConfig;
+import com.commerceos.shared.observability.WorkerHeartbeatTracker;
 import com.commerceos.tenancy.application.TenantDirectory;
 import java.util.List;
 import java.util.Objects;
@@ -33,6 +34,7 @@ public class WorkerPaymentReconciliationScheduler {
     private final PaymentReconciliationService reconciliationService;
     private final TenantDirectory tenantDirectory;
     private final ReconciliationConfig config;
+    private final WorkerHeartbeatTracker heartbeatTracker;
     private final AtomicReference<UUID> lastPolledTenantCursor = new AtomicReference<>();
     private final AtomicBoolean cycleInProgress = new AtomicBoolean(false);
     private final String workerId = "worker-" + UUID.randomUUID().toString().substring(0, 8);
@@ -40,12 +42,14 @@ public class WorkerPaymentReconciliationScheduler {
     public WorkerPaymentReconciliationScheduler(
             PaymentReconciliationService reconciliationService,
             TenantDirectory tenantDirectory,
-            PaymentProperties paymentProperties) {
+            PaymentProperties paymentProperties,
+            WorkerHeartbeatTracker heartbeatTracker) {
         this.reconciliationService =
                 Objects.requireNonNull(reconciliationService, "reconciliationService must not be null");
         this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.config = Objects.requireNonNull(paymentProperties, "paymentProperties must not be null")
                 .reconciliation();
+        this.heartbeatTracker = Objects.requireNonNull(heartbeatTracker, "heartbeatTracker must not be null");
     }
 
     @Scheduled(fixedDelayString = "${commerceos.payments.reconciliation.poll-delay-ms:300000}")
@@ -53,7 +57,13 @@ public class WorkerPaymentReconciliationScheduler {
         if (!config.enabled()) {
             return;
         }
-        runBoundedReconciliationCycle();
+        try {
+            runBoundedReconciliationCycle();
+            heartbeatTracker.recordSuccess("payment_reconciliation");
+        } catch (RuntimeException ex) {
+            heartbeatTracker.recordFailure("payment_reconciliation");
+            throw ex;
+        }
     }
 
     public int runBoundedReconciliationCycle() {

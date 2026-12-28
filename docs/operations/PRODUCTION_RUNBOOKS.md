@@ -20,14 +20,16 @@ Last updated: `2026-12-27` | Companion runbook: [payment-and-refund-runbook.md](
 ## 2. Health Verification
 
 - Internal API liveness: `http://127.0.0.1:8081/actuator/health/liveness` (from inside the API container/private network) -> `200 {"status":"UP"}`.
-- Internal API readiness: `http://127.0.0.1:8081/actuator/health/readiness` (from inside the API container/private network) -> `200 {"status":"UP"}`.
+- Internal API readiness: `http://127.0.0.1:8081/actuator/health/readiness` (from inside the API container/private network) -> `200 {"status":"UP"}` (includes `db`; drops to `503` during PostgreSQL outage).
+- Internal API metrics: `/actuator/prometheus` and `/actuator/metrics` on internal management port `8081` only (`SecurityConfig` denies them on app port `8080` and Caddy blocks `/actuator*` with `404`).
 - Public negative checks (MUST NOT expose internals):
   - `https://app.<domain>/actuator/health` -> `404`
+  - `https://app.<domain>/actuator/prometheus` -> `404`
   - `https://app.<domain>/internal/domains/tls-eligible` -> `404`
   - `https://<store>/api/v1/merchant/settings` -> `404`
 - Storefront check: `https://<pilot-store>/robots.txt` -> `200`.
 - Merchant SPA check: `https://app.<domain>/` -> `200` with HSTS + CSP headers.
-- Worker check: verify live container healthcheck (`pidof java`) and confirm `commerceos.analytics.last_success_epoch_seconds` advances.
+- Worker check: internal `http://127.0.0.1:8082/healthz` -> `200` JSON (verifies DB `SELECT 1` and `outbox` loop heartbeat freshness; returns `503` if DB is down or loop stalls), and internal `/metrics` on port `8082` (Prometheus format).
 - ClamAV check: container `clamdcheck.sh` healthy.
 
 ## 3. Migration Execution (Serialized)

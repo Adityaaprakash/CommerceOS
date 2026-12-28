@@ -1,5 +1,6 @@
 package com.commerceos.platformops.internal.exports;
 
+import com.commerceos.shared.observability.WorkerHeartbeatTracker;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,16 +21,20 @@ public class WorkerExportJobScheduler {
     private static final Logger LOG = LoggerFactory.getLogger(WorkerExportJobScheduler.class);
 
     private final ExportJobProcessor processor;
+    private final WorkerHeartbeatTracker heartbeatTracker;
 
-    public WorkerExportJobScheduler(ExportJobProcessor processor) {
+    public WorkerExportJobScheduler(ExportJobProcessor processor, WorkerHeartbeatTracker heartbeatTracker) {
         this.processor = Objects.requireNonNull(processor, "processor must not be null");
+        this.heartbeatTracker = Objects.requireNonNull(heartbeatTracker, "heartbeatTracker must not be null");
     }
 
     @Scheduled(fixedDelayString = "${commerceos.exports.poll-delay-ms:5000}")
     public void pollExportJobs() {
         try {
             processor.runBoundedCycle();
+            heartbeatTracker.recordSuccess("exports");
         } catch (RuntimeException ex) {
+            heartbeatTracker.recordFailure("exports");
             LOG.warn("Scheduled export job cycle failed: {}", ex.getClass().getSimpleName());
         }
     }

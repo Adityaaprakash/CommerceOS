@@ -79,12 +79,13 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: prod,worker
       COMMERCEOS_FLYWAY_ENABLED: "false"
+      COMMERCEOS_WORKER_MANAGEMENT_PORT: "8082"
     stop_grace_period: 45s
     mem_limit: 1024m
     cpus: 1.0
     healthcheck:
-      # Worker runs web-application-type=none; match java binary rather than CMD-SHELL wrapper.
-      test: ["CMD-SHELL", "pidof java >/dev/null || exit 1"]
+      # Internal-only worker health probe verifies DB reachability and scheduler heartbeat freshness.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8082/healthz || exit 1"]
       interval: 20s
       timeout: 5s
       retries: 3

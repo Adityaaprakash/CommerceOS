@@ -11,12 +11,13 @@ The backend already emits authoritative meters across:
 - `commerceos.payments.refunds.backlog.{requested,submitted_pending,ambiguous,exceptions}`
 - `commerceos.payments.refunds.oldest_unresolved_age_seconds`
 - `commerceos.notifications.{accepted,ambiguous,attempts,dead_letter,deduplicated,retries,skipped}`
+- `commerceos.worker.{last_success_epoch_seconds,cycles}` (`loop` bounded to 6 scheduler names, `outcome=ok|error`)
 - `commerceos.analytics.{last_success_epoch_seconds,aggregation.failures,buckets.aggregated}`
 - `commerceos.retention.{last_success_epoch_seconds,failures,idempotency.purged,webhooks.redacted,sessions.purged}`
 - `commerceos.exports.jobs.{requested,completed,failed,retried}`
 - `commerceos.inventory.{adjustments,low_stock.triggered,reservation.expiry.groups}`
 
-Note: `application-prod.yml` exposes `health,metrics` JSON on internal-only port `8081` with zero extra Maven dependencies. Before enabling Prometheus scraping against `/actuator/prometheus`, add `io.micrometer:micrometer-registry-prometheus` (or configure an OpenTelemetry collector) during Phase `10P.4` and verify CVE/SBOM gates.
+Note: `io.micrometer:micrometer-registry-prometheus` (managed by Spring Boot `4.2.0` BOM) is enabled in `apps/backend/pom.xml`. API exposes `/actuator/prometheus` on internal-only port `8081` (`application-prod.yml`); headless Worker exposes `/healthz` (DB probe + outbox heartbeat freshness) and `/metrics` (Prometheus scrape) on internal-only port `8082`. Neither endpoint is exposed through Caddy or public DNS. External Prometheus/Alertmanager/Sentry delivery remains pending under `MON-01` / `R-07`.
 
 ## Log & Error-Tracking Redaction Rules (Mandatory Before Connecting Sentry)
 
