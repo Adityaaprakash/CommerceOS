@@ -155,3 +155,46 @@ All architectural decisions below are binding for Phase 1+ implementation unless
 - **Trade-offs:** Merchants cannot inject custom code or low-contrast link colors.
 - **Verification Status:** Contrast ratios mathematically verified via WCAG relative luminance script (2026-11-29).
 - **Consequences:** Automated axe + manual keyboard/screen-reader QA gates remain mandatory in Phase 8G/11D.
+
+## ADR-017: Defer Assisted Pilot Production Validation Until SaaS Productization Is Complete
+- **Date:** 2026-12-28 | **Status:** Owner-approved (`Option B`) — amends execution sequencing of `ADR-015` without removing or weakening any release gate.
+- **Context:**
+  - Milestone III (`Phases 8A–8G` Storefront and `Phases 9A–9G` Merchant Dashboard) is engineering-complete (`e8e85f2`, CI `52104797190` `5/5`).
+  - Phase `10P` engineering preparation is complete through `10P.4A` (`7295980`, CI `52252139834` `5/5`), delivering `application-prod.yml`, `MigrationRunnerMain`, internal Prometheus/worker observability, hardened containers, backup/restore scripts, isolated deployment rehearsal, and production artifact CI checks.
+  - Actual production cloud infrastructure has not been purchased or provisioned (`R-07`), real external provider verification (`R-03`, `R-04`, `EMAIL-01`) remains incomplete, India CA/legal review (`R-05`) remains open, and actual pilot merchant acceptance (`R-02`) remains incomplete.
+  - Building temporary assisted-pilot workarounds for `PROV-01` (temporary operator provisioning CLI/API) and `ENT-01` (temporary `pilot_entitlement_grants` schema/checker) would duplicate and overlap directly with permanent `Phase 10A` self-service provisioning and `Phase 10E` runtime entitlement enforcement.
+- **Alternatives Considered:** (a) Implement temporary assisted-pilot provisioning and `pilot_entitlement_grants` workarounds and pause engineering until cloud infrastructure, providers, legal review, and a pilot merchant are procured; (b) Complete permanent SaaS productization (`Phases 10A–10G`) locally under full CI/PostgreSQL verification first, then execute authorized production deployment and the actual Assisted Pilot (`Remaining 10P`) before `Phases 11A–11E`.
+- **Selected Approach (Decision):** The project owner, Aditya, has explicitly approved **Option B**: complete SaaS productization (`10A–10G`) locally before performing actual production deployment and Assisted Pilot validation (`Remaining 10P`), reordering execution without removing any required phase:
+  ```text
+  Completed Milestones 0–III
+      ↓
+  Completed 10P.1–10P.4A engineering preparation
+      ↓
+  10A — Self-service onboarding and provisioning
+      ↓
+  10B — White-label themes
+      ↓
+  10C — Domains and TLS
+      ↓
+  10D — SaaS billing
+      ↓
+  10E — Entitlements and restricted mode
+      ↓
+  10F — Platform administration
+      ↓
+  10G — Marketing and help
+      ↓
+  Remaining 10P — Authorized production deployment and actual Assisted Pilot
+      ↓
+  11A–11E — Hardening and commercial release
+  ```
+- **Rationale:** Eliminates throwaway provisioning and entitlement code, maintains uninterrupted high-rigor engineering progress on permanent Milestone V architecture, and ensures the eventual live Assisted Pilot exercises the real self-service onboarding, domain, billing, entitlement, and platform-admin stack.
+- **Trade-offs:** External production acceptance for `10A–10G` capabilities that depend on live email (`EMAIL-01`), public DNS/CA TLS (`TLS-01`), or live platform Razorpay billing (`R-03`) remains pending until authorized production infrastructure and provider activation occur in `Remaining 10P`.
+- **Verification Status:** Recorded and active starting Checkpoint `10A.0` (`PHASE_10A0_ROADMAP_DEFERRAL_RECORDED`).
+- **Consequences:**
+  - Permanent `Phase 10A` self-service provisioning replaces the temporary assisted-pilot provisioning CLI/API proposal (`PROV-01` remains open until `10A` passes acceptance).
+  - Permanent `Phase 10E` entitlement enforcement replaces the temporary `pilot_entitlement_grants` proposal (`ENT-01` and `FailClosedEntitlementChecker` remain fail-closed until `10E` passes acceptance).
+  - Existing `10P.1–10P.4A` production readiness artifacts, runbooks, and CI checks remain authoritative and valid.
+  - Actual cloud infrastructure, DNS, KMS, email sender, and live provider activation remain pending owner authorization.
+  - The real Assisted Pilot (`>= 1` real merchant completing live sale, dispatch invoice, and refund/exception rehearsal on Indian-region infrastructure with managed PITR `RPO <= 1h` / `RTO <= 4h` and legal/CA approval) remains a mandatory prerequisite for Commercial v1 (`11E`) — deferred, never waived.
+  - Local engineering verification never substitutes for actual production validation.

@@ -4,8 +4,8 @@ Last updated: `2026-12-28T11:32:00+05:30`
 
 ## Current State
 
-- **Active checkpoint:** `10P.4A.5` (`LOCAL_VERIFICATION_COMPLETE_READY_TO_COMMIT`)
-- **Last verified commit / `origin/main`:** `af1f83a38ff49b87b7c302631612eddcf3ab59fb` (`10P.4A.4`, CI `52239716943` **`5/5` passed**)
+- **Active checkpoint:** `10P.4A` **CLOSED & CI-VERIFIED** (`72959807c610197f6a8d035d9b75c62bc9a71f2b`, CI `52252139834` **`5/5` passed**); active work transitioned to Phase `10A` per owner-approved **`ADR-017`** (`PHASE_10A0_ROADMAP_DEFERRAL_RECORDED` — see [`PHASE_10A_RESUME.md`](./PHASE_10A_RESUME.md)).
+- **Remaining `10P` Production Execution:** Deferred (never waived) until after `10A`–`10G` SaaS productization is complete and external infrastructure/provider/legal/pilot-merchant gates (`PILOT_EXTERNAL_GATE_REGISTER.md`) are authorized.
 - **Completed in `10P.4A.5`:**
   - Caught & fixed missing `http_server_requests_seconds_bucket` in `application-prod.yml` (`management.metrics.distribution.percentiles-histogram."[http.server.requests]": true`).
   - `verify-10p4a5.mjs` passed: `LIVE_10P4A5_INTEGRATED_STACK_OK`, `PHASE_10P4A_ENGINEERING_PREPARATION_VERIFIED`.
