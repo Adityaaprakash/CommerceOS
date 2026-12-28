@@ -13,7 +13,8 @@ Starting baseline: Milestone III closure commit **`e8e85f2e33450ba6cd405239ea36c
 | **10P.3** | Isolated production-like deployment rehearsal, integrated smoke tests, logical backup/restore verification, object/key recovery notes, failure/restart/rollback drills | `00fe180a45f4200c6284794643dc02e155b009bd` | `52129503121` (**`5/5` passed**) | `LIVE_10P3_ISOLATED_DEPLOYMENT_REHEARSAL_OK`, `LIVE_10P3_LOGICAL_BACKUP_RESTORE_OK` |
 | **10P.4A.1** | Deterministic `MigrationRunnerMain` one-shot runner (`PropertiesLauncher`, role guards, bounded timeout, advisory-lock serialization) | `49113176fddc18cdeefc3c1376a4dc4ac3ee225c` | `52227778300` (**`5/5` passed**) | `LIVE_10P4A1_MIGRATION_RUNNER_OK` |
 | **10P.4A.2** | `micrometer-registry-prometheus`, port-scoped `SecurityConfig` metrics rule, `WorkerHeartbeatTracker` + `WorkerObservabilityServer` (`:8082`), `promtool` validation | `2658d0a76447bf11764da863633d8ca1ba9774f5` | `52232515824` (**`5/5` passed**) | `LIVE_10P4A2_PRODUCTION_METRICS_OK` |
-| **10P.4A.3** | Production deployment CI coverage (`merchant-dashboard.Dockerfile` -> patched `nginx:1.30.9-alpine-slim` `0` CVEs, `caddy:2.11.9-alpine`, `compose.prod.yaml`, Caddy/Promtool/env hygiene) | Pending commit | Pending push | `PHASE_10P4A3_PRODUCTION_CI_COVERAGE_VERIFIED` |
+| **10P.4A.3** | Production deployment CI coverage (`merchant-dashboard.Dockerfile` -> patched `nginx:1.30.9-alpine-slim` `0` CVEs, `caddy:2.11.9-alpine`, `compose.prod.yaml`, Caddy/Promtool/env hygiene) | `eada48c932de00c451452a27738e2d16289e0a9f` | `52236603896` (**`5/5` passed**) | `PHASE_10P4A3_PRODUCTION_CI_COVERAGE_VERIFIED` |
+| **10P.4A.4** | Pilot blocker decision proposals (`EMAIL-01`, `PROV-01`, `ENT-01`, `KMS-01`, `CADDY-CVE`) & owner infrastructure checklist (zero unauthorized bypasses) | Pending commit | Pending push | `PENDING_USER_DECISION` _(docs prepared)_ |
 
 ## 10P.1 — Production Readiness & Pilot Architecture Summary
 
@@ -110,6 +111,15 @@ Marker: **`PHASE_10P4A3_PRODUCTION_CI_COVERAGE_VERIFIED`**.
 - Extended `.github/workflows/ci.yml` (preserving all 5 required jobs and minimal `permissions: contents: read`):
   - `workflow-hygiene`: `.env.prod.example` blank-secret check, `compose.prod.yaml` schema + Python hardening assertions (because Trivy `v0.76.2` skips Compose YAML files with `num=0`), `caddy validate` (`2.11.9-alpine`), `promtool check config`/`rules` (`v2.54.1`), `sh -n` on backup/restore scripts.
   - `security-supply-chain`: builds `merchant-dashboard.Dockerfile`, verifies `UID 1001` + `cap_drop: [ALL]` + `no-new-privileges:true` + `/healthz` + `HEAD /orders` headers, runs Trivy image scan on `commerceos-merchant-dashboard:ci`, emits `sbom-merchant-dashboard-image.cdx.json`.
+
+## 10P.4A.4 — Pilot Blocker Resolution & Decision Preparation
+
+Deliverable: [`docs/operations/PILOT_INFRASTRUCTURE_DECISIONS.md`](../docs/operations/PILOT_INFRASTRUCTURE_DECISIONS.md) (decision docs only — zero unauthorized code bypasses, vendor selection, or cloud spend).
+
+- **`EMAIL-01` (`BLOCKED` / `PENDING_USER_DECISION`):** Audited `EmailProviderPort`, `EmailDispatchRequest`, `NotificationStartupValidator`, and `DefaultAuthEmailDeliveryAdapter` (fails closed in `prod` with `AUTH_INFRASTRUCTURE_UNAVAILABLE` if absent or `delivered=false`). Documented AWS SES (`ap-south-1`), Resend, and generic SMTP relay comparison, DNS SPF/DKIM/DMARC requirements, and bounce handling; preserved `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`.
+- **`PROV-01` (`BLOCKED` / `PENDING_USER_DECISION`):** Confirmed zero `prod` caller for `TenantProvisioningService` outside `DevDemoTenantSeeder` (`local`) and zero existing spec authorizing an ad-hoc prod bypass. Proposed Option 1 (one-shot audited `TenantProvisioningMain` CLI) vs Option 2 (narrow `platform_users` MFA admin API subset of `10F`).
+- **`ENT-01` (`BLOCKED` / `PENDING_USER_DECISION`):** Left `FailClosedEntitlementChecker` unchanged (`403` across `ProductService`, `VariantService`, `AddonService`, `MediaService`). Proposed signed ADR + DB-backed `pilot_entitlement_grants` mapped strictly to `V006` provisional `STARTER`/`GROWTH` limits (`<=90d`, audited, row-locked counts, non-pilot tenants strictly `403`, clean migration path to Phase `10E`).
+- **`KMS-01` & `CADDY-CVE`:** Separated verified `10P.3` local env-var KEK rotation from post-`R-07` cloud KMS IAM/`KekResolver` tasks, and documented `caddy:2.11.9-alpine` remaining `22 HIGH` Go `stdlib v1.27.3` CVE tracking (target Go `1.27.5` rebuild).
 
 ### Persistent Database Baseline Captured (Read-Only)
 

@@ -1,6 +1,6 @@
 # CommerceOS — Current State
 
-Last updated: 2026-12-28 | Baseline: **MILESTONE III (`PHASE 8` + `PHASE 9`) COMPLETE (`e8e85f2`/`52104797190` `5/5`)**; **PHASE `10P.1`–`10P.3` Complete (`e07013e`, `ec10b4b`, `00fe180` — all `5/5`)**; **`10P.4A.1` (`4911317`/`52227778300` `5/5`)**; **`10P.4A.2` (`2658d0a`/`52232515824` `5/5`)**; **`10P.4A.3` Production Deployment CI Coverage (`PHASE_10P4A3_PRODUCTION_CI_COVERAGE_VERIFIED`)**; see [MILESTONE_III_SIGNOFF.md](./MILESTONE_III_SIGNOFF.md) and [PHASE_10P_REPORT.md](./PHASE_10P_REPORT.md) | Maintainer: Adityaaprakash
+Last updated: 2026-12-28 | Baseline: **MILESTONE III (`PHASE 8` + `PHASE 9`) COMPLETE (`e8e85f2`/`52104797190` `5/5`)**; **PHASE `10P.1`–`10P.3` Complete (`e07013e`, `ec10b4b`, `00fe180` — all `5/5`)**; **`10P.4A.1` (`4911317`/`52227778300` `5/5`)**; **`10P.4A.2` (`2658d0a`/`52232515824` `5/5`)**; **`10P.4A.3` (`eada48c`/`52236603896` `5/5`)**; **`10P.4A.4` Pilot Blocker Decisions & Checklist (`PENDING_USER_DECISION`)**; see [MILESTONE_III_SIGNOFF.md](./MILESTONE_III_SIGNOFF.md), [PHASE_10P_REPORT.md](./PHASE_10P_REPORT.md), and [PILOT_INFRASTRUCTURE_DECISIONS.md](../docs/operations/PILOT_INFRASTRUCTURE_DECISIONS.md) | Maintainer: Adityaaprakash
 
 ## 1. Status Summary
 | Item | Current evidence |

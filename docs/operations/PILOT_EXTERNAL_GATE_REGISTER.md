@@ -1,6 +1,6 @@
 # CommerceOS — Assisted Pilot External Launch-Gate Register (`10P.1`)
 
-Last updated: `2026-12-27` | Authoritative references: [CURRENT_STATE.md](../../.ai/CURRENT_STATE.md) §4 (`R-02`–`R-05`, `R-07`), [MILESTONE_III_SIGNOFF.md](../../.ai/MILESTONE_III_SIGNOFF.md).
+Last updated: `2026-12-28` | Authoritative references: [CURRENT_STATE.md](../../.ai/CURRENT_STATE.md) §4 (`R-02`–`R-05`, `R-07`), [MILESTONE_III_SIGNOFF.md](../../.ai/MILESTONE_III_SIGNOFF.md), [PILOT_INFRASTRUCTURE_DECISIONS.md](./PILOT_INFRASTRUCTURE_DECISIONS.md).
 
 > **Zero external approvals are implied.** Local mocks and disposable Testcontainers verification never close an external gate.
 
