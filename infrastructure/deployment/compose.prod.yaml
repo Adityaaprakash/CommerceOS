@@ -15,10 +15,9 @@ x-common-security: &common-security
   restart: unless-stopped
 
 services:
-  # Serialized one-shot schema migration runner.
-  # NOTE (10P.3 finding): CommerceOsApplication does not auto-exit after startup because of
-  # non-daemon pool threads; in Phase 10P.4 either use a pinned flyway CLI container or add an
-  # explicit opt-in exit-after-migrate runner before relying on `compose run --rm migrate` to exit 0.
+  # Deterministic serialized one-shot schema migration runner.
+  # Runs Flyway directly via MigrationRunnerMain (no Spring web server, Redis/S3, or schedulers).
+  # Usage: docker compose -f infrastructure/deployment/compose.prod.yaml --profile migrate run --rm migrate
   migrate:
     <<: *common-security
     profiles:
@@ -26,23 +25,18 @@ services:
     build:
       context: ../..
       dockerfile: infrastructure/docker/backend.Dockerfile
-    env_file:
-      - ${COMMERCEOS_ENV_FILE:-.env.prod}
+    entrypoint:
+      - java
+      - -XX:MaxRAMPercentage=60.0
+      - -Dloader.main=com.commerceos.MigrationRunnerMain
+      - -cp
+      - /app/app.jar
+      - org.springframework.boot.loader.launch.PropertiesLauncher
     environment:
-      # Use non-web api profile so ExecutionProfileGuard enforces scheduling-enabled=false.
-      SPRING_PROFILES_ACTIVE: prod,api
-      SPRING_MAIN_WEB_APPLICATION_TYPE: "none"
-      SPRING_MAIN_KEEP_ALIVE: "false"
-      COMMERCEOS_FLYWAY_ENABLED: "true"
-      COMMERCEOS_DB_USERNAME: ${COMMERCEOS_FLYWAY_USER:-migration_owner}
-      COMMERCEOS_DB_PASSWORD: ${COMMERCEOS_FLYWAY_PASSWORD:?COMMERCEOS_FLYWAY_PASSWORD required}
-      COMMERCEOS_WORKER_SCHEDULING_ENABLED: "false"
-      COMMERCEOS_INVENTORY_EXPIRY_ENABLED: "false"
-      COMMERCEOS_CHECKOUT_COUPON_EXPIRY_ENABLED: "false"
-      COMMERCEOS_NOTIFICATIONS_WORKER_ENABLED: "false"
-      COMMERCEOS_RETENTION_ENABLED: "false"
-      COMMERCEOS_ANALYTICS_AGGREGATION_ENABLED: "false"
-      COMMERCEOS_EXPORTS_WORKER_ENABLED: "false"
+      COMMERCEOS_DB_URL: ${COMMERCEOS_DB_URL:?COMMERCEOS_DB_URL required}
+      COMMERCEOS_FLYWAY_USER: ${COMMERCEOS_FLYWAY_USER:-migration_owner}
+      COMMERCEOS_FLYWAY_PASSWORD: ${COMMERCEOS_FLYWAY_PASSWORD:?COMMERCEOS_FLYWAY_PASSWORD required}
+      COMMERCEOS_MIGRATION_TIMEOUT_SECONDS: ${COMMERCEOS_MIGRATION_TIMEOUT_SECONDS:-300}
     restart: "no"
     networks:
       - internal_net

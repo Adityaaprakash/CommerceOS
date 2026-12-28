@@ -1,23 +1,19 @@
 # CommerceOS — Phase 10P Recovery Record
 
-Last updated: `2026-12-27T20:48:00+05:30`
+Last updated: `2026-12-28T10:25:00+05:30`
 
 ## Current State
 
-- **Active checkpoint:** `10P.3` (`LOCAL_REHEARSAL_COMPLETE_READY_TO_COMMIT`)
-- **Last verified commit / `origin/main`:** `ec10b4b8abf797a4fe140e8047a8e671866be122` (`10P.2`, CI `52115906424` **`5/5` passed**)
-- **Completed in `10P.3`:**
-  - Fixed `compose.prod.yaml` `migrate` profile (`prod,api` + `SPRING_MAIN_WEB_APPLICATION_TYPE=none` + `SPRING_MAIN_KEEP_ALIVE=false`) after `ExecutionProfileGuard` caught `prod,worker` with `scheduling-enabled=false`.
-  - Fixed `application-prod.yml` readiness probe (`management.endpoint.health.group.readiness.include: readinessState,db`) after PG outage drill stayed `200 UP`.
-  - Documented `migrate` auto-exit gap (non-daemon pool threads) and `0`-meter idle API `/actuator/metrics` observation (`MON-01`) for `10P.4`.
-  - Executed `apps/merchant-dashboard/e2e/verify-10p3.mjs` to exit `0`: `LIVE_10P3_ISOLATED_DEPLOYMENT_REHEARSAL_OK`, `LIVE_10P3_LOGICAL_BACKUP_RESTORE_OK`.
-  - Evidence saved: `docs/evidence/phase-10p/10p3-rehearsal-verification.json`.
-  - Backup created & verified outside repo: `C:\Projects\commerceos-backups\commerceos-10p3-rehearsal-20261227T151453Z.dump` (`726,289` bytes, SHA-256 `417130c0722ad7e4bbd782b134c2f20bbdee4974b8949b8a9b8b22723c4f0a88`).
-  - Persistent PG verified unchanged (`061|61|0`, `80`, `app_runtime|false|false`, `2|12|0|0|0`) and both historical `.sql` backups preserved; zero `cos-10p3-*` containers left.
-- **Remaining:** Prettier/diff check, commit `test(ops): complete phase 10p3 deployment rehearsal and backup recovery verification`, push `origin/main`, verify exact-SHA `5/5` remote CI, and deliver final Sections A–G report.
+- **Active checkpoint:** `10P.4A.1` (`LOCAL_VERIFIED_READY_TO_COMMIT`)
+- **Last verified commit / `origin/main`:** `00fe180a45f4200c6284794643dc02e155b009bd` (`10P.3`, CI `52129503121` **`5/5` passed**)
+- **Completed in `10P.4A.1`:**
+  - `MigrationRunnerMain.java` (SLF4J logging, `initialSchemaVersion` fallback, role/privilege check, bounded watchdog `124`, advisory-lock serialization), `MigrationRunnerMainUnitTests.java` (`3/3`), `ModuleArchitectureTests` (`2/2`), Spotless clean, Checkstyle `0`.
+  - Updated `compose.prod.yaml` `migrate` service, `docs/operations/PRODUCTION_RUNBOOKS.md` §3, `docs/operations/ENV_VARIABLE_MATRIX.md`.
+  - Executed `apps/merchant-dashboard/e2e/verify-10p4a1.mjs` -> **`LIVE_10P4A1_MIGRATION_RUNNER_OK`** (`docs/evidence/phase-10p/10p4a1-migration-runner.json`), zero lingering containers, persistent DB unchanged (`061|61|0`, `80`, `2|12|0|0|0`).
+- **Remaining:** `10P.4A.1` commit/push/CI `5/5`, then `10P.4A.2` (metrics & worker observability), `10P.4A.3` (CI coverage), `10P.4A.4` (EMAIL-01/PROV-01/ENT-01/KMS), `10P.4A.5` (integrated verification & sign-off).
 - **Running background task / log:** None.
 - **External blockers (preserved):** `R-01`–`R-05`, `R-07`, `EMAIL-01`, `PROV-01`, `ENT-01`, `TLS-01`, `PITR-01`, `A11Y-01` (`G80 MANUAL_NVDA_PENDING`), `GH-01` (`MAIN_PROTECTED=False`), `KMS-01`, `MON-01`, `DEP-01` (`1 low | 1 moderate` npm advisories).
 
 ## Exact Next Action
 
-Format-check changed files, commit & push `10P.3`, watch exact-SHA GitHub Actions CI until `5/5` passes, then output the final Sections A–G summary stopping cleanly before `10P.4` and `10A`.
+Prettier/ESLint/compose check, commit `fix(ops): make production migration execution deterministic`, push `origin/main`, verify exact-SHA `5/5` remote CI, then begin `10P.4A.2`.

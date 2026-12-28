@@ -34,7 +34,7 @@ Last updated: `2026-12-27` | Companion runbook: [payment-and-refund-runbook.md](
 
 1. Confirm zero other migration jobs are running.
 2. Verify pre-deploy backup completed (`BACKUP_OK` + valid `.sha256`).
-3. Run the serialized migration using `migration_owner` (`compose.prod.yaml` profile `migrate`, configured with `prod,api` + `SPRING_MAIN_WEB_APPLICATION_TYPE=none`, all worker schedulers off, `clean-disabled=true`, `validate-on-migrate=true`). _`10P.3` note:_ `CommerceOsApplication` currently stays alive on non-daemon pool threads after Flyway completes; until Phase `10P.4` wires a pinned `flyway` CLI container or opt-in exit hook, monitor logs for `Successfully applied` / `up to date` + `Started CommerceOsApplication`, then stop the container cleanly.
+3. Run the deterministic one-shot migration job using `migration_owner`: `docker compose -f infrastructure/deployment/compose.prod.yaml --profile migrate run --rm migrate`. It executes `com.commerceos.MigrationRunnerMain` via `PropertiesLauncher` against the authoritative `classpath:db/migration` resources inside the backend JAR (no Spring web listeners, Redis/S3 connections, or worker schedulers). It enforces `migration_owner` least privilege (rejects `app_runtime`, `SUPERUSER`, and `BYPASSRLS` with exit `2`), uses Flyway advisory locks to serialize concurrent runs, bounds execution via `COMMERCEOS_MIGRATION_TIMEOUT_SECONDS` (default `300`, exit `124`), keeps `clean-disabled=true` and `validate-on-migrate=true`, and exits deterministically (`0` success, `1` failure, `2` invalid config/role, `124` timeout).
 4. Confirm exit code `0` and verify `SELECT version, success FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 5;`.
 5. Never run concurrent migrations from multiple replicas.
 

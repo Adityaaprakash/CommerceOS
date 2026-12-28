@@ -1,6 +1,6 @@
 # CommerceOS — Phase 10P Report (Assisted Pilot Engineering Preparation)
 
-Last updated: `2026-12-27` | Scope: **Phase `10P.1`–`10P.3`** (engineering preparation & isolated local verification only; **zero cloud purchases, zero public deployments, zero real transactions**).
+Last updated: `2026-12-28` | Scope: **Phase `10P.1`–`10P.4A`** (engineering preparation & isolated local verification only; **zero cloud purchases, zero public deployments, zero real transactions**).
 
 Starting baseline: Milestone III closure commit **`e8e85f2e33450ba6cd405239ea36cb6d12c8655b`** (remote CI **`52104797190`**, **`5/5` passed**).
 
@@ -10,7 +10,8 @@ Starting baseline: Milestone III closure commit **`e8e85f2e33450ba6cd405239ea36c
 |---|---|---|---|---|
 | **10P.1** | Production-readiness audit, assisted-pilot provisioning & entitlement boundary audit, Indian-region architecture & cost worksheet, external gate & risk registers | `e07013e27e4b64df996568334c9e0b46c192ed55` | `52109282890` (**`5/5` passed**) | `PHASE_10P1_PILOT_READINESS_AUDIT_COMPLETE` |
 | **10P.2** | `application-prod.yml`, `StorageStartupValidator` distinct-bucket guard, `merchant-dashboard.Dockerfile`, `compose.prod.yaml`, `Caddyfile`, `.env.prod.example`, env matrix, KMS/monitoring templates & operational runbooks | `ec10b4b8abf797a4fe140e8047a8e671866be122` (`bc23670` + `1d38c80` + `ec10b4b`) | `52115906424` (**`5/5` passed**) | `PHASE_10P2_DEPLOYMENT_ARTIFACTS_VERIFIED` |
-| **10P.3** | Isolated production-like deployment rehearsal, integrated smoke tests, logical backup/restore verification, object/key recovery notes, failure/restart/rollback drills | Pending commit | Pending push | `LIVE_10P3_ISOLATED_DEPLOYMENT_REHEARSAL_OK`, `LIVE_10P3_LOGICAL_BACKUP_RESTORE_OK` |
+| **10P.3** | Isolated production-like deployment rehearsal, integrated smoke tests, logical backup/restore verification, object/key recovery notes, failure/restart/rollback drills | `00fe180a45f4200c6284794643dc02e155b009bd` | `52129503121` (**`5/5` passed**) | `LIVE_10P3_ISOLATED_DEPLOYMENT_REHEARSAL_OK`, `LIVE_10P3_LOGICAL_BACKUP_RESTORE_OK` |
+| **10P.4A.1** | Deterministic `MigrationRunnerMain` one-shot runner (`PropertiesLauncher`, role guards, bounded timeout, advisory-lock serialization) | Pending commit | Pending push | `LIVE_10P4A1_MIGRATION_RUNNER_OK` |
 
 ## 10P.1 — Production Readiness & Pilot Architecture Summary
 
@@ -77,6 +78,15 @@ Markers: **`LIVE_10P3_ISOLATED_DEPLOYMENT_REHEARSAL_OK`**, **`LIVE_10P3_LOGICAL_
   - Restored API readiness `200 UP`, MFA login succeeded, `ORD-2026-00001` readable.
 - **Failure & Rollback Drills:** Razorpay `503` -> HTTP `200` with `validationStatus: "INVALID"` (no crash/corruption); API restart recovered `200 UP`; worker restart `javaAlive: true`; Redis stop -> `/api/v1/auth/login` failed closed **`503`** -> restart **`200`**; PG stop -> readiness dropped to **`503`** -> restart **`200 UP`**; ClamAV port closed (`13319`, `15` demo catalog images only, `0` user uploads; real ClamAV CI-verified); compatible API swap preserved `orders: 1`.
 - **Rehearsal Limitations (Pending Real Infrastructure):** Local HTTP rehearsal does NOT prove managed production PostgreSQL PITR (`RPO <= 1h` / `RTO <= 4h`), AWS S3 cross-region replication, cloud KMS IAM policies, `freshclam` production updates, real email delivery, live Razorpay/Shiprocket APIs, public ACME TLS, or merchant pilot sign-off.
+
+## 10P.4A.1 — Deterministic Production Migration Runner
+
+Marker: **`LIVE_10P4A1_MIGRATION_RUNNER_OK`** | Evidence: [`docs/evidence/phase-10p/10p4a1-migration-runner.json`](../docs/evidence/phase-10p/10p4a1-migration-runner.json) | Script: [`apps/merchant-dashboard/e2e/verify-10p4a1.mjs`](../apps/merchant-dashboard/e2e/verify-10p4a1.mjs).
+
+- Implemented [`MigrationRunnerMain.java`](../apps/backend/src/main/java/com/commerceos/MigrationRunnerMain.java) (invoked via Spring Boot `PropertiesLauncher` against the authoritative `classpath:db/migration` inside the backend JAR — zero Spring web server, Redis/S3 clients, or worker schedulers).
+- Rejects `app_runtime`, `SUPERUSER`, and `BYPASSRLS` identities (`exit 2`), validates config bounds (`COMMERCEOS_MIGRATION_TIMEOUT_SECONDS` `1..1800` -> watchdog `exit 124`, `COMMERCEOS_MIGRATION_LOCK_RETRY_COUNT` `0..600`), enforces `cleanDisabled(true)`, `baselineOnMigrate(false)`, `validateOnMigrate(true)`, redacts passwords from SLF4J errors, and exits deterministically (`0`, `1`, `2`, `124`).
+- Updated `compose.prod.yaml` `migrate` profile to launch `MigrationRunnerMain` with least-privilege migration env vars only (`COMMERCEOS_DB_URL`, `COMMERCEOS_FLYWAY_USER`, `COMMERCEOS_FLYWAY_PASSWORD`, `COMMERCEOS_MIGRATION_TIMEOUT_SECONDS`).
+- Verification: `MigrationRunnerMainUnitTests` `3/3`, `ModuleArchitectureTests` `2/2`, Spotless clean, Checkstyle `0`. Live disposable PostgreSQL verification passed fresh `061` (`61` applied, `16,585 ms` Flyway / `21,749 ms` wall), idempotent second run (`0` applied, `2,047 ms` Flyway / `5,707 ms` wall), `61|0|80|false/false|false/false` + runtime DDL denied, all failure exit codes (`1`/`2`/`2`/`2`/`1`, zero password leak), bounded timeout (`10s` -> `exit 124` in `13,310 ms`), concurrent runners (`[0, 0]`, `[0, 61]` applied, `61|0|61`), zero lingering containers, and unchanged persistent DB.
 
 ### Persistent Database Baseline Captured (Read-Only)
 

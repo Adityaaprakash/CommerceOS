@@ -1,0 +1,65 @@
+{
+  "phase": "10P.4A.1",
+  "timestampUtc": "2026-12-28T04:52:35.768Z",
+  "scenarios": {
+    "fresh": {
+      "exitCode": 0,
+      "version": "061",
+      "applied": 61,
+      "flywayElapsedMs": 16585,
+      "wallClockMs": 21749
+    },
+    "existingV061Idempotent": {
+      "exitCode": 0,
+      "version": "061",
+      "applied": 0,
+      "flywayElapsedMs": 2047,
+      "wallClockMs": 5707
+    },
+    "postMigrationState": {
+      "flywaySuccessFailedForceRlsRoles": "61|0|80|false/false|false/false",
+      "runtimeDdlDenied": true
+    },
+    "failures": {
+      "wrongPasswordExit": 1,
+      "runtimeRoleExit": 2,
+      "superuserIdentityExit": 2,
+      "missingConfigExit": 2,
+      "checksumDriftValidationExit": 1,
+      "passwordLeakedInOutput": false,
+      "elapsedMs": {
+        "wrongPw": 6067,
+        "tampered": 5316
+      }
+    },
+    "boundedTimeout": {
+      "configuredSeconds": 10,
+      "exitCode": 124,
+      "wallClockMs": 13310
+    },
+    "concurrentRunners": {
+      "exitCodes": [0, 0],
+      "appliedPerRunnerSorted": [0, 61],
+      "historyState": "61|0|61",
+      "wallClockMs": 15892
+    },
+    "noResidentMigrationContainers": true
+  },
+  "markers": ["LIVE_10P4A1_MIGRATION_RUNNER_OK"],
+  "composeEntrypoint": [
+    "java",
+    "-XX:MaxRAMPercentage=60.0",
+    "-Dloader.main=com.commerceos.MigrationRunnerMain",
+    "-cp",
+    "/app/app.jar",
+    "org.springframework.boot.loader.launch.PropertiesLauncher"
+  ],
+  "composeMigrateEnvKeys": [
+    "COMMERCEOS_DB_URL",
+    "COMMERCEOS_FLYWAY_PASSWORD",
+    "COMMERCEOS_FLYWAY_USER",
+    "COMMERCEOS_MIGRATION_TIMEOUT_SECONDS"
+  ],
+  "persistentDatabaseUnchanged": true,
+  "persistentSnapshot": ["061|61|0", "80", "2|12|0|0|0"]
+}
