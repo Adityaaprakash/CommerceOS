@@ -20,6 +20,7 @@ import com.commerceos.platformops.application.MerchantOnboardingDtos.MerchantOnb
 import com.commerceos.platformops.application.MerchantOnboardingDtos.OnboardingChecklistItem;
 import com.commerceos.platformops.application.MerchantOnboardingDtos.RunTestCheckoutRequest;
 import com.commerceos.platformops.application.MerchantOnboardingDtos.TestCheckoutResultResponse;
+import com.commerceos.platformops.application.MerchantOnboardingDtos.TrialSubscriptionView;
 import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.AuditResult;
@@ -120,6 +121,7 @@ public class MerchantOnboardingService {
         List<ShippingZoneSnap> activeZones = loadActiveShippingZones(tenantId);
         Instant testVerifiedAt = loadTestCheckoutVerifiedAt(tenantId);
         LastTestOrderView lastTestOrder = loadLastTestOrder(tenantId);
+        TrialSubscriptionView trialSubscription = loadEffectiveSubscriptionSummary(tenantId);
 
         ReadinessFlags flags = computeReadinessFlags(
                 tenant,
@@ -152,7 +154,37 @@ public class MerchantOnboardingService {
                 PUBLICATION_GATE_PHASE_10A,
                 findSamplePin(activeZones),
                 eligibleVariants,
-                lastTestOrder);
+                lastTestOrder,
+                trialSubscription);
+    }
+
+    private TrialSubscriptionView loadEffectiveSubscriptionSummary(UUID tenantId) {
+        return jdbcClient
+                .sql("""
+                        SELECT s.id, p.code, p.name, s.state, s.period_start, s.period_end, s.trial_end, s.grace_end
+                        FROM public.subscriptions s
+                        JOIN public.plans p ON p.id = s.plan_id
+                        WHERE s.tenant_id = :t
+                          AND s.state IN ('TRIALING', 'ACTIVE', 'PAST_DUE')
+                        """)
+                .param("t", tenantId)
+                .query((rs, rowNum) -> {
+                    OffsetDateTime trialEnd = rs.getObject("trial_end", OffsetDateTime.class);
+                    OffsetDateTime graceEnd = rs.getObject("grace_end", OffsetDateTime.class);
+                    return new TrialSubscriptionView(
+                            rs.getObject("id", UUID.class),
+                            rs.getString("code"),
+                            rs.getString("name"),
+                            rs.getString("state"),
+                            rs.getObject("period_start", OffsetDateTime.class).toInstant(),
+                            rs.getObject("period_end", OffsetDateTime.class).toInstant(),
+                            trialEnd == null ? null : trialEnd.toInstant(),
+                            graceEnd == null ? null : graceEnd.toInstant(),
+                            true,
+                            "BLOCKED_BY_PENDING_PHASE_10E");
+                })
+                .optional()
+                .orElse(null);
     }
 
     private static ReadinessFlags computeReadinessFlags(

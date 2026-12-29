@@ -58,6 +58,21 @@ export function createMockMerchantApiClient(
     confirmMfaEnrollment: vi.fn(),
     stepUpMfa: vi.fn(),
     listAuthorizedWorkspaces: vi.fn(async () => WORKSPACE_LIST_FIXTURE),
+    submitSelfServiceSignup: vi.fn(async () => ({
+      accepted: true,
+      status: "VERIFICATION_PENDING",
+      message: "If signup is eligible, check your email for verification instructions.",
+    })),
+    provisionSelfServiceWorkspace: vi.fn(async () => ({
+      tenantId: "22222222-2222-4222-8222-222222222222",
+      slug: "new-store",
+      primaryHost: "new-store.commerceos.test",
+      status: "ACTIVE" as const,
+      storefrontPublished: false,
+      ownerRole: "OWNER",
+      mfaEnrollmentRequired: true,
+      idempotentReplay: false,
+    })),
     listMerchantProducts: vi.fn(async () => ({ items: [], hasMore: false })),
     ...overrides,
   };

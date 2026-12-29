@@ -1,5 +1,5 @@
 import { lazy, type ReactNode, Suspense, useMemo } from "react";
-import { Route, Routes, useNavigate } from "react-router";
+import { Navigate, Route, Routes, useNavigate } from "react-router";
 import {
   AccessDeniedState,
   AppLoadingState,
@@ -174,6 +174,18 @@ const OnboardingPage = lazy(() =>
   })),
 );
 
+const SignupPage = lazy(() =>
+  import("../../features/onboarding/pages/SignupPage").then((m) => ({
+    default: m.SignupPage,
+  })),
+);
+
+const ProvisionWorkspacePage = lazy(() =>
+  import("../../features/onboarding/pages/ProvisionWorkspacePage").then((m) => ({
+    default: m.ProvisionWorkspacePage,
+  })),
+);
+
 function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) {
   const { identity, logout, isSigningOut, logoutError, clearLogoutError } = useMerchantAuth();
   const {
@@ -229,7 +241,27 @@ function ProtectedMerchantShell({ children }: { readonly children: ReactNode }) 
 export function AppRouter() {
   return (
     <Routes>
-      {/* Public merchant authentication routes (no self-registration UI) */}
+      {/* Public merchant authentication & self-service signup routes */}
+      <Route
+        path={MERCHANT_PUBLIC_ROUTES.signup}
+        element={
+          <Suspense fallback={<AppLoadingState label="Loading signup…" />}>
+            <SignupPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path={MERCHANT_PUBLIC_ROUTES.signupAlias}
+        element={<Navigate to={MERCHANT_PUBLIC_ROUTES.signup} replace />}
+      />
+      <Route
+        path={MERCHANT_PUBLIC_ROUTES.signupProvision}
+        element={
+          <Suspense fallback={<AppLoadingState label="Loading workspace setup…" />}>
+            <ProvisionWorkspacePage />
+          </Suspense>
+        }
+      />
       <Route
         path={MERCHANT_PUBLIC_ROUTES.login}
         element={

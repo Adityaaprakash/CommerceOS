@@ -226,6 +226,7 @@ export type {
   TrackingChallengeRequest,
   TrackingChallengeResponse,
   TrackingVerifyRequest,
+  TrialSubscriptionView,
   UpdateInventoryThresholdRequest,
   UpdateMerchantSettingsRequest,
   UpdateProductRequest,

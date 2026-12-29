@@ -1552,6 +1552,7 @@ export type MerchantOnboardingReadinessResponse = {
   storefrontPublished?: boolean;
   tenantId?: string;
   testCheckoutVerifiedAt?: string;
+  trialSubscription?: TrialSubscriptionView;
 };
 
 export type MerchantOrderAddonView = {
@@ -3955,6 +3956,22 @@ export type TrackingVerifyRequest = {
   code: string;
   email: string;
   orderNumber: string;
+};
+
+/**
+ * Authoritative read-only summary of the tenant's active or trialing subscription
+ */
+export type TrialSubscriptionView = {
+  entitlementEnforcementGate?: string;
+  graceEnd?: string;
+  periodEnd?: string;
+  periodStart?: string;
+  planCode?: string;
+  planName?: string;
+  provisionalCommercialPolicy?: boolean;
+  state?: string;
+  subscriptionId?: string;
+  trialEnd?: string;
 };
 
 /**

@@ -892,6 +892,7 @@ export type {
   TrackingChallengeRequest,
   TrackingChallengeResponse,
   TrackingVerifyRequest,
+  TrialSubscriptionView,
   UpdateAddonData,
   UpdateAddonRequest,
   UpdateAddonResponse,

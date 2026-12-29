@@ -11,6 +11,10 @@ import {
   type MfaStepUpResponse,
   type PasswordResetRequest,
   type ProductPageResponse,
+  type SelfServiceProvisionRequest,
+  type SelfServiceProvisionResponse,
+  type SelfServiceSignupAcceptedResponse,
+  type SelfServiceSignupRequest,
   type SessionResponse,
   type TotpCodeRequest,
   type VerifyEmailRequest,
@@ -139,6 +143,18 @@ export interface MerchantApiClient {
     signal?: AbortSignal,
   ): Promise<MfaStepUpResponse>;
   listAuthorizedWorkspaces(signal?: AbortSignal): Promise<WorkspaceListResponse>;
+  submitSelfServiceSignup(
+    payload: SelfServiceSignupRequest,
+    idempotencyKey: string,
+    csrfToken: string,
+    signal?: AbortSignal,
+  ): Promise<SelfServiceSignupAcceptedResponse>;
+  provisionSelfServiceWorkspace(
+    payload: SelfServiceProvisionRequest,
+    idempotencyKey: string,
+    csrfToken: string,
+    signal?: AbortSignal,
+  ): Promise<SelfServiceProvisionResponse>;
   listMerchantProducts(
     params?: { readonly limit?: number; readonly cursor?: string },
     signal?: AbortSignal,
@@ -385,6 +401,24 @@ export function createMerchantApiClient(options: MerchantApiClientOptions): Merc
       request<WorkspaceListResponse>("/auth/workspaces", {
         method: "GET",
         signal,
+      }),
+    submitSelfServiceSignup: (payload, idempotencyKey, csrfToken, signal) =>
+      request<SelfServiceSignupAcceptedResponse>("/platform/signup", {
+        method: "POST",
+        body: payload,
+        idempotencyKey,
+        csrfToken,
+        signal,
+        suppressErrorHook: true,
+      }),
+    provisionSelfServiceWorkspace: (payload, idempotencyKey, csrfToken, signal) =>
+      request<SelfServiceProvisionResponse>("/platform/signup/provision", {
+        method: "POST",
+        body: payload,
+        idempotencyKey,
+        csrfToken,
+        signal,
+        suppressErrorHook: true,
       }),
     listMerchantProducts: (params, signal) => {
       const search = new URLSearchParams();

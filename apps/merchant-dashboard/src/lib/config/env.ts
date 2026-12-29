@@ -3,7 +3,22 @@ export type MerchantAppEnv = "development" | "test" | "production";
 export interface MerchantRuntimeConfig {
   readonly appEnv: MerchantAppEnv;
   readonly apiBaseUrl: string;
+  readonly platformBaseDomain?: string;
   readonly isProduction: boolean;
+}
+
+const HOSTNAME_RE =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+function validatePlatformBaseDomain(rawDomain: string | undefined): string | undefined {
+  const candidate = rawDomain?.trim().toLowerCase();
+  if (!candidate) {
+    return undefined;
+  }
+  if (!HOSTNAME_RE.test(candidate) || candidate.includes("..")) {
+    throw new Error("VITE_PLATFORM_BASE_DOMAIN must be a valid bare hostname without scheme.");
+  }
+  return candidate;
 }
 
 const SECRET_ENV_KEY_RE =
@@ -90,10 +105,16 @@ export function loadMerchantRuntimeConfig(
   const appEnv = normalizeEnvMode(rawMode);
   const rawApiBase =
     typeof rawEnv.VITE_API_BASE_URL === "string" ? rawEnv.VITE_API_BASE_URL : undefined;
+  const rawBaseDomain =
+    typeof rawEnv.VITE_PLATFORM_BASE_DOMAIN === "string"
+      ? rawEnv.VITE_PLATFORM_BASE_DOMAIN
+      : undefined;
 
+  const platformBaseDomain = validatePlatformBaseDomain(rawBaseDomain);
   return {
     appEnv,
     apiBaseUrl: validateApiBaseUrl(rawApiBase, appEnv),
+    ...(platformBaseDomain ? { platformBaseDomain } : {}),
     isProduction: appEnv === "production",
   };
 }

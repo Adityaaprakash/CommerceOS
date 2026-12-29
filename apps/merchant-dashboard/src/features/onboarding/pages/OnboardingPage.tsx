@@ -137,6 +137,52 @@ export function OnboardingPage() {
         </SurfaceCard>
       ) : (
         <>
+          {data?.trialSubscription ? (
+            <SurfaceCard
+              title="Trial & plan status"
+              description="Authoritative read-only subscription record initialized during workspace provisioning."
+              headerAction={
+                <Badge tone={data.trialSubscription.state === "TRIALING" ? "info" : "neutral"}>
+                  {data.trialSubscription.state}
+                </Badge>
+              }
+            >
+              <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-4">
+                <div>
+                  <dt className="text-ink-muted">Plan</dt>
+                  <dd className="font-semibold text-ink">
+                    {data.trialSubscription.planName} ({data.trialSubscription.planCode})
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-ink-muted">Trial started</dt>
+                  <dd className="text-ink">
+                    {formatIstTimestamp(data.trialSubscription.periodStart)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-ink-muted">Trial ends</dt>
+                  <dd className="text-ink">
+                    {formatIstTimestamp(
+                      data.trialSubscription.trialEnd ?? data.trialSubscription.periodEnd,
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-ink-muted">Entitlement enforcement</dt>
+                  <dd className="break-all font-mono text-[11px] text-ink">
+                    {data.trialSubscription.entitlementEnforcementGate}
+                  </dd>
+                </div>
+              </dl>
+              <p className="mt-3 text-[11px] text-ink-muted">
+                Provisional commercial terms (R-02). No billing charges occur during trial. Plan
+                management and billing are deferred to Phase 10D; runtime entitlements remain
+                fail-closed until Phase 10E.
+              </p>
+            </SurfaceCard>
+          ) : null}
+
           <SurfaceCard
             title="Launch checklist"
             description={`${requiredDone} of ${requiredItems.length} required items verified or complete from authoritative PostgreSQL state.`}

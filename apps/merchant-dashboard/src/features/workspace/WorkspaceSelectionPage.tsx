@@ -1,5 +1,5 @@
 import { ArrowRight, RefreshCw, Store } from "lucide-react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { Alert, Badge, Button } from "@commerceos/ui";
 import { MERCHANT_PUBLIC_ROUTES } from "../../app/routing/routes";
 import { AuthLayout } from "../auth/AuthLayout";
@@ -41,9 +41,12 @@ export function WorkspaceSelectionPage() {
       >
         <div className="space-y-4">
           <Alert tone="warning" title="Membership required">
-            Ask your store owner to invite you or reactivate your workspace membership before
+            Create your first store workspace or ask your store owner to invite you before
             continuing.
           </Alert>
+          <Button asChild className="min-h-11 w-full">
+            <Link to={MERCHANT_PUBLIC_ROUTES.signupProvision}>Create your store</Link>
+          </Button>
           <Button
             variant="outline"
             className="min-h-11 w-full"

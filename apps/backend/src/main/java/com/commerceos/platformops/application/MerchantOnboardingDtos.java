@@ -49,6 +49,19 @@ public final class MerchantOnboardingDtos {
             String providerOrderId,
             Instant createdAt) {}
 
+    @Schema(description = "Authoritative read-only summary of the tenant's active or trialing subscription")
+    public record TrialSubscriptionView(
+            UUID subscriptionId,
+            String planCode,
+            String planName,
+            String state,
+            Instant periodStart,
+            Instant periodEnd,
+            Instant trialEnd,
+            Instant graceEnd,
+            boolean provisionalCommercialPolicy,
+            String entitlementEnforcementGate) {}
+
     @Schema(description = "Tenant-scoped onboarding checklist and TEST checkout readiness snapshot")
     public record MerchantOnboardingReadinessResponse(
             UUID tenantId,
@@ -60,7 +73,8 @@ public final class MerchantOnboardingDtos {
             String publicationGateStatus,
             String sampleServiceablePin,
             List<EligibleTestVariantView> eligibleTestVariants,
-            LastTestOrderView lastTestOrder) {}
+            LastTestOrderView lastTestOrder,
+            TrialSubscriptionView trialSubscription) {}
 
     @Schema(description = "Request to run an isolated TEST-mode checkout using verified TEST Razorpay credentials")
     public record RunTestCheckoutRequest(

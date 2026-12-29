@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import QRCode from "qrcode";
 import { useForm } from "react-hook-form";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { Check, Copy, Download, ShieldAlert, ShieldCheck } from "lucide-react";
 import { Alert, Button, Checkbox, Field, Input } from "@commerceos/ui";
 import { useMerchantRuntime } from "../../app/providers/MerchantRuntimeContext";
@@ -10,7 +10,11 @@ import { MERCHANT_PUBLIC_ROUTES } from "../../app/routing/routes";
 import { getMerchantErrorMessage, isMerchantApiError } from "../../lib/api/errors";
 import { AuthLayout } from "../auth/AuthLayout";
 import { useMerchantAuth } from "../auth/MerchantAuthContext";
-import { merchantTotpCodeSchema, type MerchantTotpCodeInput } from "../auth/auth-validation";
+import {
+  merchantTotpCodeSchema,
+  sanitizeReturnPath,
+  type MerchantTotpCodeInput,
+} from "../auth/auth-validation";
 
 type WizardStep = "intro" | "setup" | "verify" | "recovery" | "done";
 
@@ -31,6 +35,8 @@ export function MfaEnrollWizard() {
     logoutError,
   } = useMerchantAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const nextPath = sanitizeReturnPath(searchParams.get("next"), "/");
 
   const [step, setStep] = useState<WizardStep>("intro");
   const [starting, setStarting] = useState(false);
@@ -172,7 +178,7 @@ export function MfaEnrollWizard() {
     setCodesSavedConfirmed(false);
     setStep("done");
     await refreshSession();
-    navigate("/", { replace: true });
+    navigate(nextPath, { replace: true });
   };
 
   const handleSignOut = () => {

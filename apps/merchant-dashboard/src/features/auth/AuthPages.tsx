@@ -82,8 +82,13 @@ export function LoginPage() {
       description="Access your CommerceOS merchant workspace."
       footer={
         <span>
-          Merchant accounts are provisioned by workspace administrators. Self-registration is
-          disabled in this portal.
+          New to CommerceOS?{" "}
+          <Link
+            to={MERCHANT_PUBLIC_ROUTES.signup}
+            className="font-medium text-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            Create a merchant store
+          </Link>
         </span>
       }
     >
@@ -220,6 +225,13 @@ export function ForgotPasswordPage() {
             className="font-medium text-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
             Back to sign in
+          </Link>
+          {" · "}
+          <Link
+            to={MERCHANT_PUBLIC_ROUTES.signup}
+            className="font-medium text-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            Create a store
           </Link>
         </p>
       </form>
@@ -417,9 +429,18 @@ export function VerifyEmailPage() {
                 Confirm email verification
               </Button>
             ) : (
-              <Button asChild className="min-h-11 w-full">
-                <Link to={MERCHANT_PUBLIC_ROUTES.login}>Continue to sign in</Link>
-              </Button>
+              <div className="space-y-2.5">
+                <Button asChild className="min-h-11 w-full">
+                  <Link
+                    to={`${MERCHANT_PUBLIC_ROUTES.login}?next=${encodeURIComponent(MERCHANT_PUBLIC_ROUTES.signupProvision)}`}
+                  >
+                    Sign in to create your store
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" className="min-h-11 w-full">
+                  <Link to={MERCHANT_PUBLIC_ROUTES.login}>Continue to sign in</Link>
+                </Button>
+              </div>
             )}
           </div>
         ) : null}
@@ -468,6 +489,13 @@ export function VerifyEmailPage() {
             className="font-medium text-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
             Back to sign in
+          </Link>
+          {" · "}
+          <Link
+            to={MERCHANT_PUBLIC_ROUTES.signup}
+            className="font-medium text-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            Create a store
           </Link>
         </p>
       </div>

@@ -1,0 +1,58 @@
+{
+  "startedAt": "2026-12-29T16:39:07.346Z",
+  "marker": "LIVE_10A4_MERCHANT_SIGNUP_ONBOARDING_OK",
+  "journeys": {
+    "10A4-02": "PASS",
+    "10A4-01": "PASS",
+    "10A4-03": "PASS",
+    "10A4-05": "PASS",
+    "10A4-04": "PASS",
+    "10A4-08": "PASS",
+    "10A4-07": "PASS",
+    "10A4-09": "PASS",
+    "10A4-12": "PASS",
+    "10A4-14": "PASS",
+    "10A4-10": "PASS",
+    "10A4-11": "PASS",
+    "10A4-13": "PASS",
+    "10A4-15": "PASS",
+    "10A4-06": "PASS",
+    "10A4-16": "PASS",
+    "10A4-17": "PASS"
+  },
+  "a11y": [
+    {
+      "state": "signup-initial",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    },
+    {
+      "state": "signup-pending-verification",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    },
+    {
+      "state": "provision-workspace",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    },
+    {
+      "state": "onboarding-trial-dashboard",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    }
+  ],
+  "screenshots": [
+    "10a4-01-signup.png",
+    "10a4-02-signup-pending.png",
+    "10a4-03-email-verified.png",
+    "10a4-04-mfa-enroll.png",
+    "10a4-05-onboarding-trial.png"
+  ],
+  "rateLimitSawRetryAfter": true,
+  "completedAt": "2026-12-29T16:39:22.395Z"
+}

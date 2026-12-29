@@ -345,6 +345,12 @@ class SelfServiceTrialAndOnboardingIntegrationTests extends AbstractAuthIntegrat
                 .andExpect(jsonPath("$.storefrontPublished").value(false))
                 .andExpect(jsonPath("$.allEngineeringChecksReady").value(false))
                 .andExpect(jsonPath("$.canRunTestCheckout").value(false))
+                .andExpect(jsonPath("$.trialSubscription.planCode").value("STARTER"))
+                .andExpect(jsonPath("$.trialSubscription.state").value("TRIALING"))
+                .andExpect(jsonPath("$.trialSubscription.provisionalCommercialPolicy")
+                        .value(true))
+                .andExpect(jsonPath("$.trialSubscription.entitlementEnforcementGate")
+                        .value("BLOCKED_BY_PENDING_PHASE_10E"))
                 .andReturn();
         JsonNode json = jsonMapper.readTree(res.getResponse().getContentAsString());
         assertThat(json.path("testCheckoutVerifiedAt").isNull()).isTrue();

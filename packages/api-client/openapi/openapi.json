@@ -3923,6 +3923,9 @@
           "testCheckoutVerifiedAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "trialSubscription": {
+            "$ref": "#/components/schemas/TrialSubscriptionView"
           }
         },
         "type": "object"
@@ -10337,6 +10340,47 @@
           }
         },
         "required": ["code", "email", "orderNumber"],
+        "type": "object"
+      },
+      "TrialSubscriptionView": {
+        "description": "Authoritative read-only summary of the tenant's active or trialing subscription",
+        "properties": {
+          "entitlementEnforcementGate": {
+            "type": "string"
+          },
+          "graceEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "periodEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "periodStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "planCode": {
+            "type": "string"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "provisionalCommercialPolicy": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "subscriptionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "trialEnd": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UpdateAddonRequest": {

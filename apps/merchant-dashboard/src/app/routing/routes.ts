@@ -11,6 +11,9 @@ export interface MerchantModuleRoute {
 
 export const MERCHANT_PUBLIC_ROUTES = {
   login: "/auth/login",
+  signup: "/signup",
+  signupAlias: "/auth/signup",
+  signupProvision: "/signup/provision",
   forgotPassword: "/auth/forgot-password",
   resetPassword: "/auth/reset-password",
   resetPasswordAlias: "/auth/password/reset",
