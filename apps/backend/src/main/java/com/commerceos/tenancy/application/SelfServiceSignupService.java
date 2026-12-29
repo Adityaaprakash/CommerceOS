@@ -2,14 +2,22 @@ package com.commerceos.tenancy.application;
 
 import com.commerceos.identity.application.MerchantSignupIdentityService;
 import com.commerceos.identity.application.MerchantSignupIdentityService.PendingMerchantVerification;
+import com.commerceos.identity.application.MerchantSignupIdentityService.VerifiedProvisioningOwner;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
+import com.commerceos.shared.security.AuthenticatedActor;
+import com.commerceos.tenancy.application.SelfServiceSignupDtos.SelfServiceProvisionRequest;
+import com.commerceos.tenancy.application.SelfServiceSignupDtos.SelfServiceProvisionResponse;
 import com.commerceos.tenancy.application.SelfServiceSignupDtos.SelfServiceSignupAcceptedResponse;
 import com.commerceos.tenancy.application.SelfServiceSignupDtos.SelfServiceSignupRequest;
+import com.commerceos.tenancy.application.TenantModels.ProvisionTenantCommand;
+import com.commerceos.tenancy.application.TenantModels.ProvisionTenantResult;
+import com.commerceos.tenancy.application.TenantModels.TenantRecord;
 import com.commerceos.tenancy.internal.config.TenancyProperties;
 import com.commerceos.tenancy.internal.persistence.TenancyJdbcRepository;
 import com.commerceos.tenancy.internal.persistence.TenancyJdbcRepository.IdempotencyRecord;
+import com.commerceos.tenancy.internal.persistence.TenancyJdbcRepository.SignupIntentRecord;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -19,6 +27,7 @@ import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
@@ -48,6 +57,8 @@ public class SelfServiceSignupService {
 
     static final String SIGNUP_IDEMPOTENCY_SCOPE = "SELF_SERVICE_SIGNUP";
     static final String SIGNUP_OPERATION = "MERCHANT_SIGNUP";
+    static final String PROVISION_IDEMPOTENCY_SCOPE = "SELF_SERVICE_PROVISION";
+    static final String PROVISION_OPERATION = "TENANT_PROVISION";
     static final Duration IDEMPOTENCY_TTL = Duration.ofDays(7);
     static final String STATUS_VERIFICATION_PENDING = "VERIFICATION_PENDING";
     static final String GENERIC_ACCEPTED_MESSAGE =
@@ -63,6 +74,7 @@ public class SelfServiceSignupService {
 
     private final MerchantSignupIdentityService identityService;
     private final TenancyJdbcRepository repository;
+    private final TenantProvisioningService tenantProvisioningService;
     private final TenancyProperties properties;
     private final Clock clock;
     private final TransactionTemplate txTemplate;
@@ -70,11 +82,14 @@ public class SelfServiceSignupService {
     public SelfServiceSignupService(
             MerchantSignupIdentityService identityService,
             TenancyJdbcRepository repository,
+            TenantProvisioningService tenantProvisioningService,
             TenancyProperties properties,
             Clock clock,
             PlatformTransactionManager transactionManager) {
         this.identityService = Objects.requireNonNull(identityService, "identityService must not be null");
         this.repository = Objects.requireNonNull(repository, "repository must not be null");
+        this.tenantProvisioningService =
+                Objects.requireNonNull(tenantProvisioningService, "tenantProvisioningService must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.txTemplate = new TransactionTemplate(
@@ -158,6 +173,189 @@ public class SelfServiceSignupService {
 
         created.ifPresent(identityService::dispatchVerificationEmail);
         return new SelfServiceSignupAcceptedResponse(true, STATUS_VERIFICATION_PENDING, GENERIC_ACCEPTED_MESSAGE);
+    }
+
+    /**
+     * Atomically provisions a verified merchant's workspace by delegating to
+     * {@link TenantProvisioningService#provisionSelfServiceTenant}. Rejects cross-account
+     * idempotency-key reuse fail-closed with {@code 403 FORBIDDEN} before disclosing any tenant state.
+     */
+    public SelfServiceProvisionResponse provisionWorkspace(
+            AuthenticatedActor actor,
+            SelfServiceProvisionRequest request,
+            String rawIdempotencyKey,
+            HttpServletRequest httpRequest) {
+        Objects.requireNonNull(request, "request must not be null");
+
+        String idempotencyKey = validateIdempotencyKey(rawIdempotencyKey);
+        VerifiedProvisioningOwner owner =
+                identityService.verifyMerchantForProvisioning(actor, request.email(), request.password(), httpRequest);
+
+        String keyHash = sha256Hex(idempotencyKey);
+        String timezone = validateTimezoneOrDefault(request.timezone());
+        Instant now = clock.instant();
+
+        // Fail closed immediately on cross-account key reuse even before resolving pending intents.
+        Optional<IdempotencyRecord> existingIdem =
+                repository.findPlatformIdempotency(PROVISION_IDEMPOTENCY_SCOPE, PROVISION_OPERATION, keyHash);
+        if (existingIdem.isPresent() && !Objects.equals(existingIdem.get().actorUserId(), owner.merchantUserId())) {
+            throw CommerceOsException.forbidden("Access denied.");
+        }
+
+        ResolvedProvisionSpec spec = resolveProvisionSpec(owner, request, existingIdem, timezone, now);
+        String requestHash = computeProvisionRequestHash(
+                owner.merchantUserId(),
+                spec.normalizedSubdomain(),
+                spec.storeDisplayName(),
+                timezone,
+                properties.internalHmacSecret());
+
+        ProvisionTenantCommand command = new ProvisionTenantCommand(
+                "ss:" + keyHash,
+                spec.normalizedSubdomain(),
+                spec.storeDisplayName(),
+                timezone,
+                owner.normalizedEmail(),
+                null);
+        ProvisionTenantResult result = tenantProvisioningService.provisionSelfServiceTenant(
+                command,
+                owner.merchantUserId(),
+                keyHash,
+                requestHash,
+                tenantId -> repository.markSignupIntentsCompleted(
+                        owner.merchantUserId(), spec.normalizedSubdomain(), spec.intentId(), tenantId, now));
+
+        return new SelfServiceProvisionResponse(
+                result.tenantId(),
+                result.slug(),
+                result.primaryHost(),
+                result.status(),
+                result.storefrontPublished(),
+                SystemRole.OWNER.name(),
+                !owner.mfaEnabled(),
+                result.idempotentReplay());
+    }
+
+    private ResolvedProvisionSpec resolveProvisionSpec(
+            VerifiedProvisioningOwner owner,
+            SelfServiceProvisionRequest request,
+            Optional<IdempotencyRecord> existingIdem,
+            String timezone,
+            Instant now) {
+        boolean hasSubdomain = hasText(request.subdomain());
+        boolean hasStoreName = hasText(request.storeDisplayName());
+        if (!hasSubdomain) {
+            return resolveIntentBasedSpec(owner, request, existingIdem, hasStoreName, now);
+        }
+        return resolveExplicitSubdomainSpec(owner, request, existingIdem, hasStoreName, now);
+    }
+
+    private ResolvedProvisionSpec resolveIntentBasedSpec(
+            VerifiedProvisioningOwner owner,
+            SelfServiceProvisionRequest request,
+            Optional<IdempotencyRecord> existingIdem,
+            boolean hasStoreName,
+            Instant now) {
+        Optional<SignupIntentRecord> latestPending =
+                repository.findLatestPendingSignupIntent(owner.merchantUserId(), now);
+        if (latestPending.isPresent()) {
+            SignupIntentRecord intent = latestPending.get();
+            return new ResolvedProvisionSpec(
+                    intent.id(),
+                    intent.normalizedSubdomain(),
+                    resolveOptionalStoreName(request.storeDisplayName(), hasStoreName, intent.storeDisplayName()));
+        }
+        if (existingIdem.isPresent() && existingIdem.get().resourceId() != null) {
+            TenantRecord existingTenant = repository
+                    .findTenantById(existingIdem.get().resourceId())
+                    .orElseThrow(() -> CommerceOsException.conflict("Provisioned tenant record not found."));
+            return new ResolvedProvisionSpec(
+                    null,
+                    existingTenant.slug(),
+                    resolveOptionalStoreName(request.storeDisplayName(), hasStoreName, existingTenant.name()));
+        }
+        throw CommerceOsException.validationFailed(
+                "No pending signup intent was found for this merchant.",
+                List.of(new FieldViolation(
+                        "/subdomain",
+                        "Provide subdomain, storeDisplayName, and termsAccepted=true to provision a workspace.",
+                        "REQUIRED")));
+    }
+
+    private ResolvedProvisionSpec resolveExplicitSubdomainSpec(
+            VerifiedProvisioningOwner owner,
+            SelfServiceProvisionRequest request,
+            Optional<IdempotencyRecord> existingIdem,
+            boolean hasStoreName,
+            Instant now) {
+        String normalizedSubdomain = validateSubdomainFormatAndReserved(request.subdomain());
+        Optional<SignupIntentRecord> matchingIntent =
+                repository.findPendingSignupIntentForSubdomain(owner.merchantUserId(), normalizedSubdomain, now);
+        String storeName = resolveExplicitStoreName(request.storeDisplayName(), hasStoreName, matchingIntent);
+        if (matchingIntent.isEmpty() && existingIdem.isEmpty() && !Boolean.TRUE.equals(request.termsAccepted())) {
+            throw CommerceOsException.validationFailed(
+                    "Terms acceptance is required.",
+                    List.of(new FieldViolation(
+                            "/termsAccepted",
+                            "You must accept the terms of service to provision a workspace.",
+                            "TERMS_REQUIRED")));
+        }
+        return new ResolvedProvisionSpec(
+                matchingIntent.map(SignupIntentRecord::id).orElse(null), normalizedSubdomain, storeName);
+    }
+
+    private String resolveOptionalStoreName(String rawStoreName, boolean hasStoreName, String fallback) {
+        return hasStoreName
+                ? normalizeAndValidateDisplayName(rawStoreName, "/storeDisplayName", "Store display name")
+                : fallback;
+    }
+
+    private String resolveExplicitStoreName(
+            String rawStoreName, boolean hasStoreName, Optional<SignupIntentRecord> matchingIntent) {
+        if (hasStoreName) {
+            return normalizeAndValidateDisplayName(rawStoreName, "/storeDisplayName", "Store display name");
+        }
+        if (matchingIntent.isPresent()) {
+            return matchingIntent.get().storeDisplayName();
+        }
+        throw CommerceOsException.validationFailed(
+                "Store display name is required.",
+                List.of(new FieldViolation("/storeDisplayName", "Store display name is required.", "REQUIRED")));
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private record ResolvedProvisionSpec(UUID intentId, String normalizedSubdomain, String storeDisplayName) {}
+
+    private static String validateTimezoneOrDefault(String rawTimezone) {
+        String candidate = (rawTimezone == null || rawTimezone.isBlank()) ? "Asia/Kolkata" : rawTimezone.trim();
+        try {
+            ZoneId.of(candidate);
+            return candidate;
+        } catch (RuntimeException ex) {
+            throw CommerceOsException.validationFailed(
+                    "Invalid timezone identifier.",
+                    List.of(new FieldViolation("/timezone", "Timezone must be a valid IANA zone ID.", "INVALID")));
+        }
+    }
+
+    static String computeProvisionRequestHash(
+            UUID ownerMerchantUserId,
+            String normalizedSubdomain,
+            String storeDisplayName,
+            String timezone,
+            String base64HmacKey) {
+        byte[] key = decodeHmacKey(base64HmacKey);
+        String canonical = String.join(
+                "\n",
+                "PROVISION_REQ_V1",
+                ownerMerchantUserId.toString(),
+                normalizedSubdomain,
+                storeDisplayName,
+                timezone);
+        return hmacSha256Hex(key, canonical);
     }
 
     private void verifyReplayOrConflict(String keyHash, String requestHash) {

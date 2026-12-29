@@ -46,6 +46,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.slf4j.MDC;
 import org.springframework.context.ApplicationEventPublisher;
@@ -63,6 +64,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class TenantProvisioningService {
 
     private static final String IDEMPOTENCY_SCOPE = "PLATFORM";
+    private static final String SELF_SERVICE_IDEMPOTENCY_SCOPE = "SELF_SERVICE_PROVISION";
     private static final String PROVISION_OPERATION = "TENANT_PROVISION";
     private static final Duration IDEMPOTENCY_TTL = Duration.ofDays(7);
     private static final HexFormat HEX = HexFormat.of();
@@ -105,12 +107,36 @@ public class TenantProvisioningService {
     }
 
     public ProvisionTenantResult provisionTenant(ProvisionTenantCommand command) {
-        return executeProvisionTenant(command, null);
+        return executeProvisionTenant(command, null, IDEMPOTENCY_SCOPE, null, null, null);
     }
 
     public ProvisionTenantResult provisionTenantWithOwner(ProvisionTenantCommand command, UUID ownerMerchantUserId) {
         Objects.requireNonNull(ownerMerchantUserId, "ownerMerchantUserId must not be null");
-        return executeProvisionTenant(command, ownerMerchantUserId);
+        return executeProvisionTenant(command, ownerMerchantUserId, IDEMPOTENCY_SCOPE, null, null, null);
+    }
+
+    /**
+     * Self-service provisioning entrypoint reusing the authoritative single-transaction provisioning
+     * engine. Binds {@code ownerMerchantUserId} onto the idempotency record so cross-account key
+     * replays fail closed with {@code 403 FORBIDDEN} before disclosing any payload or tenant state,
+     * and invokes {@code onProvisionedInTx} inside the same database transaction.
+     */
+    public ProvisionTenantResult provisionSelfServiceTenant(
+            ProvisionTenantCommand command,
+            UUID ownerMerchantUserId,
+            String idempotencyKeyHash,
+            String requestHash,
+            Consumer<UUID> onProvisionedInTx) {
+        Objects.requireNonNull(ownerMerchantUserId, "ownerMerchantUserId must not be null");
+        Objects.requireNonNull(idempotencyKeyHash, "idempotencyKeyHash must not be null");
+        Objects.requireNonNull(requestHash, "requestHash must not be null");
+        return executeProvisionTenant(
+                command,
+                ownerMerchantUserId,
+                SELF_SERVICE_IDEMPOTENCY_SCOPE,
+                idempotencyKeyHash,
+                requestHash,
+                onProvisionedInTx);
     }
 
     public UUID assignInitialOwner(UUID tenantId, UUID ownerMerchantUserId, ActorType actorType, String actorId) {
@@ -136,7 +162,13 @@ public class TenantProvisioningService {
         });
     }
 
-    private ProvisionTenantResult executeProvisionTenant(ProvisionTenantCommand command, UUID ownerMerchantUserId) {
+    private ProvisionTenantResult executeProvisionTenant(
+            ProvisionTenantCommand command,
+            UUID ownerMerchantUserId,
+            String idempotencyScope,
+            String explicitKeyHash,
+            String explicitRequestHash,
+            Consumer<UUID> onProvisionedInTx) {
         Objects.requireNonNull(command, "command must not be null");
         if (ownerMerchantUserId != null) {
             requireVerifiedActiveMerchant(ownerMerchantUserId);
@@ -150,24 +182,30 @@ public class TenantProvisioningService {
         String brandTagline = normalizeOptionalText(command.brandTagline(), 160);
         String primaryHost = SubdomainPolicy.managedSubdomainHost(slug, properties.baseDomain());
 
-        String keyHash = sha256Hex(provisionKey);
+        boolean selfService = SELF_SERVICE_IDEMPOTENCY_SCOPE.equals(idempotencyScope);
+        String keyHash = explicitKeyHash != null ? explicitKeyHash : sha256Hex(provisionKey);
         String ownerSuffix = ownerMerchantUserId != null ? "|owner:" + ownerMerchantUserId : "";
-        String requestHash = sha256Hex(slug + "|" + cleanName + "|" + timezone + "|" + safeNull(legalName) + "|"
-                + safeNull(supportEmail) + ownerSuffix);
+        String requestHash = explicitRequestHash != null
+                ? explicitRequestHash
+                : sha256Hex(slug + "|" + cleanName + "|" + timezone + "|" + safeNull(legalName) + "|"
+                        + safeNull(supportEmail) + ownerSuffix);
+        UUID idempotencyActorUserId = selfService ? ownerMerchantUserId : null;
         Instant now = clock.instant();
 
         return txTemplate.execute(status -> {
             UUID idemId = UUID.randomUUID();
             boolean reservedNew = repository.tryReservePlatformIdempotency(
                     idemId,
-                    IDEMPOTENCY_SCOPE,
+                    idempotencyScope,
                     PROVISION_OPERATION,
                     keyHash,
                     requestHash,
                     now.plus(IDEMPOTENCY_TTL),
-                    now);
+                    now,
+                    idempotencyActorUserId);
             if (!reservedNew) {
-                return handleProvisionIdempotencyReplay(keyHash, requestHash);
+                return handleProvisionIdempotencyReplay(
+                        idempotencyScope, keyHash, requestHash, idempotencyActorUserId, selfService);
             }
 
             if (repository.isSubdomainReserved(slug)
@@ -218,6 +256,9 @@ public class TenantProvisioningService {
             eventPublisher.publishEvent(
                     new TenantProvisionedEvent(tenantId, slug, cleanName, supportEmail, legalName, brandTagline, now));
             recordDualProvisionAudit(tenantId, slug, primaryHost, now);
+            if (onProvisionedInTx != null) {
+                onProvisionedInTx.accept(tenantId);
+            }
 
             return new ProvisionTenantResult(tenantId, slug, primaryHost, TenantStatus.ACTIVE, false, false);
         });
@@ -502,13 +543,27 @@ public class TenantProvisioningService {
         return new TlsEligibilityDecision(true, normalizedHost, match.tenantId(), match.tlsStatus(), "ELIGIBLE");
     }
 
-    private ProvisionTenantResult handleProvisionIdempotencyReplay(String keyHash, String requestHash) {
+    private ProvisionTenantResult handleProvisionIdempotencyReplay(
+            String idempotencyScope,
+            String keyHash,
+            String requestHash,
+            UUID expectedActorUserId,
+            boolean selfService) {
         IdempotencyRecord existing = repository
-                .lockPlatformIdempotency(IDEMPOTENCY_SCOPE, PROVISION_OPERATION, keyHash)
+                .lockPlatformIdempotency(idempotencyScope, PROVISION_OPERATION, keyHash)
                 .orElseThrow(() -> CommerceOsException.conflict("Idempotency state changed concurrently."));
+        // Check actor ownership strictly before payload hash comparison so cross-account replays leak zero info.
+        if (selfService && !Objects.equals(existing.actorUserId(), expectedActorUserId)) {
+            throw CommerceOsException.forbidden("Access denied.");
+        }
         if (!MessageDigest.isEqual(
                 existing.requestHash().getBytes(StandardCharsets.UTF_8),
                 requestHash.getBytes(StandardCharsets.UTF_8))) {
+            if (selfService) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.IDEMPOTENCY_CONFLICT,
+                        "Idempotency-Key was already used with a different payload.");
+            }
             throw CommerceOsException.conflict("Provision key was already used with a different payload.");
         }
         if (existing.resourceId() == null) {

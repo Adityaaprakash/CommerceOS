@@ -8069,6 +8069,72 @@
         "required": ["postalCode", "variantId"],
         "type": "object"
       },
+      "SelfServiceProvisionRequest": {
+        "description": "Ownership-verified atomic tenant provisioning payload. Authenticate via active verified MERCHANT session or verified email + password when MFA is not yet enrolled.",
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "minLength": 0,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          },
+          "storeDisplayName": {
+            "maxLength": 120,
+            "minLength": 2,
+            "type": "string"
+          },
+          "subdomain": {
+            "maxLength": 63,
+            "minLength": 3,
+            "type": "string"
+          },
+          "termsAccepted": {
+            "type": "boolean"
+          },
+          "timezone": {
+            "maxLength": 64,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SelfServiceProvisionResponse": {
+        "description": "Result of atomic self-service workspace provisioning (storefront remains unpublished).",
+        "properties": {
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "mfaEnrollmentRequired": {
+            "type": "boolean"
+          },
+          "ownerRole": {
+            "type": "string"
+          },
+          "primaryHost": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "enum": ["PROVISIONING", "ACTIVE", "RESTRICTED", "SUSPENDED", "ARCHIVED"],
+            "type": "string"
+          },
+          "storefrontPublished": {
+            "type": "boolean"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "SelfServiceSignupAcceptedResponse": {
         "description": "Non-enumerating acceptance response for self-service merchant signup.",
         "properties": {
@@ -19840,6 +19906,56 @@
           }
         },
         "summary": "Submit a self-service merchant signup request (non-enumerating, email verification required)",
+        "tags": ["Self-Service Onboarding"]
+      }
+    },
+    "/api/v1/platform/signup/provision": {
+      "post": {
+        "operationId": "provision",
+        "parameters": [
+          {
+            "description": "Required idempotency key (1-128 visible ASCII characters).",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelfServiceProvisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfServiceProvisionResponse"
+                }
+              }
+            },
+            "description": "Idempotent replay of a prior completed provisioning operation"
+          },
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfServiceProvisionResponse"
+                }
+              }
+            },
+            "description": "Workspace provisioned atomically"
+          }
+        },
+        "summary": "Atomically provision a new merchant workspace for a verified merchant identity (storefront unpublished)",
         "tags": ["Self-Service Onboarding"]
       }
     },

@@ -656,7 +656,12 @@ class SelfServiceSignupIntegrationTests extends AbstractAuthIntegrationTest {
                 identityAuditHelper,
                 authProperties);
         SelfServiceSignupService failingService = new SelfServiceSignupService(
-                failingIdentity, tenancyJdbcRepository, tenancyProperties, testClock, transactionManager);
+                failingIdentity,
+                tenancyJdbcRepository,
+                tenantProvisioningService,
+                tenancyProperties,
+                testClock,
+                transactionManager);
 
         SelfServiceSignupRequest req =
                 new SelfServiceSignupRequest("No Email", email, STRONG_PASSWORD, "Blocked Store", subdomain, true);

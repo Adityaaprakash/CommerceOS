@@ -2,6 +2,8 @@ package com.commerceos.identity.application;
 
 import com.commerceos.identity.internal.audit.IdentityAuditHelper;
 import com.commerceos.identity.internal.config.AuthProperties;
+import com.commerceos.identity.internal.domain.IdentityPoolModels.IdentityAccount;
+import com.commerceos.identity.internal.domain.IdentityPoolModels.IdentityStatus;
 import com.commerceos.identity.internal.domain.IdentityPoolModels.TokenPurpose;
 import com.commerceos.identity.internal.notification.AuthEmailDeliveryPort;
 import com.commerceos.identity.internal.notification.AuthEmailDeliveryPort.AuthEmailMessage;
@@ -14,7 +16,11 @@ import com.commerceos.identity.internal.security.EmailNormalizer;
 import com.commerceos.identity.internal.security.PasswordService;
 import com.commerceos.identity.internal.security.TokenDigest;
 import com.commerceos.shared.audit.AuditResult;
+import com.commerceos.shared.error.ApiErrorCode;
+import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.security.AuthAudience;
+import com.commerceos.shared.security.AuthSessionState;
+import com.commerceos.shared.security.AuthenticatedActor;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.Map;
@@ -72,6 +78,145 @@ public class MerchantSignupIdentityService {
                     + ", expiresAt=" + expiresAt
                     + ", token=[REDACTED]]";
         }
+    }
+
+    public record VerifiedProvisioningOwner(
+            UUID merchantUserId, String normalizedEmail, String displayName, boolean mfaEnabled) {
+        @Override
+        public String toString() {
+            return "VerifiedProvisioningOwner[merchantUserId=" + merchantUserId
+                    + ", email=" + EmailNormalizer.mask(normalizedEmail)
+                    + ", mfaEnabled=" + mfaEnabled + "]";
+        }
+    }
+
+    /**
+     * Authenticates merchant ownership for self-service workspace provisioning via either an active
+     * fully authenticated {@code MERCHANT} session (blocking {@code MFA_CHALLENGE} and
+     * {@code MFA_ENROLL_REQUIRED}) or verified {@code email + password} proof when MFA is not yet
+     * enrolled. Never lets password-only proof attach a workspace to an MFA-enabled account.
+     */
+    public VerifiedProvisioningOwner verifyMerchantForProvisioning(
+            AuthenticatedActor actor, String rawEmail, String rawPassword, HttpServletRequest httpRequest) {
+        if (actor != null) {
+            return verifyAuthenticatedMerchant(actor, rawEmail);
+        }
+        return verifyMerchantCredentials(rawEmail, rawPassword, httpRequest);
+    }
+
+    private VerifiedProvisioningOwner verifyAuthenticatedMerchant(AuthenticatedActor actor, String rawEmail) {
+        if (actor.audience() != AuthAudience.MERCHANT) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.AUDIENCE_MISMATCH, "Only merchant sessions may provision a workspace.");
+        }
+        if (actor.authState() == AuthSessionState.MFA_CHALLENGE) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.MFA_VERIFICATION_REQUIRED,
+                    "Complete MFA verification before provisioning a workspace.");
+        }
+        if (actor.authState() == AuthSessionState.MFA_ENROLL_REQUIRED) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.MFA_ENROLL_REQUIRED,
+                    "Complete required MFA enrollment before provisioning a workspace.");
+        }
+        IdentityAccount account = repository
+                .findById(AuthAudience.MERCHANT, null, actor.userId())
+                .orElseThrow(() -> CommerceOsException.of(ApiErrorCode.FORBIDDEN, "Merchant identity was not found."));
+        if (account.status() != IdentityStatus.ACTIVE) {
+            throw CommerceOsException.of(ApiErrorCode.FORBIDDEN, "Merchant account must be active.");
+        }
+        if (account.verifiedAt() == null) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.EMAIL_VERIFICATION_REQUIRED, "Verify your email address before provisioning.");
+        }
+        if (account.mfaEnabled() && !actor.mfaEnabled()) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.MFA_VERIFICATION_REQUIRED,
+                    "Complete MFA verification before provisioning a workspace.");
+        }
+        if (rawEmail != null && !rawEmail.isBlank()) {
+            String normalizedSupplied = EmailNormalizer.normalizeAndValidate(rawEmail);
+            if (!normalizedSupplied.equals(account.normalizedEmail())) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.FORBIDDEN, "Supplied email does not match the authenticated merchant session.");
+            }
+        }
+        return new VerifiedProvisioningOwner(
+                account.id(), account.normalizedEmail(), account.displayName(), account.mfaEnabled());
+    }
+
+    private VerifiedProvisioningOwner verifyMerchantCredentials(
+            String rawEmail, String rawPassword, HttpServletRequest httpRequest) {
+        rateLimiter.checkIpLimit(Action.SIGNUP_PROVISION, AuthAudience.MERCHANT, null, httpRequest);
+        if (rawEmail == null || rawEmail.isBlank() || rawPassword == null || rawPassword.isEmpty()) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.AUTHENTICATION_REQUIRED,
+                    "Authenticated merchant session or verified email and password are required.");
+        }
+        String normalizedEmail = EmailNormalizer.normalizeAndValidate(rawEmail);
+        rateLimiter.checkAccountLimit(Action.SIGNUP_PROVISION, AuthAudience.MERCHANT, null, normalizedEmail);
+        passwordService.validateLoginInputBounds(rawPassword);
+
+        Optional<IdentityAccount> found = repository.findByEmail(AuthAudience.MERCHANT, null, normalizedEmail);
+        if (found.isEmpty()) {
+            passwordService.performEquivalentDummyWork(rawPassword);
+            auditHelper.recordIndependentFailure(
+                    AuthAudience.MERCHANT,
+                    null,
+                    null,
+                    "MERCHANT_PROVISION_AUTH_FAILED",
+                    "platform/signup/provision",
+                    AuditResult.FAILURE,
+                    Map.of("reason", "INVALID_CREDENTIALS"));
+            throw CommerceOsException.of(ApiErrorCode.INVALID_CREDENTIALS, "Invalid email or password.");
+        }
+
+        IdentityAccount account = found.get();
+        boolean passwordOk;
+        if (account.status() != IdentityStatus.ACTIVE) {
+            passwordService.performEquivalentDummyWork(rawPassword);
+            passwordOk = false;
+        } else {
+            passwordOk = passwordService.matches(rawPassword, account.passwordHash());
+        }
+        if (!passwordOk || account.status() != IdentityStatus.ACTIVE) {
+            auditHelper.recordIndependentFailure(
+                    AuthAudience.MERCHANT,
+                    null,
+                    account.id(),
+                    "MERCHANT_PROVISION_AUTH_FAILED",
+                    "platform/signup/provision",
+                    AuditResult.FAILURE,
+                    Map.of("reason", account.status() != IdentityStatus.ACTIVE ? "IDENTITY_INACTIVE" : "BAD_PASSWORD"));
+            throw CommerceOsException.of(ApiErrorCode.INVALID_CREDENTIALS, "Invalid email or password.");
+        }
+        if (account.verifiedAt() == null) {
+            auditHelper.recordIndependentFailure(
+                    AuthAudience.MERCHANT,
+                    null,
+                    account.id(),
+                    "MERCHANT_PROVISION_AUTH_FAILED",
+                    "platform/signup/provision",
+                    AuditResult.DENIED,
+                    Map.of("reason", "EMAIL_UNVERIFIED"));
+            throw CommerceOsException.of(
+                    ApiErrorCode.EMAIL_VERIFICATION_REQUIRED,
+                    "Verify your email address before provisioning a workspace.");
+        }
+        if (account.mfaEnabled()) {
+            auditHelper.recordIndependentFailure(
+                    AuthAudience.MERCHANT,
+                    null,
+                    account.id(),
+                    "MERCHANT_PROVISION_AUTH_FAILED",
+                    "platform/signup/provision",
+                    AuditResult.DENIED,
+                    Map.of("reason", "MFA_REQUIRED"));
+            throw CommerceOsException.of(
+                    ApiErrorCode.MFA_VERIFICATION_REQUIRED,
+                    "MFA-enabled accounts must sign in with MFA before provisioning a workspace.");
+        }
+        return new VerifiedProvisioningOwner(account.id(), account.normalizedEmail(), account.displayName(), false);
     }
 
     public void assertSignupInfrastructureReady() {

@@ -3081,6 +3081,32 @@ export type RunTestCheckoutRequest = {
 };
 
 /**
+ * Ownership-verified atomic tenant provisioning payload. Authenticate via active verified MERCHANT session or verified email + password when MFA is not yet enrolled.
+ */
+export type SelfServiceProvisionRequest = {
+  email?: string;
+  password?: string;
+  storeDisplayName?: string;
+  subdomain?: string;
+  termsAccepted?: boolean;
+  timezone?: string;
+};
+
+/**
+ * Result of atomic self-service workspace provisioning (storefront remains unpublished).
+ */
+export type SelfServiceProvisionResponse = {
+  idempotentReplay?: boolean;
+  mfaEnrollmentRequired?: boolean;
+  ownerRole?: string;
+  primaryHost?: string;
+  slug?: string;
+  status?: "PROVISIONING" | "ACTIVE" | "RESTRICTED" | "SUSPENDED" | "ARCHIVED";
+  storefrontPublished?: boolean;
+  tenantId?: string;
+};
+
+/**
  * Non-enumerating acceptance response for self-service merchant signup.
  */
 export type SelfServiceSignupAcceptedResponse = {
@@ -8558,6 +8584,32 @@ export type SignupResponses = {
 };
 
 export type SignupResponse = SignupResponses[keyof SignupResponses];
+
+export type ProvisionData = {
+  body: SelfServiceProvisionRequest;
+  headers: {
+    /**
+     * Required idempotency key (1-128 visible ASCII characters).
+     */
+    "Idempotency-Key": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/platform/signup/provision";
+};
+
+export type ProvisionResponses = {
+  /**
+   * Idempotent replay of a prior completed provisioning operation
+   */
+  200: SelfServiceProvisionResponse;
+  /**
+   * Workspace provisioned atomically
+   */
+  201: SelfServiceProvisionResponse;
+};
+
+export type ProvisionResponse = ProvisionResponses[keyof ProvisionResponses];
 
 export type ListGrantsData = {
   body?: never;

@@ -175,6 +175,8 @@ export type {
   ReviewReturnRequest,
   RevokeSupportGrantRequest,
   RunTestCheckoutRequest,
+  SelfServiceProvisionRequest,
+  SelfServiceProvisionResponse,
   SelfServiceSignupAcceptedResponse,
   SelfServiceSignupRequest,
   ServiceabilityResponse,

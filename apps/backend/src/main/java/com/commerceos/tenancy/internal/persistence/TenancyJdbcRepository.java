@@ -113,6 +113,124 @@ public class TenancyJdbcRepository {
                 .optional();
     }
 
+    public record SignupIntentRecord(
+            UUID id,
+            UUID merchantUserId,
+            String normalizedSubdomain,
+            String storeDisplayName,
+            Instant termsAcceptedAt,
+            String status,
+            UUID provisionedTenantId,
+            Instant expiresAt) {}
+
+    public Optional<IdempotencyRecord> findPlatformIdempotency(String actorScope, String operation, String keyHash) {
+        return jdbcClient
+                .sql("""
+                        SELECT id, request_hash, resource_id, response_state, expires_at, actor_user_id
+                        FROM public.platform_idempotency_records
+                        WHERE actor_scope = :actorScope
+                          AND operation = :operation
+                          AND key_hash = :keyHash
+                        """)
+                .param("actorScope", actorScope)
+                .param("operation", operation)
+                .param("keyHash", keyHash)
+                .query((rs, rowNum) -> new IdempotencyRecord(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("request_hash"),
+                        rs.getObject("resource_id", UUID.class),
+                        rs.getString("response_state"),
+                        rs.getObject("expires_at", OffsetDateTime.class).toInstant(),
+                        rs.getObject("actor_user_id", UUID.class)))
+                .optional();
+    }
+
+    public Optional<SignupIntentRecord> findLatestPendingSignupIntent(UUID merchantUserId, Instant now) {
+        return jdbcClient
+                .sql("""
+                        SELECT id, merchant_user_id, normalized_subdomain, store_display_name,
+                               terms_accepted_at, status, provisioned_tenant_id, expires_at
+                        FROM public.merchant_signup_intents
+                        WHERE merchant_user_id = :merchantUserId
+                          AND status = 'PENDING_VERIFICATION'
+                          AND expires_at > :now
+                        ORDER BY created_at DESC, id DESC
+                        LIMIT 1
+                        """)
+                .param("merchantUserId", merchantUserId)
+                .param("now", toUtcOffset(now))
+                .query(TenancyJdbcRepository::mapSignupIntent)
+                .optional();
+    }
+
+    public Optional<SignupIntentRecord> findPendingSignupIntentForSubdomain(
+            UUID merchantUserId, String normalizedSubdomain, Instant now) {
+        return jdbcClient
+                .sql("""
+                        SELECT id, merchant_user_id, normalized_subdomain, store_display_name,
+                               terms_accepted_at, status, provisioned_tenant_id, expires_at
+                        FROM public.merchant_signup_intents
+                        WHERE merchant_user_id = :merchantUserId
+                          AND normalized_subdomain = :normalizedSubdomain
+                          AND status = 'PENDING_VERIFICATION'
+                          AND expires_at > :now
+                        ORDER BY created_at DESC, id DESC
+                        LIMIT 1
+                        """)
+                .param("merchantUserId", merchantUserId)
+                .param("normalizedSubdomain", normalizedSubdomain)
+                .param("now", toUtcOffset(now))
+                .query(TenancyJdbcRepository::mapSignupIntent)
+                .optional();
+    }
+
+    public void markSignupIntentsCompleted(
+            UUID merchantUserId, String normalizedSubdomain, UUID primaryIntentId, UUID tenantId, Instant now) {
+        OffsetDateTime utcNow = toUtcOffset(now);
+        if (primaryIntentId != null) {
+            jdbcClient
+                    .sql("""
+                            UPDATE public.merchant_signup_intents
+                            SET status = 'COMPLETED',
+                                provisioned_tenant_id = :tenantId,
+                                updated_at = :now
+                            WHERE id = :intentId
+                              AND merchant_user_id = :merchantUserId
+                              AND status = 'PENDING_VERIFICATION'
+                            """)
+                    .param("intentId", primaryIntentId)
+                    .param("merchantUserId", merchantUserId)
+                    .param("tenantId", tenantId)
+                    .param("now", utcNow)
+                    .update();
+        }
+        jdbcClient
+                .sql("""
+                        UPDATE public.merchant_signup_intents
+                        SET status = 'SUPERSEDED',
+                            updated_at = :now
+                        WHERE merchant_user_id = :merchantUserId
+                          AND normalized_subdomain = :normalizedSubdomain
+                          AND status = 'PENDING_VERIFICATION'
+                        """)
+                .param("merchantUserId", merchantUserId)
+                .param("normalizedSubdomain", normalizedSubdomain)
+                .param("now", utcNow)
+                .update();
+    }
+
+    private static SignupIntentRecord mapSignupIntent(ResultSet rs, int rowNum) throws SQLException {
+        return new SignupIntentRecord(
+                rs.getObject("id", UUID.class),
+                rs.getObject("merchant_user_id", UUID.class),
+                rs.getString("normalized_subdomain"),
+                rs.getString("store_display_name"),
+                rs.getObject("terms_accepted_at", OffsetDateTime.class).toInstant(),
+                rs.getString("status"),
+                rs.getObject("provisioned_tenant_id", UUID.class),
+                rs.getObject("expires_at", OffsetDateTime.class).toInstant());
+    }
+
     public void insertSignupIntent(
             UUID id,
             UUID merchantUserId,
