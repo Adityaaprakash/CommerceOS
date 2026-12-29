@@ -186,7 +186,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         COMMERCE_EVENTS("commerce_events", false, true),
         DAILY_METRICS("daily_metrics", true, false),
         ANALYTICS_BUCKET_WATERMARKS("analytics_bucket_watermarks", true, false),
-        EXPORT_JOBS("export_jobs", true, true);
+        EXPORT_JOBS("export_jobs", true, true),
+        SUBSCRIPTIONS("subscriptions", true, false);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -285,6 +286,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "stock_movements",
             "stock_reservation_groups",
             "stock_reservations",
+            "subscriptions",
             "tax_rules",
             "tenant_settings",
             "themes",
@@ -1966,7 +1968,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     COMMERCE_EVENTS,
                     DAILY_METRICS,
                     ANALYTICS_BUCKET_WATERMARKS,
-                    EXPORT_JOBS ->
+                    EXPORT_JOBS,
+                    SUBSCRIPTIONS ->
                 buildShippingSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case RETURN_REQUESTS,
                     RETURN_ITEMS,
@@ -2284,6 +2287,15 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "', 'SALES', '{}'::jsonb, 'UTC', DATE '2026-12-16', DATE '2026-12-16', 'PENDING', "
                         + "md5('" + rowId + "') || md5('" + rowId + "'), repeat('d', 64), 0, now(), "
                         + "'NOT_APPLICABLE', now(), now(), 1)";
+            case SUBSCRIPTIONS ->
+                // Use CANCELLED probe row so partial unique index uk_subscriptions_single_effective_per_tenant
+                // preserves the tenant's auto-initialized TRIALING subscription from TrialProvisioningInitializer.
+                "INSERT INTO public.subscriptions (id, tenant_id, plan_id, state, external_subscription_id, "
+                        + "period_start, period_end, trial_end, grace_end, version, created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', "
+                        + "'a1000000-0000-0000-0000-000000000001', 'CANCELLED', NULL, "
+                        + "now() - interval '30 days', now() - interval '16 days', now() - interval '16 days', NULL, 1, "
+                        + "now(), now())";
             default -> throw new IllegalStateException("Unexpected shipping table: " + table);
         };
     }

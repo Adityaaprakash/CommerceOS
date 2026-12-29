@@ -231,6 +231,7 @@ public final class IsolationTestSupport {
                         public.tenant_settings,
                         public.onboarding_states,
                         public.tenant_domains,
+                        public.subscriptions,
                         public.merchant_signup_intents,
                         public.platform_idempotency_records,
                         public.shopper_sessions,

@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(60);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("062");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(61);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("063");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(62);
+        assertThat(fullMigrate.info().applied()).hasSize(63);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -237,6 +237,7 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .isEqualTo("V060__analytics_commerce_events_and_daily_metrics.sql");
         assertThat(fullMigrate.info().applied()[60].getScript()).isEqualTo("V061__merchant_export_jobs.sql");
         assertThat(fullMigrate.info().applied()[61].getScript()).isEqualTo("V062__self_service_merchant_signup.sql");
+        assertThat(fullMigrate.info().applied()[62].getScript()).isEqualTo("V063__tenant_trial_subscriptions.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
@@ -486,7 +487,8 @@ class PostgresRolesAndFlywayIntegrationTest {
             "audit_logs",
             "outbox_events",
             "memberships",
-            "staff_invitations"
+            "staff_invitations",
+            "subscriptions"
         };
         String[] allV005ToV009Tables = {
             "public.tenants",
@@ -498,6 +500,7 @@ class PostgresRolesAndFlywayIntegrationTest {
             "public.merchant_signup_intents",
             "public.plans",
             "public.entitlements",
+            "public.subscriptions",
             "public.memberships",
             "public.staff_invitations",
             "public.support_grants"
