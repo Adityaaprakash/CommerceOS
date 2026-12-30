@@ -8567,6 +8567,26 @@
         },
         "type": "object"
       },
+      "RollbackPageRequest": {
+        "properties": {
+          "targetPageId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": ["targetPageId"],
+        "type": "object"
+      },
+      "RollbackThemeRequest": {
+        "properties": {
+          "targetThemeId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": ["targetThemeId"],
+        "type": "object"
+      },
       "RunTestCheckoutRequest": {
         "description": "Request to run an isolated TEST-mode checkout using verified TEST Razorpay credentials",
         "properties": {
@@ -10468,6 +10488,24 @@
         },
         "type": "object"
       },
+      "StorefrontPageHistoryResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantPageRevisionView"
+            },
+            "type": "array"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "StorefrontPageResponse": {
         "properties": {
           "bodyText": {
@@ -10607,6 +10645,48 @@
         },
         "type": "object"
       },
+      "StorefrontPublishResultResponse": {
+        "properties": {
+          "archivedPreviousId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "invalidationEventId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "invalidationSeq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pageSlug": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "publishedRevisionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "revisionOrVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "storefrontPublished": {
+            "type": "boolean"
+          },
+          "target": {
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "StorefrontSectionResponse": {
         "properties": {
           "id": {
@@ -10634,6 +10714,21 @@
               "TRUST_POLICY_STRIP",
               "FOOTER"
             ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StorefrontThemeHistoryResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantThemeRevisionView"
+            },
+            "type": "array"
+          },
+          "tenantId": {
+            "format": "uuid",
             "type": "string"
           }
         },
@@ -20428,6 +20523,146 @@
         "tags": ["Merchant Storefront Pages"]
       }
     },
+    "/api/v1/merchant/storefront/pages/{slug}/publish": {
+      "post": {
+        "operationId": "publishPageDraft",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontPublishResultResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Atomically publish the active DRAFT page revision for a slug",
+        "tags": ["Merchant Storefront Publishing"]
+      }
+    },
+    "/api/v1/merchant/storefront/pages/{slug}/revisions": {
+      "get": {
+        "operationId": "listPageRevisions",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontPageHistoryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List immutable revision history for a storefront page slug",
+        "tags": ["Merchant Storefront Publishing"]
+      }
+    },
+    "/api/v1/merchant/storefront/pages/{slug}/rollback": {
+      "post": {
+        "operationId": "rollbackPage",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RollbackPageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontPublishResultResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Restore an archived page revision as a new immutable PUBLISHED copy",
+        "tags": ["Merchant Storefront Publishing"]
+      }
+    },
     "/api/v1/merchant/storefront/preview-tokens": {
       "post": {
         "operationId": "issuePreviewToken",
@@ -20641,6 +20876,122 @@
         },
         "summary": "List tenant-owned published media derivatives eligible for storefront theme branding",
         "tags": ["Merchant Storefront Theme"]
+      }
+    },
+    "/api/v1/merchant/storefront/theme/publish": {
+      "post": {
+        "operationId": "publishThemeDraft",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontPublishResultResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Atomically publish the active DRAFT theme revision (archives previous PUBLISHED)",
+        "tags": ["Merchant Storefront Publishing"]
+      }
+    },
+    "/api/v1/merchant/storefront/theme/revisions": {
+      "get": {
+        "operationId": "listThemeRevisions",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontThemeHistoryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List immutable theme revision history (DRAFT, PUBLISHED, ARCHIVED)",
+        "tags": ["Merchant Storefront Publishing"]
+      }
+    },
+    "/api/v1/merchant/storefront/theme/rollback": {
+      "post": {
+        "operationId": "rollbackTheme",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RollbackThemeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontPublishResultResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Restore an archived theme revision as a new immutable PUBLISHED copy",
+        "tags": ["Merchant Storefront Publishing"]
       }
     },
     "/api/v1/merchant/tax-rules": {
@@ -22186,6 +22537,10 @@
     {
       "description": "Encrypted merchant courier configuration and health verification",
       "name": "Merchant Shipping Integrations"
+    },
+    {
+      "description": "Atomic theme/page publishing, revision history, rollback, and fenced cache invalidation",
+      "name": "Merchant Storefront Publishing"
     },
     {
       "description": "Tenant-scoped anonymous storefront catalog, theme, and search APIs",

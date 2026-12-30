@@ -179,6 +179,162 @@ public class StorefrontJdbcRepository {
         return maxRev == null ? 0L : maxRev;
     }
 
+    public long sumThemeVersions(UUID tenantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Long sum = jdbcClient
+                .sql("SELECT COALESCE(SUM(version), 0)::bigint FROM public.themes WHERE tenant_id = :tenantId")
+                .param("tenantId", tenantId)
+                .query(Long.class)
+                .single();
+        return sum == null ? 0L : sum;
+    }
+
+    public List<UUID> lockTenantThemes(UUID tenantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT id FROM public.themes WHERE tenant_id = :tenantId ORDER BY id ASC FOR UPDATE")
+                .param("tenantId", tenantId)
+                .query(UUID.class)
+                .list();
+    }
+
+    public int archivePublishedTheme(UUID tenantId, UUID themeId, UUID updatedByUserId, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.themes
+                        SET status = 'ARCHIVED',
+                            updated_by_user_id = :updatedByUserId,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :themeId
+                          AND status = 'PUBLISHED'
+                        """)
+                .param("updatedByUserId", updatedByUserId)
+                .param("updatedAt", toUtcOffset(now))
+                .param("tenantId", tenantId)
+                .param("themeId", themeId)
+                .update();
+    }
+
+    public int promoteDraftThemeToPublished(
+            UUID tenantId, UUID draftId, long expectedVersion, UUID updatedByUserId, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.themes
+                        SET status = 'PUBLISHED',
+                            published_at = :publishedAt,
+                            updated_by_user_id = :updatedByUserId,
+                            version = version + 1,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :draftId
+                          AND status = 'DRAFT'
+                          AND version = :expectedVersion
+                        """)
+                .param("publishedAt", toUtcOffset(now))
+                .param("updatedByUserId", updatedByUserId)
+                .param("updatedAt", toUtcOffset(now))
+                .param("tenantId", tenantId)
+                .param("draftId", draftId)
+                .param("expectedVersion", expectedVersion)
+                .update();
+    }
+
+    public List<UUID> lockTenantPagesBySlug(UUID tenantId, String slug) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id
+                        FROM public.pages
+                        WHERE tenant_id = :tenantId
+                          AND slug = :slug
+                        ORDER BY id ASC
+                        FOR UPDATE
+                        """)
+                .param("tenantId", tenantId)
+                .param("slug", slug)
+                .query(UUID.class)
+                .list();
+    }
+
+    public long sumPageVersionsBySlug(UUID tenantId, String slug) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Long sum = jdbcClient
+                .sql("""
+                        SELECT COALESCE(SUM(version), 0)::bigint
+                        FROM public.pages
+                        WHERE tenant_id = :tenantId
+                          AND slug = :slug
+                        """)
+                .param("tenantId", tenantId)
+                .param("slug", slug)
+                .query(Long.class)
+                .single();
+        return sum == null ? 0L : sum;
+    }
+
+    public long findMaxPageVersionBySlug(UUID tenantId, String slug) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Long maxVer = jdbcClient
+                .sql("""
+                        SELECT COALESCE(MAX(version), 0)::bigint
+                        FROM public.pages
+                        WHERE tenant_id = :tenantId
+                          AND slug = :slug
+                        """)
+                .param("tenantId", tenantId)
+                .param("slug", slug)
+                .query(Long.class)
+                .single();
+        return maxVer == null ? 0L : maxVer;
+    }
+
+    public int archivePublishedPage(UUID tenantId, UUID pageId, UUID updatedByUserId, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.pages
+                        SET status = 'ARCHIVED',
+                            updated_by_user_id = :updatedByUserId,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :pageId
+                          AND status = 'PUBLISHED'
+                        """)
+                .param("updatedByUserId", updatedByUserId)
+                .param("updatedAt", toUtcOffset(now))
+                .param("tenantId", tenantId)
+                .param("pageId", pageId)
+                .update();
+    }
+
+    public int promoteDraftPageToPublished(
+            UUID tenantId, UUID draftId, long expectedVersion, UUID updatedByUserId, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.pages
+                        SET status = 'PUBLISHED',
+                            published_at = :publishedAt,
+                            updated_by_user_id = :updatedByUserId,
+                            version = version + 1,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :draftId
+                          AND status = 'DRAFT'
+                          AND version = :expectedVersion
+                        """)
+                .param("publishedAt", toUtcOffset(now))
+                .param("updatedByUserId", updatedByUserId)
+                .param("updatedAt", toUtcOffset(now))
+                .param("tenantId", tenantId)
+                .param("draftId", draftId)
+                .param("expectedVersion", expectedVersion)
+                .update();
+    }
+
     public int updateDraftThemeWithVersion(
             UUID tenantId,
             UUID draftId,

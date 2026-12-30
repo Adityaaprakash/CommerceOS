@@ -162,7 +162,7 @@ describe("Phase 10B.2 — Accessible merchant theme editor", () => {
 
     const brandInput = (await screen.findByLabelText(/brand name/i)) as HTMLInputElement;
     expect(brandInput.value).toBe("Kitroom Athletic");
-    expect(screen.getByText(/editor sample \(not phase 10b\.4 signed preview\)/i)).toBeVisible();
+    expect(screen.getByText(/editor sample \(not live storefront\)/i)).toBeVisible();
     expect(screen.queryByRole("button", { name: /^publish$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /open preview/i })).not.toBeInTheDocument();
 

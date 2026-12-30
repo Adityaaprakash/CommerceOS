@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Plus, RefreshCw, RotateCcw, Save, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, RefreshCw, RotateCcw, Save, Send, Trash2 } from "lucide-react";
 import type {
   MerchantThemeStateResponse,
   PublishedMediaAssetSummary,
   SaveThemeDraftRequest,
+  StorefrontThemeHistoryResponse,
 } from "@commerceos/api-client";
 import {
   Alert,
@@ -25,13 +26,23 @@ import { merchantQueryKeys } from "../../../lib/query/query-keys";
 import { formatIstTimestamp } from "../../staff/validation/staff-validation";
 import { useMerchantWorkspace } from "../../workspace/WorkspaceContext";
 import {
+  listMerchantThemeRevisions,
+  publishMerchantThemeDraft,
+  rollbackMerchantTheme,
+} from "../api/publish-api";
+import {
   getMerchantThemeState,
   listMerchantThemeMedia,
   saveMerchantThemeDraft,
 } from "../api/theme-api";
 import { ContrastFeedbackPanel } from "../components/ContrastFeedbackPanel";
+import {
+  RevisionHistoryPanel,
+  type RevisionHistoryEntry,
+} from "../components/RevisionHistoryPanel";
 import { SignedPreviewAction } from "../components/SignedPreviewAction";
 import { ThemeLocalPreview } from "../components/ThemeLocalPreview";
+import { usePublishStepUp } from "../hooks/usePublishStepUp";
 import {
   evaluateLocalThemeContrast,
   HEX_COLOR_RE,
@@ -67,6 +78,7 @@ export function ThemeEditorPage() {
   const tenantId = activeTenantId ?? "";
   const [savedNotice, setSavedNotice] = useState<{
     readonly tenantId: string;
+    readonly title: string;
     readonly message: string;
   } | null>(null);
 
@@ -84,21 +96,30 @@ export function ThemeEditorPage() {
     enabled: Boolean(tenantId),
   });
 
+  const historyQuery = useQuery({
+    queryKey: merchantQueryKeys.tenant(tenantId).storefrontThemeHistory(),
+    queryFn: ({ signal }) => listMerchantThemeRevisions(apiClient, signal),
+    enabled: Boolean(tenantId),
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+
   const formKey = useMemo(() => {
     const data = themeQuery.data;
     if (!data) return `${tenantId}:loading`;
     const draftVer = data.draft?.version ?? 0;
+    const pubVer = data.published?.version ?? 0;
     const updatedAt = data.draft?.updatedAt ?? data.published?.updatedAt ?? "";
-    return `${tenantId}:${draftVer}:${updatedAt}`;
+    return `${tenantId}:${pubVer}:${draftVer}:${updatedAt}`;
   }, [tenantId, themeQuery.data]);
 
-  const activeSavedMessage = savedNotice?.tenantId === tenantId ? savedNotice.message : null;
+  const activeSavedNotice = savedNotice?.tenantId === tenantId ? savedNotice : null;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Theme editor"
-        description="Edit your constrained storefront theme draft with deterministic WCAG 2.2 AA contrast validation. Public storefronts remain unchanged until Phase 10B.5 publishing."
+        description="Edit, preview, atomically publish, and roll back constrained storefront themes with deterministic WCAG 2.2 AA contrast validation."
         breadcrumbs={[{ label: "Overview", to: "/" }, { label: "Theme" }]}
         actions={
           <Button
@@ -108,6 +129,7 @@ export function ThemeEditorPage() {
               setSavedNotice(null);
               void themeQuery.refetch();
               void mediaQuery.refetch();
+              void historyQuery.refetch();
             }}
             disabled={themeQuery.isFetching}
           >
@@ -143,12 +165,16 @@ export function ThemeEditorPage() {
           tenantId={tenantId}
           initialData={themeQuery.data}
           mediaAssets={mediaQuery.data?.items ?? []}
-          savedMessage={activeSavedMessage}
+          history={historyQuery.data}
+          historyLoading={historyQuery.isLoading}
+          historyError={historyQuery.isError ? getMerchantErrorMessage(historyQuery.error) : null}
+          savedNotice={activeSavedNotice}
           onClearSavedMessage={() => setSavedNotice(null)}
-          onSaved={(message) => setSavedNotice({ tenantId, message })}
+          onSaved={(title, message) => setSavedNotice({ tenantId, title, message })}
           onReloadLatest={() => {
             setSavedNotice(null);
             void themeQuery.refetch();
+            void historyQuery.refetch();
           }}
         />
       )}
@@ -160,7 +186,10 @@ function ThemeEditorForm({
   tenantId,
   initialData,
   mediaAssets,
-  savedMessage,
+  history,
+  historyLoading,
+  historyError,
+  savedNotice,
   onClearSavedMessage,
   onSaved,
   onReloadLatest,
@@ -168,18 +197,25 @@ function ThemeEditorForm({
   readonly tenantId: string;
   readonly initialData: MerchantThemeStateResponse;
   readonly mediaAssets: readonly PublishedMediaAssetSummary[];
-  readonly savedMessage: string | null;
+  readonly history: StorefrontThemeHistoryResponse | undefined;
+  readonly historyLoading: boolean;
+  readonly historyError: string | null;
+  readonly savedNotice: { readonly title: string; readonly message: string } | null;
   readonly onClearSavedMessage: () => void;
-  readonly onSaved: (message: string) => void;
+  readonly onSaved: (title: string, message: string) => void;
   readonly onReloadLatest: () => void;
 }) {
   const { apiClient } = useMerchantRuntime();
   const queryClient = useQueryClient();
+  const runWithStepUp = usePublishStepUp();
   const { captureRequestScope, isScopeCurrent, beginPendingMutation } = useMerchantWorkspace();
 
   const initialForm = useMemo(() => stateToForm(initialData), [initialData]);
   const [form, setForm] = useState<ThemeFormState>(initialForm);
   const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [rollbackTarget, setRollbackTarget] = useState<RevisionHistoryEntry | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [saveOutcome, setSaveOutcome] = useState<{
     readonly tone: "success" | "danger" | "warning";
@@ -209,6 +245,114 @@ function ThemeEditorForm({
   }, [isDirty]);
 
   const draftVersion = initialData.draft?.version ?? 0;
+  const publishedVersion = initialData.published?.version ?? 0;
+  const busy = saving || publishing;
+  const historyEntries = useMemo<readonly RevisionHistoryEntry[]>(
+    () =>
+      (history?.items ?? []).map((item) => ({
+        id: item.id ?? "",
+        label: `Rev ${item.revision ?? 0} · ${item.presetCode ?? "THEME"}`,
+        status: (item.status ?? "ARCHIVED") as "DRAFT" | "PUBLISHED" | "ARCHIVED",
+        subtitle: item.settings?.brandName ?? "Theme snapshot",
+        timestamp: item.publishedAt ?? item.updatedAt,
+        basedOnPresent: Boolean(item.basedOnThemeId),
+      })),
+    [history],
+  );
+
+  async function refreshThemeAndHistory() {
+    await queryClient.invalidateQueries({
+      queryKey: merchantQueryKeys.tenant(tenantId).storefrontTheme(),
+    });
+    await queryClient.invalidateQueries({
+      queryKey: merchantQueryKeys.tenant(tenantId).storefrontThemeHistory(),
+    });
+  }
+
+  async function handleConfirmPublish() {
+    if (busy || !initialData.draft) return;
+    setPublishOpen(false);
+    const scope = captureRequestScope();
+    const release = beginPendingMutation(tenantId);
+    setPublishing(true);
+    setSaveOutcome(null);
+    onClearSavedMessage();
+    try {
+      const outcome = await runWithStepUp(
+        "Confirm your identity to publish this storefront theme draft live.",
+        () => isScopeCurrent(scope),
+        () => publishMerchantThemeDraft(apiClient, draftVersion),
+      );
+      if (!isScopeCurrent(scope)) return;
+      if (!outcome.ok) {
+        if (!outcome.cancelled && outcome.error) {
+          const isConflict =
+            isMerchantApiError(outcome.error) &&
+            (outcome.error.kind === "PRECONDITION_FAILED" || outcome.error.kind === "CONFLICT");
+          setSaveOutcome({
+            tone: isConflict ? "warning" : "danger",
+            title: isConflict ? "Theme changed before publish" : "Could not publish theme",
+            message: getMerchantErrorMessage(outcome.error),
+            isConflict,
+          });
+        }
+        return;
+      }
+      const gateNote = outcome.value.storefrontPublished
+        ? "Live storefront cache invalidation has been queued."
+        : "Your workspace storefront remains unpublished until onboarding activation is completed.";
+      onSaved(
+        "Theme published",
+        `Published theme revision ${outcome.value.revisionOrVersion}. ${gateNote}`,
+      );
+      await refreshThemeAndHistory();
+    } finally {
+      release();
+      if (isScopeCurrent(scope)) setPublishing(false);
+    }
+  }
+
+  async function handleConfirmRollback() {
+    if (busy || !rollbackTarget) return;
+    const target = rollbackTarget;
+    setRollbackTarget(null);
+    const scope = captureRequestScope();
+    const release = beginPendingMutation(tenantId);
+    setPublishing(true);
+    setSaveOutcome(null);
+    onClearSavedMessage();
+    try {
+      const outcome = await runWithStepUp(
+        `Confirm your identity to restore ${target.label} as a new published revision.`,
+        () => isScopeCurrent(scope),
+        () => rollbackMerchantTheme(apiClient, publishedVersion, { targetThemeId: target.id }),
+      );
+      if (!isScopeCurrent(scope)) return;
+      if (!outcome.ok) {
+        if (!outcome.cancelled && outcome.error) {
+          const isConflict =
+            isMerchantApiError(outcome.error) &&
+            (outcome.error.kind === "PRECONDITION_FAILED" || outcome.error.kind === "CONFLICT");
+          setSaveOutcome({
+            tone: isConflict ? "warning" : "danger",
+            title: isConflict ? "Published theme changed" : "Could not restore theme revision",
+            message: getMerchantErrorMessage(outcome.error),
+            isConflict,
+          });
+        }
+        return;
+      }
+      onSaved(
+        "Theme revision restored",
+        `Restored ${target.label} as new immutable revision ${outcome.value.revisionOrVersion}. Cache invalidation queued.`,
+      );
+      await refreshThemeAndHistory();
+    } finally {
+      release();
+      if (isScopeCurrent(scope)) setPublishing(false);
+    }
+  }
+
   const presetOptions = initialData.allowedPresetCodes ?? [
     "EDITORIAL_DEFAULT",
     "MINIMAL_GRID",
@@ -263,6 +407,7 @@ function ThemeEditorForm({
       await saveMerchantThemeDraft(apiClient, draftVersion, payload);
       if (!isScopeCurrent(scope)) return;
       onSaved(
+        "Theme draft saved",
         "Your changes are saved privately in the draft revision. The live storefront remains unchanged.",
       );
       await queryClient.invalidateQueries({
@@ -362,9 +507,9 @@ function ThemeEditorForm({
             ) : null}
           </div>
         </Alert>
-      ) : savedMessage ? (
-        <Alert tone="success" title="Theme draft saved">
-          <p>{savedMessage}</p>
+      ) : savedNotice ? (
+        <Alert tone="success" title={savedNotice.title}>
+          <p>{savedNotice.message}</p>
         </Alert>
       ) : null}
 
@@ -580,20 +725,52 @@ function ThemeEditorForm({
           <div className="flex flex-wrap items-center gap-3">
             <Button
               onClick={() => void handleSaveDraft()}
-              disabled={saving || !isDirty || clientErrors.length > 0 || !contrastEval.valid}
+              disabled={busy || !isDirty || clientErrors.length > 0 || !contrastEval.valid}
             >
               <Save className="h-4 w-4" aria-hidden="true" />
               {saving ? "Saving draft…" : "Save draft"}
             </Button>
             <Button
               variant="outline"
-              disabled={saving || !isDirty}
+              disabled={
+                busy ||
+                !initialData.draft ||
+                isDirty ||
+                clientErrors.length > 0 ||
+                !contrastEval.valid
+              }
+              onClick={() => setPublishOpen(true)}
+            >
+              <Send className="h-4 w-4" aria-hidden="true" />
+              {publishing ? "Publishing…" : "Publish draft"}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={busy || !isDirty}
               onClick={() => setDiscardOpen(true)}
             >
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
               Discard changes
             </Button>
           </div>
+          {isDirty && initialData.draft ? (
+            <p className="text-xs text-ink-muted">
+              Save your local edits before publishing or rolling back.
+            </p>
+          ) : null}
+
+          <SurfaceCard
+            title="Revision history & rollback"
+            description="Historical snapshots remain immutable. Restoring creates a new published copy."
+          >
+            <RevisionHistoryPanel
+              entries={historyEntries}
+              loading={historyLoading}
+              errorMessage={historyError}
+              disabled={busy || isDirty}
+              onRestore={(entry) => setRollbackTarget(entry)}
+            />
+          </SurfaceCard>
         </div>
 
         <div className="space-y-4 xl:sticky xl:top-20 xl:self-start">
@@ -608,6 +785,24 @@ function ThemeEditorForm({
           </SurfaceCard>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={publishOpen}
+        title="Publish theme draft?"
+        description="This atomically archives the previous published theme and promotes the saved draft revision as published. Workspaces that have not completed onboarding remain unpublished publicly."
+        confirmLabel="Publish theme"
+        onClose={() => setPublishOpen(false)}
+        onConfirm={() => void handleConfirmPublish()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(rollbackTarget)}
+        title={`Restore ${rollbackTarget?.label ?? "revision"}?`}
+        description="This re-validates the archived snapshot and creates a new immutable PUBLISHED copy. Existing history rows are preserved."
+        confirmLabel="Restore revision"
+        onClose={() => setRollbackTarget(null)}
+        onConfirm={() => void handleConfirmRollback()}
+      />
 
       <ConfirmDialog
         open={discardOpen}

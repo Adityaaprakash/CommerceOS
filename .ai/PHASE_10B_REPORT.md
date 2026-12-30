@@ -1,17 +1,18 @@
 # CommerceOS — Phase 10B Report (Theme Draft, Signed Preview, Publish & Rollback)
 
-Last updated: `2026-12-30` | Scope: **Phase `10B.1`–`10B.4`** (`10B.5` atomic publish/rollback/cache invalidation and `10B.6` closure/persistent DB upgrade next; persistent Compose PostgreSQL remains at **`V063`** throughout `10B.1`–`10B.5`).
+Last updated: `2026-12-30` | Scope: **Phase `10B.1`–`10B.5`** (`10B.6` integrated multi-brand acceptance, full regression, persistent DB upgrade `V063 -> V064`, and closure next; persistent Compose PostgreSQL remains at **`V063`** throughout `10B.1`–`10B.5`).
 
 Starting baseline: Phase `10A` closure commit **`df67b1873b0b4060fe4c4eea29ab62c90f54b2b3`** (remote CI **`52690720504`**, **`5/5` passed**; `745/745` backend across `138` suites; `436/436` Vitest across `98` files; persistent PostgreSQL `V063`, `63/63` applied, `0` failed, `81` `FORCE RLS` tables).
 
 ## Checkpoint Matrix
 
-| Checkpoint | Scope                                                                              | Commit                                     | Remote CI                | Status / Marker                                 |
-| ---------- | ---------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------ | ----------------------------------------------- |
-| **10B.1**  | Theme revision persistence (`V064`), constrained schema & WCAG contrast validation | `94088d787bb5f129c119aa049fd87daa60e482ea` | `52696733087` (`5/5`)    | `PHASE_10B1_THEME_REVISION_FOUNDATION_VERIFIED` |
-| **10B.2**  | Accessible merchant theme editor (`/storefront/theme`), contrast UI & live QA      | `5066674fd334c1fe54280dbc82ba18ef04116b1f` | `52701481982` (`5/5`)    | `LIVE_10B2_THEME_EDITOR_OK`                     |
-| **10B.3**  | Storefront page draft editor (`/storefront/pages`), section authoring & live QA    | `a04d327c6da9427dabc409599566eea9d3be1f32` | `52706043511` (`5/5`)    | `LIVE_10B3_STOREFRONT_PAGE_EDITOR_OK`           |
-| **10B.4**  | Signed draft preview tokens, `/preview/**` SSR storefront rendering & live QA      | Pending commit                             | Pending push             | `LIVE_10B4_SIGNED_STOREFRONT_PREVIEW_OK`        |
+| Checkpoint | Scope                                                                              | Commit                                     | Remote CI             | Status / Marker                                 |
+| ---------- | ---------------------------------------------------------------------------------- | ------------------------------------------ | --------------------- | ----------------------------------------------- |
+| **10B.1**  | Theme revision persistence (`V064`), constrained schema & WCAG contrast validation | `94088d787bb5f129c119aa049fd87daa60e482ea` | `52696733087` (`5/5`) | `PHASE_10B1_THEME_REVISION_FOUNDATION_VERIFIED` |
+| **10B.2**  | Accessible merchant theme editor (`/storefront/theme`), contrast UI & live QA      | `5066674fd334c1fe54280dbc82ba18ef04116b1f` | `52701481982` (`5/5`) | `LIVE_10B2_THEME_EDITOR_OK`                     |
+| **10B.3**  | Storefront page draft editor (`/storefront/pages`), section authoring & live QA    | `a04d327c6da9427dabc409599566eea9d3be1f32` | `52706043511` (`5/5`) | `LIVE_10B3_STOREFRONT_PAGE_EDITOR_OK`           |
+| **10B.4**  | Signed draft preview tokens, `/preview/**` SSR storefront rendering & live QA      | `7b8f44c` + `0cd1f65` (Gitleaks fix)       | `52722840917` (`5/5`) | `LIVE_10B4_SIGNED_STOREFRONT_PREVIEW_OK`        |
+| **10B.5**  | Atomic publish, rollback, Redis fenced multi-instance invalidation & CDN stub      | Pending commit                             | Pending push          | `LIVE_10B5_PUBLISH_ROLLBACK_CACHE_INVALIDATION_OK` |
 
 ---
 
@@ -138,3 +139,28 @@ Starting baseline: Phase `10A` closure commit **`df67b1873b0b4060fe4c4eea29ab62c
   - Backend: `Spotless` (`939`/`8`), `Checkstyle` (`0`), `ModuleArchitectureTests` (`2/2`), `StorefrontPreviewIntegrationTests` (`1/1`), `OpenApiContractSyncTest`, JAR repackaged (`191` CycloneDX components).
   - Workspace: `signed-preview-10b4.test.ts` (`3/3`), `446/446` Vitest across `101` files (`185/42` merchant, `240/55` storefront), `6/6` typecheck, `0/0` ESLint, `6/6` production builds, `pnpm audit --audit-level=high` (`0` high/critical; `1 low | 2 moderate`).
   - Live Playwright acceptance (`apps/merchant-dashboard/e2e/verify-10b4.mjs` → `docs/evidence/phase-10b/verify-10b4-results.json`): **`LIVE_10B4_SIGNED_STOREFRONT_PREVIEW_OK`** — Kitroom merchant issuance, token stripped from URL, `HttpOnly` cookie, `private, no-store`, `X-Robots-Tag: noindex, nofollow`, strict CSP without `unsafe-inline`/`unsafe-eval`, `/preview/theme.css` serves `#1E3A8A`, public `/` & `/sitemap.xml` & `/robots.txt` completely isolated, draft custom page preview, `Exit preview` clears cookie to `/preview?status=exited`, cross-tenant Loomcraft replay denied, `CATALOG` user denied `403`, `0` total / `0` severe axe violations across `storefront-preview-home` & `storefront-preview-page` (5 WCAG tags), `0` overflow across 8 widths `[320..1920]`, `4` visually inspected PNG captures (`docs/evidence/phase-10b/10b4-*.png`), persistent Compose PostgreSQL preserved at **`V063` (`063|63|0`)**.
+- **Remote CI verification:** Commits `7b8f44c7dfcd6484d05e74ad5d1c07854ecff20f` + Gitleaks literal cleanup `0cd1f6566410de7216c8f258eca6ddc78034776c` (replaced synthetic preview token literal in `signed-preview-10b4.test.ts` and recorded historical fingerprint in `.gitleaksignore`), GitHub Actions run **`52722840917`** (**`5/5` passed**: OpenAPI `1m33s`, Hygiene `17s`, Frontend `3m18s`, Backend `18m8s`, SCA/SBOM/Container `3m51s`).
+
+---
+
+## 10B.5 — Atomic Publishing, Rollback & Multi-Instance Cache Invalidation (`LIVE_10B5_PUBLISH_ROLLBACK_CACHE_INVALIDATION_OK`)
+
+### Implemented Changes
+
+- **Zero `V065` migration:** Reuses `V064` `themes`/`pages`/`page_sections` (`guard_published_theme_immutability()` allows `PUBLISHED -> ARCHIVED` and `DRAFT -> PUBLISHED`, zero `DELETE` grants) and `V002` `public.outbox_events` / `public.audit_logs`.
+- **Tenant-scoped, revision-fenced Redis cache & outbox invalidation (`storefront.internal.cache`):**
+  - Added `StorefrontProperties.CacheProperties` (`enabled = true`, `ttl = 60s`, max `300s`).
+  - Added `StorefrontCacheService` using tenant-scoped keys (`cos:sf:v1:{tenantId}:{gen,theme,slugs,page:{slug},fence:{scope}}`) and atomic Lua scripts (`SET_IF_GEN_MATCH_LUA`, `FENCED_INVALIDATE_LUA`) preventing stale refills and out-of-order regressions. Zero `FLUSHDB`/`FLUSHALL`/global key scans; fail-open to PostgreSQL on Redis outage; draft previews bypass cache completely.
+  - Added `StorefrontCacheInvalidationOutboxHandler` (`STOREFRONT_CONTENT_INVALIDATED`, consumer group `STOREFRONT_CACHE`, idempotent, surfaces Redis outage as retryable `OutboxHandlingException`).
+  - Added `StorefrontCdnPurgePort` + honest `NoOpCdnPurgeAdapter` stub (structured logging only; no real CDN vendor/credentials/HTTP calls claimed).
+  - Wired `StorefrontReadService` to cache published theme, published page slug index, and published pages only (keeping merchant profile, catalog categories/filters/products, inventory, and 404s live).
+- **Atomic publishing & immutable copy-on-rollback (`StorefrontPublishDtos`, `StorefrontPublishService`, `MerchantPublishController`):**
+  - `GET /api/v1/merchant/storefront/theme/revisions` & `GET /api/v1/merchant/storefront/pages/{slug}/revisions` (`THEME_PUBLISH`, `no-store`).
+  - `POST /api/v1/merchant/storefront/theme/publish`, `/theme/rollback`, `/pages/{slug}/publish`, `/pages/{slug}/rollback` — require `THEME_PUBLISH`, fresh MFA step-up (`StepUpVerifier`), strong numeric `If-Match`, deterministic `FOR UPDATE` row locking, schema/contrast/published-media re-validation (including on rollback), `tenants.storefront_published` preservation, `FailClosedEntitlementChecker` intact, atomic archive + promote/copy, `audit_logs`, durable `STOREFRONT_CONTENT_INVALIDATED` outbox event using DB-monotonic `SUM(version)` sequence, and `afterCommit` best-effort invalidation hint.
+- **OpenAPI & SDK:** Regenerated `packages/api-client/openapi/openapi.json` and `src/generated/*` (`OpenApiContractSyncTest 1/1`), exported 5 publish/history/rollback DTOs.
+- **Merchant Dashboard UI (`ThemeEditorPage.tsx`, `PagesEditorPage.tsx`, `publish-api.ts`, `RevisionHistoryPanel.tsx`, `usePublishStepUp.ts`):**
+  - Wired `Publish draft` (`ConfirmDialog`), `Revision history & rollback` (`Restore` on `ARCHIVED` rows, dirty-edit guard), `usePublishStepUp` MFA retry on `MFA_STEP_UP_REQUIRED`, authoritative refetch, and dynamic success titles (`Theme published`, `Theme revision restored`, `Page published`, `Page revision restored`). Removed `"Phase 10B.5"` placeholder copy and updated `ThemeLocalPreview` badge to `"Editor sample (not live storefront)"`.
+- **Verification & Evidence:**
+  - Backend: `Spotless` (`947`/`8`), `Checkstyle` (`0`), `ModuleArchitectureTests` (`2/2`), `StorefrontPreviewIntegrationTests` (`1/1`), `StorefrontPublishAndCacheIntegrationTests` (`2/2` covering prewarm/invalidation, RBAC `403`, `If-Match` `412`, concurrent `[200, 409]`, out-of-order & duplicate outbox fencing, immutable rollback, unsafe archived `422`, unpublished tenant `403`, Redis outage fail-open & retryable outbox error), `OpenApiContractSyncTest` (`1/1`), JAR repackaged (`105,245,685` bytes, `191` CycloneDX components).
+  - Frontend: `typecheck` (`6/6`), `eslint .` (`0/0`), `theme-editor-10b2` (`4/4`), `page-editor-10b3` (`3/3`), `publish-rollback-10b5` (`2/2`), merchant build (`ThemeEditorPage` `23.70 kB`, `PagesEditorPage` `26.51 kB`).
+  - Live multi-instance Playwright acceptance (`apps/merchant-dashboard/e2e/verify-10b5.mjs` → `docs/evidence/phase-10b/verify-10b5-results.json`): **`LIVE_10B5_PUBLISH_ROLLBACK_CACHE_INVALIDATION_OK`** across **2 independent Next.js storefront instances (`:3125` & `:3126`)** sharing disposable backend, `local,worker` outbox processor (`3` `PUBLISHED` `STOREFRONT_CONTENT_INVALIDATED` events), and Redis — prewarm → theme publish → both nodes serve `Kitroom Live Published` (`#1E3A8A`) while Loomcraft stays unchanged → rollback Rev 1 → both nodes restore original brand → custom page `404` before publish → `200` on both nodes after publish. `0` total / `0` severe axe violations across 5 WCAG tags, `0` overflow across 8 widths `[320..1920]`, `4` visually inspected PNG captures (`docs/evidence/phase-10b/10b5-*.png`), persistent Compose PostgreSQL preserved at **`V063` (`063|63|0`)**.

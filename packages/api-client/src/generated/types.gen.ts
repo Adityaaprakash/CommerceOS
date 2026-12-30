@@ -3265,6 +3265,14 @@ export type RevokeSupportGrantRequest = {
   reason?: string;
 };
 
+export type RollbackPageRequest = {
+  targetPageId: string;
+};
+
+export type RollbackThemeRequest = {
+  targetThemeId: string;
+};
+
 /**
  * Request to run an isolated TEST-mode checkout using verified TEST Razorpay credentials
  */
@@ -4002,6 +4010,12 @@ export type StorefrontMerchantInfo = {
   supportPhone?: string;
 };
 
+export type StorefrontPageHistoryResponse = {
+  items?: Array<MerchantPageRevisionView>;
+  slug?: string;
+  tenantId?: string;
+};
+
 export type StorefrontPageResponse = {
   bodyText?: string;
   id?: string;
@@ -4050,6 +4064,19 @@ export type StorefrontPublicationResponse = {
   tenantId?: string;
 };
 
+export type StorefrontPublishResultResponse = {
+  archivedPreviousId?: string;
+  invalidationEventId?: string;
+  invalidationSeq?: number;
+  pageSlug?: string;
+  publishedAt?: string;
+  publishedRevisionId?: string;
+  revisionOrVersion?: number;
+  storefrontPublished?: boolean;
+  target?: string;
+  tenantId?: string;
+};
+
 export type StorefrontSectionResponse = {
   id?: string;
   position?: number;
@@ -4064,6 +4091,11 @@ export type StorefrontSectionResponse = {
     | "NEW_ARRIVALS"
     | "TRUST_POLICY_STRIP"
     | "FOOTER";
+};
+
+export type StorefrontThemeHistoryResponse = {
+  items?: Array<MerchantThemeRevisionView>;
+  tenantId?: string;
 };
 
 export type StorefrontThemeResponse = {
@@ -8763,6 +8795,72 @@ export type SavePageDraftResponses = {
 
 export type SavePageDraftResponse = SavePageDraftResponses[keyof SavePageDraftResponses];
 
+export type PublishPageDraftData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    slug: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/storefront/pages/{slug}/publish";
+};
+
+export type PublishPageDraftResponses = {
+  /**
+   * OK
+   */
+  200: StorefrontPublishResultResponse;
+};
+
+export type PublishPageDraftResponse = PublishPageDraftResponses[keyof PublishPageDraftResponses];
+
+export type ListPageRevisionsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    slug: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/storefront/pages/{slug}/revisions";
+};
+
+export type ListPageRevisionsResponses = {
+  /**
+   * OK
+   */
+  200: StorefrontPageHistoryResponse;
+};
+
+export type ListPageRevisionsResponse =
+  ListPageRevisionsResponses[keyof ListPageRevisionsResponses];
+
+export type RollbackPageData = {
+  body: RollbackPageRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    slug: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/storefront/pages/{slug}/rollback";
+};
+
+export type RollbackPageResponses = {
+  /**
+   * OK
+   */
+  200: StorefrontPublishResultResponse;
+};
+
+export type RollbackPageResponse = RollbackPageResponses[keyof RollbackPageResponses];
+
 export type IssuePreviewTokenData = {
   body?: IssuePreviewTokenRequest;
   headers: {
@@ -8879,6 +8977,67 @@ export type ListPublishedMediaResponses = {
 
 export type ListPublishedMediaResponse =
   ListPublishedMediaResponses[keyof ListPublishedMediaResponses];
+
+export type PublishThemeDraftData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/storefront/theme/publish";
+};
+
+export type PublishThemeDraftResponses = {
+  /**
+   * OK
+   */
+  200: StorefrontPublishResultResponse;
+};
+
+export type PublishThemeDraftResponse =
+  PublishThemeDraftResponses[keyof PublishThemeDraftResponses];
+
+export type ListThemeRevisionsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/storefront/theme/revisions";
+};
+
+export type ListThemeRevisionsResponses = {
+  /**
+   * OK
+   */
+  200: StorefrontThemeHistoryResponse;
+};
+
+export type ListThemeRevisionsResponse =
+  ListThemeRevisionsResponses[keyof ListThemeRevisionsResponses];
+
+export type RollbackThemeData = {
+  body: RollbackThemeRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/storefront/theme/rollback";
+};
+
+export type RollbackThemeResponses = {
+  /**
+   * OK
+   */
+  200: StorefrontPublishResultResponse;
+};
+
+export type RollbackThemeResponse = RollbackThemeResponses[keyof RollbackThemeResponses];
 
 export type ListTaxRulesData = {
   body?: never;

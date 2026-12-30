@@ -1,0 +1,35 @@
+{
+  "startedAt": "2026-12-30T10:24:06.093Z",
+  "marker": "LIVE_10B5_PUBLISH_ROLLBACK_CACHE_INVALIDATION_OK",
+  "checks": {
+    "prewarm_two_instances_redis_backed": "PASS",
+    "theme_publish_atomic_outbox_published": "PASS",
+    "multi_instance_publish_propagated_and_isolated": "PASS",
+    "multi_instance_rollback_restored": "PASS",
+    "custom_page_publish_multi_instance_ok": "PASS"
+  },
+  "a11y": [
+    {
+      "state": "merchant-theme-published-history",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    },
+    {
+      "state": "merchant-page-published",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    }
+  ],
+  "screenshots": [
+    "10b5-01-merchant-theme-published-history.png",
+    "10b5-02-kitroom-sf-instance-a-v2.png",
+    "10b5-03-kitroom-sf-instance-b-v2.png",
+    "10b5-04-merchant-page-published.png"
+  ],
+  "outboxPublished": 3,
+  "persistentFlywayBefore": "063|63|0",
+  "persistentFlywayAfter": "063|63|0",
+  "completedAt": "2026-12-30T10:24:26.890Z"
+}

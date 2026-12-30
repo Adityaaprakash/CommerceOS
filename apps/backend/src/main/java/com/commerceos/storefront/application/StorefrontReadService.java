@@ -33,6 +33,7 @@ import com.commerceos.storefront.domain.PageSection;
 import com.commerceos.storefront.domain.StorefrontPage;
 import com.commerceos.storefront.domain.StorefrontSchemaPolicy;
 import com.commerceos.storefront.domain.StorefrontTheme;
+import com.commerceos.storefront.internal.cache.StorefrontCacheService;
 import com.commerceos.storefront.internal.config.StorefrontProperties;
 import com.commerceos.storefront.internal.persistence.StorefrontJdbcRepository;
 import com.commerceos.tenancy.application.TenantDirectory;
@@ -63,6 +64,7 @@ public class StorefrontReadService {
     private final TenantTransactionExecutor tenantTxExecutor;
     private final PublicRateLimiter publicRateLimiter;
     private final StorefrontProperties properties;
+    private final StorefrontCacheService cacheService;
 
     public StorefrontReadService(
             TenantDirectory tenantDirectory,
@@ -71,7 +73,8 @@ public class StorefrontReadService {
             InventoryReadFacade inventoryReadFacade,
             TenantTransactionExecutor tenantTxExecutor,
             PublicRateLimiter publicRateLimiter,
-            StorefrontProperties properties) {
+            StorefrontProperties properties,
+            StorefrontCacheService cacheService) {
         this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.storefrontRepository =
                 Objects.requireNonNull(storefrontRepository, "storefrontRepository must not be null");
@@ -80,25 +83,42 @@ public class StorefrontReadService {
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.publicRateLimiter = Objects.requireNonNull(publicRateLimiter, "publicRateLimiter must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
+        this.cacheService = Objects.requireNonNull(cacheService, "cacheService must not be null");
     }
 
     public StorefrontConfigResponse getConfig() {
         UUID tenantId = TenantContextHolder.requireCurrentTenantId();
+        var cachedTheme = cacheService.getCachedTheme(tenantId);
+        var cachedSlugs = cacheService.getCachedPublishedSlugs(tenantId);
+        String observedGen = (cachedTheme.isEmpty() || cachedSlugs.isEmpty()) ? cacheService.currentGen(tenantId) : "0";
+
         var configData = tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
             PublicTenantProfile profile = tenantDirectory
                     .findPublicTenantProfile(tenantId)
                     .orElseThrow(() -> CommerceOsException.of(ApiErrorCode.TENANCY_NOT_RESOLVED, "Tenant not found."));
-            StorefrontTheme theme = storefrontRepository
-                    .findPublishedTheme(tenantId)
-                    .orElseThrow(() ->
-                            CommerceOsException.of(ApiErrorCode.NOT_FOUND, "Published storefront theme not found."));
-            List<String> publishedPageSlugs = storefrontRepository.listPublishedPageSlugsExcluding(tenantId, "home");
-            return new Object[] {profile, theme, publishedPageSlugs};
+            StorefrontThemeResponse themeDto = cachedTheme.orElseGet(() -> {
+                StorefrontTheme theme = storefrontRepository
+                        .findPublishedTheme(tenantId)
+                        .orElseThrow(() -> CommerceOsException.of(
+                                ApiErrorCode.NOT_FOUND, "Published storefront theme not found."));
+                return new StorefrontThemeResponse(
+                        theme.id(), theme.presetCode(), theme.revision(), theme.settings(), theme.publishedAt());
+            });
+            List<String> slugs =
+                    cachedSlugs.orElseGet(() -> storefrontRepository.listPublishedPageSlugsExcluding(tenantId, "home"));
+            return new Object[] {profile, themeDto, slugs};
         });
         PublicTenantProfile profile = (PublicTenantProfile) configData[0];
-        StorefrontTheme theme = (StorefrontTheme) configData[1];
+        StorefrontThemeResponse themeResponse = (StorefrontThemeResponse) configData[1];
         @SuppressWarnings("unchecked")
         List<String> publishedPageSlugs = (List<String>) configData[2];
+        if (cachedTheme.isEmpty()) {
+            cacheService.putCachedTheme(tenantId, observedGen, themeResponse);
+        }
+        if (cachedSlugs.isEmpty()) {
+            cacheService.putCachedPublishedSlugs(tenantId, observedGen, publishedPageSlugs);
+        }
+
         List<PublicCategoryRef> categories = catalogReadFacade.listVisibleCategories(tenantId);
         List<PublicFilterableAttribute> filterableAttributes = catalogReadFacade.listFilterableAttributes(tenantId);
 
@@ -110,8 +130,6 @@ public class StorefrontReadService {
                 profile.supportPhone(),
                 profile.grievanceOfficerName(),
                 profile.grievanceOfficerContact());
-        StorefrontThemeResponse themeResponse = new StorefrontThemeResponse(
-                theme.id(), theme.presetCode(), theme.revision(), theme.settings(), theme.publishedAt());
         return new StorefrontConfigResponse(
                 merchant, themeResponse, publishedPageSlugs, categories, filterableAttributes);
     }
@@ -119,7 +137,12 @@ public class StorefrontReadService {
     public StorefrontPageResponse getPage(String rawSlug) {
         UUID tenantId = TenantContextHolder.requireCurrentTenantId();
         String slug = StorefrontSchemaPolicy.normalizePageSlug(rawSlug);
-        return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
+        var cachedPage = cacheService.getCachedPage(tenantId, slug);
+        if (cachedPage.isPresent()) {
+            return cachedPage.get();
+        }
+        String observedGen = cacheService.currentGen(tenantId);
+        StorefrontPageResponse pageResponse = tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {
             StorefrontPage page = storefrontRepository
                     .findPublishedPageBySlug(tenantId, slug)
                     .orElseThrow(() -> CommerceOsException.of(ApiErrorCode.NOT_FOUND, "Storefront page not found."));
@@ -131,6 +154,8 @@ public class StorefrontReadService {
             return new StorefrontPageResponse(
                     page.id(), page.slug(), page.title(), page.seo(), page.bodyText(), page.publishedAt(), sectionDtos);
         });
+        cacheService.putCachedPage(tenantId, slug, observedGen, pageResponse);
+        return pageResponse;
     }
 
     public PublicProductPage searchProducts(PublicProductQuery query) {

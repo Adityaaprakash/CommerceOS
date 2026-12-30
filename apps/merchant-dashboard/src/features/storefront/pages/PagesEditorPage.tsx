@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Plus, RefreshCw, RotateCcw, Save, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, RefreshCw, RotateCcw, Save, Send, Trash2 } from "lucide-react";
 import type {
   CreateDraftPageRequest,
   MerchantPageDetailResponse,
   MerchantPageSummaryView,
   SavePageDraftRequest,
+  StorefrontPageHistoryResponse,
 } from "@commerceos/api-client";
 import {
   Alert,
@@ -33,7 +34,17 @@ import {
   listMerchantStorefrontPages,
   saveMerchantPageDraft,
 } from "../api/pages-api";
+import {
+  listMerchantPageRevisions,
+  publishMerchantPageDraft,
+  rollbackMerchantPage,
+} from "../api/publish-api";
+import {
+  RevisionHistoryPanel,
+  type RevisionHistoryEntry,
+} from "../components/RevisionHistoryPanel";
 import { SignedPreviewAction } from "../components/SignedPreviewAction";
+import { usePublishStepUp } from "../hooks/usePublishStepUp";
 import {
   apiSectionToForm,
   defaultSectionItem,
@@ -81,6 +92,7 @@ export function PagesEditorPage() {
   const [savedNotice, setSavedNotice] = useState<{
     readonly tenantId: string;
     readonly slug: string;
+    readonly title: string;
     readonly message: string;
   } | null>(null);
 
@@ -109,6 +121,14 @@ export function PagesEditorPage() {
     refetchOnMount: "always",
   });
 
+  const historyQuery = useQuery({
+    queryKey: merchantQueryKeys.tenant(tenantId).storefrontPageHistory(activeSlug ?? ""),
+    queryFn: ({ signal }) => listMerchantPageRevisions(apiClient, activeSlug!, signal),
+    enabled: Boolean(tenantId) && Boolean(activeSlug) && !isCreateMode,
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+
   const reservedSlugs = listQuery.data?.reservedSlugs ?? [];
   const allowedSectionTypes = (listQuery.data?.allowedSectionTypes ??
     Object.keys(SECTION_TYPE_LABELS)) as SupportedSectionType[];
@@ -117,21 +137,22 @@ export function PagesEditorPage() {
     if (isCreateMode) return `${tenantId}:create`;
     if (!detailQuery.data) return `${tenantId}:loading:${activeSlug ?? ""}`;
     const draftVer = detailQuery.data.draft?.version ?? 0;
+    const pubVer = detailQuery.data.published?.version ?? 0;
     const updatedAt =
       detailQuery.data.draft?.updatedAt ?? detailQuery.data.published?.updatedAt ?? "";
-    return `${tenantId}:${detailQuery.data.slug}:${draftVer}:${updatedAt}`;
+    return `${tenantId}:${detailQuery.data.slug}:${pubVer}:${draftVer}:${updatedAt}`;
   }, [tenantId, isCreateMode, activeSlug, detailQuery.data]);
 
-  const activeSavedMessage =
+  const activeSavedNotice =
     savedNotice?.tenantId === tenantId && (isCreateMode ? false : savedNotice.slug === activeSlug)
-      ? savedNotice.message
+      ? savedNotice
       : null;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Storefront pages"
-        description="Author private page drafts, SEO metadata, and validated content sections. Public pages remain unchanged until Phase 10B.5 publishing."
+        description="Author, preview, atomically publish, and roll back storefront pages, SEO metadata, and validated content sections."
         breadcrumbs={[{ label: "Overview", to: "/" }, { label: "Pages" }]}
         actions={
           <div className="flex flex-wrap gap-2">
@@ -141,7 +162,10 @@ export function PagesEditorPage() {
               onClick={() => {
                 setSavedNotice(null);
                 void listQuery.refetch();
-                if (activeSlug) void detailQuery.refetch();
+                if (activeSlug) {
+                  void detailQuery.refetch();
+                  void historyQuery.refetch();
+                }
               }}
               disabled={listQuery.isFetching || detailQuery.isFetching}
             >
@@ -215,17 +239,21 @@ export function PagesEditorPage() {
                 detail={null}
                 allowedSectionTypes={allowedSectionTypes}
                 reservedSlugs={reservedSlugs}
-                savedMessage={null}
+                savedNotice={null}
                 onClearSavedMessage={() => setSavedNotice(null)}
                 onCreated={(slug) => {
                   setSavedNotice({
                     tenantId,
                     slug,
+                    title: "Page draft created",
                     message:
-                      "New draft page created privately. It will not appear publicly until Phase 10B.5 publishing.",
+                      "New draft page created privately. Review via signed preview and click Publish draft when ready.",
                   });
                   setSelectedMode({ kind: "page", slug });
                 }}
+                history={undefined}
+                historyLoading={false}
+                historyError={null}
                 onSaved={() => {}}
                 onReloadLatest={() => {}}
               />
@@ -263,19 +291,26 @@ export function PagesEditorPage() {
                 detail={detailQuery.data}
                 allowedSectionTypes={allowedSectionTypes}
                 reservedSlugs={reservedSlugs}
-                savedMessage={activeSavedMessage}
+                history={historyQuery.data}
+                historyLoading={historyQuery.isLoading}
+                historyError={
+                  historyQuery.isError ? getMerchantErrorMessage(historyQuery.error) : null
+                }
+                savedNotice={activeSavedNotice}
                 onClearSavedMessage={() => setSavedNotice(null)}
                 onCreated={() => {}}
-                onSaved={(message) =>
+                onSaved={(title, message) =>
                   setSavedNotice({
                     tenantId,
                     slug: detailQuery.data.slug ?? "",
+                    title,
                     message,
                   })
                 }
                 onReloadLatest={() => {
                   setSavedNotice(null);
                   void detailQuery.refetch();
+                  void historyQuery.refetch();
                 }}
               />
             )}
@@ -327,7 +362,10 @@ function PageEditorForm({
   detail,
   allowedSectionTypes,
   reservedSlugs,
-  savedMessage,
+  history,
+  historyLoading,
+  historyError,
+  savedNotice,
   onClearSavedMessage,
   onCreated,
   onSaved,
@@ -338,14 +376,18 @@ function PageEditorForm({
   readonly detail: MerchantPageDetailResponse | null;
   readonly allowedSectionTypes: readonly SupportedSectionType[];
   readonly reservedSlugs: readonly string[];
-  readonly savedMessage: string | null;
+  readonly history: StorefrontPageHistoryResponse | undefined;
+  readonly historyLoading: boolean;
+  readonly historyError: string | null;
+  readonly savedNotice: { readonly title: string; readonly message: string } | null;
   readonly onClearSavedMessage: () => void;
   readonly onCreated: (slug: string) => void;
-  readonly onSaved: (message: string) => void;
+  readonly onSaved: (title: string, message: string) => void;
   readonly onReloadLatest: () => void;
 }) {
   const { apiClient } = useMerchantRuntime();
   const queryClient = useQueryClient();
+  const runWithStepUp = usePublishStepUp();
   const { captureRequestScope, isScopeCurrent, beginPendingMutation } = useMerchantWorkspace();
   const seqRef = useRef(1);
 
@@ -356,6 +398,9 @@ function PageEditorForm({
   const [form, setForm] = useState<PageFormState>(initialForm);
   const [newSectionType, setNewSectionType] = useState<SupportedSectionType>("ANNOUNCEMENT");
   const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [rollbackTarget, setRollbackTarget] = useState<RevisionHistoryEntry | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [outcome, setOutcome] = useState<{
     readonly tone: "danger" | "warning";
@@ -374,6 +419,115 @@ function PageEditorForm({
     [form, isCreate, reservedSlugs],
   );
   const draftVersion = detail?.draft?.version ?? 0;
+  const publishedVersion = detail?.published?.version ?? 0;
+  const busy = saving || publishing;
+  const historyEntries = useMemo<readonly RevisionHistoryEntry[]>(
+    () =>
+      (history?.items ?? []).map((item) => ({
+        id: item.id ?? "",
+        label: `v${item.version ?? 0} · ${item.title ?? detail?.slug ?? "Page"}`,
+        status: (item.status ?? "ARCHIVED") as "DRAFT" | "PUBLISHED" | "ARCHIVED",
+        subtitle: `/${item.slug ?? detail?.slug ?? ""}`,
+        timestamp: item.publishedAt ?? item.updatedAt,
+        basedOnPresent: Boolean(item.basedOnPageId),
+      })),
+    [history, detail?.slug],
+  );
+
+  async function refreshPageAndHistory(slug: string) {
+    await queryClient.invalidateQueries({
+      queryKey: merchantQueryKeys.tenant(tenantId).storefrontPages(),
+    });
+    await queryClient.invalidateQueries({
+      queryKey: merchantQueryKeys.tenant(tenantId).storefrontPage(slug),
+    });
+    await queryClient.invalidateQueries({
+      queryKey: merchantQueryKeys.tenant(tenantId).storefrontPageHistory(slug),
+    });
+  }
+
+  async function handleConfirmPublish() {
+    if (busy || isCreate || !detail?.draft || !detail.slug) return;
+    const slug = detail.slug;
+    setPublishOpen(false);
+    const scope = captureRequestScope();
+    const release = beginPendingMutation(tenantId);
+    setPublishing(true);
+    setOutcome(null);
+    onClearSavedMessage();
+    try {
+      const result = await runWithStepUp(
+        `Confirm your identity to publish /${slug} live.`,
+        () => isScopeCurrent(scope),
+        () => publishMerchantPageDraft(apiClient, slug, draftVersion),
+      );
+      if (!isScopeCurrent(scope)) return;
+      if (!result.ok) {
+        if (!result.cancelled && result.error) {
+          const isConflict =
+            isMerchantApiError(result.error) &&
+            (result.error.kind === "PRECONDITION_FAILED" || result.error.kind === "CONFLICT");
+          setOutcome({
+            tone: isConflict ? "warning" : "danger",
+            title: isConflict ? "Page changed before publish" : "Could not publish page",
+            message: getMerchantErrorMessage(result.error),
+            isConflict,
+          });
+        }
+        return;
+      }
+      onSaved(
+        "Page published",
+        `Published /${slug} (v${result.value.revisionOrVersion}). Cache invalidation queued.`,
+      );
+      await refreshPageAndHistory(slug);
+    } finally {
+      release();
+      if (isScopeCurrent(scope)) setPublishing(false);
+    }
+  }
+
+  async function handleConfirmRollback() {
+    if (busy || isCreate || !rollbackTarget || !detail?.slug) return;
+    const slug = detail.slug;
+    const target = rollbackTarget;
+    setRollbackTarget(null);
+    const scope = captureRequestScope();
+    const release = beginPendingMutation(tenantId);
+    setPublishing(true);
+    setOutcome(null);
+    onClearSavedMessage();
+    try {
+      const result = await runWithStepUp(
+        `Confirm your identity to restore ${target.label} on /${slug}.`,
+        () => isScopeCurrent(scope),
+        () => rollbackMerchantPage(apiClient, slug, publishedVersion, { targetPageId: target.id }),
+      );
+      if (!isScopeCurrent(scope)) return;
+      if (!result.ok) {
+        if (!result.cancelled && result.error) {
+          const isConflict =
+            isMerchantApiError(result.error) &&
+            (result.error.kind === "PRECONDITION_FAILED" || result.error.kind === "CONFLICT");
+          setOutcome({
+            tone: isConflict ? "warning" : "danger",
+            title: isConflict ? "Published page changed" : "Could not restore page revision",
+            message: getMerchantErrorMessage(result.error),
+            isConflict,
+          });
+        }
+        return;
+      }
+      onSaved(
+        "Page revision restored",
+        `Restored ${target.label} on /${slug} as new immutable v${result.value.revisionOrVersion}. Cache invalidation queued.`,
+      );
+      await refreshPageAndHistory(slug);
+    } finally {
+      release();
+      if (isScopeCurrent(scope)) setPublishing(false);
+    }
+  }
 
   useEffect(() => {
     if (!isDirty) return;
@@ -434,6 +588,7 @@ function PageEditorForm({
         await saveMerchantPageDraft(apiClient, slug, draftVersion, payload);
         if (!isScopeCurrent(scope)) return;
         onSaved(
+          "Page draft saved",
           "Your page changes are saved privately in the draft revision. The live storefront remains unchanged.",
         );
         await queryClient.invalidateQueries({
@@ -555,9 +710,9 @@ function PageEditorForm({
             ) : null}
           </div>
         </Alert>
-      ) : savedMessage ? (
-        <Alert tone="success" title="Page draft saved">
-          <p>{savedMessage}</p>
+      ) : savedNotice ? (
+        <Alert tone="success" title={savedNotice.title}>
+          <p>{savedNotice.message}</p>
         </Alert>
       ) : null}
 
@@ -699,20 +854,64 @@ function PageEditorForm({
       <div className="flex flex-wrap items-center gap-3">
         <Button
           onClick={() => void handleSave()}
-          disabled={saving || (!isCreate && !isDirty) || clientErrors.length > 0}
+          disabled={busy || (!isCreate && !isDirty) || clientErrors.length > 0}
         >
           <Save className="h-4 w-4" aria-hidden="true" />
           {saving ? "Saving…" : isCreate ? "Create draft page" : "Save draft"}
         </Button>
-        <Button
-          variant="outline"
-          disabled={saving || !isDirty}
-          onClick={() => setDiscardOpen(true)}
-        >
+        {!isCreate ? (
+          <Button
+            variant="outline"
+            disabled={busy || !detail?.draft || isDirty || clientErrors.length > 0}
+            onClick={() => setPublishOpen(true)}
+          >
+            <Send className="h-4 w-4" aria-hidden="true" />
+            {publishing ? "Publishing…" : "Publish draft"}
+          </Button>
+        ) : null}
+        <Button variant="outline" disabled={busy || !isDirty} onClick={() => setDiscardOpen(true)}>
           <RotateCcw className="h-4 w-4" aria-hidden="true" />
           Discard changes
         </Button>
       </div>
+      {!isCreate && isDirty && detail?.draft ? (
+        <p className="text-xs text-ink-muted">
+          Save your local edits before publishing or rolling back.
+        </p>
+      ) : null}
+
+      {!isCreate && detail ? (
+        <SurfaceCard
+          title="Revision history & rollback"
+          description="Historical snapshots remain immutable. Restoring creates a new published copy."
+        >
+          <RevisionHistoryPanel
+            entries={historyEntries}
+            loading={historyLoading}
+            errorMessage={historyError}
+            disabled={busy || isDirty}
+            onRestore={(entry) => setRollbackTarget(entry)}
+          />
+        </SurfaceCard>
+      ) : null}
+
+      <ConfirmDialog
+        open={publishOpen}
+        title={`Publish /${detail?.slug ?? "page"}?`}
+        description="This atomically archives the previous published snapshot and promotes the saved draft revision as published. Workspaces that have not completed onboarding remain unpublished publicly."
+        confirmLabel="Publish page"
+        onClose={() => setPublishOpen(false)}
+        onConfirm={() => void handleConfirmPublish()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(rollbackTarget)}
+        title={`Restore ${rollbackTarget?.label ?? "revision"}?`}
+        description="This re-validates the archived snapshot and creates a new immutable PUBLISHED copy. Existing history rows are preserved."
+        confirmLabel="Restore revision"
+        onClose={() => setRollbackTarget(null)}
+        onConfirm={() => void handleConfirmRollback()}
+      />
 
       <ConfirmDialog
         open={discardOpen}

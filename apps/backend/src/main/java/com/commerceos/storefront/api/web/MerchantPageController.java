@@ -32,7 +32,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Merchant-authenticated storefront page draft and structured section authoring endpoints under
- * {@code /api/v1/merchant/storefront/pages}. Publishing and rollback are deferred to Phase 10B.5.
+ * {@code /api/v1/merchant/storefront/pages}. Publishing and rollback are exposed via
+ * {@link MerchantPublishController}.
  */
 @RestController
 @RequestMapping("/api/v1/merchant/storefront/pages")

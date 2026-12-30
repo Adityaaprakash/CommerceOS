@@ -22,7 +22,7 @@ export function ThemeLocalPreview({ state }: { readonly state: ThemeFormState })
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold text-ink">Representative local preview</p>
-        <Badge tone="neutral">Editor sample (not Phase 10B.4 signed preview)</Badge>
+        <Badge tone="neutral">Editor sample (not live storefront)</Badge>
       </div>
       <div
         className="overflow-hidden rounded-[8px] border border-border bg-canvas text-ink"

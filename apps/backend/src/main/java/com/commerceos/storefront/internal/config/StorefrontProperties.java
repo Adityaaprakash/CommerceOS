@@ -9,7 +9,8 @@ import org.springframework.boot.context.properties.bind.ConstructorBinding;
  * Configuration properties for {@code commerceos.storefront}.
  */
 @ConfigurationProperties(prefix = "commerceos.storefront")
-public record StorefrontProperties(boolean seedDemoStorefront, SearchProperties search, PreviewProperties preview) {
+public record StorefrontProperties(
+        boolean seedDemoStorefront, SearchProperties search, PreviewProperties preview, CacheProperties cache) {
 
     @ConstructorBinding
     public StorefrontProperties {
@@ -19,10 +20,32 @@ public record StorefrontProperties(boolean seedDemoStorefront, SearchProperties 
         if (preview == null) {
             preview = new PreviewProperties("", Duration.ofMinutes(15), "https", null);
         }
+        if (cache == null) {
+            cache = new CacheProperties(true, Duration.ofSeconds(60));
+        }
+    }
+
+    public StorefrontProperties(boolean seedDemoStorefront, SearchProperties search, PreviewProperties preview) {
+        this(seedDemoStorefront, search, preview, new CacheProperties(true, Duration.ofSeconds(60)));
     }
 
     public StorefrontProperties(boolean seedDemoStorefront, SearchProperties search) {
-        this(seedDemoStorefront, search, new PreviewProperties("", Duration.ofMinutes(15), "https", null));
+        this(
+                seedDemoStorefront,
+                search,
+                new PreviewProperties("", Duration.ofMinutes(15), "https", null),
+                new CacheProperties(true, Duration.ofSeconds(60)));
+    }
+
+    public record CacheProperties(boolean enabled, Duration ttl) {
+        public CacheProperties {
+            if (ttl == null || ttl.isZero() || ttl.isNegative()) {
+                ttl = Duration.ofSeconds(60);
+            }
+            if (ttl.compareTo(Duration.ofMinutes(5)) > 0) {
+                ttl = Duration.ofMinutes(5);
+            }
+        }
     }
 
     public record PreviewProperties(
