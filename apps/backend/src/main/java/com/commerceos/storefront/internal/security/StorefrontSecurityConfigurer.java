@@ -51,7 +51,9 @@ public class StorefrontSecurityConfigurer {
                                 "/api/v1/storefront/media/{mediaId}")
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/storefront/products/{slug}/configuration/preview")
-                        .permitAll());
+                        .permitAll()
+                        .requestMatchers("/api/v1/merchant/storefront/**")
+                        .hasRole("MERCHANT"));
     }
 
     static final class StorefrontTenantResolutionFilter extends OncePerRequestFilter {

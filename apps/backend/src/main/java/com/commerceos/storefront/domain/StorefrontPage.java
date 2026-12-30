@@ -9,10 +9,13 @@ public record StorefrontPage(
         UUID tenantId,
         String slug,
         UUID revisionId,
+        UUID basedOnPageId,
         String title,
         PageSeo seo,
         String bodyText,
         PageStatus status,
+        UUID createdByUserId,
+        UUID updatedByUserId,
         Instant publishedAt,
         long version,
         Instant createdAt,
@@ -27,5 +30,36 @@ public record StorefrontPage(
         Objects.requireNonNull(status, "status must not be null");
         Objects.requireNonNull(createdAt, "createdAt must not be null");
         Objects.requireNonNull(updatedAt, "updatedAt must not be null");
+    }
+
+    public StorefrontPage(
+            UUID id,
+            UUID tenantId,
+            String slug,
+            UUID revisionId,
+            String title,
+            PageSeo seo,
+            String bodyText,
+            PageStatus status,
+            Instant publishedAt,
+            long version,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(
+                id,
+                tenantId,
+                slug,
+                revisionId,
+                null,
+                title,
+                seo,
+                bodyText,
+                status,
+                null,
+                null,
+                publishedAt,
+                version,
+                createdAt,
+                updatedAt);
     }
 }

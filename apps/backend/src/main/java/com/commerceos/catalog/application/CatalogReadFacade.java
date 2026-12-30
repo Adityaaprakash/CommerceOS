@@ -13,10 +13,13 @@ import com.commerceos.catalog.application.PublicCatalogModels.PublicProductQuery
 import com.commerceos.catalog.application.PublicCatalogModels.PublicSearchSuggestion;
 import com.commerceos.catalog.domain.DimensionUnit;
 import com.commerceos.catalog.domain.Product;
+import com.commerceos.catalog.domain.ProductImage;
+import com.commerceos.catalog.domain.ProductImageStatus;
 import com.commerceos.catalog.domain.ProductStatus;
 import com.commerceos.catalog.domain.ProductTaxClass;
 import com.commerceos.catalog.domain.ProductVariant;
 import com.commerceos.catalog.internal.persistence.CollectionJdbcRepository;
+import com.commerceos.catalog.internal.persistence.ProductImageJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductVariantJdbcRepository;
 import com.commerceos.shared.error.CommerceOsException;
@@ -41,6 +44,7 @@ public class CatalogReadFacade {
 
     private final ProductJdbcRepository productRepository;
     private final ProductVariantJdbcRepository variantRepository;
+    private final ProductImageJdbcRepository productImageRepository;
     private final CollectionJdbcRepository collectionRepository;
     private final PublicCatalogService publicCatalogService;
     private final ProductCustomizationService customizationService;
@@ -49,12 +53,15 @@ public class CatalogReadFacade {
     public CatalogReadFacade(
             ProductJdbcRepository productRepository,
             ProductVariantJdbcRepository variantRepository,
+            ProductImageJdbcRepository productImageRepository,
             CollectionJdbcRepository collectionRepository,
             PublicCatalogService publicCatalogService,
             ProductCustomizationService customizationService,
             TenantTransactionExecutor tenantTxExecutor) {
         this.productRepository = Objects.requireNonNull(productRepository, "productRepository must not be null");
         this.variantRepository = Objects.requireNonNull(variantRepository, "variantRepository must not be null");
+        this.productImageRepository =
+                Objects.requireNonNull(productImageRepository, "productImageRepository must not be null");
         this.collectionRepository =
                 Objects.requireNonNull(collectionRepository, "collectionRepository must not be null");
         this.publicCatalogService =
@@ -217,6 +224,46 @@ public class CatalogReadFacade {
 
     public Optional<PublicMediaBinary> fetchPublicMediaBinary(UUID tenantId, UUID mediaId) {
         return publicCatalogService.fetchPublicMediaBinary(tenantId, mediaId);
+    }
+
+    public record PublishedMediaAssetSummary(
+            UUID mediaId, UUID productId, String altText, String contentType, Integer width, Integer height) {}
+
+    /**
+     * Checks whether a media asset exists, belongs strictly to {@code tenantId}, is active, and
+     * passed ClamAV/derivative publication ({@link ProductImageStatus#PUBLISHED}).
+     */
+    public boolean isPublishedTenantMedia(UUID tenantId, UUID mediaId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(mediaId, "mediaId must not be null");
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(
+                tenantId,
+                () -> productImageRepository
+                        .findById(tenantId, mediaId)
+                        .filter(img -> img.active() && img.status() == ProductImageStatus.PUBLISHED)
+                        .isPresent());
+    }
+
+    /**
+     * Lists tenant-owned published media derivatives safe for reuse in storefront branding and pages.
+     */
+    public List<PublishedMediaAssetSummary> listPublishedTenantMedia(UUID tenantId, int limit) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        return tenantTxExecutor.executeInTenantReadOnlyTransaction(
+                tenantId,
+                () -> productImageRepository.listPublishedActiveByTenant(tenantId, limit).stream()
+                        .map(CatalogReadFacade::toPublishedMediaSummary)
+                        .toList());
+    }
+
+    private static PublishedMediaAssetSummary toPublishedMediaSummary(ProductImage img) {
+        return new PublishedMediaAssetSummary(
+                img.id(),
+                img.productId(),
+                img.altText(),
+                img.verifiedContentType() != null ? img.verifiedContentType() : img.expectedContentType(),
+                img.derivativeWidth(),
+                img.derivativeHeight());
     }
 
     public ValidatedProductConfiguration validateProductConfiguration(ValidateProductConfigurationCommand command) {

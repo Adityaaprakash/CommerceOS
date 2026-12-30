@@ -119,6 +119,30 @@ public class ProductImageJdbcRepository {
                 .optional();
     }
 
+    public List<ProductImage> listPublishedActiveByTenant(UUID tenantId, int limit) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        int bounded = Math.max(1, Math.min(limit, 100));
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, product_id, variant_id, upload_id, object_key, quarantine_key,
+                               staged_key, alt_text, sort_order, status, active, expected_content_type,
+                               expected_size_bytes, upload_expires_at, upload_completed_at, verified_content_type,
+                               verified_size_bytes, checksum, source_checksum, derivative_width, derivative_height,
+                               processing_attempt_id, processing_lease_until, rejection_reason,
+                               version, created_at, updated_at
+                        FROM public.product_images
+                        WHERE tenant_id = :tenantId
+                          AND status = 'PUBLISHED'
+                          AND active = true
+                        ORDER BY updated_at DESC, id ASC
+                        LIMIT :limit
+                        """)
+                .param("tenantId", tenantId)
+                .param("limit", bounded)
+                .query(this::mapImage)
+                .list();
+    }
+
     public List<ProductImage> listActiveGalleryByProductId(UUID tenantId, UUID productId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient

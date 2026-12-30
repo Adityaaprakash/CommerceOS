@@ -63,7 +63,8 @@ public class StorefrontJdbcRepository {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient
                 .sql("""
-                        SELECT id, tenant_id, preset_code, revision, status, settings,
+                        SELECT id, tenant_id, preset_code, revision, schema_version, status, settings,
+                               based_on_theme_id, created_by_user_id, updated_by_user_id,
                                published_at, version, created_at, updated_at
                         FROM public.themes
                         WHERE tenant_id = :tenantId
@@ -76,12 +77,77 @@ public class StorefrontJdbcRepository {
                 .optional();
     }
 
+    public Optional<StorefrontTheme> findDraftTheme(UUID tenantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, preset_code, revision, schema_version, status, settings,
+                               based_on_theme_id, created_by_user_id, updated_by_user_id,
+                               published_at, version, created_at, updated_at
+                        FROM public.themes
+                        WHERE tenant_id = :tenantId
+                          AND status = 'DRAFT'
+                        ORDER BY revision DESC, id DESC
+                        LIMIT 1
+                        """)
+                .param("tenantId", tenantId)
+                .query(this::mapTheme)
+                .optional();
+    }
+
+    public long findMaxThemeRevision(UUID tenantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Long maxRev = jdbcClient
+                .sql("SELECT COALESCE(MAX(revision), 0)::bigint FROM public.themes WHERE tenant_id = :tenantId")
+                .param("tenantId", tenantId)
+                .query(Long.class)
+                .single();
+        return maxRev == null ? 0L : maxRev;
+    }
+
+    public int updateDraftThemeWithVersion(
+            UUID tenantId,
+            UUID draftId,
+            String presetCode,
+            int schemaVersion,
+            ThemeSettings settings,
+            UUID updatedByUserId,
+            long expectedVersion,
+            Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        String settingsJson = writeJson(settings);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.themes
+                        SET preset_code = :presetCode,
+                            schema_version = :schemaVersion,
+                            settings = CAST(:settings AS jsonb),
+                            updated_by_user_id = :updatedByUserId,
+                            version = version + 1,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND id = :draftId
+                          AND status = 'DRAFT'
+                          AND version = :expectedVersion
+                        """)
+                .param("presetCode", presetCode)
+                .param("schemaVersion", schemaVersion)
+                .param("settings", settingsJson)
+                .param("updatedByUserId", updatedByUserId)
+                .param("updatedAt", toUtcOffset(now))
+                .param("tenantId", tenantId)
+                .param("draftId", draftId)
+                .param("expectedVersion", expectedVersion)
+                .update();
+    }
+
     public Optional<StorefrontPage> findPublishedPageBySlug(UUID tenantId, String slug) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient
                 .sql("""
-                        SELECT id, tenant_id, slug, revision_id, title, seo, body_text,
-                               status, published_at, version, created_at, updated_at
+                        SELECT id, tenant_id, slug, revision_id, based_on_page_id, title, seo, body_text,
+                               status, created_by_user_id, updated_by_user_id, published_at, version,
+                               created_at, updated_at
                         FROM public.pages
                         WHERE tenant_id = :tenantId
                           AND slug = :slug
@@ -133,10 +199,12 @@ public class StorefrontJdbcRepository {
         jdbcClient
                 .sql("""
                         INSERT INTO public.themes (
-                            id, tenant_id, preset_code, revision, status, settings,
+                            id, tenant_id, preset_code, revision, schema_version, status, settings,
+                            based_on_theme_id, created_by_user_id, updated_by_user_id,
                             published_at, version, created_at, updated_at
                         ) VALUES (
-                            :id, :tenantId, :presetCode, :revision, :status, CAST(:settings AS jsonb),
+                            :id, :tenantId, :presetCode, :revision, :schemaVersion, :status, CAST(:settings AS jsonb),
+                            :basedOnThemeId, :createdByUserId, :updatedByUserId,
                             :publishedAt, :version, :createdAt, :updatedAt
                         )
                         """)
@@ -144,8 +212,12 @@ public class StorefrontJdbcRepository {
                 .param("tenantId", theme.tenantId())
                 .param("presetCode", theme.presetCode())
                 .param("revision", theme.revision())
+                .param("schemaVersion", theme.schemaVersion())
                 .param("status", theme.status().name())
                 .param("settings", settingsJson)
+                .param("basedOnThemeId", theme.basedOnThemeId())
+                .param("createdByUserId", theme.createdByUserId())
+                .param("updatedByUserId", theme.updatedByUserId())
                 .param("publishedAt", toUtcOffset(theme.publishedAt()))
                 .param("version", theme.version())
                 .param("createdAt", toUtcOffset(theme.createdAt()))
@@ -159,21 +231,27 @@ public class StorefrontJdbcRepository {
         jdbcClient
                 .sql("""
                         INSERT INTO public.pages (
-                            id, tenant_id, slug, revision_id, title, seo, body_text,
-                            status, published_at, version, created_at, updated_at
+                            id, tenant_id, slug, revision_id, based_on_page_id, title, seo, body_text,
+                            status, created_by_user_id, updated_by_user_id, published_at, version,
+                            created_at, updated_at
                         ) VALUES (
-                            :id, :tenantId, :slug, :revisionId, :title, CAST(:seo AS jsonb), :bodyText,
-                            :status, :publishedAt, :version, :createdAt, :updatedAt
+                            :id, :tenantId, :slug, :revisionId, :basedOnPageId, :title,
+                            CAST(:seo AS jsonb), :bodyText,
+                            :status, :createdByUserId, :updatedByUserId, :publishedAt, :version,
+                            :createdAt, :updatedAt
                         )
                         """)
                 .param("id", page.id())
                 .param("tenantId", page.tenantId())
                 .param("slug", page.slug())
                 .param("revisionId", page.revisionId())
+                .param("basedOnPageId", page.basedOnPageId())
                 .param("title", page.title())
                 .param("seo", seoJson)
                 .param("bodyText", page.bodyText())
                 .param("status", page.status().name())
+                .param("createdByUserId", page.createdByUserId())
+                .param("updatedByUserId", page.updatedByUserId())
                 .param("publishedAt", toUtcOffset(page.publishedAt()))
                 .param("version", page.version())
                 .param("createdAt", toUtcOffset(page.createdAt()))
@@ -382,8 +460,12 @@ public class StorefrontJdbcRepository {
                 rs.getObject("tenant_id", UUID.class),
                 rs.getString("preset_code"),
                 rs.getLong("revision"),
+                rs.getInt("schema_version"),
                 ThemeStatus.valueOf(rs.getString("status")),
                 settings,
+                rs.getObject("based_on_theme_id", UUID.class),
+                rs.getObject("created_by_user_id", UUID.class),
+                rs.getObject("updated_by_user_id", UUID.class),
                 toInstant(rs.getObject("published_at", OffsetDateTime.class)),
                 rs.getLong("version"),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant(),
@@ -402,10 +484,13 @@ public class StorefrontJdbcRepository {
                 rs.getObject("tenant_id", UUID.class),
                 rs.getString("slug"),
                 rs.getObject("revision_id", UUID.class),
+                rs.getObject("based_on_page_id", UUID.class),
                 rs.getString("title"),
                 seo,
                 rs.getString("body_text"),
                 PageStatus.valueOf(rs.getString("status")),
+                rs.getObject("created_by_user_id", UUID.class),
+                rs.getObject("updated_by_user_id", UUID.class),
                 toInstant(rs.getObject("published_at", OffsetDateTime.class)),
                 rs.getLong("version"),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant(),

@@ -3,6 +3,7 @@ package com.commerceos.storefront.domain;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -31,12 +32,44 @@ public final class StorefrontSchemaPolicy {
     public static final Set<String> ALLOWED_FONT_PRESETS = Set.of("GEIST", "INTER", "SYSTEM");
     public static final Set<String> ALLOWED_LAYOUT_PRESETS = Set.of("EDITORIAL", "COMPACT_GRID", "SHOWCASE");
 
+    public static final Set<String> RESERVED_PAGE_SLUGS = Set.of(
+            "home",
+            "products",
+            "collections",
+            "cart",
+            "checkout",
+            "account",
+            "auth",
+            "track",
+            "api",
+            "pages",
+            "robots",
+            "sitemap",
+            "storefront-theme",
+            "dev",
+            "admin",
+            "merchant",
+            "platform",
+            "internal",
+            "health",
+            "actuator",
+            "static",
+            "assets",
+            "search",
+            "login",
+            "logout",
+            "signup",
+            "register");
+
     private static final Pattern PRESET_CODE_PATTERN = Pattern.compile("^[A-Z0-9][A-Z0-9_-]{1,62}[A-Z0-9]$");
     private static final Pattern SLUG_PATTERN = Pattern.compile("^[a-z0-9]+(?:-[a-z0-9]+)*$");
     private static final Pattern HEX_COLOR_PATTERN = Pattern.compile("^#[0-9A-Fa-f]{6}$");
     private static final Pattern HTML_TAG_PATTERN = Pattern.compile("<\\s*/?[a-zA-Z!][^>]*>");
     private static final Pattern INLINE_EVENT_PATTERN = Pattern.compile("(?i)\\bon[a-z]+\\s*=");
-    private static final Pattern UNSAFE_URI_PATTERN = Pattern.compile("(?i)^\\s*(javascript|data|vbscript|file)\\s*:");
+    private static final Pattern UNSAFE_URI_PATTERN = Pattern.compile("(?i)(javascript|data|vbscript|file)\\s*:");
+    private static final Pattern CSS_INJECTION_PATTERN =
+            Pattern.compile("(?i)(url\\s*\\(|expression\\s*\\(|@import|var\\s*\\(|--[a-z0-9_-]+\\s*:)");
+    private static final Pattern CSS_DELIMITER_PATTERN = Pattern.compile("[;{}<>\\\\]");
 
     private static final Set<String> ANNOUNCEMENT_KEYS = Set.of("text", "href");
     private static final Set<String> HERO_KEYS = Set.of("heading", "subheading", "ctaLabel", "ctaHref");
@@ -69,11 +102,19 @@ public final class StorefrontSchemaPolicy {
         return normalized;
     }
 
+    public static String requireNonReservedPageSlug(String slug) {
+        String normalized = normalizePageSlug(slug);
+        if (RESERVED_PAGE_SLUGS.contains(normalized)) {
+            throw validationError("Page slug '" + normalized + "' is reserved for storefront system routes.");
+        }
+        return normalized;
+    }
+
     public static ThemeSettings validateThemeSettings(ThemeSettings settings) {
         if (settings == null) {
             throw validationError("Theme settings must not be null.");
         }
-        String brandName = requirePlainText(settings.brandName(), "brandName", 1, 120);
+        String brandName = requireThemePlainText(settings.brandName(), "brandName", 1, 120);
         String accentColor = requireHexColor(settings.accentColor(), "accentColor");
         String onAccentColor = requireHexColor(settings.onAccentColor(), "onAccentColor");
         String fontPreset = requireAllowedEnum(settings.fontPreset(), ALLOWED_FONT_PRESETS, "fontPreset");
@@ -84,21 +125,48 @@ public final class StorefrontSchemaPolicy {
         }
         List<ThemeNavItem> sanitizedNav = new ArrayList<>(settings.navigation().size());
         for (ThemeNavItem item : settings.navigation()) {
-            String label = requirePlainText(item.label(), "navigation.label", 1, 40);
+            String label = requireThemePlainText(item.label(), "navigation.label", 1, 40);
             String href = requireSafeRelativePath(item.href(), "navigation.href");
             sanitizedNav.add(new ThemeNavItem(label, href));
         }
 
         String tagline = settings.footer().tagline() == null
                 ? ""
-                : sanitizeOptionalText(settings.footer().tagline(), "footer.tagline", 160);
+                : sanitizeOptionalThemeText(settings.footer().tagline(), "footer.tagline", 160);
         ThemeFooterConfig sanitizedFooter =
                 new ThemeFooterConfig(tagline, settings.footer().showPolicyLinks());
 
         ThemeSettings sanitized = new ThemeSettings(
-                brandName, accentColor, onAccentColor, fontPreset, layoutPreset, sanitizedNav, sanitizedFooter);
+                brandName,
+                accentColor,
+                onAccentColor,
+                fontPreset,
+                layoutPreset,
+                sanitizedNav,
+                sanitizedFooter,
+                settings.logoMediaId());
         assertJsonByteLimit(sanitized, MAX_SETTINGS_BYTES, "settings");
         return sanitized;
+    }
+
+    private static String requireThemePlainText(String value, String fieldName, int minLen, int maxLen) {
+        String cleaned = sanitizeOptionalThemeText(value, fieldName, maxLen);
+        if (cleaned == null || cleaned.length() < minLen) {
+            throw validationError(fieldName + " must have length between " + minLen + " and " + maxLen);
+        }
+        return cleaned;
+    }
+
+    private static String sanitizeOptionalThemeText(String value, String fieldName, int maxLen) {
+        if (value == null) {
+            return null;
+        }
+        String normalized = Normalizer.normalize(value, Normalizer.Form.NFC);
+        if (CSS_INJECTION_PATTERN.matcher(normalized).find()
+                || CSS_DELIMITER_PATTERN.matcher(normalized).find()) {
+            throw validationError(fieldName + " contains disallowed CSS or markup characters.");
+        }
+        return sanitizeOptionalText(normalized, fieldName, maxLen);
     }
 
     public static PageSeo validateSeo(PageSeo seo) {
@@ -205,7 +273,10 @@ public final class StorefrontSchemaPolicy {
         }
         assertNoControlOrUnsafeMarkup(path, fieldName);
         String trimmed = path.trim();
-        if (UNSAFE_URI_PATTERN.matcher(trimmed).find() || trimmed.startsWith("//") || !trimmed.startsWith("/")) {
+        if (UNSAFE_URI_PATTERN.matcher(trimmed).find()
+                || CSS_DELIMITER_PATTERN.matcher(trimmed).find()
+                || trimmed.startsWith("//")
+                || !trimmed.startsWith("/")) {
             throw validationError(fieldName + " must be a safe storefront relative path starting with '/'.");
         }
         if (trimmed.length() > 240) {
@@ -293,8 +364,9 @@ public final class StorefrontSchemaPolicy {
         }
         if (HTML_TAG_PATTERN.matcher(value).find()
                 || INLINE_EVENT_PATTERN.matcher(value).find()
-                || UNSAFE_URI_PATTERN.matcher(value).find()) {
-            throw validationError(fieldName + " contains disallowed markup or unsafe URI scheme.");
+                || UNSAFE_URI_PATTERN.matcher(value).find()
+                || CSS_INJECTION_PATTERN.matcher(value).find()) {
+            throw validationError(fieldName + " contains disallowed markup, CSS expression, or unsafe URI scheme.");
         }
     }
 

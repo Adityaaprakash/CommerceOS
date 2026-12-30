@@ -1496,6 +1496,40 @@
         ],
         "type": "object"
       },
+      "ContrastCheckResult": {
+        "properties": {
+          "backgroundHex": {
+            "type": "string"
+          },
+          "foregroundHex": {
+            "type": "string"
+          },
+          "guidance": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "measuredRatio": {
+            "format": "double",
+            "type": "number"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "requiredRatio": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
       "CouponPageResponse": {
         "description": "Cursor-paginated merchant coupon response.",
         "properties": {
@@ -2736,6 +2770,20 @@
           },
           "verifiedAt": {
             "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FieldViolation": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "pointer": {
             "type": "string"
           }
         },
@@ -4973,6 +5021,118 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantThemeMediaListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublishedMediaAssetSummary"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantThemeRevisionView": {
+        "properties": {
+          "basedOnThemeId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdByUserId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "presetCode": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ThemeSettings"
+          },
+          "status": {
+            "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedByUserId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantThemeStateResponse": {
+        "description": "Authoritative tenant theme state with separate published snapshot and editable draft.",
+        "properties": {
+          "allowedFontPresets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowedLayoutPresets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowedPresetCodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "contrastChecks": {
+            "items": {
+              "$ref": "#/components/schemas/ContrastCheckResult"
+            },
+            "type": "array"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/MerchantThemeRevisionView"
+          },
+          "hasUnpublishedChanges": {
+            "type": "boolean"
+          },
+          "published": {
+            "$ref": "#/components/schemas/MerchantThemeRevisionView"
+          },
+          "resolvedAccentInkHex": {
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
           }
         },
         "type": "object"
@@ -7446,6 +7606,33 @@
       "PublishStorefrontRequest": {
         "description": "Empty confirmation payload for storefront publication. Client readiness or entitlement flags are strictly rejected."
       },
+      "PublishedMediaAssetSummary": {
+        "properties": {
+          "altText": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "height": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "mediaId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "width": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "ReceiveReturnRequest": {
         "properties": {
           "operationKey": {
@@ -8089,6 +8276,20 @@
           }
         },
         "required": ["postalCode", "variantId"],
+        "type": "object"
+      },
+      "SaveThemeDraftRequest": {
+        "description": "Save or create the tenant's single editable DRAFT theme revision.",
+        "properties": {
+          "presetCode": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ThemeSettings"
+          }
+        },
+        "required": ["presetCode", "settings"],
         "type": "object"
       },
       "SelfServiceProvisionRequest": {
@@ -10271,6 +10472,30 @@
         },
         "type": "object"
       },
+      "ThemeDraftValidationResponse": {
+        "description": "Result of non-mutating theme schema, media, and WCAG 2.2 AA contrast validation.",
+        "properties": {
+          "contrastChecks": {
+            "items": {
+              "$ref": "#/components/schemas/ContrastCheckResult"
+            },
+            "type": "array"
+          },
+          "resolvedAccentInkHex": {
+            "type": "string"
+          },
+          "valid": {
+            "type": "boolean"
+          },
+          "violations": {
+            "items": {
+              "$ref": "#/components/schemas/FieldViolation"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "ThemeFooterConfig": {
         "properties": {
           "showPolicyLinks": {
@@ -10308,6 +10533,10 @@
             "$ref": "#/components/schemas/ThemeFooterConfig"
           },
           "layoutPreset": {
+            "type": "string"
+          },
+          "logoMediaId": {
+            "format": "uuid",
             "type": "string"
           },
           "navigation": {
@@ -19619,6 +19848,182 @@
         "tags": ["Merchant Inventory"]
       }
     },
+    "/api/v1/merchant/storefront/theme": {
+      "get": {
+        "operationId": "getThemeState",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantThemeStateResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Read authoritative published theme snapshot, active draft, and contrast checks",
+        "tags": ["Merchant Storefront Theme"]
+      }
+    },
+    "/api/v1/merchant/storefront/theme/draft": {
+      "get": {
+        "operationId": "getThemeDraft",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantThemeRevisionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Read the active editable DRAFT theme revision",
+        "tags": ["Merchant Storefront Theme"]
+      },
+      "put": {
+        "operationId": "saveThemeDraft",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveThemeDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantThemeRevisionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create (If-Match: \"0\") or update the active DRAFT theme revision",
+        "tags": ["Merchant Storefront Theme"]
+      }
+    },
+    "/api/v1/merchant/storefront/theme/draft/validate": {
+      "post": {
+        "operationId": "validateDraft",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveThemeDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThemeDraftValidationResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Validate a candidate theme configuration and WCAG 2.2 AA contrast without persisting",
+        "tags": ["Merchant Storefront Theme"]
+      }
+    },
+    "/api/v1/merchant/storefront/theme/media": {
+      "get": {
+        "operationId": "listPublishedMedia",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantThemeMediaListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List tenant-owned published media derivatives eligible for storefront theme branding",
+        "tags": ["Merchant Storefront Theme"]
+      }
+    },
     "/api/v1/merchant/tax-rules": {
       "get": {
         "operationId": "listTaxRules",
@@ -20949,6 +21354,10 @@
     {
       "description": "Domain-neutral merchant catalog management APIs",
       "name": "Merchant Products"
+    },
+    {
+      "description": "Tenant-scoped constrained theme draft editing and WCAG 2.2 AA contrast validation",
+      "name": "Merchant Storefront Theme"
     },
     {
       "description": "Customer-owned order cancellation requests",

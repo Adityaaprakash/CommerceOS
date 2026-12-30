@@ -619,6 +619,18 @@ export type ConfigureShippingConnectionRequest = {
   webhookSecret?: string;
 };
 
+export type ContrastCheckResult = {
+  backgroundHex?: string;
+  foregroundHex?: string;
+  guidance?: string;
+  id?: string;
+  label?: string;
+  measuredRatio?: number;
+  passed?: boolean;
+  required?: boolean;
+  requiredRatio?: number;
+};
+
 /**
  * Cursor-paginated merchant coupon response.
  */
@@ -1102,6 +1114,12 @@ export type ExportIdentitySummary = {
   lastLoginAt?: string;
   shopperIdentityId?: string;
   verifiedAt?: string;
+};
+
+export type FieldViolation = {
+  code?: string;
+  message?: string;
+  pointer?: string;
 };
 
 /**
@@ -1926,6 +1944,41 @@ export type MerchantSettingsResponse = {
   tenantId?: string;
   updatedAt?: string;
   version?: number;
+};
+
+export type MerchantThemeMediaListResponse = {
+  items?: Array<PublishedMediaAssetSummary>;
+};
+
+export type MerchantThemeRevisionView = {
+  basedOnThemeId?: string;
+  createdAt?: string;
+  createdByUserId?: string;
+  id?: string;
+  presetCode?: string;
+  publishedAt?: string;
+  revision?: number;
+  schemaVersion?: number;
+  settings?: ThemeSettings;
+  status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  updatedAt?: string;
+  updatedByUserId?: string;
+  version?: number;
+};
+
+/**
+ * Authoritative tenant theme state with separate published snapshot and editable draft.
+ */
+export type MerchantThemeStateResponse = {
+  allowedFontPresets?: Array<string>;
+  allowedLayoutPresets?: Array<string>;
+  allowedPresetCodes?: Array<string>;
+  contrastChecks?: Array<ContrastCheckResult>;
+  draft?: MerchantThemeRevisionView;
+  hasUnpublishedChanges?: boolean;
+  published?: MerchantThemeRevisionView;
+  resolvedAccentInkHex?: string;
+  tenantId?: string;
 };
 
 export type MerchantWorkspaceSummary = {
@@ -2828,6 +2881,15 @@ export type PublicVariantDetail = {
  */
 export type PublishStorefrontRequest = unknown;
 
+export type PublishedMediaAssetSummary = {
+  altText?: string;
+  contentType?: string;
+  height?: number;
+  mediaId?: string;
+  productId?: string;
+  width?: number;
+};
+
 export type ReceiveReturnRequest = {
   operationKey: string;
   quantity?: number;
@@ -3088,6 +3150,14 @@ export type RunTestCheckoutRequest = {
   quantity?: number;
   stateCode?: string;
   variantId: string;
+};
+
+/**
+ * Save or create the tenant's single editable DRAFT theme revision.
+ */
+export type SaveThemeDraftRequest = {
+  presetCode: string;
+  settings: ThemeSettings;
 };
 
 /**
@@ -3936,6 +4006,16 @@ export type TestCheckoutResultResponse = {
   testCheckoutVerifiedAt?: string;
 };
 
+/**
+ * Result of non-mutating theme schema, media, and WCAG 2.2 AA contrast validation.
+ */
+export type ThemeDraftValidationResponse = {
+  contrastChecks?: Array<ContrastCheckResult>;
+  resolvedAccentInkHex?: string;
+  valid?: boolean;
+  violations?: Array<FieldViolation>;
+};
+
 export type ThemeFooterConfig = {
   showPolicyLinks?: boolean;
   tagline?: string;
@@ -3952,6 +4032,7 @@ export type ThemeSettings = {
   fontPreset?: string;
   footer?: ThemeFooterConfig;
   layoutPreset?: string;
+  logoMediaId?: string;
   navigation?: Array<ThemeNavItem>;
   onAccentColor?: string;
 };
@@ -8442,6 +8523,103 @@ export type ConfigureOriginResponses = {
 };
 
 export type ConfigureOriginResponse = ConfigureOriginResponses[keyof ConfigureOriginResponses];
+
+export type GetThemeStateData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/storefront/theme";
+};
+
+export type GetThemeStateResponses = {
+  /**
+   * OK
+   */
+  200: MerchantThemeStateResponse;
+};
+
+export type GetThemeStateResponse = GetThemeStateResponses[keyof GetThemeStateResponses];
+
+export type GetThemeDraftData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/storefront/theme/draft";
+};
+
+export type GetThemeDraftResponses = {
+  /**
+   * OK
+   */
+  200: MerchantThemeRevisionView;
+};
+
+export type GetThemeDraftResponse = GetThemeDraftResponses[keyof GetThemeDraftResponses];
+
+export type SaveThemeDraftData = {
+  body: SaveThemeDraftRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/storefront/theme/draft";
+};
+
+export type SaveThemeDraftResponses = {
+  /**
+   * OK
+   */
+  200: MerchantThemeRevisionView;
+};
+
+export type SaveThemeDraftResponse = SaveThemeDraftResponses[keyof SaveThemeDraftResponses];
+
+export type ValidateDraftData = {
+  body: SaveThemeDraftRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/storefront/theme/draft/validate";
+};
+
+export type ValidateDraftResponses = {
+  /**
+   * OK
+   */
+  200: ThemeDraftValidationResponse;
+};
+
+export type ValidateDraftResponse = ValidateDraftResponses[keyof ValidateDraftResponses];
+
+export type ListPublishedMediaData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/storefront/theme/media";
+};
+
+export type ListPublishedMediaResponses = {
+  /**
+   * OK
+   */
+  200: MerchantThemeMediaListResponse;
+};
+
+export type ListPublishedMediaResponse =
+  ListPublishedMediaResponses[keyof ListPublishedMediaResponses];
 
 export type ListTaxRulesData = {
   body?: never;
