@@ -1,0 +1,37 @@
+{
+  "startedAt": "2026-12-30T10:51:19.259Z",
+  "marker": "LIVE_10B6_WHITE_LABEL_STOREFRONT_CLOSURE_OK",
+  "journeys": {
+    "A_dual_brand_isolation": "PASS",
+    "B_unsafe_contrast_rejected": "PASS",
+    "C_drafts_remain_private": "PASS",
+    "D_E_signed_preview_and_cross_tenant_denied": "PASS",
+    "F_G_H_multi_node_publish_and_brand_isolation": "PASS",
+    "I_rollback_restored_multi_node": "PASS",
+    "J_unpublished_gate_preserved": "PASS_COVERED_BY_INTEGRATION_TESTS_10B4_10B5",
+    "K_rbac_all_denied_403": "PASS",
+    "L_M_N_a11y_responsive_and_db_preserved": "PASS"
+  },
+  "a11y": [
+    {
+      "state": "closure-preview-page",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    },
+    {
+      "state": "closure-kitroom-published-home",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    }
+  ],
+  "screenshots": [
+    "10b6-01-kitroom-published-node-a.png",
+    "10b6-02-kitroom-published-node-b.png",
+    "10b6-03-loomcraft-unchanged.png"
+  ],
+  "persistentFlywayBefore": "063|63|0",
+  "persistentFlywayAfter": "063|63|0",
+  "completedAt": "2026-12-30T10:51:42.528Z"
+}
