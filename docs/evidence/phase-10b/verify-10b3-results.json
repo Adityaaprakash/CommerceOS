@@ -1,0 +1,44 @@
+{
+  "startedAt": "2026-12-30T07:47:02.705Z",
+  "marker": "LIVE_10B3_STOREFRONT_PAGE_EDITOR_OK",
+  "checks": {
+    "10B3-01_03_load_and_no_fake_publish": "PASS",
+    "10B3-04_06_reserved_blocked_and_draft_created": "PASS",
+    "10B3-07_10_sections_xss_and_412_conflict": "PASS",
+    "10B3-11_public_storefront_and_seo_isolated": "PASS",
+    "10B3-12_workspace_switch_isolation": "PASS",
+    "10B3-13_rbac_denied_ui_and_api": "PASS",
+    "10B3-14_20_persistent_db_preserved_v063": "PASS"
+  },
+  "a11y": [
+    {
+      "state": "pages-editor-initial",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    },
+    {
+      "state": "pages-editor-created-draft",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    },
+    {
+      "state": "pages-editor-loomcraft",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    }
+  ],
+  "screenshots": [
+    "10b3-01-kitroom-initial.png",
+    "10b3-02-created-draft-page.png",
+    "10b3-03-updated-sections.png",
+    "10b3-04-loomcraft-isolated.png",
+    "10b3-05-mobile-390.png"
+  ],
+  "persistentFlywayBefore": "063|63|0",
+  "disposableFlyway": "064|64|0",
+  "persistentFlywayAfter": "063|63|0",
+  "completedAt": "2026-12-30T07:47:12.028Z"
+}

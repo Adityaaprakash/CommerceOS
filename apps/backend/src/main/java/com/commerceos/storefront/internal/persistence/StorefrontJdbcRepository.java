@@ -177,6 +177,81 @@ public class StorefrontJdbcRepository {
                 .list();
     }
 
+    public Optional<StorefrontPage> findDraftPageBySlug(UUID tenantId, String slug) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, slug, revision_id, based_on_page_id, title, seo, body_text,
+                               status, created_by_user_id, updated_by_user_id, published_at, version,
+                               created_at, updated_at
+                        FROM public.pages
+                        WHERE tenant_id = :tenantId
+                          AND slug = :slug
+                          AND status = 'DRAFT'
+                        LIMIT 1
+                        """)
+                .param("tenantId", tenantId)
+                .param("slug", slug)
+                .query(this::mapPage)
+                .optional();
+    }
+
+    public List<StorefrontPage> listPublishedPages(UUID tenantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, slug, revision_id, based_on_page_id, title, seo, body_text,
+                               status, created_by_user_id, updated_by_user_id, published_at, version,
+                               created_at, updated_at
+                        FROM public.pages
+                        WHERE tenant_id = :tenantId
+                          AND status = 'PUBLISHED'
+                        ORDER BY slug ASC
+                        """)
+                .param("tenantId", tenantId)
+                .query(this::mapPage)
+                .list();
+    }
+
+    public List<StorefrontPage> listDraftPages(UUID tenantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, slug, revision_id, based_on_page_id, title, seo, body_text,
+                               status, created_by_user_id, updated_by_user_id, published_at, version,
+                               created_at, updated_at
+                        FROM public.pages
+                        WHERE tenant_id = :tenantId
+                          AND status = 'DRAFT'
+                        ORDER BY slug ASC
+                        """)
+                .param("tenantId", tenantId)
+                .query(this::mapPage)
+                .list();
+    }
+
+    public int archiveDraftPageWithVersion(
+            UUID tenantId, String slug, long expectedVersion, UUID updatedByUserId, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.pages
+                        SET status = 'ARCHIVED',
+                            updated_by_user_id = :updatedByUserId,
+                            updated_at = :updatedAt
+                        WHERE tenant_id = :tenantId
+                          AND slug = :slug
+                          AND status = 'DRAFT'
+                          AND version = :expectedVersion
+                        """)
+                .param("updatedByUserId", updatedByUserId)
+                .param("updatedAt", toUtcOffset(now))
+                .param("tenantId", tenantId)
+                .param("slug", slug)
+                .param("expectedVersion", expectedVersion)
+                .update();
+    }
+
     public List<PageSection> findSectionsByPageId(UUID tenantId, UUID pageId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         return jdbcClient

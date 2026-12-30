@@ -1994,6 +1994,33 @@
         "required": ["city", "line1", "phone", "postalCode", "recipientName", "stateCode"],
         "type": "object"
       },
+      "CreateDraftPageRequest": {
+        "description": "Create a brand-new private DRAFT storefront page using a non-reserved unique slug.",
+        "properties": {
+          "bodyText": {
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantPageSectionInput"
+            },
+            "type": "array"
+          },
+          "seo": {
+            "$ref": "#/components/schemas/PageSeo"
+          },
+          "slug": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["slug", "title"],
+        "type": "object"
+      },
       "CreateExchangeRequest": {
         "properties": {
           "addonSelections": {
@@ -4607,6 +4634,225 @@
           "taxablePaise": {
             "format": "int64",
             "type": "integer"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantPageDetailResponse": {
+        "description": "Full storefront page state separating immutable published snapshot from editable draft.",
+        "properties": {
+          "allowedSectionTypes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/MerchantPageRevisionView"
+          },
+          "hasUnpublishedChanges": {
+            "type": "boolean"
+          },
+          "published": {
+            "$ref": "#/components/schemas/MerchantPageRevisionView"
+          },
+          "reservedSlugs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "slugLocked": {
+            "type": "boolean"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantPageListResponse": {
+        "description": "List of storefront pages combining published snapshots with active private drafts.",
+        "properties": {
+          "allowedSectionTypes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantPageSummaryView"
+            },
+            "type": "array"
+          },
+          "reservedSlugs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantPageRevisionView": {
+        "properties": {
+          "basedOnPageId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "bodyText": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdByUserId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revisionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantPageSectionView"
+            },
+            "type": "array"
+          },
+          "seo": {
+            "$ref": "#/components/schemas/PageSeo"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedByUserId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantPageSectionInput": {
+        "properties": {
+          "props": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "schemaVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "ANNOUNCEMENT",
+              "HERO",
+              "FEATURED_COLLECTIONS",
+              "NEW_ARRIVALS",
+              "TRUST_POLICY_STRIP",
+              "FOOTER"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantPageSectionView": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "position": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "props": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "schemaVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "ANNOUNCEMENT",
+              "HERO",
+              "FEATURED_COLLECTIONS",
+              "NEW_ARRIVALS",
+              "TRUST_POLICY_STRIP",
+              "FOOTER"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MerchantPageSummaryView": {
+        "properties": {
+          "draftVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "effectiveStatus": {
+            "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"],
+            "type": "string"
+          },
+          "hasDraft": {
+            "type": "boolean"
+          },
+          "hasPublished": {
+            "type": "boolean"
+          },
+          "hasUnpublishedChanges": {
+            "type": "boolean"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "slugLocked": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
           },
           "updatedAt": {
             "format": "date-time",
@@ -8276,6 +8522,29 @@
           }
         },
         "required": ["postalCode", "variantId"],
+        "type": "object"
+      },
+      "SavePageDraftRequest": {
+        "description": "Create (If-Match: \"0\") or update a private DRAFT revision for an existing page slug.",
+        "properties": {
+          "bodyText": {
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantPageSectionInput"
+            },
+            "type": "array"
+          },
+          "seo": {
+            "$ref": "#/components/schemas/PageSeo"
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["title"],
         "type": "object"
       },
       "SaveThemeDraftRequest": {
@@ -19848,6 +20117,168 @@
         "tags": ["Merchant Inventory"]
       }
     },
+    "/api/v1/merchant/storefront/pages": {
+      "get": {
+        "operationId": "listPages",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantPageListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List storefront pages combining immutable published snapshots with active private drafts",
+        "tags": ["Merchant Storefront Pages"]
+      },
+      "post": {
+        "operationId": "createDraftPage",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDraftPageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantPageRevisionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create a new private DRAFT storefront page with a non-reserved unique slug",
+        "tags": ["Merchant Storefront Pages"]
+      }
+    },
+    "/api/v1/merchant/storefront/pages/{slug}": {
+      "get": {
+        "operationId": "getPage_1",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantPageDetailResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Read published snapshot and active private draft details for a storefront page slug",
+        "tags": ["Merchant Storefront Pages"]
+      }
+    },
+    "/api/v1/merchant/storefront/pages/{slug}/draft": {
+      "put": {
+        "operationId": "savePageDraft",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePageDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantPageRevisionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Create (If-Match: \"0\") or update a private DRAFT revision for an existing page slug",
+        "tags": ["Merchant Storefront Pages"]
+      }
+    },
     "/api/v1/merchant/storefront/theme": {
       "get": {
         "operationId": "getThemeState",
@@ -21430,6 +21861,10 @@
     {
       "description": "Asynchronous formula-safe merchant CSV export jobs (SALES, INVENTORY, TAX)",
       "name": "Merchant Exports"
+    },
+    {
+      "description": "Tenant-scoped storefront page drafts, SEO metadata, and validated structured sections",
+      "name": "Merchant Storefront Pages"
     },
     {
       "description": "Atomic storefront order placement and shopper order status",

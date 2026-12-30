@@ -795,6 +795,17 @@ export type CreateCustomerAddressRequest = {
   stateCode: string;
 };
 
+/**
+ * Create a brand-new private DRAFT storefront page using a non-reserved unique slug.
+ */
+export type CreateDraftPageRequest = {
+  bodyText?: string;
+  sections?: Array<MerchantPageSectionInput>;
+  seo?: PageSeo;
+  slug: string;
+  title: string;
+};
+
 export type CreateExchangeRequest = {
   addonSelections?: Array<AddonSelectionInput>;
   quantity?: number;
@@ -1783,6 +1794,90 @@ export type MerchantOrderSummaryView = {
   subtotalPaise?: number;
   taxPaise?: number;
   taxablePaise?: number;
+  updatedAt?: string;
+};
+
+/**
+ * Full storefront page state separating immutable published snapshot from editable draft.
+ */
+export type MerchantPageDetailResponse = {
+  allowedSectionTypes?: Array<string>;
+  draft?: MerchantPageRevisionView;
+  hasUnpublishedChanges?: boolean;
+  published?: MerchantPageRevisionView;
+  reservedSlugs?: Array<string>;
+  slug?: string;
+  slugLocked?: boolean;
+  tenantId?: string;
+};
+
+/**
+ * List of storefront pages combining published snapshots with active private drafts.
+ */
+export type MerchantPageListResponse = {
+  allowedSectionTypes?: Array<string>;
+  items?: Array<MerchantPageSummaryView>;
+  reservedSlugs?: Array<string>;
+  tenantId?: string;
+};
+
+export type MerchantPageRevisionView = {
+  basedOnPageId?: string;
+  bodyText?: string;
+  createdAt?: string;
+  createdByUserId?: string;
+  id?: string;
+  publishedAt?: string;
+  revisionId?: string;
+  sections?: Array<MerchantPageSectionView>;
+  seo?: PageSeo;
+  slug?: string;
+  status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  title?: string;
+  updatedAt?: string;
+  updatedByUserId?: string;
+  version?: number;
+};
+
+export type MerchantPageSectionInput = {
+  props?: {
+    [key: string]: unknown;
+  };
+  schemaVersion?: number;
+  type?:
+    | "ANNOUNCEMENT"
+    | "HERO"
+    | "FEATURED_COLLECTIONS"
+    | "NEW_ARRIVALS"
+    | "TRUST_POLICY_STRIP"
+    | "FOOTER";
+};
+
+export type MerchantPageSectionView = {
+  id?: string;
+  position?: number;
+  props?: {
+    [key: string]: unknown;
+  };
+  schemaVersion?: number;
+  type?:
+    | "ANNOUNCEMENT"
+    | "HERO"
+    | "FEATURED_COLLECTIONS"
+    | "NEW_ARRIVALS"
+    | "TRUST_POLICY_STRIP"
+    | "FOOTER";
+};
+
+export type MerchantPageSummaryView = {
+  draftVersion?: number;
+  effectiveStatus?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  hasDraft?: boolean;
+  hasPublished?: boolean;
+  hasUnpublishedChanges?: boolean;
+  slug?: string;
+  slugLocked?: boolean;
+  title?: string;
   updatedAt?: string;
 };
 
@@ -3150,6 +3245,16 @@ export type RunTestCheckoutRequest = {
   quantity?: number;
   stateCode?: string;
   variantId: string;
+};
+
+/**
+ * Create (If-Match: "0") or update a private DRAFT revision for an existing page slug.
+ */
+export type SavePageDraftRequest = {
+  bodyText?: string;
+  sections?: Array<MerchantPageSectionInput>;
+  seo?: PageSeo;
+  title: string;
 };
 
 /**
@@ -8523,6 +8628,87 @@ export type ConfigureOriginResponses = {
 };
 
 export type ConfigureOriginResponse = ConfigureOriginResponses[keyof ConfigureOriginResponses];
+
+export type ListPagesData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/storefront/pages";
+};
+
+export type ListPagesResponses = {
+  /**
+   * OK
+   */
+  200: MerchantPageListResponse;
+};
+
+export type ListPagesResponse = ListPagesResponses[keyof ListPagesResponses];
+
+export type CreateDraftPageData = {
+  body: CreateDraftPageRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/storefront/pages";
+};
+
+export type CreateDraftPageResponses = {
+  /**
+   * OK
+   */
+  200: MerchantPageRevisionView;
+};
+
+export type CreateDraftPageResponse = CreateDraftPageResponses[keyof CreateDraftPageResponses];
+
+export type GetPage1Data = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    slug: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/storefront/pages/{slug}";
+};
+
+export type GetPage1Responses = {
+  /**
+   * OK
+   */
+  200: MerchantPageDetailResponse;
+};
+
+export type GetPage1Response = GetPage1Responses[keyof GetPage1Responses];
+
+export type SavePageDraftData = {
+  body: SavePageDraftRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    slug: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/storefront/pages/{slug}/draft";
+};
+
+export type SavePageDraftResponses = {
+  /**
+   * OK
+   */
+  200: MerchantPageRevisionView;
+};
+
+export type SavePageDraftResponse = SavePageDraftResponses[keyof SavePageDraftResponses];
 
 export type GetThemeStateData = {
   body?: never;

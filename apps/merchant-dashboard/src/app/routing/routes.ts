@@ -164,6 +164,14 @@ export const MERCHANT_MODULE_ROUTES: readonly MerchantModuleRoute[] = [
     description: "Constrained storefront branding, typography, and WCAG 2.2 AA contrast drafts.",
   },
   {
+    id: "storefront-pages",
+    label: "Pages",
+    path: "/storefront/pages",
+    group: "administration",
+    phase: "10B",
+    description: "Storefront page drafts, SEO metadata, and structured section management.",
+  },
+  {
     id: "onboarding",
     label: "Onboarding",
     path: "/onboarding",

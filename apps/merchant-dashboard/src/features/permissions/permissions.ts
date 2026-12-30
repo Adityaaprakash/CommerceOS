@@ -39,6 +39,7 @@ export const MERCHANT_ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission
   staff: { anyOf: ["STAFF_ADMIN"], ownerOnly: true },
   audit: { anyOf: ["AUDIT_VIEW_FULL", "AUDIT_VIEW_SCOPED"] },
   "storefront-theme": { anyOf: ["THEME_PUBLISH"] },
+  "storefront-pages": { anyOf: ["THEME_PUBLISH"] },
   onboarding: { anyOf: ["STORE_SETTINGS_MANAGE"], ownerOnly: true },
 };
 

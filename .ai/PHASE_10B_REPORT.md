@@ -9,7 +9,8 @@ Starting baseline: Phase `10A` closure commit **`df67b1873b0b4060fe4c4eea29ab62c
 | Checkpoint | Scope                                                                              | Commit                                     | Remote CI                | Status / Marker                                 |
 | ---------- | ---------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------ | ----------------------------------------------- |
 | **10B.1**  | Theme revision persistence (`V064`), constrained schema & WCAG contrast validation | `94088d787bb5f129c119aa049fd87daa60e482ea` | `52696733087` (`5/5`)    | `PHASE_10B1_THEME_REVISION_FOUNDATION_VERIFIED` |
-| **10B.2**  | Accessible merchant theme editor (`/storefront/theme`), contrast UI & live QA      | Pending commit                             | Pending push             | `LIVE_10B2_THEME_EDITOR_OK`                     |
+| **10B.2**  | Accessible merchant theme editor (`/storefront/theme`), contrast UI & live QA      | `5066674fd334c1fe54280dbc82ba18ef04116b1f` | `52701481982` (`5/5`)    | `LIVE_10B2_THEME_EDITOR_OK`                     |
+| **10B.3**  | Storefront page draft editor (`/storefront/pages`), section authoring & live QA    | Pending commit                             | Pending push             | `LIVE_10B3_STOREFRONT_PAGE_EDITOR_OK`           |
 
 ---
 
@@ -82,3 +83,30 @@ Starting baseline: Phase `10A` closure commit **`df67b1873b0b4060fe4c4eea29ab62c
   - Backend JAR repackaged with `V064` & `MerchantThemeController` (`191` CycloneDX components).
   - Live Playwright acceptance (`apps/merchant-dashboard/e2e/verify-10b2.mjs` → `docs/evidence/phase-10b/verify-10b2-results.json`): **`LIVE_10B2_THEME_EDITOR_OK`** across Kitroom & Loomcraft (`10B2-01`–`10B2-16` PASS, `0` total / `0` critical-or-serious axe violations across 3 states × 5 WCAG tags, `0` overflow across 8 widths `[320..1920]`, `5` visually inspected PNG captures `docs/evidence/phase-10b/10b2-*.png`, `0` console/page errors).
   - Persistent Compose PostgreSQL verified untouched at **`V063` (`063|63|0`)**; disposable clone ran `064|64|0`.
+- **Remote CI verification:** Commit `5066674fd334c1fe54280dbc82ba18ef04116b1f`, GitHub Actions run **`52701481982`** (**`5/5` passed**: Hygiene `20s`, OpenAPI `1m41s`, Frontend `3m29s`, Backend `15m9s`, SCA/SBOM/Container `4m29s`).
+
+---
+
+## 10B.3 — Storefront Page Draft Editor (`LIVE_10B3_STOREFRONT_PAGE_EDITOR_OK`)
+
+### Implemented Changes
+
+- **Zero `V065` migration needed:** Reused `V064`'s `public.pages` draft attribution columns and `uk_pages_tenant_single_draft_slug` index, plus `V021`'s `SELECT/INSERT/UPDATE`-only `app_runtime` grants (`64` migrations, **`81` `FORCE RLS` tables**).
+- **Delete-free immutable draft history (`StorefrontJdbcRepository`, `MerchantPageDtos`, `MerchantPageService`, `MerchantPageController`):**
+  - `GET /api/v1/merchant/storefront/pages` — lists published + active draft pages merged by slug (`THEME_PUBLISH`, `no-store`).
+  - `GET /api/v1/merchant/storefront/pages/{slug}` — separates immutable `published` snapshot from editable `draft` with `ETag` (`draft.version` or `"0"`).
+  - `POST /api/v1/merchant/storefront/pages` — creates new private `DRAFT` page (`201 Created`, `ETag: "1"`, rejects `RESERVED_PAGE_SLUGS` incl. `home` with `422`, rejects duplicate slugs & concurrent slug races with `409 CONFLICT`).
+  - `PUT /api/v1/merchant/storefront/pages/{slug}/draft` — creates draft overlay (`If-Match: "0"` -> `201`, incl. editing existing published `home` & policy pages) or updates existing draft (`If-Match: >= 1` -> `200`) by atomically archiving the prior `DRAFT` row and inserting the successor revision + sanitized `page_sections` (`position = 0..n-1`). Zero `DELETE` grants required; `412 PRECONDITION_FAILED` on stale or concurrent conflicts.
+  - Enforces `StorefrontSchemaPolicy` (title, SEO, body plain text, strict section-type & prop allowlists rejecting raw HTML, scripts, CSS expressions, unsafe URIs, unknown props such as `imageUrl`/`html`, and oversized JSON). Emits `PAGE_DRAFT_CREATED` / `PAGE_DRAFT_UPDATED` tenant audits.
+  - Public `GET /api/v1/storefront/pages/{slug}` and `GET /api/v1/storefront/config` remain strictly `status = 'PUBLISHED'` only.
+- **OpenAPI & SDK:** Regenerated `packages/api-client/openapi/openapi.json` and `src/generated/*` (`OpenApiContractSyncTest` passed), exported 8 page DTO types from `packages/api-client/src/index.ts`.
+- **Frontend UI (`/storefront/pages`, lazy chunk `PagesEditorPage-CdtVGm2F.js` `22.71 kB` / `6.92 kB` gzip):**
+  - Added `pages-api.ts`, `pages-validation.ts`, `PagesEditorPage.tsx`, route/nav/permission/query-key wiring (`THEME_PUBLISH` guard, `FileText` icon).
+  - Supports page listing with Draft/Published badges, creating new draft pages (reserved slugs blocked), locked slugs on existing pages, SEO metadata & plain-text body editing (with counsel-review note — zero fabricated legal copy), structured section authoring across all 6 block types with accessible Move Up / Move Down / Add / Remove controls, `beforeunload` + `ConfirmDialog` (`destructive`) discard protection, saved banner surviving refetch, and `412` conflict reload recovery. Zero fake Publish or Preview buttons.
+  - **Bug caught & fixed during visual QA:** Initial `10b3-01` capture revealed `pages-validation.ts` reused the theme CSS delimiter regex (`/[;{}<>\\]/`), flagging normal prose semicolons (`;`) in seeded `/about` copy. Split out `hasDisallowedMarkupOrUnsafeUri` (matching backend `assertNoControlOrUnsafeMarkup`) for page prose while keeping strict CSS-delimiter checks for theme settings and relative hrefs; added regression assertions in Vitest and `verify-10b3.mjs` and re-verified clean screenshots.
+- **Verification & Evidence:**
+  - Backend: `Spotless` (`932` Java files), `Checkstyle` (`0` violations), targeted suites (`MerchantPageDraftIntegrationTests`, `MerchantThemeDraftIntegrationTests`, `ModuleArchitectureTests`, `ThemeContrastAndSchemaUnitTests`) **`8/8` passed**, `OpenApiContractSyncTest` passed, JAR repackaged (`191` CycloneDX components).
+  - Frontend: Prettier clean, `6/6` typecheck, `0/0` ESLint, **`443/443` Vitest across `100` files** (`185/42` merchant, `237/54` storefront), `6/6` production builds, `pnpm audit --audit-level=high` (`0` high/critical; `1 low | 2 moderate`), `git diff --check` clean; post-fix rerun passed `7/7` (`theme-editor-10b2` + `page-editor-10b3`), `6/6` typecheck, `0/0` ESLint, merchant build.
+  - Live Playwright acceptance (`apps/merchant-dashboard/e2e/verify-10b3.mjs` → `docs/evidence/phase-10b/verify-10b3-results.json`): **`LIVE_10B3_STOREFRONT_PAGE_EDITOR_OK`** across Kitroom & Loomcraft (`0` total / `0` severe axe violations across 3 states × 5 WCAG tags, `0` overflow across 8 widths `[320..1920]`, `5` visually inspected PNG captures `docs/evidence/phase-10b/10b3-*.png`, `0` console/page errors).
+  - Persistent Compose PostgreSQL verified untouched at **`V063` (`063|63|0`)**; disposable clone ran `064|64|0`.
+  - Minor pre-existing observation: on `1440×900` scrollable sidebar screenshots (`10b2-04`, `10b3-04`), the `overflow-y-auto` nav clips bottom items until scrolled; full-page `10b2-01` & `10b3-01` confirm all links render cleanly without overlap.

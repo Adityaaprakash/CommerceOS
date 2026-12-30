@@ -183,14 +183,17 @@ export function evaluateLocalThemeContrast(
   };
 }
 
-export function hasDisallowedMarkupOrCss(value: string): boolean {
+export function hasDisallowedMarkupOrUnsafeUri(value: string): boolean {
   return (
     CSS_INJECTION_RE.test(value) ||
-    CSS_DELIMITER_RE.test(value) ||
     UNSAFE_URI_RE.test(value) ||
     HTML_TAG_RE.test(value) ||
     INLINE_EVENT_RE.test(value)
   );
+}
+
+export function hasDisallowedMarkupOrCss(value: string): boolean {
+  return CSS_DELIMITER_RE.test(value) || hasDisallowedMarkupOrUnsafeUri(value);
 }
 
 export function validateThemeFormClient(state: ThemeFormState): readonly string[] {

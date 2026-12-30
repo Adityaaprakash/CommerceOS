@@ -2,6 +2,7 @@ import {
   BarChart3,
   Boxes,
   Download,
+  FileText,
   FolderKanban,
   LayoutDashboard,
   Package,
@@ -38,6 +39,7 @@ export const MERCHANT_ROUTE_ICONS: Readonly<Record<string, LucideIcon>> = {
   staff: UsersRound,
   audit: ScrollText,
   "storefront-theme": Palette,
+  "storefront-pages": FileText,
 };
 
 export function isMerchantRouteActive(pathname: string, routePath: string): boolean {
