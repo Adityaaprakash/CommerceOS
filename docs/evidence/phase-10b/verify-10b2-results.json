@@ -1,0 +1,46 @@
+{
+  "startedAt": "2026-12-30T07:14:47.666Z",
+  "marker": "LIVE_10B2_THEME_EDITOR_OK",
+  "checks": {
+    "10B2-01_03_load_and_no_fake_publish": "PASS",
+    "10B2-04_06_contrast_blocked_ui_and_api": "PASS",
+    "10B2-07_09_save_and_reload_persistence": "PASS",
+    "10B2-10_discard_dialog_reverts": "PASS",
+    "10B2-11_stale_412_conflict_reload": "PASS",
+    "10B2-12_public_storefront_isolated": "PASS",
+    "10B2-13_workspace_switch_isolation": "PASS",
+    "10B2-14_rbac_denied_ui_and_api": "PASS",
+    "10B2-15_16_persistent_db_preserved_v063": "PASS"
+  },
+  "a11y": [
+    {
+      "state": "theme-editor-initial",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    },
+    {
+      "state": "theme-editor-contrast-fail",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    },
+    {
+      "state": "theme-editor-loomcraft",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    }
+  ],
+  "screenshots": [
+    "10b2-01-kitroom-initial.png",
+    "10b2-02-contrast-error.png",
+    "10b2-03-kitroom-saved-draft.png",
+    "10b2-04-loomcraft-switched.png",
+    "10b2-05-mobile-390.png"
+  ],
+  "persistentFlywayBefore": "063|63|0",
+  "disposableFlyway": "064|64|0",
+  "persistentFlywayAfter": "063|63|0",
+  "completedAt": "2026-12-30T07:14:58.765Z"
+}

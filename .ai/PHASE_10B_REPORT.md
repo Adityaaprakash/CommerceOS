@@ -6,9 +6,10 @@ Starting baseline: Phase `10A` closure commit **`df67b1873b0b4060fe4c4eea29ab62c
 
 ## Checkpoint Matrix
 
-| Checkpoint | Scope                                                                              | Commit         | Remote CI    | Status / Marker                                |
-| ---------- | ---------------------------------------------------------------------------------- | -------------- | ------------ | ---------------------------------------------- |
-| **10B.1**  | Theme revision persistence (`V064`), constrained schema & WCAG contrast validation | Pending commit | Pending push | `PHASE_10B1_THEME_REVISION_FOUNDATION_VERIFIED` |
+| Checkpoint | Scope                                                                              | Commit                                     | Remote CI                | Status / Marker                                 |
+| ---------- | ---------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------ | ----------------------------------------------- |
+| **10B.1**  | Theme revision persistence (`V064`), constrained schema & WCAG contrast validation | `94088d787bb5f129c119aa049fd87daa60e482ea` | `52696733087` (`5/5`)    | `PHASE_10B1_THEME_REVISION_FOUNDATION_VERIFIED` |
+| **10B.2**  | Accessible merchant theme editor (`/storefront/theme`), contrast UI & live QA      | Pending commit                             | Pending push             | `LIVE_10B2_THEME_EDITOR_OK`                     |
 
 ---
 
@@ -59,3 +60,25 @@ Starting baseline: Phase `10A` closure commit **`df67b1873b0b4060fe4c4eea29ab62c
 | Static checks      | Spotless (`928` Java + `8` format files), Checkstyle (`0` violations)                            | `PASS` |
 
 - **Persistent DB preservation:** Compose `commerceos-postgres` verified read-only untouched at **`V063` (`063|63|0`)**; all `V064` tests ran strictly on disposable Testcontainers PostgreSQL.
+- **Remote CI verification:** Commit `94088d787bb5f129c119aa049fd87daa60e482ea`, GitHub Actions run **`52696733087`** (**`5/5` passed**: `750/750` backend tests, `0` Checkstyle violations, `191` CycloneDX components).
+
+---
+
+## 10B.2 — Accessible Merchant Theme Editor (`LIVE_10B2_THEME_EDITOR_OK`)
+
+### Implemented Changes
+
+- **Zero backend, migration, or OpenAPI changes** — consumes Phase `10B.1` endpoints directly (`/api/v1/merchant/storefront/theme{,/draft,/media}`).
+- **Route & RBAC integration:** Registered lazy-loaded `/storefront/theme` (`storefront-theme`, `Palette` icon, `THEME_PUBLISH` route guard & tenant-scoped query keys `storefrontTheme`/`storefrontThemeMedia`).
+- **Editor UI (`apps/merchant-dashboard/src/features/storefront/`):**
+  - `api/theme-api.ts` — typed API wrappers (`ETag`/`If-Match`, `X-Tenant-Id`).
+  - `validation/theme-validation.ts` — client mirror of `ThemeContrastPolicy` & `StorefrontSchemaPolicy` (NFC/CSS/URI/HTML guards, exact relative-luminance contrast ratios reusing `@commerceos/ui` `computeContrastRatio`).
+  - `components/ContrastFeedbackPanel.tsx` — icon + text + badge + measured ratio + swatch feedback for all required (`>= 4.5:1` / `>= 3.0:1`) and advisory (`#171717` `accentInk` fallback) checks (`role="status"` / `role="alert"`, `aria-live="polite"`).
+  - `components/ThemeLocalPreview.tsx` — explicitly labeled `"Editor sample (not Phase 10B.4 signed preview)"` using shared `resolveSafeStorefrontTheme` (zero fake Publish/Preview buttons).
+  - `pages/ThemeEditorPage.tsx` — keyed `<ThemeEditorForm key={...} />`, paired color picker + hex input, preset/font/layout selects, optional workspace published logo selector, accessible navigation link add/remove/move up/down, footer tagline & policy-link toggle, `beforeunload` + `ConfirmDialog` (`destructive`) discard protection, saved banner surviving post-save refetch, `412` stale conflict reload recovery, and network-error edit preservation.
+- **Verification & Evidence:**
+  - `theme-editor-10b2.test.tsx` (`4/4` tests).
+  - Workspace gates: Prettier clean, `6/6` typecheck, `0/0` ESLint, **`440/440` Vitest across `99` files** (`182/41` merchant, `237/54` storefront), `6/6` production builds, `pnpm audit --audit-level=high` (`0` high/critical; `1 low | 2 moderate`), `git diff --check` clean.
+  - Backend JAR repackaged with `V064` & `MerchantThemeController` (`191` CycloneDX components).
+  - Live Playwright acceptance (`apps/merchant-dashboard/e2e/verify-10b2.mjs` → `docs/evidence/phase-10b/verify-10b2-results.json`): **`LIVE_10B2_THEME_EDITOR_OK`** across Kitroom & Loomcraft (`10B2-01`–`10B2-16` PASS, `0` total / `0` critical-or-serious axe violations across 3 states × 5 WCAG tags, `0` overflow across 8 widths `[320..1920]`, `5` visually inspected PNG captures `docs/evidence/phase-10b/10b2-*.png`, `0` console/page errors).
+  - Persistent Compose PostgreSQL verified untouched at **`V063` (`063|63|0`)**; disposable clone ran `064|64|0`.

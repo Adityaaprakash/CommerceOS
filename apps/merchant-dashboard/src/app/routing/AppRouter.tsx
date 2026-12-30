@@ -174,6 +174,12 @@ const OnboardingPage = lazy(() =>
   })),
 );
 
+const ThemeEditorPage = lazy(() =>
+  import("../../features/storefront/pages/ThemeEditorPage").then((m) => ({
+    default: m.ThemeEditorPage,
+  })),
+);
+
 const SignupPage = lazy(() =>
   import("../../features/onboarding/pages/SignupPage").then((m) => ({
     default: m.SignupPage,
@@ -306,6 +312,7 @@ export function AppRouter() {
           r.id !== "shipping" &&
           r.id !== "staff" &&
           r.id !== "audit" &&
+          r.id !== "storefront-theme" &&
           r.id !== "onboarding",
       ).map((route) => (
         <Route
@@ -577,6 +584,18 @@ export function AppRouter() {
             <RequireRoutePermission routeId="audit">
               <Suspense fallback={<AppLoadingState label="Loading audit log…" />}>
                 <AuditLogPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route
+        path="/storefront/theme"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="storefront-theme">
+              <Suspense fallback={<AppLoadingState label="Loading theme editor…" />}>
+                <ThemeEditorPage />
               </Suspense>
             </RequireRoutePermission>
           </ProtectedMerchantShell>

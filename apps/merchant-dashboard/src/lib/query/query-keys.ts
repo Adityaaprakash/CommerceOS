@@ -56,6 +56,8 @@ export const merchantQueryKeys = {
       staff: () => [...scope, "staff"] as const,
       audit: () => [...scope, "audit"] as const,
       onboarding: () => [...scope, "onboarding"] as const,
+      storefrontTheme: () => [...scope, "storefront-theme"] as const,
+      storefrontThemeMedia: () => [...scope, "storefront-theme", "media"] as const,
     };
   },
 } as const;

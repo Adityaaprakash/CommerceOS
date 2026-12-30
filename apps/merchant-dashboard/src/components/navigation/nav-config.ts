@@ -5,6 +5,7 @@ import {
   FolderKanban,
   LayoutDashboard,
   Package,
+  Palette,
   RotateCcw,
   Ruler,
   ScrollText,
@@ -36,6 +37,7 @@ export const MERCHANT_ROUTE_ICONS: Readonly<Record<string, LucideIcon>> = {
   shipping: Truck,
   staff: UsersRound,
   audit: ScrollText,
+  "storefront-theme": Palette,
 };
 
 export function isMerchantRouteActive(pathname: string, routePath: string): boolean {

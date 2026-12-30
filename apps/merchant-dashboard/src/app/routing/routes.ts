@@ -156,6 +156,14 @@ export const MERCHANT_MODULE_ROUTES: readonly MerchantModuleRoute[] = [
     description: "Immutable security and operational audit log viewer.",
   },
   {
+    id: "storefront-theme",
+    label: "Theme",
+    path: "/storefront/theme",
+    group: "administration",
+    phase: "10B",
+    description: "Constrained storefront branding, typography, and WCAG 2.2 AA contrast drafts.",
+  },
+  {
     id: "onboarding",
     label: "Onboarding",
     path: "/onboarding",
