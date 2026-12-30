@@ -415,6 +415,7 @@ export function buildTenantRobotsTxt(options: {
     "Disallow: /auth",
     "Disallow: /cart",
     "Disallow: /checkout",
+    "Disallow: /preview",
     "Disallow: /track",
     "Disallow: /dev/",
     "",

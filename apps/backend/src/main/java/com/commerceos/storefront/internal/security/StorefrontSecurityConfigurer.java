@@ -52,6 +52,8 @@ public class StorefrontSecurityConfigurer {
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/storefront/products/{slug}/configuration/preview")
                         .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/storefront-preview/resolve")
+                        .permitAll()
                         .requestMatchers("/api/v1/merchant/storefront/**")
                         .hasRole("MERCHANT"));
     }

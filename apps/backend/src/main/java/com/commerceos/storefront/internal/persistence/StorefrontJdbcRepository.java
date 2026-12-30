@@ -95,6 +95,80 @@ public class StorefrontJdbcRepository {
                 .optional();
     }
 
+    public Optional<StorefrontTheme> findThemeById(UUID tenantId, UUID themeId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, preset_code, revision, schema_version, status, settings,
+                               based_on_theme_id, created_by_user_id, updated_by_user_id,
+                               published_at, version, created_at, updated_at
+                        FROM public.themes
+                        WHERE tenant_id = :tenantId
+                          AND id = :themeId
+                        LIMIT 1
+                        """)
+                .param("tenantId", tenantId)
+                .param("themeId", themeId)
+                .query(this::mapTheme)
+                .optional();
+    }
+
+    public Optional<StorefrontPage> findPageById(UUID tenantId, UUID pageId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, slug, revision_id, based_on_page_id, title, seo, body_text,
+                               status, created_by_user_id, updated_by_user_id, published_at, version,
+                               created_at, updated_at
+                        FROM public.pages
+                        WHERE tenant_id = :tenantId
+                          AND id = :pageId
+                        LIMIT 1
+                        """)
+                .param("tenantId", tenantId)
+                .param("pageId", pageId)
+                .query(this::mapPage)
+                .optional();
+    }
+
+    public List<StorefrontTheme> listThemesByTenant(UUID tenantId, int limit) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, preset_code, revision, schema_version, status, settings,
+                               based_on_theme_id, created_by_user_id, updated_by_user_id,
+                               published_at, version, created_at, updated_at
+                        FROM public.themes
+                        WHERE tenant_id = :tenantId
+                        ORDER BY revision DESC, id DESC
+                        LIMIT :limit
+                        """)
+                .param("tenantId", tenantId)
+                .param("limit", limit)
+                .query(this::mapTheme)
+                .list();
+    }
+
+    public List<StorefrontPage> listPageRevisionsBySlug(UUID tenantId, String slug, int limit) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, slug, revision_id, based_on_page_id, title, seo, body_text,
+                               status, created_by_user_id, updated_by_user_id, published_at, version,
+                               created_at, updated_at
+                        FROM public.pages
+                        WHERE tenant_id = :tenantId
+                          AND slug = :slug
+                        ORDER BY version DESC, updated_at DESC, id DESC
+                        LIMIT :limit
+                        """)
+                .param("tenantId", tenantId)
+                .param("slug", slug)
+                .param("limit", limit)
+                .query(this::mapPage)
+                .list();
+    }
+
     public long findMaxThemeRevision(UUID tenantId) {
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         Long maxRev = jdbcClient

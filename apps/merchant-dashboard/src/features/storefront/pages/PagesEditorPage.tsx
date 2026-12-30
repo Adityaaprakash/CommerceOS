@@ -33,6 +33,7 @@ import {
   listMerchantStorefrontPages,
   saveMerchantPageDraft,
 } from "../api/pages-api";
+import { SignedPreviewAction } from "../components/SignedPreviewAction";
 import {
   apiSectionToForm,
   defaultSectionItem,
@@ -508,28 +509,33 @@ function PageEditorForm({
         }
       >
         {!isCreate && detail ? (
-          <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
-            <div>
-              <dt className="text-ink-muted">Slug status</dt>
-              <dd className="font-semibold text-ink">
-                {detail.slugLocked ? "Locked (published route)" : "Draft-only slug"}
-              </dd>
+          <div className="space-y-4">
+            <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+              <div>
+                <dt className="text-ink-muted">Slug status</dt>
+                <dd className="font-semibold text-ink">
+                  {detail.slugLocked ? "Locked (published route)" : "Draft-only slug"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted">Published snapshot</dt>
+                <dd className="text-ink">
+                  {detail.published?.publishedAt
+                    ? formatIstTimestamp(detail.published.publishedAt)
+                    : "Not published"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted">Last draft update</dt>
+                <dd className="text-ink">
+                  {detail.draft ? formatIstTimestamp(detail.draft.updatedAt) : "—"}
+                </dd>
+              </div>
+            </dl>
+            <div className="border-t border-border pt-3">
+              <SignedPreviewAction target="PAGE" pageSlug={detail.slug} isDirty={isDirty} />
             </div>
-            <div>
-              <dt className="text-ink-muted">Published snapshot</dt>
-              <dd className="text-ink">
-                {detail.published?.publishedAt
-                  ? formatIstTimestamp(detail.published.publishedAt)
-                  : "Not published"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-ink-muted">Last draft update</dt>
-              <dd className="text-ink">
-                {detail.draft ? formatIstTimestamp(detail.draft.updatedAt) : "—"}
-              </dd>
-            </div>
-          </dl>
+          </div>
         ) : (
           <p className="text-xs text-ink-muted">
             Policy and legal pages should be authored and verified by your legal counsel before

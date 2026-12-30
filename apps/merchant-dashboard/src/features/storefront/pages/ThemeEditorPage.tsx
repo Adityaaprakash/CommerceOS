@@ -30,6 +30,7 @@ import {
   saveMerchantThemeDraft,
 } from "../api/theme-api";
 import { ContrastFeedbackPanel } from "../components/ContrastFeedbackPanel";
+import { SignedPreviewAction } from "../components/SignedPreviewAction";
 import { ThemeLocalPreview } from "../components/ThemeLocalPreview";
 import {
   evaluateLocalThemeContrast,
@@ -595,7 +596,13 @@ function ThemeEditorForm({
           </div>
         </div>
 
-        <div className="xl:sticky xl:top-20 xl:self-start">
+        <div className="space-y-4 xl:sticky xl:top-20 xl:self-start">
+          <SurfaceCard
+            title="Signed storefront preview"
+            description="Open the real storefront rendering your last saved theme draft with private no-index headers."
+          >
+            <SignedPreviewAction target="THEME" isDirty={isDirty} />
+          </SurfaceCard>
           <SurfaceCard title="Live token sample">
             <ThemeLocalPreview state={form} />
           </SurfaceCard>

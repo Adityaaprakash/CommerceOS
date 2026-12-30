@@ -198,6 +198,11 @@ commerceos:
       max-units-per-cart: ${COMMERCEOS_CHECKOUT_CART_MAX_UNITS:50}
   storefront:
     seed-demo-storefront: false
+    preview:
+      signing-key: ${COMMERCEOS_STOREFRONT_PREVIEW_SIGNING_KEY:}
+      token-ttl: ${COMMERCEOS_STOREFRONT_PREVIEW_TOKEN_TTL:15m}
+      storefront-scheme: ${COMMERCEOS_STOREFRONT_PREVIEW_SCHEME:https}
+      storefront-port: ${COMMERCEOS_STOREFRONT_PREVIEW_PORT:}
     search:
       rate-limit:
         window: ${COMMERCEOS_STOREFRONT_SEARCH_RATE_LIMIT_WINDOW:1m}

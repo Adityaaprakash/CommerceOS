@@ -35,6 +35,11 @@ commerceos:
     seed-demo-catalog: ${COMMERCEOS_CATALOG_SEED_DEMO_CATALOG:true}
   storefront:
     seed-demo-storefront: ${COMMERCEOS_STOREFRONT_SEED_DEMO_STOREFRONT:true}
+    preview:
+      signing-key: ${COMMERCEOS_STOREFRONT_PREVIEW_SIGNING_KEY:}
+      token-ttl: ${COMMERCEOS_STOREFRONT_PREVIEW_TOKEN_TTL:15m}
+      storefront-scheme: ${COMMERCEOS_STOREFRONT_PREVIEW_SCHEME:http}
+      storefront-port: ${COMMERCEOS_STOREFRONT_PREVIEW_PORT:3125}
     search:
       rate-limit:
         redis-outage-policy: ${COMMERCEOS_STOREFRONT_RATE_LIMIT_OUTAGE_POLICY:LOCAL_FALLBACK}

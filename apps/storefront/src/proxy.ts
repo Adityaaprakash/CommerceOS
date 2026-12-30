@@ -21,7 +21,9 @@ export function proxy(request: NextRequest) {
   const isSensitiveAuthTokenRoute =
     pathname === "/auth/verify-email" ||
     pathname === "/auth/reset-password" ||
-    pathname === "/auth/password/reset";
+    pathname === "/auth/password/reset" ||
+    pathname === "/preview" ||
+    pathname.startsWith("/preview/");
 
   const csp = buildStorefrontCsp({ nonce, isDev, isHttps, allowRazorpayCheckout });
 

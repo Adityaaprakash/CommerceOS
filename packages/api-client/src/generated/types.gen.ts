@@ -1319,6 +1319,34 @@ export type InvoiceSellerSnapshot = {
   supportPhone?: string;
 };
 
+/**
+ * Issue a short-lived signed preview token scoped to the active saved draft snapshot.
+ */
+export type IssuePreviewTokenRequest = {
+  pageSlug?: string;
+  target?: "THEME" | "PAGE";
+};
+
+/**
+ * Signed read-only draft preview capability metadata. Multi-read within token TTL.
+ */
+export type IssuedPreviewTokenResponse = {
+  expiresAt?: string;
+  host?: string;
+  pageId?: string;
+  pageKind?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  pageSlug?: string;
+  previewId?: string;
+  previewUrl?: string;
+  replayPolicy?: string;
+  target?: "THEME" | "PAGE";
+  tenantId?: string;
+  themeKind?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  themeRevisionId?: string;
+  themeVersion?: number;
+  token?: string;
+};
+
 export type JsonNode = unknown;
 
 /**
@@ -3982,6 +4010,31 @@ export type StorefrontPageResponse = {
   seo?: PageSeo;
   slug?: string;
   title?: string;
+};
+
+/**
+ * Non-cacheable private draft preview snapshot resolved strictly from a verified token.
+ */
+export type StorefrontPreviewSnapshotResponse = {
+  config?: StorefrontConfigResponse;
+  expiresAt?: string;
+  featuredCollections?: Array<PublicCollectionSummary>;
+  featuredProducts?: Array<PublicProductCard>;
+  homePage?: StorefrontPageResponse;
+  host?: string;
+  pageId?: string;
+  pageKind?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  pageSlug?: string;
+  previewId?: string;
+  replayPolicy?: string;
+  storefrontPublished?: boolean;
+  target?: "THEME" | "PAGE";
+  targetPage?: StorefrontPageResponse;
+  tenantId?: string;
+  themeKind?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  themeRevision?: number;
+  themeRevisionId?: string;
+  themeVersion?: number;
 };
 
 /**
@@ -8710,6 +8763,26 @@ export type SavePageDraftResponses = {
 
 export type SavePageDraftResponse = SavePageDraftResponses[keyof SavePageDraftResponses];
 
+export type IssuePreviewTokenData = {
+  body?: IssuePreviewTokenRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/storefront/preview-tokens";
+};
+
+export type IssuePreviewTokenResponses = {
+  /**
+   * OK
+   */
+  200: IssuedPreviewTokenResponse;
+};
+
+export type IssuePreviewTokenResponse =
+  IssuePreviewTokenResponses[keyof IssuePreviewTokenResponses];
+
 export type GetThemeStateData = {
   body?: never;
   headers: {
@@ -9122,6 +9195,25 @@ export type RevokeGrantResponses = {
 };
 
 export type RevokeGrantResponse = RevokeGrantResponses[keyof RevokeGrantResponses];
+
+export type ResolvePreviewData = {
+  body?: never;
+  headers?: {
+    "X-Preview-Token"?: string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/storefront-preview/resolve";
+};
+
+export type ResolvePreviewResponses = {
+  /**
+   * OK
+   */
+  200: StorefrontPreviewSnapshotResponse;
+};
+
+export type ResolvePreviewResponse = ResolvePreviewResponses[keyof ResolvePreviewResponses];
 
 export type ListCollections1Data = {
   body?: never;

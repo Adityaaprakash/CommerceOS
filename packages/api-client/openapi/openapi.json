@@ -3338,6 +3338,76 @@
         },
         "type": "object"
       },
+      "IssuePreviewTokenRequest": {
+        "description": "Issue a short-lived signed preview token scoped to the active saved draft snapshot.",
+        "properties": {
+          "pageSlug": {
+            "type": "string"
+          },
+          "target": {
+            "enum": ["THEME", "PAGE"],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "IssuedPreviewTokenResponse": {
+        "description": "Signed read-only draft preview capability metadata. Multi-read within token TTL.",
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "pageId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "pageKind": {
+            "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"],
+            "type": "string"
+          },
+          "pageSlug": {
+            "type": "string"
+          },
+          "previewId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "previewUrl": {
+            "type": "string"
+          },
+          "replayPolicy": {
+            "type": "string"
+          },
+          "target": {
+            "enum": ["THEME", "PAGE"],
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "themeKind": {
+            "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"],
+            "type": "string"
+          },
+          "themeRevisionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "themeVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "JsonNode": {},
       "LastTestOrderView": {
         "description": "Safe summary of the latest isolated TEST order (never affects commercial metrics)",
@@ -10425,6 +10495,85 @@
           },
           "title": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StorefrontPreviewSnapshotResponse": {
+        "description": "Non-cacheable private draft preview snapshot resolved strictly from a verified token.",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/StorefrontConfigResponse"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "featuredCollections": {
+            "items": {
+              "$ref": "#/components/schemas/PublicCollectionSummary"
+            },
+            "type": "array"
+          },
+          "featuredProducts": {
+            "items": {
+              "$ref": "#/components/schemas/PublicProductCard"
+            },
+            "type": "array"
+          },
+          "homePage": {
+            "$ref": "#/components/schemas/StorefrontPageResponse"
+          },
+          "host": {
+            "type": "string"
+          },
+          "pageId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "pageKind": {
+            "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"],
+            "type": "string"
+          },
+          "pageSlug": {
+            "type": "string"
+          },
+          "previewId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "replayPolicy": {
+            "type": "string"
+          },
+          "storefrontPublished": {
+            "type": "boolean"
+          },
+          "target": {
+            "enum": ["THEME", "PAGE"],
+            "type": "string"
+          },
+          "targetPage": {
+            "$ref": "#/components/schemas/StorefrontPageResponse"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "themeKind": {
+            "enum": ["DRAFT", "PUBLISHED", "ARCHIVED"],
+            "type": "string"
+          },
+          "themeRevision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "themeRevisionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "themeVersion": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -20279,6 +20428,45 @@
         "tags": ["Merchant Storefront Pages"]
       }
     },
+    "/api/v1/merchant/storefront/preview-tokens": {
+      "post": {
+        "operationId": "issuePreviewToken",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssuePreviewTokenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedPreviewTokenResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Issue a tenant-bound, revision-bound signed preview link for the saved draft",
+        "tags": ["Merchant Storefront Preview"]
+      }
+    },
     "/api/v1/merchant/storefront/theme": {
       "get": {
         "operationId": "getThemeState",
@@ -21090,6 +21278,35 @@
         "tags": ["Platform Support Grants"]
       }
     },
+    "/api/v1/storefront-preview/resolve": {
+      "post": {
+        "operationId": "resolvePreview",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Preview-Token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontPreviewSnapshotResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Resolve an authorized saved draft preview snapshot from a signed X-Preview-Token",
+        "tags": ["Storefront Draft Preview"]
+      }
+    },
     "/api/v1/storefront/collections": {
       "get": {
         "operationId": "listCollections_1",
@@ -21771,6 +21988,10 @@
       "name": "Shipping Webhooks"
     },
     {
+      "description": "Read-only signed draft preview snapshot resolution with strict non-cacheable headers",
+      "name": "Storefront Draft Preview"
+    },
+    {
       "description": "Authenticated shopper customer profile, delivery addresses, and DPDP privacy workflows",
       "name": "Shopper Account"
     },
@@ -21809,6 +22030,10 @@
     {
       "description": "Tenant-scoped India GST tax rate rules and lifecycle management",
       "name": "Merchant Tax Rules"
+    },
+    {
+      "description": "Issue short-lived read-only signed preview tokens for saved theme/page drafts",
+      "name": "Merchant Storefront Preview"
     },
     {
       "description": "Merchant signup and verified self-service workspace onboarding",

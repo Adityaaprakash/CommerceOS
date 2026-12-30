@@ -1,0 +1,37 @@
+{
+  "startedAt": "2026-12-30T09:09:27.414Z",
+  "marker": "LIVE_10B4_SIGNED_STOREFRONT_PREVIEW_OK",
+  "checks": {
+    "10B4-01_merchant_issues_preview_ui": "PASS",
+    "10B4-03_09_12_13_15_19_preview_home_and_headers": "PASS",
+    "10B4-11_14_public_and_sitemap_isolated": "PASS",
+    "10B4-10_page_draft_renders_in_storefront": "PASS",
+    "10B4-exit_preview_clears_cookie": "PASS",
+    "10B4-07_20_cross_tenant_preview_rejected": "PASS",
+    "10B4-02_unauthorized_preview_denied": "PASS",
+    "10B4-21_a11y_responsive_and_db_preserved": "PASS"
+  },
+  "a11y": [
+    {
+      "state": "storefront-preview-home",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    },
+    {
+      "state": "storefront-preview-page",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    }
+  ],
+  "screenshots": [
+    "10b4-01-merchant-preview-card.png",
+    "10b4-02-kitroom-preview-home.png",
+    "10b4-03-kitroom-public-unchanged.png",
+    "10b4-04-kitroom-preview-page.png"
+  ],
+  "persistentFlywayBefore": "063|63|0",
+  "persistentFlywayAfter": "063|63|0",
+  "completedAt": "2026-12-30T09:09:40.335Z"
+}

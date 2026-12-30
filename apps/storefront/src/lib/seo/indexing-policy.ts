@@ -17,6 +17,7 @@ const PRIVATE_OR_SYSTEM_PREFIXES = [
   "/auth",
   "/cart",
   "/checkout",
+  "/preview",
   "/track",
   "/dev",
   "/api",

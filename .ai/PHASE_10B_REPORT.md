@@ -1,6 +1,6 @@
 # CommerceOS — Phase 10B Report (Theme Draft, Signed Preview, Publish & Rollback)
 
-Last updated: `2026-12-30` | Scope: **Phase `10B.1`–`10B.3`** (`10B.4` signed preview, `10B.5` publish/rollback, and `10B.6` closure/persistent DB upgrade NOT started in this batch; persistent Compose PostgreSQL remains at **`V063`** throughout `10B.1`–`10B.3`).
+Last updated: `2026-12-30` | Scope: **Phase `10B.1`–`10B.4`** (`10B.5` atomic publish/rollback/cache invalidation and `10B.6` closure/persistent DB upgrade next; persistent Compose PostgreSQL remains at **`V063`** throughout `10B.1`–`10B.5`).
 
 Starting baseline: Phase `10A` closure commit **`df67b1873b0b4060fe4c4eea29ab62c90f54b2b3`** (remote CI **`52690720504`**, **`5/5` passed**; `745/745` backend across `138` suites; `436/436` Vitest across `98` files; persistent PostgreSQL `V063`, `63/63` applied, `0` failed, `81` `FORCE RLS` tables).
 
@@ -10,7 +10,8 @@ Starting baseline: Phase `10A` closure commit **`df67b1873b0b4060fe4c4eea29ab62c
 | ---------- | ---------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------ | ----------------------------------------------- |
 | **10B.1**  | Theme revision persistence (`V064`), constrained schema & WCAG contrast validation | `94088d787bb5f129c119aa049fd87daa60e482ea` | `52696733087` (`5/5`)    | `PHASE_10B1_THEME_REVISION_FOUNDATION_VERIFIED` |
 | **10B.2**  | Accessible merchant theme editor (`/storefront/theme`), contrast UI & live QA      | `5066674fd334c1fe54280dbc82ba18ef04116b1f` | `52701481982` (`5/5`)    | `LIVE_10B2_THEME_EDITOR_OK`                     |
-| **10B.3**  | Storefront page draft editor (`/storefront/pages`), section authoring & live QA    | Pending commit                             | Pending push             | `LIVE_10B3_STOREFRONT_PAGE_EDITOR_OK`           |
+| **10B.3**  | Storefront page draft editor (`/storefront/pages`), section authoring & live QA    | `a04d327c6da9427dabc409599566eea9d3be1f32` | `52706043511` (`5/5`)    | `LIVE_10B3_STOREFRONT_PAGE_EDITOR_OK`           |
+| **10B.4**  | Signed draft preview tokens, `/preview/**` SSR storefront rendering & live QA      | Pending commit                             | Pending push             | `LIVE_10B4_SIGNED_STOREFRONT_PREVIEW_OK`        |
 
 ---
 
@@ -110,3 +111,30 @@ Starting baseline: Phase `10A` closure commit **`df67b1873b0b4060fe4c4eea29ab62c
   - Live Playwright acceptance (`apps/merchant-dashboard/e2e/verify-10b3.mjs` → `docs/evidence/phase-10b/verify-10b3-results.json`): **`LIVE_10B3_STOREFRONT_PAGE_EDITOR_OK`** across Kitroom & Loomcraft (`0` total / `0` severe axe violations across 3 states × 5 WCAG tags, `0` overflow across 8 widths `[320..1920]`, `5` visually inspected PNG captures `docs/evidence/phase-10b/10b3-*.png`, `0` console/page errors).
   - Persistent Compose PostgreSQL verified untouched at **`V063` (`063|63|0`)**; disposable clone ran `064|64|0`.
   - Minor pre-existing observation: on `1440×900` scrollable sidebar screenshots (`10b2-04`, `10b3-04`), the `overflow-y-auto` nav clips bottom items until scrolled; full-page `10b2-01` & `10b3-01` confirm all links render cleanly without overlap.
+- **Remote CI verification:** Commit `a04d327c6da9427dabc409599566eea9d3be1f32`, GitHub Actions run **`52706043511`** (**`5/5` passed**).
+
+---
+
+## 10B.4 — Secure Signed Draft Previews (`LIVE_10B4_SIGNED_STOREFRONT_PREVIEW_OK`)
+
+### Implemented Changes
+
+- **Zero `V065` migration:** Reuses `V064` `themes`/`pages`/`page_sections` revision rows and `FORCE RLS` (`64` migrations, **`81` `FORCE RLS` tables**).
+- **Cryptographic token & cross-module ingress verification (`tenancy`, `storefront`):**
+  - Added `SignedHostVerificationService` in `tenancy.application` exporting `InternalHostSignatureVerifier.verify` across the Modulith DAG cleanly.
+  - Added `StorefrontProperties.PreviewProperties` (`signingKey`, `tokenTtl`, `storefrontScheme`, `storefrontPort`, `@ConstructorBinding` on canonical record constructor) configured via `application.yml` & `application-local.yml`.
+  - Added `StorefrontPreviewTokenService` issuing domain-separated HMAC-SHA256 tokens (`v1.<b64url(claims)>.<b64url(hmac)>`, key derivation domain `"commerceos:storefront-preview-token:v1"`, `purpose = "STOREFRONT_DRAFT_PREVIEW"`, `replayPolicy = "MULTI_READ_READONLY"`, constant-time `MessageDigest.isEqual`, max 30m TTL) bound to `tenantId`, normalized `host`, `themeRevisionId`, `themeVersion`, `themeKind`, and optional `pageSlug`/`pageId`/`pageKind`.
+  - Added `StorefrontPreviewService`, `StorefrontPreviewDtos`, `MerchantPreviewController` (`POST /api/v1/merchant/storefront/preview-tokens`, `THEME_PUBLISH`, `STOREFRONT_PREVIEW_TOKEN_ISSUED` tenant audit), and `StorefrontPreviewController` (`POST /api/v1/storefront-preview/resolve`, reads `X-Preview-Token`, rejects client `X-Tenant-Id`, enforces signed `X-Internal-Tenant-Host` + host match, allows unpublished tenant preview without mutating `storefront_published`, rejects superseded drafts with `409 CONFLICT`, re-validates schema/contrast/media, returns `private, no-store, max-age=0`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`, `Vary: Host, X-Preview-Token`).
+  - Permitted strictly `POST /api/v1/storefront-preview/resolve` in `StorefrontSecurityConfigurer`; `/api/v1/storefront/**` and `TenantHostResolver` remain untouched and `PUBLISHED`-only.
+- **OpenAPI & SDK:** Regenerated `packages/api-client/openapi/openapi.json` and `src/generated/*`, exported `IssuedPreviewTokenResponse`, `IssuePreviewTokenRequest`, and `StorefrontPreviewSnapshotResponse`.
+- **Storefront `/preview/**` SSR rendering (`apps/storefront`):**
+  - Added `lib/preview/preview-session.ts` (`cos_preview` / `__Host-cos_preview`, `X-Preview-Token` sent via `options.headers` so `server-client.ts` strips only untrusted headers, `applyPreviewSecurityHeaders`).
+  - Added `app/preview/enter/route.ts` (exchanges `?token=` into `HttpOnly; SameSite=Lax; Path=/` cookie and `303` redirects using request `host` header to `/preview` or `/preview/pages/<slug>`, stripping token from URL), `app/preview/exit/route.ts` (clears preview cookies and `303` redirects to `/preview?status=exited`), and `app/preview/theme.css/route.ts` (serves draft `buildSafeThemeCssSheet` with `private, no-store` and `403` on invalid token).
+  - Added `DraftPreviewBanner.tsx`, `PreviewErrorView.tsx`, `app/preview/page.tsx`, and `app/preview/pages/[slug]/page.tsx` rendering the real `PublishedStorefrontShell`, `StorefrontHome`, and `PolicyPageView` with `themeStylesheetHref="/preview/theme.css"` and `robots: { index: false, follow: false }`.
+  - Added `/preview` to `PRIVATE_OR_SYSTEM_PREFIXES` (`indexing-policy.ts`), `Disallow: /preview` (`sitemap.ts`), and `Referrer-Policy: no-referrer` on `/preview/**` (`src/proxy.ts`).
+- **Merchant dashboard (`apps/merchant-dashboard`):**
+  - Added `preview-api.ts` and `SignedPreviewAction.tsx` wired into `ThemeEditorPage.tsx` and `PagesEditorPage.tsx` with unsaved-edit notice.
+- **Verification & Evidence:**
+  - Backend: `Spotless` (`939`/`8`), `Checkstyle` (`0`), `ModuleArchitectureTests` (`2/2`), `StorefrontPreviewIntegrationTests` (`1/1`), `OpenApiContractSyncTest`, JAR repackaged (`191` CycloneDX components).
+  - Workspace: `signed-preview-10b4.test.ts` (`3/3`), `446/446` Vitest across `101` files (`185/42` merchant, `240/55` storefront), `6/6` typecheck, `0/0` ESLint, `6/6` production builds, `pnpm audit --audit-level=high` (`0` high/critical; `1 low | 2 moderate`).
+  - Live Playwright acceptance (`apps/merchant-dashboard/e2e/verify-10b4.mjs` → `docs/evidence/phase-10b/verify-10b4-results.json`): **`LIVE_10B4_SIGNED_STOREFRONT_PREVIEW_OK`** — Kitroom merchant issuance, token stripped from URL, `HttpOnly` cookie, `private, no-store`, `X-Robots-Tag: noindex, nofollow`, strict CSP without `unsafe-inline`/`unsafe-eval`, `/preview/theme.css` serves `#1E3A8A`, public `/` & `/sitemap.xml` & `/robots.txt` completely isolated, draft custom page preview, `Exit preview` clears cookie to `/preview?status=exited`, cross-tenant Loomcraft replay denied, `CATALOG` user denied `403`, `0` total / `0` severe axe violations across `storefront-preview-home` & `storefront-preview-page` (5 WCAG tags), `0` overflow across 8 widths `[320..1920]`, `4` visually inspected PNG captures (`docs/evidence/phase-10b/10b4-*.png`), persistent Compose PostgreSQL preserved at **`V063` (`063|63|0`)**.
