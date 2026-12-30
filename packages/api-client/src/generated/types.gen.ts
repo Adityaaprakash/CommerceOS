@@ -1543,11 +1543,15 @@ export type MerchantExportPageResponse = {
  */
 export type MerchantOnboardingReadinessResponse = {
   allEngineeringChecksReady?: boolean;
+  canPublishStorefront?: boolean;
   canRunTestCheckout?: boolean;
   eligibleTestVariants?: Array<EligibleTestVariantView>;
   items?: Array<OnboardingChecklistItem>;
   lastTestOrder?: LastTestOrderView;
+  primaryHost?: string;
   publicationGateStatus?: string;
+  publishBlockers?: Array<string>;
+  publishedAt?: string;
   sampleServiceablePin?: string;
   storefrontPublished?: boolean;
   tenantId?: string;
@@ -2819,6 +2823,11 @@ export type PublicVariantDetail = {
   weightG?: number;
 };
 
+/**
+ * Empty confirmation payload for storefront publication. Client readiness or entitlement flags are strictly rejected.
+ */
+export type PublishStorefrontRequest = unknown;
+
 export type ReceiveReturnRequest = {
   operationKey: string;
   quantity?: number;
@@ -3798,6 +3807,19 @@ export type StorefrontPageResponse = {
   seo?: PageSeo;
   slug?: string;
   title?: string;
+};
+
+/**
+ * Authoritative result of storefront publication evaluation and mutation
+ */
+export type StorefrontPublicationResponse = {
+  idempotentReplay?: boolean;
+  message?: string;
+  primaryHost?: string;
+  publicationGateStatus?: string;
+  publishedAt?: string;
+  storefrontPublished?: boolean;
+  tenantId?: string;
 };
 
 export type StorefrontSectionResponse = {
@@ -6627,6 +6649,27 @@ export type CompleteUploadResponses = {
 };
 
 export type CompleteUploadResponse = CompleteUploadResponses[keyof CompleteUploadResponses];
+
+export type PublishStorefrontData = {
+  body?: PublishStorefrontRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "Idempotency-Key": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/onboarding/publish";
+};
+
+export type PublishStorefrontResponses = {
+  /**
+   * OK
+   */
+  200: StorefrontPublicationResponse;
+};
+
+export type PublishStorefrontResponse =
+  PublishStorefrontResponses[keyof PublishStorefrontResponses];
 
 export type GetReadinessData = {
   body?: never;

@@ -18,7 +18,9 @@ import com.commerceos.platformops.application.MerchantOnboardingDtos.EligibleTes
 import com.commerceos.platformops.application.MerchantOnboardingDtos.LastTestOrderView;
 import com.commerceos.platformops.application.MerchantOnboardingDtos.MerchantOnboardingReadinessResponse;
 import com.commerceos.platformops.application.MerchantOnboardingDtos.OnboardingChecklistItem;
+import com.commerceos.platformops.application.MerchantOnboardingDtos.PublishStorefrontRequest;
 import com.commerceos.platformops.application.MerchantOnboardingDtos.RunTestCheckoutRequest;
+import com.commerceos.platformops.application.MerchantOnboardingDtos.StorefrontPublicationResponse;
 import com.commerceos.platformops.application.MerchantOnboardingDtos.TestCheckoutResultResponse;
 import com.commerceos.platformops.application.MerchantOnboardingDtos.TrialSubscriptionView;
 import com.commerceos.shared.audit.ActorType;
@@ -26,6 +28,7 @@ import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.AuditResult;
 import com.commerceos.shared.audit.SafeMetadataSanitizer;
 import com.commerceos.shared.audit.TenantAuditEntry;
+import com.commerceos.shared.entitlement.EntitlementChecker;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
@@ -33,11 +36,22 @@ import com.commerceos.shared.security.AuthenticatedActor;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import com.commerceos.tenancy.application.MembershipModels.AuthorizedMerchantWorkspace;
 import com.commerceos.tenancy.application.MerchantAuthorizationGuard;
+import com.commerceos.tenancy.application.SystemRole;
+import com.commerceos.tenancy.application.TenantDirectory;
+import com.commerceos.tenancy.application.TenantModels.TenantDomainRecord;
+import com.commerceos.tenancy.application.TenantModels.TenantRecord;
+import com.commerceos.tenancy.application.TenantModels.TenantStatus;
 import com.commerceos.tenancy.application.WorkspacePermission;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -60,12 +74,16 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class MerchantOnboardingService {
 
-    private static final String PUBLICATION_GATE_PHASE_10A = "PHASE_10A_PLATFORM_CONTROLLED";
+    private static final String PUBLICATION_FEATURE_CODE = "feature_storefront_publish";
+    private static final String ENTITLEMENT_GATE_10E = "BLOCKED_BY_PENDING_PHASE_10E";
     private static final String REAL_RAZORPAY_GATE = "REAL_RAZORPAY_TEST_VERIFICATION_PENDING";
     private static final String REAL_SHIPROCKET_GATE = "REAL_SHIPROCKET_VERIFICATION_PENDING";
+    private static final HexFormat HEX = HexFormat.of();
 
     private final MerchantAuthorizationGuard authorizationGuard;
     private final TenantTransactionExecutor tenantTxExecutor;
+    private final TenantDirectory tenantDirectory;
+    private final EntitlementChecker entitlementChecker;
     private final JdbcClient jdbcClient;
     private final JsonMapper jsonMapper;
     private final OrderPlacementPort orderPlacementPort;
@@ -77,6 +95,8 @@ public class MerchantOnboardingService {
     public MerchantOnboardingService(
             MerchantAuthorizationGuard authorizationGuard,
             TenantTransactionExecutor tenantTxExecutor,
+            TenantDirectory tenantDirectory,
+            EntitlementChecker entitlementChecker,
             JdbcClient jdbcClient,
             JsonMapper jsonMapper,
             OrderPlacementPort orderPlacementPort,
@@ -86,6 +106,8 @@ public class MerchantOnboardingService {
             Clock clock) {
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
+        this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
+        this.entitlementChecker = Objects.requireNonNull(entitlementChecker, "entitlementChecker must not be null");
         this.jdbcClient = Objects.requireNonNull(jdbcClient, "jdbcClient must not be null");
         this.jsonMapper = Objects.requireNonNull(jsonMapper, "jsonMapper must not be null");
         this.orderPlacementPort = Objects.requireNonNull(orderPlacementPort, "orderPlacementPort must not be null");
@@ -109,6 +131,9 @@ public class MerchantOnboardingService {
     private MerchantOnboardingReadinessResponse assembleReadiness(
             UUID tenantId, ConnectionReadinessSummary testConn, boolean liveVerified, boolean ownerMfaDone) {
         TenantReadinessRow tenant = loadTenantSettings(tenantId);
+        Optional<TenantDomainRecord> primaryDomain = tenantDirectory.findPrimaryVerifiedDomain(tenantId);
+        String primaryHost =
+                primaryDomain.map(TenantDomainRecord::normalizedHost).orElse(null);
         long activeTaxRules =
                 countRows("SELECT count(*) FROM public.tax_rules WHERE tenant_id = :t AND status = 'ACTIVE'", tenantId);
         long publishedProducts = countRows("""
@@ -120,6 +145,7 @@ public class MerchantOnboardingService {
         List<EligibleTestVariantView> eligibleVariants = loadEligibleVariants(tenantId);
         List<ShippingZoneSnap> activeZones = loadActiveShippingZones(tenantId);
         Instant testVerifiedAt = loadTestCheckoutVerifiedAt(tenantId);
+        boolean testOrderExists = hasAuthoritativeTestCheckoutOrder(tenantId);
         LastTestOrderView lastTestOrder = loadLastTestOrder(tenantId);
         TrialSubscriptionView trialSubscription = loadEffectiveSubscriptionSummary(tenantId);
 
@@ -131,7 +157,13 @@ public class MerchantOnboardingService {
                 activeZones,
                 testConn,
                 ownerMfaDone,
-                testVerifiedAt);
+                testVerifiedAt,
+                testOrderExists);
+        boolean allReady = isAllRequiredComplete(flags);
+        boolean canRun = canRunTestCheckout(flags);
+        List<String> blockers = computePublicationBlockers(tenant, flags, primaryHost != null);
+        PublicationGateState gate = evaluatePublicationGate(tenantId, tenant, blockers);
+
         List<OnboardingChecklistItem> items = buildChecklistItems(
                 tenant,
                 publishedProducts,
@@ -140,9 +172,8 @@ public class MerchantOnboardingService {
                 testConn,
                 liveVerified,
                 flags,
-                testVerifiedAt);
-        boolean allReady = isAllRequiredComplete(flags);
-        boolean canRun = canRunTestCheckout(flags);
+                testVerifiedAt,
+                gate.status());
 
         return new MerchantOnboardingReadinessResponse(
                 tenantId,
@@ -151,11 +182,124 @@ public class MerchantOnboardingService {
                 allReady,
                 flags.testCheckoutCurrent() ? testVerifiedAt : null,
                 tenant.storefrontPublished(),
-                PUBLICATION_GATE_PHASE_10A,
+                gate.status(),
                 findSamplePin(activeZones),
                 eligibleVariants,
                 lastTestOrder,
-                trialSubscription);
+                trialSubscription,
+                gate.canPublish(),
+                gate.blockers(),
+                primaryHost,
+                tenant.publishedAt());
+    }
+
+    /**
+     * Atomically evaluates authoritative readiness, entitlement policy, tenant lifecycle status,
+     * owner MFA freshness, and verified primary domain under a {@code FOR UPDATE} tenant lock
+     * before transitioning {@code storefront_published} to {@code true}. Safe for duplicate and
+     * concurrent retries; performs zero external network calls while holding locks.
+     */
+    public StorefrontPublicationResponse publishStorefront(
+            AuthenticatedActor actor, UUID tenantId, String idempotencyKey, PublishStorefrontRequest request) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Storefront publication must execute outside ambient DB transactions.");
+        }
+        String cleanIdemKey = normalizeIdempotencyKey(idempotencyKey);
+        AuthorizedMerchantWorkspace caller =
+                authorizationGuard.requireStepUpPermission(actor, tenantId, WorkspacePermission.STORE_SETTINGS_MANAGE);
+        if (caller.systemRole() != SystemRole.OWNER) {
+            throw CommerceOsException.forbidden("Only the workspace OWNER may publish the storefront.");
+        }
+        if (actor == null || !actor.mfaEnabled()) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.MFA_ENROLL_REQUIRED, "Authenticator MFA is required before publishing.");
+        }
+        String traceId = MDC.get("traceId");
+        Optional<ConnectionReadinessSummary> testConnOpt = testPaymentPort.findTestConnectionSummary(tenantId);
+
+        return tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+            TenantRecord locked = tenantDirectory
+                    .lockTenantById(tenantId)
+                    .orElseThrow(() -> CommerceOsException.notFound("Tenant workspace not found."));
+            if (locked.status() != TenantStatus.ACTIVE) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.INVALID_TRANSITION,
+                        "Only ACTIVE workspaces may be published (current status: " + locked.status() + ").");
+            }
+            Optional<TenantDomainRecord> primaryDomain = tenantDirectory.findPrimaryVerifiedDomain(tenantId);
+            String primaryHost =
+                    primaryDomain.map(TenantDomainRecord::normalizedHost).orElse(null);
+
+            if (locked.storefrontPublished()) {
+                Instant existingPublishedAt = loadPublishedAt(tenantId);
+                return new StorefrontPublicationResponse(
+                        tenantId,
+                        true,
+                        true,
+                        primaryHost,
+                        "PUBLISHED",
+                        existingPublishedAt,
+                        "Storefront is already published.");
+            }
+
+            if (!hasVerifiedMerchantEmail(caller.merchantUserId())) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.EMAIL_VERIFICATION_REQUIRED, "Verify the owner email address before publishing.");
+            }
+
+            TenantReadinessRow tenant = loadTenantSettings(tenantId);
+            long activeTaxRules = countRows(
+                    "SELECT count(*) FROM public.tax_rules WHERE tenant_id = :t AND status = 'ACTIVE'", tenantId);
+            long publishedProducts = countRows("""
+                    SELECT count(DISTINCT p.id)
+                    FROM public.products p
+                    JOIN public.product_variants pv ON pv.tenant_id = p.tenant_id AND pv.product_id = p.id
+                    WHERE p.tenant_id = :t AND p.status = 'PUBLISHED' AND pv.active = true
+                    """, tenantId);
+            List<EligibleTestVariantView> eligibleVariants = loadEligibleVariants(tenantId);
+            List<ShippingZoneSnap> activeZones = loadActiveShippingZones(tenantId);
+            Instant testVerifiedAt = loadTestCheckoutVerifiedAt(tenantId);
+            boolean testOrderExists = hasAuthoritativeTestCheckoutOrder(tenantId);
+
+            ReadinessFlags flags = computeReadinessFlags(
+                    tenant,
+                    activeTaxRules,
+                    publishedProducts,
+                    eligibleVariants,
+                    activeZones,
+                    testConnOpt.orElse(null),
+                    true,
+                    testVerifiedAt,
+                    testOrderExists);
+            List<String> blockers = computePublicationBlockers(tenant, flags, primaryHost != null);
+            if (!blockers.isEmpty()) {
+                throw CommerceOsException.conflict(
+                        "Storefront publication prerequisites are incomplete: " + String.join(", ", blockers));
+            }
+
+            entitlementChecker.requireFeatureEnabled(tenantId, PUBLICATION_FEATURE_CODE);
+
+            Instant now = clock.instant();
+            tenantDirectory.markStorefrontPublished(tenantId, now);
+            Map<String, Object> auditMeta = new LinkedHashMap<>();
+            auditMeta.put("ownerRole", SystemRole.OWNER.name());
+            auditMeta.put("primaryHost", primaryHost);
+            auditMeta.put("publishedAt", now.toString());
+            auditMeta.put("testCheckoutVerifiedAt", testVerifiedAt.toString());
+            auditMeta.put("idempotencyKeyHash", sha256Hex(cleanIdemKey));
+            recordOnboardingAudit(
+                    tenantId,
+                    caller.merchantUserId(),
+                    "STOREFRONT_PUBLISHED",
+                    "tenant:" + tenantId,
+                    AuditResult.SUCCESS,
+                    auditMeta,
+                    now,
+                    traceId);
+            return new StorefrontPublicationResponse(
+                    tenantId, true, false, primaryHost, "PUBLISHED", now, "Storefront published successfully.");
+        });
     }
 
     private TrialSubscriptionView loadEffectiveSubscriptionSummary(UUID tenantId) {
@@ -195,10 +339,12 @@ public class MerchantOnboardingService {
             List<ShippingZoneSnap> activeZones,
             ConnectionReadinessSummary testConn,
             boolean ownerMfaDone,
-            Instant testVerifiedAt) {
+            Instant testVerifiedAt,
+            boolean testOrderExists) {
         boolean testConnVerified =
                 testConn != null && testConn.validationStatus() == PaymentConnectionValidationStatus.VERIFIED;
         boolean testCheckoutCurrent = testVerifiedAt != null
+                && testOrderExists
                 && testConnVerified
                 && !testConn.updatedAt().isAfter(testVerifiedAt);
         return new ReadinessFlags(
@@ -210,6 +356,61 @@ public class MerchantOnboardingService {
                 testConnVerified,
                 ownerMfaDone,
                 testCheckoutCurrent);
+    }
+
+    private List<String> computePublicationBlockers(
+            TenantReadinessRow tenant, ReadinessFlags flags, boolean hasPrimaryDomain) {
+        List<String> blockers = new ArrayList<>();
+        if (tenant.status() != TenantStatus.ACTIVE) {
+            blockers.add("TENANT_NOT_ACTIVE");
+        }
+        if (!hasPrimaryDomain) {
+            blockers.add("PRIMARY_DOMAIN_MISSING");
+        }
+        if (!flags.storeIdentity()) {
+            blockers.add("STORE_IDENTITY_INCOMPLETE");
+        }
+        if (!flags.taxProfile()) {
+            blockers.add("TAX_PROFILE_INCOMPLETE");
+        }
+        if (!flags.catalog()) {
+            blockers.add("NO_PUBLISHED_PRODUCT");
+        }
+        if (!flags.inventory()) {
+            blockers.add("NO_AVAILABLE_INVENTORY");
+        }
+        if (!flags.shipping()) {
+            blockers.add("NO_SHIPPING_ZONE");
+        }
+        if (!flags.testConnVerified()) {
+            blockers.add("TEST_PAYMENT_UNVERIFIED");
+        }
+        if (!flags.ownerMfa()) {
+            blockers.add("OWNER_MFA_REQUIRED");
+        }
+        if (!flags.testCheckoutCurrent()) {
+            blockers.add("TEST_CHECKOUT_REQUIRED");
+        }
+        return List.copyOf(blockers);
+    }
+
+    private PublicationGateState evaluatePublicationGate(
+            UUID tenantId, TenantReadinessRow tenant, List<String> prerequisiteBlockers) {
+        if (tenant.storefrontPublished()) {
+            return new PublicationGateState(false, "PUBLISHED", List.of());
+        }
+        if (tenant.status() != TenantStatus.ACTIVE) {
+            return new PublicationGateState(false, "TENANT_INELIGIBLE", prerequisiteBlockers);
+        }
+        if (!prerequisiteBlockers.isEmpty()) {
+            return new PublicationGateState(false, "PREREQUISITES_INCOMPLETE", prerequisiteBlockers);
+        }
+        try {
+            entitlementChecker.requireFeatureEnabled(tenantId, PUBLICATION_FEATURE_CODE);
+            return new PublicationGateState(true, "READY_TO_PUBLISH", List.of());
+        } catch (CommerceOsException ex) {
+            return new PublicationGateState(false, ENTITLEMENT_GATE_10E, List.of(ENTITLEMENT_GATE_10E));
+        }
     }
 
     private static boolean isAllRequiredComplete(ReadinessFlags flags) {
@@ -235,7 +436,8 @@ public class MerchantOnboardingService {
             ConnectionReadinessSummary testConn,
             boolean liveVerified,
             ReadinessFlags flags,
-            Instant testVerifiedAt) {
+            Instant testVerifiedAt,
+            String gateStatus) {
         return List.of(
                 storeIdentityItem(flags.storeIdentity()),
                 taxProfileItem(tenant.gstType(), flags.taxProfile()),
@@ -246,7 +448,7 @@ public class MerchantOnboardingService {
                 ownerMfaItem(flags.ownerMfa()),
                 testCheckoutItem(flags.testCheckoutCurrent(), testVerifiedAt),
                 livePaymentItem(liveVerified),
-                publicationItem(tenant.storefrontPublished()));
+                publicationItem(tenant.storefrontPublished(), gateStatus));
     }
 
     private static OnboardingChecklistItem storeIdentityItem(boolean done) {
@@ -378,18 +580,35 @@ public class MerchantOnboardingService {
                 REAL_RAZORPAY_GATE);
     }
 
-    private static OnboardingChecklistItem publicationItem(boolean published) {
-        String detail = published
-                ? "Storefront is marked published by platform operations."
-                : "Self-serve publish endpoint is deferred to Phase 10A platform onboarding.";
+    private static OnboardingChecklistItem publicationItem(boolean published, String gateStatus) {
+        String status;
+        String detail;
+        String externalGate = null;
+        if (published) {
+            status = "COMPLETE";
+            detail = "Storefront is published and eligible to serve requests on its verified primary domain.";
+        } else if ("READY_TO_PUBLISH".equals(gateStatus)) {
+            status = "CONFIGURED";
+            detail = "All authoritative engineering checks and entitlement verification passed. Ready to publish.";
+        } else if (ENTITLEMENT_GATE_10E.equals(gateStatus)) {
+            status = "BLOCKED";
+            detail = "Engineering checks passed, but publication entitlement enforcement awaits Phase 10E.";
+            externalGate = ENTITLEMENT_GATE_10E;
+        } else if ("TENANT_INELIGIBLE".equals(gateStatus)) {
+            status = "BLOCKED";
+            detail = "Only ACTIVE workspaces may publish their storefront.";
+        } else {
+            status = "INCOMPLETE";
+            detail = "Complete all required onboarding items and isolated TEST checkout before publishing.";
+        }
         return new OnboardingChecklistItem(
                 "storefrontPublication",
                 "Storefront publication gate",
-                published ? "COMPLETE" : "BLOCKED",
+                status,
                 true,
                 detail,
                 "/onboarding",
-                null);
+                externalGate);
     }
 
     public TestCheckoutResultResponse runIsolatedTestCheckout(
@@ -743,27 +962,78 @@ public class MerchantOnboardingService {
     private TenantReadinessRow loadTenantSettings(UUID tenantId) {
         return jdbcClient
                 .sql("""
-                        SELECT t.storefront_published,
+                        SELECT t.status, t.storefront_published, os.published_at,
                                ts.legal_name, ts.support_email, ts.grievance_officer_name,
                                ts.grievance_officer_contact, ts.gst_registration_type,
                                ts.gstin, ts.registered_state_code
                         FROM public.tenants t
                         LEFT JOIN public.tenant_settings ts ON ts.tenant_id = t.id
+                        LEFT JOIN public.onboarding_states os ON os.tenant_id = t.id
                         WHERE t.id = :t
                         """)
                 .param("t", tenantId)
-                .query((rs, rowNum) -> new TenantReadinessRow(
-                        rs.getBoolean("storefront_published"),
-                        rs.getString("legal_name"),
-                        rs.getString("support_email"),
-                        rs.getString("grievance_officer_name"),
-                        rs.getString("grievance_officer_contact"),
-                        rs.getString("gst_registration_type") == null
-                                ? "UNREGISTERED"
-                                : rs.getString("gst_registration_type"),
-                        rs.getString("gstin"),
-                        rs.getString("registered_state_code")))
+                .query((rs, rowNum) -> {
+                    OffsetDateTime pub = rs.getObject("published_at", OffsetDateTime.class);
+                    return new TenantReadinessRow(
+                            TenantStatus.valueOf(rs.getString("status")),
+                            rs.getBoolean("storefront_published"),
+                            pub == null ? null : pub.toInstant(),
+                            rs.getString("legal_name"),
+                            rs.getString("support_email"),
+                            rs.getString("grievance_officer_name"),
+                            rs.getString("grievance_officer_contact"),
+                            rs.getString("gst_registration_type") == null
+                                    ? "UNREGISTERED"
+                                    : rs.getString("gst_registration_type"),
+                            rs.getString("gstin"),
+                            rs.getString("registered_state_code"));
+                })
                 .single();
+    }
+
+    private Instant loadPublishedAt(UUID tenantId) {
+        return jdbcClient
+                .sql("SELECT published_at FROM public.onboarding_states WHERE tenant_id = :t")
+                .param("t", tenantId)
+                .query((rs, rowNum) -> {
+                    OffsetDateTime ts = rs.getObject(1, OffsetDateTime.class);
+                    return ts == null ? null : ts.toInstant();
+                })
+                .optional()
+                .orElse(null);
+    }
+
+    private boolean hasAuthoritativeTestCheckoutOrder(UUID tenantId) {
+        long count = countRows("""
+                SELECT count(*)
+                FROM public.orders o
+                JOIN public.payment_attempts pa
+                  ON pa.tenant_id = o.tenant_id AND pa.order_id = o.id
+                WHERE o.tenant_id = :t
+                  AND o.is_test = true
+                  AND pa.mode = 'TEST'
+                  AND pa.state IN ('PENDING', 'AUTHORIZED', 'CAPTURED')
+                """, tenantId);
+        return count > 0;
+    }
+
+    private boolean hasVerifiedMerchantEmail(UUID merchantUserId) {
+        Boolean verified = jdbcClient
+                .sql("SELECT verified_at IS NOT NULL FROM public.merchant_users WHERE id = :id")
+                .param("id", merchantUserId)
+                .query(Boolean.class)
+                .optional()
+                .orElse(false);
+        return Boolean.TRUE.equals(verified);
+    }
+
+    private static String sha256Hex(String value) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return HEX.formatHex(md.digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
     }
 
     private Instant loadTestCheckoutVerifiedAt(UUID tenantId) {
@@ -977,8 +1247,12 @@ public class MerchantOnboardingService {
             boolean ownerMfa,
             boolean testCheckoutCurrent) {}
 
+    private record PublicationGateState(boolean canPublish, String status, List<String> blockers) {}
+
     private record TenantReadinessRow(
+            TenantStatus status,
             boolean storefrontPublished,
+            Instant publishedAt,
             String legalName,
             String supportEmail,
             String grievanceName,

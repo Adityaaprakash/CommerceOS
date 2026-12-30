@@ -1,6 +1,8 @@
 import type {
   MerchantOnboardingReadinessResponse,
+  PublishStorefrontRequest,
   RunTestCheckoutRequest,
+  StorefrontPublicationResponse,
   TestCheckoutResultResponse,
 } from "@commerceos/api-client";
 import type { MerchantApiClient } from "../../../lib/api/merchant-client";
@@ -23,6 +25,21 @@ export function runIsolatedTestCheckout(
   signal?: AbortSignal,
 ): Promise<TestCheckoutResultResponse> {
   return apiClient.request<TestCheckoutResultResponse>("/merchant/onboarding/test-checkout", {
+    method: "POST",
+    body: payload,
+    idempotencyKey,
+    includeTenantHeader: true,
+    signal,
+  });
+}
+
+export function publishStorefront(
+  apiClient: MerchantApiClient,
+  idempotencyKey: string,
+  payload: PublishStorefrontRequest = {},
+  signal?: AbortSignal,
+): Promise<StorefrontPublicationResponse> {
+  return apiClient.request<StorefrontPublicationResponse>("/merchant/onboarding/publish", {
     method: "POST",
     body: payload,
     idempotencyKey,

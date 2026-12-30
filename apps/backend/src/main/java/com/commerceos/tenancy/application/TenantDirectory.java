@@ -6,6 +6,7 @@ import com.commerceos.tenancy.application.TenantModels.TenantDomainRecord;
 import com.commerceos.tenancy.application.TenantModels.TenantRecord;
 import com.commerceos.tenancy.application.TenantModels.TenantTaxSettings;
 import com.commerceos.tenancy.internal.persistence.TenancyJdbcRepository;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -113,5 +114,16 @@ public class TenantDirectory {
     public Optional<TenantDomainRecord> findPrimaryVerifiedDomain(UUID tenantId) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         return repository.findPrimaryVerifiedDomain(tenantId);
+    }
+
+    /**
+     * Marks a locked {@code ACTIVE} tenant's storefront published and records {@code published_at}
+     * inside the caller's active tenant transaction.
+     */
+    public void markStorefrontPublished(UUID tenantId, Instant now) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(now, "now must not be null");
+        repository.updateStorefrontPublished(tenantId, true, now);
+        repository.updateOnboardingPublishedAt(tenantId, now, now);
     }
 }

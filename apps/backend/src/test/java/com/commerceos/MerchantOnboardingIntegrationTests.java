@@ -98,7 +98,7 @@ class MerchantOnboardingIntegrationTests extends AbstractAuthIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.canRunTestCheckout").value(true))
                 .andExpect(jsonPath("$.allEngineeringChecksReady").value(false))
-                .andExpect(jsonPath("$.publicationGateStatus").value("PHASE_10A_PLATFORM_CONTROLLED"));
+                .andExpect(jsonPath("$.publicationGateStatus").value("PREREQUISITES_INCOMPLETE"));
 
         // Unserviceable PIN rejected cleanly (422).
         mockMvc.perform(post("/api/v1/merchant/onboarding/test-checkout")

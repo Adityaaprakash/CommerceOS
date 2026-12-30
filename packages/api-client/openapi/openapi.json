@@ -3889,6 +3889,9 @@
           "allEngineeringChecksReady": {
             "type": "boolean"
           },
+          "canPublishStorefront": {
+            "type": "boolean"
+          },
           "canRunTestCheckout": {
             "type": "boolean"
           },
@@ -3907,7 +3910,20 @@
           "lastTestOrder": {
             "$ref": "#/components/schemas/LastTestOrderView"
           },
+          "primaryHost": {
+            "type": "string"
+          },
           "publicationGateStatus": {
+            "type": "string"
+          },
+          "publishBlockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "publishedAt": {
+            "format": "date-time",
             "type": "string"
           },
           "sampleServiceablePin": {
@@ -7427,6 +7443,9 @@
         },
         "type": "object"
       },
+      "PublishStorefrontRequest": {
+        "description": "Empty confirmation payload for storefront publication. Client readiness or entitlement flags are strictly rejected."
+      },
       "ReceiveReturnRequest": {
         "properties": {
           "operationKey": {
@@ -9935,6 +9954,35 @@
             "type": "string"
           },
           "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StorefrontPublicationResponse": {
+        "description": "Authoritative result of storefront publication evaluation and mutation",
+        "properties": {
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "primaryHost": {
+            "type": "string"
+          },
+          "publicationGateStatus": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "storefrontPublished": {
+            "type": "boolean"
+          },
+          "tenantId": {
+            "format": "uuid",
             "type": "string"
           }
         },
@@ -15743,6 +15791,53 @@
         },
         "summary": "Signal upload completion and queue asynchronous ClamAV scan and sanitization (requires If-Match)",
         "tags": ["Merchant Media"]
+      }
+    },
+    "/api/v1/merchant/onboarding/publish": {
+      "post": {
+        "operationId": "publishStorefront",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishStorefrontRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontPublicationResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Publish storefront after revalidating authoritative readiness, entitlement policy, and OWNER fresh MFA",
+        "tags": ["Merchant Onboarding"]
       }
     },
     "/api/v1/merchant/onboarding/readiness": {

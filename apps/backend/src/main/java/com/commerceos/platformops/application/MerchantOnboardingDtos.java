@@ -74,7 +74,26 @@ public final class MerchantOnboardingDtos {
             String sampleServiceablePin,
             List<EligibleTestVariantView> eligibleTestVariants,
             LastTestOrderView lastTestOrder,
-            TrialSubscriptionView trialSubscription) {}
+            TrialSubscriptionView trialSubscription,
+            boolean canPublishStorefront,
+            List<String> publishBlockers,
+            String primaryHost,
+            Instant publishedAt) {}
+
+    @Schema(
+            description =
+                    "Empty confirmation payload for storefront publication. Client readiness or entitlement flags are strictly rejected.")
+    public record PublishStorefrontRequest() {}
+
+    @Schema(description = "Authoritative result of storefront publication evaluation and mutation")
+    public record StorefrontPublicationResponse(
+            UUID tenantId,
+            boolean storefrontPublished,
+            boolean idempotentReplay,
+            String primaryHost,
+            String publicationGateStatus,
+            Instant publishedAt,
+            String message) {}
 
     @Schema(description = "Request to run an isolated TEST-mode checkout using verified TEST Razorpay credentials")
     public record RunTestCheckoutRequest(

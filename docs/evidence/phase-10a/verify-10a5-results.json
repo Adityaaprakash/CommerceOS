@@ -1,0 +1,29 @@
+{
+  "startedAt": "2026-12-30T04:48:18.932Z",
+  "marker": "LIVE_10A5_PUBLICATION_GATE_OK",
+  "checks": {
+    "10A5-01_03_incomplete_ui_blocked": "PASS",
+    "10A5-07_forged_flags_rejected": "PASS",
+    "10A5-03_direct_incomplete_rejected": "PASS",
+    "10A5-16_unpublished_inaccessible": "PASS",
+    "10A5-19_fail_closed_entitlement_preserved": "PASS",
+    "10A5-20_no_live_side_effects": "PASS",
+    "10A5-21_a11y_responsive": "PASS"
+  },
+  "a11y": [
+    {
+      "state": "publication-incomplete",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    },
+    {
+      "state": "publication-blocked-10e",
+      "totalViolations": 0,
+      "criticalOrSerious": 0,
+      "overflowWidths": []
+    }
+  ],
+  "screenshots": ["10a5-01-incomplete-gate.png", "10a5-02-blocked-phase-10e.png"],
+  "completedAt": "2026-12-30T04:48:26.833Z"
+}

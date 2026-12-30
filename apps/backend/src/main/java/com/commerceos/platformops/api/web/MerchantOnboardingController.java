@@ -1,7 +1,9 @@
 package com.commerceos.platformops.api.web;
 
 import com.commerceos.platformops.application.MerchantOnboardingDtos.MerchantOnboardingReadinessResponse;
+import com.commerceos.platformops.application.MerchantOnboardingDtos.PublishStorefrontRequest;
 import com.commerceos.platformops.application.MerchantOnboardingDtos.RunTestCheckoutRequest;
+import com.commerceos.platformops.application.MerchantOnboardingDtos.StorefrontPublicationResponse;
 import com.commerceos.platformops.application.MerchantOnboardingDtos.TestCheckoutResultResponse;
 import com.commerceos.platformops.application.MerchantOnboardingService;
 import com.commerceos.shared.security.AuthenticatedActor;
@@ -68,6 +70,24 @@ public class MerchantOnboardingController {
         UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
         TestCheckoutResultResponse response =
                 onboardingService.runIsolatedTestCheckout(actor, activeTenantId, idempotencyKey, request);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
+    }
+
+    @PostMapping("/publish")
+    @Operation(
+            summary =
+                    "Publish storefront after revalidating authoritative readiness, entitlement policy, and OWNER fresh MFA")
+    public ResponseEntity<StorefrontPublicationResponse> publishStorefront(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @Parameter(in = ParameterIn.HEADER, name = "X-Tenant-Id", required = true) @RequestHeader("X-Tenant-Id")
+                    UUID tenantId,
+            @Parameter(in = ParameterIn.HEADER, name = "Idempotency-Key", required = true)
+                    @RequestHeader(value = "Idempotency-Key", required = false)
+                    String idempotencyKey,
+            @Valid @RequestBody(required = false) PublishStorefrontRequest request) {
+        UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
+        StorefrontPublicationResponse response =
+                onboardingService.publishStorefront(actor, activeTenantId, idempotencyKey, request);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
     }
 }

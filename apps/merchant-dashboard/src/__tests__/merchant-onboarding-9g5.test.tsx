@@ -85,7 +85,7 @@ function makeReadiness(
     canRunTestCheckout: true,
     allEngineeringChecksReady: false,
     storefrontPublished: false,
-    publicationGateStatus: "PHASE_10A_PLATFORM_CONTROLLED",
+    publicationGateStatus: "PREREQUISITES_INCOMPLETE",
     sampleServiceablePin: "560001",
     eligibleTestVariants: [
       {
@@ -161,11 +161,11 @@ describe("Phase 9G.5 OnboardingPage", () => {
       { level: 1, name: "Onboarding & readiness" },
       { timeout: 5000 },
     );
-    expect(screen.getAllByText(/Phase 10A/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/BLOCKED_BY_PENDING_PHASE_10E/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/REAL_RAZORPAY_TEST_VERIFICATION_PENDING/)).toBeInTheDocument();
     expect(await screen.findByText("Business & grievance identity")).toBeInTheDocument();
     expect(screen.getByText("Isolated TEST checkout verification")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /publish storefront/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /publish storefront/i })).toBeDisabled();
     expect(screen.queryByRole("button", { name: /^publish$/i })).not.toBeInTheDocument();
   });
 
@@ -301,7 +301,7 @@ describe("Phase 9G.5 OnboardingPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /run isolated test checkout/i }));
 
     expect(await screen.findByText(/TEST checkout did not succeed/i)).toBeInTheDocument();
-    expect(screen.getByText(/Prerequisites incomplete/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Prerequisites incomplete/i).length).toBeGreaterThanOrEqual(1);
   });
 
   it("denies MANAGER and CATALOG roles before fetching readiness", async () => {

@@ -313,7 +313,7 @@ describe("Phase 10A.4 — Self-service signup, provisioning, MFA and trial onboa
       canRunTestCheckout: false,
       allEngineeringChecksReady: false,
       storefrontPublished: false,
-      publicationGateStatus: "PHASE_10A_PLATFORM_CONTROLLED",
+      publicationGateStatus: "PREREQUISITES_INCOMPLETE",
       sampleServiceablePin: "",
       eligibleTestVariants: [],
       trialSubscription: {
@@ -356,7 +356,7 @@ describe("Phase 10A.4 — Self-service signup, provisioning, MFA and trial onboa
     expect(await screen.findByText(/trial & plan status/i)).toBeInTheDocument();
     expect(screen.getByText(/Starter \(STARTER\)/i)).toBeInTheDocument();
     expect(screen.getByText("TRIALING")).toBeInTheDocument();
-    expect(screen.getByText("BLOCKED_BY_PENDING_PHASE_10E")).toBeInTheDocument();
+    expect(screen.getAllByText("BLOCKED_BY_PENDING_PHASE_10E").length).toBeGreaterThanOrEqual(1);
     unmount();
 
     const emptyWsClient = createMockMerchantApiClient({

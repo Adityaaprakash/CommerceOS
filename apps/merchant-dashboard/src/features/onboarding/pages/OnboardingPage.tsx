@@ -1,9 +1,19 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CheckCircle2, CircleAlert, Clock, Play, RefreshCw } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  CircleAlert,
+  Clock,
+  ExternalLink,
+  Globe,
+  Play,
+  RefreshCw,
+} from "lucide-react";
 import { Link } from "react-router";
 import type {
   MerchantOnboardingReadinessResponse,
+  StorefrontPublicationResponse,
   TestCheckoutResultResponse,
 } from "@commerceos/api-client";
 import {
@@ -19,6 +29,7 @@ import {
   Skeleton,
 } from "@commerceos/ui";
 import { useMerchantRuntime } from "../../../app/providers/MerchantRuntimeContext";
+import { ConfirmDialog } from "../../../components/feedback/ConfirmDialog";
 import { PageHeader, SurfaceCard } from "../../../components/layout/PagePrimitives";
 import { getMerchantErrorMessage, isMerchantApiError } from "../../../lib/api/errors";
 import { merchantQueryKeys } from "../../../lib/query/query-keys";
@@ -26,7 +37,11 @@ import { formatMinorInr } from "../../catalog/validation/catalog-money";
 import { useStepUp } from "../../mfa/StepUpContext";
 import { formatIstTimestamp } from "../../staff/validation/staff-validation";
 import { useMerchantWorkspace } from "../../workspace/WorkspaceContext";
-import { getOnboardingReadiness, runIsolatedTestCheckout } from "../api/onboarding-api";
+import {
+  getOnboardingReadiness,
+  publishStorefront,
+  runIsolatedTestCheckout,
+} from "../api/onboarding-api";
 
 const PIN_PATTERN = /^[1-9][0-9]{5}$/;
 
@@ -108,9 +123,11 @@ export function OnboardingPage() {
       />
 
       <Alert tone="info" title="Publication & external verification boundary">
-        Self-serve storefront publication is deferred to <strong>Phase 10A</strong> (platform
-        controlled). Passing engineering checks here does not constitute Assisted Pilot or
-        commercial launch approval. Real Razorpay sandbox verification remains pending (
+        Storefront publication is gated by authoritative PostgreSQL readiness, OWNER role, fresh
+        step-up MFA, and runtime entitlement enforcement (
+        <span className="break-all font-mono text-xs">BLOCKED_BY_PENDING_PHASE_10E</span>). Passing
+        engineering checks does not constitute Assisted Pilot or commercial launch approval. Real
+        Razorpay sandbox verification remains pending (
         <span className="break-all font-mono text-xs">REAL_RAZORPAY_TEST_VERIFICATION_PENDING</span>
         ).
       </Alert>
@@ -268,8 +285,283 @@ export function OnboardingPage() {
               lastTestOrder={data?.lastTestOrder ?? null}
             />
           </SurfaceCard>
+
+          <SurfaceCard
+            title="Storefront publication"
+            description="Make this workspace publicly routable on its verified primary platform subdomain after all authoritative checks pass."
+            headerAction={<PublicationStatusBadge gateStatus={data?.publicationGateStatus} />}
+          >
+            <StorefrontPublicationCard
+              key={`pub-${tenantId}`}
+              tenantId={tenantId}
+              readiness={data}
+            />
+          </SurfaceCard>
         </>
       )}
+    </div>
+  );
+}
+
+const BLOCKER_LABELS: Readonly<Record<string, { readonly label: string; readonly to?: string }>> = {
+  TENANT_NOT_ACTIVE: { label: "Workspace status must be ACTIVE." },
+  PRIMARY_DOMAIN_MISSING: { label: "Primary verified storefront domain is missing." },
+  STORE_IDENTITY_INCOMPLETE: {
+    label: "Complete business legal name, support email, and grievance details.",
+    to: "/settings",
+  },
+  TAX_PROFILE_INCOMPLETE: {
+    label: "Complete GST registration details and active tax rules.",
+    to: "/settings",
+  },
+  NO_PUBLISHED_PRODUCT: {
+    label: "Publish at least one product with an active variant.",
+    to: "/products",
+  },
+  NO_AVAILABLE_INVENTORY: {
+    label: "Add available sellable inventory for a published SKU.",
+    to: "/inventory",
+  },
+  NO_SHIPPING_ZONE: {
+    label: "Configure an active shipping zone and rate rules.",
+    to: "/shipping",
+  },
+  TEST_PAYMENT_UNVERIFIED: {
+    label: "Verify a TEST payment gateway connection.",
+    to: "/payments",
+  },
+  OWNER_MFA_REQUIRED: {
+    label: "Enroll authenticator MFA for the OWNER account.",
+    to: "/auth/mfa-enroll",
+  },
+  TEST_CHECKOUT_REQUIRED: {
+    label: "Complete an authoritative isolated TEST checkout run.",
+    to: "/onboarding",
+  },
+  BLOCKED_BY_PENDING_PHASE_10E: {
+    label: "Publication entitlement enforcement remains fail-closed pending Phase 10E.",
+  },
+};
+
+function PublicationStatusBadge({ gateStatus }: { readonly gateStatus?: string }) {
+  switch (gateStatus) {
+    case "PUBLISHED":
+      return <Badge tone="success">Published</Badge>;
+    case "READY_TO_PUBLISH":
+      return <Badge tone="info">Ready to publish</Badge>;
+    case "BLOCKED_BY_PENDING_PHASE_10E":
+      return <Badge tone="warning">Blocked by Phase 10E</Badge>;
+    case "TENANT_INELIGIBLE":
+      return <Badge tone="danger">Workspace ineligible</Badge>;
+    default:
+      return <Badge tone="warning">Prerequisites incomplete</Badge>;
+  }
+}
+
+function StorefrontPublicationCard({
+  tenantId,
+  readiness,
+}: {
+  readonly tenantId: string;
+  readonly readiness: MerchantOnboardingReadinessResponse | undefined;
+}) {
+  const { apiClient } = useMerchantRuntime();
+  const { requestStepUp } = useStepUp();
+  const queryClient = useQueryClient();
+  const { activeWorkspace, captureRequestScope, isScopeCurrent, beginPendingMutation } =
+    useMerchantWorkspace();
+
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [outcome, setOutcome] = useState<{
+    readonly tone: "success" | "danger" | "info";
+    readonly title: string;
+    readonly message: string;
+  } | null>(null);
+
+  const isOwner = activeWorkspace?.systemRole === "OWNER";
+  const published = Boolean(readiness?.storefrontPublished);
+  const canPublish = Boolean(readiness?.canPublishStorefront) && isOwner;
+  const gateStatus = readiness?.publicationGateStatus ?? "PREREQUISITES_INCOMPLETE";
+  const blockers = readiness?.publishBlockers ?? [];
+  const primaryHost = readiness?.primaryHost ?? null;
+
+  async function handleConfirmPublish() {
+    if (publishing) return;
+    setConfirmOpen(false);
+    setOutcome(null);
+    const idempotencyKey = `onb-pub-${createIdempotencyKey()}`;
+    const scope = captureRequestScope();
+    const releaseMutation = beginPendingMutation(tenantId);
+    setPublishing(true);
+
+    try {
+      let result: StorefrontPublicationResponse;
+      try {
+        result = await publishStorefront(apiClient, idempotencyKey, {});
+      } catch (err) {
+        if (isMerchantApiError(err) && err.kind === "MFA_STEP_UP_REQUIRED") {
+          const stepUp = await requestStepUp({
+            reason: "Confirm your identity to publish your storefront.",
+            requiredPermission: "STORE_SETTINGS_MANAGE",
+            forceFresh: true,
+          });
+          if (!isScopeCurrent(scope)) return;
+          if (!stepUp.ok) {
+            setOutcome({
+              tone: "info",
+              title: "Publication cancelled",
+              message: "Step-up verification was cancelled. Your storefront remains unpublished.",
+            });
+            return;
+          }
+          result = await publishStorefront(apiClient, idempotencyKey, {});
+        } else {
+          throw err;
+        }
+      }
+      if (!isScopeCurrent(scope)) return;
+      setOutcome({
+        tone: "success",
+        title: result.idempotentReplay ? "Storefront already published" : "Storefront published",
+        message: result.primaryHost
+          ? `Your storefront is live at https://${result.primaryHost}.`
+          : (result.message ?? "Storefront published successfully."),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: merchantQueryKeys.tenant(tenantId).onboarding(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: merchantQueryKeys.tenant(tenantId).audit(),
+      });
+    } catch (err) {
+      if (!isScopeCurrent(scope)) return;
+      setOutcome({
+        tone: "danger",
+        title: "Storefront publication blocked",
+        message: getMerchantErrorMessage(err),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: merchantQueryKeys.tenant(tenantId).onboarding(),
+      });
+    } finally {
+      releaseMutation();
+      if (isScopeCurrent(scope)) setPublishing(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      {outcome ? (
+        <Alert tone={outcome.tone} title={outcome.title}>
+          {outcome.message}
+        </Alert>
+      ) : null}
+
+      {primaryHost ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-border bg-surface-subtle p-3.5 text-xs">
+          <div className="flex min-w-0 items-center gap-2">
+            <Globe className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="font-medium text-ink">Primary storefront host</p>
+              <p className="break-all font-mono text-ink-muted">https://{primaryHost}</p>
+            </div>
+          </div>
+          {published ? (
+            <a
+              href={`https://${primaryHost}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-[6px] border border-border bg-surface px-3 font-medium text-ink hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            >
+              Open storefront
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          ) : (
+            <Badge tone="neutral">Unpublished</Badge>
+          )}
+        </div>
+      ) : null}
+
+      {published ? (
+        <Alert tone="success" title="Storefront is published">
+          Published
+          {readiness?.publishedAt ? ` on ${formatIstTimestamp(readiness.publishedAt)}` : ""}. Live
+          commercial sales still require verified LIVE provider accounts and external approvals.
+        </Alert>
+      ) : null}
+
+      {!published && gateStatus === "BLOCKED_BY_PENDING_PHASE_10E" ? (
+        <Alert tone="warning" title="Blocked by pending Phase 10E entitlements">
+          All authoritative engineering checks passed, but production entitlement enforcement (
+          <span className="break-all font-mono text-xs">BLOCKED_BY_PENDING_PHASE_10E</span>) remains
+          fail-closed until Phase 10E is implemented. Publication cannot proceed yet.
+        </Alert>
+      ) : null}
+
+      {!published && !isOwner ? (
+        <Alert tone="warning" title="OWNER role required">
+          Only the workspace OWNER with fresh authenticator MFA may publish the storefront.
+        </Alert>
+      ) : null}
+
+      {!published && blockers.length > 0 ? (
+        <div className="space-y-2">
+          <p className="text-xs font-semibold text-ink">Remaining publication blockers</p>
+          <ul className="space-y-1.5 text-xs text-ink-muted">
+            {blockers.map((code) => {
+              const entry = BLOCKER_LABELS[code];
+              return (
+                <li
+                  key={code}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-border px-3 py-2"
+                >
+                  <span className="min-w-0">
+                    <span className="break-words text-ink">{entry?.label ?? code}</span>
+                    <span className="ml-2 font-mono text-[10px] text-ink-muted">{code}</span>
+                  </span>
+                  {entry?.to && entry.to !== "/onboarding" ? (
+                    <Link
+                      to={entry.to}
+                      className="font-medium text-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                    >
+                      Open
+                    </Link>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+
+      {!published ? (
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="primary"
+            disabled={!canPublish || publishing}
+            loading={publishing}
+            onClick={() => setConfirmOpen(true)}
+          >
+            Publish storefront
+          </Button>
+        </div>
+      ) : null}
+
+      <ConfirmDialog
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => void handleConfirmPublish()}
+        title="Publish storefront?"
+        description={
+          primaryHost
+            ? `Publishing enables public routing on https://${primaryHost} after revalidating readiness and fresh step-up MFA on the server.`
+            : "Publishing enables public routing after revalidating readiness and fresh step-up MFA on the server."
+        }
+        confirmLabel="Confirm & publish"
+        loading={publishing}
+      />
     </div>
   );
 }
