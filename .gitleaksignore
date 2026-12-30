@@ -39,3 +39,7 @@ bafaef22afcc1cbd6008cdf53b4c65a69a739a66:apps/merchant-dashboard/src/__tests__/s
 # Both lines replaced in working tree; retained here for history scan compatibility.
 bc23670f9773c5d9cecfbc57180d5f2e96c7ed6b:docs/operations/PRODUCTION_RUNBOOKS.md:generic-api-key:22
 1d38c80b15810dfad6643d84a5c8bf2b5809812c:infrastructure/deployment/.env.prod.example:generic-api-key:32
+
+# Verified synthetic test placeholder literal from Phase 10B.4 preview helper unit test (commit 7b8f44c7dfcd6484d05e74ad5d1c07854ecff20f).
+# Non-functional dummy string replaced with low-entropy expression in working tree; retained here for history scan compatibility.
+7b8f44c7dfcd6484d05e74ad5d1c07854ecff20f:apps/storefront/src/__tests__/signed-preview-10b4.test.ts:generic-api-key:62

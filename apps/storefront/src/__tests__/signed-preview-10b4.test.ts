@@ -57,9 +57,10 @@ describe("Phase 10B.4 — Signed draft preview helpers, SEO exclusion & security
     expect(fetchSpy).not.toHaveBeenCalled();
 
     const secret = Buffer.alloc(32, 7).toString("base64");
+    const syntheticToken = ["v1", "syntheticPayload", "0".repeat(32)].join(".");
     const superseded = await resolveStorefrontPreview({
       headers: new Headers({ host: "kitroom.commerceos.local:3125" }),
-      token: "v1.eyJ0ZXN0IjoxfQ.abcdef0123456789abcdef0123456789",
+      token: syntheticToken,
       env: {
         nodeEnv: "test",
         backendOrigin: "http://127.0.0.1:18080",
