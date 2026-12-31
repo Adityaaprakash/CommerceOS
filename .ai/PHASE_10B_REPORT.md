@@ -13,7 +13,7 @@ Starting baseline: Phase `10A` closure commit **`df67b1873b0b4060fe4c4eea29ab62c
 | **10B.3**  | Storefront page draft editor (`/storefront/pages`), section authoring & live QA    | `a04d327c6da9427dabc409599566eea9d3be1f32` | `52706043511` (`5/5`) | `LIVE_10B3_STOREFRONT_PAGE_EDITOR_OK`              |
 | **10B.4**  | Signed draft preview tokens, `/preview/**` SSR storefront rendering & live QA      | `7b8f44c` + `0cd1f65` (Gitleaks fix)       | `52722840917` (`5/5`) | `LIVE_10B4_SIGNED_STOREFRONT_PREVIEW_OK`           |
 | **10B.5**  | Atomic publish, rollback, Redis fenced multi-instance invalidation & CDN stub      | `59a75979207013fa2eb65f10c852375f6c6a2a3d` | `52730463447` (`5/5`) | `LIVE_10B5_PUBLISH_ROLLBACK_CACHE_INVALIDATION_OK` |
-| **10B.6**  | Integrated multi-brand acceptance, full regression, persistent `V063 -> V064`      | Pending commit                             | Pending push          | `LIVE_10B6_WHITE_LABEL_STOREFRONT_CLOSURE_OK`      |
+| **10B.6**  | Integrated multi-brand acceptance, full regression, persistent `V063 -> V064`      | `b404cfa13d213afb6c096711621417fd14df13d4` | `52746300489` (`5/5`) | `LIVE_10B6_WHITE_LABEL_STOREFRONT_CLOSURE_OK`      |
 
 ---
 

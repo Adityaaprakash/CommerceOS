@@ -373,15 +373,56 @@ public class TenancyJdbcRepository {
             TlsStatus tlsStatus,
             boolean primaryFlag,
             Instant now) {
+        boolean routingEnabled = status == DomainStatus.VERIFIED
+                && (domainType == DomainType.SUBDOMAIN || tlsStatus == TlsStatus.ACTIVE);
+        int challengeGeneration = (domainType == DomainType.CUSTOM && challengeHash != null) ? 1 : 0;
+        insertTenantDomain(
+                domainId,
+                tenantId,
+                normalizedHost,
+                domainType,
+                challengeHash,
+                challengeGeneration,
+                null,
+                status,
+                verifiedAt,
+                tlsStatus,
+                primaryFlag,
+                routingEnabled,
+                null,
+                now);
+    }
+
+    public void insertTenantDomain(
+            UUID domainId,
+            UUID tenantId,
+            String normalizedHost,
+            DomainType domainType,
+            String challengeHash,
+            int challengeGeneration,
+            Instant challengeExpiresAt,
+            DomainStatus status,
+            Instant verifiedAt,
+            TlsStatus tlsStatus,
+            boolean primaryFlag,
+            boolean routingEnabled,
+            UUID createdByUserId,
+            Instant now) {
         OffsetDateTime utcNow = toUtcOffset(now);
         jdbcClient
                 .sql("""
                         INSERT INTO public.tenant_domains (
-                            id, tenant_id, normalized_host, domain_type, challenge_hash, status,
-                            verified_at, tls_status, primary_flag, created_at, updated_at
+                            id, tenant_id, normalized_host, domain_type, challenge_hash,
+                            challenge_generation, challenge_expires_at, status,
+                            verified_at, tls_status, primary_flag, routing_enabled,
+                            version, verification_attempts, created_by_user_id, updated_by_user_id,
+                            created_at, updated_at
                         ) VALUES (
-                            :id, :tenantId, :host, :domainType, :challengeHash, :status,
-                            :verifiedAt, :tlsStatus, :primaryFlag, :now, :now
+                            :id, :tenantId, :host, :domainType, :challengeHash,
+                            :challengeGeneration, :challengeExpiresAt, :status,
+                            :verifiedAt, :tlsStatus, :primaryFlag, :routingEnabled,
+                            1, 0, :createdByUserId, :createdByUserId,
+                            :now, :now
                         )
                         """)
                 .param("id", domainId)
@@ -389,10 +430,14 @@ public class TenancyJdbcRepository {
                 .param("host", normalizedHost)
                 .param("domainType", domainType.name())
                 .param("challengeHash", challengeHash)
+                .param("challengeGeneration", challengeGeneration)
+                .param("challengeExpiresAt", toUtcOffset(challengeExpiresAt))
                 .param("status", status.name())
                 .param("verifiedAt", toUtcOffset(verifiedAt))
                 .param("tlsStatus", tlsStatus.name())
                 .param("primaryFlag", primaryFlag)
+                .param("routingEnabled", routingEnabled)
+                .param("createdByUserId", createdByUserId)
                 .param("now", utcNow)
                 .update();
     }
@@ -669,10 +714,57 @@ public class TenancyJdbcRepository {
                 .optional();
     }
 
+    public Optional<TenantDomainRecord> findDomainByIdForTenant(UUID tenantId, UUID domainId) {
+        return jdbcClient
+                .sql("SELECT * FROM public.tenant_domains WHERE id = :domainId AND tenant_id = :tenantId")
+                .param("domainId", domainId)
+                .param("tenantId", tenantId)
+                .query((rs, rowNum) -> mapDomain(rs))
+                .optional();
+    }
+
+    public List<TenantDomainRecord> listDomainsByTenant(UUID tenantId) {
+        return jdbcClient
+                .sql("""
+                        SELECT * FROM public.tenant_domains
+                        WHERE tenant_id = :tenantId
+                        ORDER BY primary_flag DESC,
+                                 CASE WHEN domain_type = 'SUBDOMAIN' THEN 0 ELSE 1 END,
+                                 created_at DESC,
+                                 id DESC
+                        """)
+                .param("tenantId", tenantId)
+                .query((rs, rowNum) -> mapDomain(rs))
+                .list();
+    }
+
+    public long countNonDisconnectedCustomDomains(UUID tenantId) {
+        Long count = jdbcClient
+                .sql("""
+                        SELECT count(*) FROM public.tenant_domains
+                        WHERE tenant_id = :tenantId
+                          AND domain_type = 'CUSTOM'
+                          AND status <> 'DISCONNECTED'
+                        """)
+                .param("tenantId", tenantId)
+                .query(Long.class)
+                .single();
+        return count == null ? 0L : count;
+    }
+
     public Optional<TenantDomainRecord> lockDomainById(UUID domainId) {
         return jdbcClient
                 .sql("SELECT * FROM public.tenant_domains WHERE id = :domainId FOR UPDATE")
                 .param("domainId", domainId)
+                .query((rs, rowNum) -> mapDomain(rs))
+                .optional();
+    }
+
+    public Optional<TenantDomainRecord> lockDomainByIdForTenant(UUID tenantId, UUID domainId) {
+        return jdbcClient
+                .sql("SELECT * FROM public.tenant_domains WHERE id = :domainId AND tenant_id = :tenantId FOR UPDATE")
+                .param("domainId", domainId)
+                .param("tenantId", tenantId)
                 .query((rs, rowNum) -> mapDomain(rs))
                 .optional();
     }
@@ -757,6 +849,9 @@ public class TenancyJdbcRepository {
                         UPDATE public.tenant_domains
                         SET status = 'VERIFIED',
                             verified_at = :now,
+                            last_verified_check_at = :now,
+                            last_verification_error_code = NULL,
+                            version = version + 1,
                             updated_at = :now
                         WHERE id = :domainId
                         """).param("domainId", domainId).param("now", utcNow).update();
@@ -767,6 +862,7 @@ public class TenancyJdbcRepository {
                 .sql("""
                         UPDATE public.tenant_domains
                         SET primary_flag = false,
+                            version = version + 1,
                             updated_at = :now
                         WHERE tenant_id = :tenantId
                           AND primary_flag = true
@@ -781,6 +877,7 @@ public class TenancyJdbcRepository {
                 .sql("""
                         UPDATE public.tenant_domains
                         SET primary_flag = :primaryFlag,
+                            version = version + 1,
                             updated_at = :now
                         WHERE id = :domainId
                         """)
@@ -790,18 +887,25 @@ public class TenancyJdbcRepository {
                 .update();
     }
 
-    public void updateDomainTlsStatus(UUID domainId, TlsStatus tlsStatus, Instant now) {
+    public void updateDomainTlsStatus(UUID domainId, TlsStatus tlsStatus, boolean routingEnabled, Instant now) {
         jdbcClient
                 .sql("""
                         UPDATE public.tenant_domains
                         SET tls_status = :tlsStatus,
+                            routing_enabled = :routingEnabled,
+                            version = version + 1,
                             updated_at = :now
                         WHERE id = :domainId
                         """)
                 .param("domainId", domainId)
                 .param("tlsStatus", tlsStatus.name())
+                .param("routingEnabled", routingEnabled)
                 .param("now", toUtcOffset(now))
                 .update();
+    }
+
+    public void updateDomainTlsStatus(UUID domainId, TlsStatus tlsStatus, Instant now) {
+        updateDomainTlsStatus(domainId, tlsStatus, tlsStatus == TlsStatus.ACTIVE, now);
     }
 
     public void disconnectDomain(UUID domainId, Instant now) {
@@ -811,6 +915,10 @@ public class TenancyJdbcRepository {
                         SET status = 'DISCONNECTED',
                             tls_status = 'REVOKED',
                             primary_flag = false,
+                            routing_enabled = false,
+                            challenge_hash = NULL,
+                            disconnected_at = :now,
+                            version = version + 1,
                             updated_at = :now
                         WHERE id = :domainId
                         """)
@@ -826,6 +934,10 @@ public class TenancyJdbcRepository {
                         SET status = 'DISCONNECTED',
                             tls_status = 'REVOKED',
                             primary_flag = false,
+                            routing_enabled = false,
+                            challenge_hash = NULL,
+                            disconnected_at = :now,
+                            version = version + 1,
                             updated_at = :now
                         WHERE tenant_id = :tenantId
                           AND status <> 'DISCONNECTED'
@@ -900,7 +1012,6 @@ public class TenancyJdbcRepository {
     }
 
     private static TenantDomainRecord mapDomain(ResultSet rs) throws SQLException {
-        OffsetDateTime verified = rs.getObject("verified_at", OffsetDateTime.class);
         return new TenantDomainRecord(
                 rs.getObject("id", UUID.class),
                 rs.getObject("tenant_id", UUID.class),
@@ -908,11 +1019,28 @@ public class TenancyJdbcRepository {
                 DomainType.valueOf(rs.getString("domain_type")),
                 rs.getString("challenge_hash"),
                 DomainStatus.valueOf(rs.getString("status")),
-                verified == null ? null : verified.toInstant(),
+                toInstantOrNull(rs.getObject("verified_at", OffsetDateTime.class)),
                 TlsStatus.valueOf(rs.getString("tls_status")),
                 rs.getBoolean("primary_flag"),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant(),
-                rs.getObject("updated_at", OffsetDateTime.class).toInstant());
+                rs.getObject("updated_at", OffsetDateTime.class).toInstant(),
+                rs.getLong("version"),
+                rs.getInt("challenge_generation"),
+                toInstantOrNull(rs.getObject("challenge_expires_at", OffsetDateTime.class)),
+                toInstantOrNull(rs.getObject("challenge_rotated_at", OffsetDateTime.class)),
+                rs.getInt("verification_attempts"),
+                rs.getString("last_verification_error_code"),
+                toInstantOrNull(rs.getObject("last_verified_check_at", OffsetDateTime.class)),
+                rs.getBoolean("routing_enabled"),
+                toInstantOrNull(rs.getObject("disconnected_at", OffsetDateTime.class)),
+                rs.getString("disconnect_reason"),
+                rs.getObject("created_by_user_id", UUID.class),
+                rs.getObject("updated_by_user_id", UUID.class),
+                rs.getObject("disconnected_by_user_id", UUID.class));
+    }
+
+    private static Instant toInstantOrNull(OffsetDateTime odt) {
+        return odt == null ? null : odt.toInstant();
     }
 
     private static TenantSettingsRecord mapTenantSettings(ResultSet rs, int rowNum) throws SQLException {

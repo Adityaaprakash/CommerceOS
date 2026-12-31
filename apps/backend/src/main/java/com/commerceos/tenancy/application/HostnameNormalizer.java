@@ -3,12 +3,13 @@ package com.commerceos.tenancy.application;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import java.net.IDN;
+import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
  * Strict RFC-1035 / RFC-1123 + IDNA host normalization utility preventing spoofing, header injection,
- * schemes, paths, wildcards, numeric IPs, and ambiguous comma-separated multi-host headers.
+ * schemes, paths, wildcards, numeric IPs, ambiguous Unicode, and comma-separated multi-host headers.
  */
 public final class HostnameNormalizer {
 
@@ -17,21 +18,35 @@ public final class HostnameNormalizer {
     private static final Pattern DNS_LABEL_PATTERN = Pattern.compile("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$");
     private static final Pattern IPV4_PATTERN = Pattern.compile("^\\d{1,3}(?:\\.\\d{1,3}){3}$");
     private static final Pattern DIGITS_ONLY_PATTERN = Pattern.compile("^[0-9]+$");
+    private static final String UNSAFE_HOST_CHARS = ",/\\?#@*[]%";
+    private static final String CONFUSABLE_DOT_CHARS = "\u3002\uFF0E\uFF61";
 
     private HostnameNormalizer() {}
 
     public record NormalizedHostPort(String host, Integer port) {}
 
     public static String normalizeDomainName(String rawDomain) {
-        NormalizedHostPort parsed = parseInternal(rawDomain, false);
+        NormalizedHostPort parsed = parseInternal(rawDomain, false, false);
+        return parsed.host();
+    }
+
+    /**
+     * Canonical normalization for merchant-submitted custom domain names.
+     *
+     * <p>Trims outer whitespace, rejects invisible/bidi/control/fullwidth/mixed-script characters,
+     * allows at most one trailing ASCII FQDN dot, applies NFC + IDNA STD3 ASCII conversion, and
+     * delegates final verification to the same DNS label rules as {@link #normalizeDomainName}.
+     */
+    public static String normalizeCustomDomainInput(String rawDomain) {
+        NormalizedHostPort parsed = parseInternal(rawDomain, false, true);
         return parsed.host();
     }
 
     public static NormalizedHostPort normalizeRequestHostHeader(String rawHostHeader) {
-        return parseInternal(rawHostHeader, true);
+        return parseInternal(rawHostHeader, true, false);
     }
 
-    private static NormalizedHostPort parseInternal(String rawInput, boolean allowPort) {
+    private static NormalizedHostPort parseInternal(String rawInput, boolean allowPort, boolean allowTrailingDot) {
         if (rawInput == null) {
             throw CommerceOsException.of(ApiErrorCode.BAD_REQUEST, "Hostname is required.");
         }
@@ -39,7 +54,7 @@ public final class HostnameNormalizer {
         if (trimmed.isEmpty()) {
             throw CommerceOsException.of(ApiErrorCode.BAD_REQUEST, "Hostname must not be blank.");
         }
-        rejectUnsafeCharacters(trimmed);
+        rejectUnsafeCharacters(trimmed, allowTrailingDot);
 
         String hostPart = trimmed;
         Integer port = null;
@@ -53,22 +68,74 @@ public final class HostnameNormalizer {
             port = parsePort(portStr);
         }
 
-        String ascii = toNormalizedAsciiHost(hostPart);
+        if (allowTrailingDot && hostPart.endsWith(".")) {
+            if (hostPart.length() == 1 || hostPart.endsWith("..")) {
+                throw CommerceOsException.of(ApiErrorCode.BAD_REQUEST, "Malformed hostname dots.");
+            }
+            hostPart = hostPart.substring(0, hostPart.length() - 1);
+        }
+
+        String nfc = Normalizer.normalize(hostPart, Normalizer.Form.NFC);
+        if (allowTrailingDot) {
+            rejectMixedConfusableScripts(nfc);
+        }
+        String ascii = toNormalizedAsciiHost(nfc);
         validateDnsHost(ascii);
         return new NormalizedHostPort(ascii, port);
     }
 
-    private static final String UNSAFE_HOST_CHARS = ",/\\?#@*[]";
-
-    private static void rejectUnsafeCharacters(String value) {
+    private static void rejectUnsafeCharacters(String value, boolean strictUnicode) {
         for (int i = 0; i < value.length(); i++) {
             char ch = value.charAt(i);
             if (ch <= 0x20 || ch == 0x7F || UNSAFE_HOST_CHARS.indexOf(ch) >= 0) {
                 throw CommerceOsException.of(ApiErrorCode.BAD_REQUEST, "Malformed hostname.");
             }
+            if (strictUnicode && isDisallowedUnicodeChar(ch)) {
+                throw CommerceOsException.of(ApiErrorCode.BAD_REQUEST, "Disallowed Unicode character in hostname.");
+            }
         }
         if (value.contains("://") || value.contains("..")) {
             throw CommerceOsException.of(ApiErrorCode.BAD_REQUEST, "Malformed hostname.");
+        }
+    }
+
+    private static boolean isDisallowedUnicodeChar(char ch) {
+        if (CONFUSABLE_DOT_CHARS.indexOf(ch) >= 0 || Character.isWhitespace(ch)) {
+            return true;
+        }
+        int type = Character.getType(ch);
+        return type == Character.CONTROL
+                || type == Character.FORMAT
+                || type == Character.SURROGATE
+                || type == Character.UNASSIGNED
+                || type == Character.LINE_SEPARATOR
+                || type == Character.PARAGRAPH_SEPARATOR
+                || type == Character.SPACE_SEPARATOR;
+    }
+
+    private static void rejectMixedConfusableScripts(String host) {
+        String[] labels = host.split("\\.", -1);
+        for (String label : labels) {
+            boolean hasLatin = false;
+            boolean hasCyrillic = false;
+            boolean hasGreek = false;
+            for (int i = 0; i < label.length(); ) {
+                int cp = label.codePointAt(i);
+                i += Character.charCount(cp);
+                Character.UnicodeScript script = Character.UnicodeScript.of(cp);
+                if (script == Character.UnicodeScript.LATIN) {
+                    hasLatin = true;
+                } else if (script == Character.UnicodeScript.CYRILLIC) {
+                    hasCyrillic = true;
+                } else if (script == Character.UnicodeScript.GREEK) {
+                    hasGreek = true;
+                }
+            }
+            int confusableScripts = (hasLatin ? 1 : 0) + (hasCyrillic ? 1 : 0) + (hasGreek ? 1 : 0);
+            if (confusableScripts > 1) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.BAD_REQUEST, "Mixed-script hostnames are rejected to prevent spoofing.");
+            }
         }
     }
 

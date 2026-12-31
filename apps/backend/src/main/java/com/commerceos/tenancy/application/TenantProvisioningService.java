@@ -414,11 +414,13 @@ public class TenantProvisioningService {
 
     public CustomDomainChallenge registerCustomDomain(UUID tenantId, String rawHost) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
-        String normalizedHost = HostnameNormalizer.normalizeDomainName(rawHost);
-        String managedSuffix = "." + HostnameNormalizer.normalizeDomainName(properties.baseDomain());
-        if (normalizedHost.endsWith(managedSuffix) || normalizedHost.equals(properties.baseDomain())) {
-            throw CommerceOsException.badRequest("Custom domain must not use managed platform domain suffix.");
-        }
+        String normalizedHost = CustomDomainPolicy.validateCustomDomainCandidate(
+                rawHost,
+                properties.baseDomain(),
+                properties.protectedCustomDomains(),
+                properties.merchantPortalOrigin() != null
+                        ? java.util.List.of(properties.merchantPortalOrigin())
+                        : java.util.List.of());
 
         byte[] challengeBytes = new byte[24];
         SECURE_RANDOM.nextBytes(challengeBytes);
@@ -427,6 +429,7 @@ public class TenantProvisioningService {
         String challengeHash = sha256Hex(challengeToken);
         UUID domainId = UUID.randomUUID();
         Instant now = clock.instant();
+        Instant expiresAt = now.plus(properties.domainChallengeTtl());
 
         txTemplate.executeWithoutResult(status -> {
             TenantRecord tenant = repository
@@ -442,10 +445,14 @@ public class TenantProvisioningService {
                         normalizedHost,
                         DomainType.CUSTOM,
                         challengeHash,
+                        1,
+                        expiresAt,
                         DomainStatus.PENDING,
                         null,
                         TlsStatus.PENDING,
                         false,
+                        false,
+                        null,
                         now);
             } catch (DuplicateKeyException ex) {
                 throw CommerceOsException.conflict("Domain hostname is already claimed.");
@@ -509,7 +516,9 @@ public class TenantProvisioningService {
             if (domain.status() != DomainStatus.VERIFIED && tlsStatus == TlsStatus.ACTIVE) {
                 throw CommerceOsException.conflict("Unverified or disconnected domains cannot be marked TLS ACTIVE.");
             }
-            repository.updateDomainTlsStatus(domainId, tlsStatus, now);
+            boolean routingEnabled = domain.status() == DomainStatus.VERIFIED
+                    && (domain.domainType() == DomainType.SUBDOMAIN || tlsStatus == TlsStatus.ACTIVE);
+            repository.updateDomainTlsStatus(domainId, tlsStatus, routingEnabled, now);
         });
     }
 

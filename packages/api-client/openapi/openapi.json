@@ -8175,6 +8175,17 @@
         },
         "type": "object"
       },
+      "RegisterCustomDomainRequest": {
+        "properties": {
+          "hostname": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": ["hostname"],
+        "type": "object"
+      },
       "RegisterRequest": {
         "description": "Self-service registration payload for shopper or merchant pools.",
         "properties": {
@@ -8195,6 +8206,28 @@
           }
         },
         "required": ["displayName", "email", "password"],
+        "type": "object"
+      },
+      "RegisteredCustomDomainResponse": {
+        "properties": {
+          "challengeExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "challengeGeneration": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "challengeToken": {
+            "type": "string"
+          },
+          "dnsTxtRecordName": {
+            "type": "string"
+          },
+          "domain": {
+            "$ref": "#/components/schemas/TenantDomainResponse"
+          }
+        },
         "type": "object"
       },
       "ReplaceCollectionProductsRequest": {
@@ -10924,6 +10957,101 @@
             "type": "string"
           },
           "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "TenantDomainListResponse": {
+        "properties": {
+          "customDomainEntitlementStatus": {
+            "type": "string"
+          },
+          "domains": {
+            "items": {
+              "$ref": "#/components/schemas/TenantDomainResponse"
+            },
+            "type": "array"
+          },
+          "permanentSubdomain": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TenantDomainResponse": {
+        "properties": {
+          "challengeExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "challengeGeneration": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "disconnectReason": {
+            "type": "string"
+          },
+          "disconnectedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dnsTxtRecordName": {
+            "type": "string"
+          },
+          "domainType": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lastVerificationErrorCode": {
+            "type": "string"
+          },
+          "lastVerifiedCheckAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "normalizedHost": {
+            "type": "string"
+          },
+          "permanent": {
+            "type": "boolean"
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "removable": {
+            "type": "boolean"
+          },
+          "routingEnabled": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tlsStatus": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "verificationAttempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "verifiedAt": {
             "format": "date-time",
             "type": "string"
           },
@@ -15436,6 +15564,113 @@
         },
         "summary": "Inspect operational merchant summary for a single tenant customer",
         "tags": ["Merchant Customers"]
+      }
+    },
+    "/api/v1/merchant/domains": {
+      "get": {
+        "operationId": "listDomains",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDomainListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List permanent platform subdomain and custom domains for the active workspace",
+        "tags": ["Merchant Domains"]
+      },
+      "post": {
+        "operationId": "registerCustomDomain",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterCustomDomainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredCustomDomainResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Register a new custom domain (OWNER, fresh MFA step-up, fail-closed entitlement)",
+        "tags": ["Merchant Domains"]
+      }
+    },
+    "/api/v1/merchant/domains/{domainId}": {
+      "get": {
+        "operationId": "getDomain",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "domainId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDomainResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Get a single tenant-owned domain record without exposing verification digests",
+        "tags": ["Merchant Domains"]
       }
     },
     "/api/v1/merchant/exchanges": {
@@ -22417,6 +22652,10 @@
     {
       "description": "Customer-owned post-delivery return requests",
       "name": "Shopper Returns"
+    },
+    {
+      "description": "Tenant-scoped permanent subdomain and custom domain lifecycle",
+      "name": "Merchant Domains"
     },
     {
       "description": "Tenant-scoped order listing and immutable order snapshot views",

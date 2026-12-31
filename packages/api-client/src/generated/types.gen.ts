@@ -3104,6 +3104,10 @@ export type RefundCreditNoteReconciliationResponse = {
   unallocatedPreDispatchAmountPaise?: number;
 };
 
+export type RegisterCustomDomainRequest = {
+  hostname: string;
+};
+
 /**
  * Self-service registration payload for shopper or merchant pools.
  */
@@ -3111,6 +3115,14 @@ export type RegisterRequest = {
   displayName: string;
   email: string;
   password: string;
+};
+
+export type RegisteredCustomDomainResponse = {
+  challengeExpiresAt?: string;
+  challengeGeneration?: number;
+  challengeToken?: string;
+  dnsTxtRecordName?: string;
+  domain?: TenantDomainResponse;
 };
 
 /**
@@ -4174,6 +4186,36 @@ export type TaxRuleResponse = {
   status?: "DRAFT" | "ACTIVE" | "ARCHIVED";
   taxClass?: "STANDARD" | "REDUCED" | "EXEMPT" | "ZERO_RATED";
   updatedAt?: string;
+  version?: number;
+};
+
+export type TenantDomainListResponse = {
+  customDomainEntitlementStatus?: string;
+  domains?: Array<TenantDomainResponse>;
+  permanentSubdomain?: string;
+};
+
+export type TenantDomainResponse = {
+  challengeExpiresAt?: string;
+  challengeGeneration?: number;
+  createdAt?: string;
+  disconnectReason?: string;
+  disconnectedAt?: string;
+  dnsTxtRecordName?: string;
+  domainType?: string;
+  id?: string;
+  lastVerificationErrorCode?: string;
+  lastVerifiedCheckAt?: string;
+  normalizedHost?: string;
+  permanent?: boolean;
+  primary?: boolean;
+  removable?: boolean;
+  routingEnabled?: boolean;
+  status?: string;
+  tlsStatus?: string;
+  updatedAt?: string;
+  verificationAttempts?: number;
+  verifiedAt?: string;
   version?: number;
 };
 
@@ -6375,6 +6417,66 @@ export type GetCustomerResponses = {
 };
 
 export type GetCustomerResponse = GetCustomerResponses[keyof GetCustomerResponses];
+
+export type ListDomainsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/domains";
+};
+
+export type ListDomainsResponses = {
+  /**
+   * OK
+   */
+  200: TenantDomainListResponse;
+};
+
+export type ListDomainsResponse = ListDomainsResponses[keyof ListDomainsResponses];
+
+export type RegisterCustomDomainData = {
+  body: RegisterCustomDomainRequest;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/domains";
+};
+
+export type RegisterCustomDomainResponses = {
+  /**
+   * OK
+   */
+  200: RegisteredCustomDomainResponse;
+};
+
+export type RegisterCustomDomainResponse =
+  RegisterCustomDomainResponses[keyof RegisterCustomDomainResponses];
+
+export type GetDomainData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    domainId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/domains/{domainId}";
+};
+
+export type GetDomainResponses = {
+  /**
+   * OK
+   */
+  200: TenantDomainResponse;
+};
+
+export type GetDomainResponse = GetDomainResponses[keyof GetDomainResponses];
 
 export type List4Data = {
   body?: never;

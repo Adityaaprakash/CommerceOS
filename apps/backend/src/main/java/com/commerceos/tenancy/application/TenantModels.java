@@ -66,7 +66,61 @@ public final class TenantModels {
             TlsStatus tlsStatus,
             boolean primaryFlag,
             Instant createdAt,
-            Instant updatedAt) {}
+            Instant updatedAt,
+            long version,
+            int challengeGeneration,
+            Instant challengeExpiresAt,
+            Instant challengeRotatedAt,
+            int verificationAttempts,
+            String lastVerificationErrorCode,
+            Instant lastVerifiedCheckAt,
+            boolean routingEnabled,
+            Instant disconnectedAt,
+            String disconnectReason,
+            UUID createdByUserId,
+            UUID updatedByUserId,
+            UUID disconnectedByUserId) {
+
+        public TenantDomainRecord(
+                UUID id,
+                UUID tenantId,
+                String normalizedHost,
+                DomainType domainType,
+                String challengeHash,
+                DomainStatus status,
+                Instant verifiedAt,
+                TlsStatus tlsStatus,
+                boolean primaryFlag,
+                Instant createdAt,
+                Instant updatedAt) {
+            this(
+                    id,
+                    tenantId,
+                    normalizedHost,
+                    domainType,
+                    challengeHash,
+                    status,
+                    verifiedAt,
+                    tlsStatus,
+                    primaryFlag,
+                    createdAt,
+                    updatedAt,
+                    1L,
+                    challengeHash != null ? 1 : 0,
+                    null,
+                    null,
+                    0,
+                    null,
+                    null,
+                    status == DomainStatus.VERIFIED
+                            && (domainType == DomainType.SUBDOMAIN || tlsStatus == TlsStatus.ACTIVE),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+        }
+    }
 
     public record VerifiedDomainLookup(
             UUID tenantId,

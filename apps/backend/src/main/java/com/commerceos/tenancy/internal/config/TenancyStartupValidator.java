@@ -38,23 +38,32 @@ public class TenancyStartupValidator implements InitializingBean {
             throw new IllegalStateException(
                     "commerceos.tenancy.trust-forwarded-host=true requires non-empty trusted-proxy-cidrs");
         }
-        if (properties.internalSignatureTtl().isZero()
-                || properties.internalSignatureTtl().isNegative()) {
-            throw new IllegalStateException("commerceos.tenancy.internal-signature-ttl must be positive");
-        }
-        if (properties.internalSignatureFutureSkew().isNegative()) {
-            throw new IllegalStateException("commerceos.tenancy.internal-signature-future-skew must not be negative");
-        }
-        if (properties.staffInvitationTtl().isZero()
-                || properties.staffInvitationTtl().isNegative()) {
-            throw new IllegalStateException("commerceos.tenancy.staff-invitation-ttl must be positive");
-        }
+        validateDurations();
         if (hasText(properties.internalHmacSecret())) {
             requireValidBase64Key(properties.internalHmacSecret(), "commerceos.tenancy.internal-hmac-secret");
         }
 
         if (isProdProfileActive()) {
             validateProductionInvariants();
+        }
+    }
+
+    private void validateDurations() {
+        requirePositive(properties.internalSignatureTtl(), "commerceos.tenancy.internal-signature-ttl");
+        if (properties.internalSignatureFutureSkew().isNegative()) {
+            throw new IllegalStateException("commerceos.tenancy.internal-signature-future-skew must not be negative");
+        }
+        requirePositive(properties.staffInvitationTtl(), "commerceos.tenancy.staff-invitation-ttl");
+        requirePositive(properties.domainChallengeTtl(), "commerceos.tenancy.domain-challenge-ttl");
+        if (properties.domainChallengeTtl().compareTo(java.time.Duration.ofDays(7)) > 0) {
+            throw new IllegalStateException("commerceos.tenancy.domain-challenge-ttl must not exceed 7d");
+        }
+        requirePositive(properties.domainVerifyRateLimitWindow(), "commerceos.tenancy.domain-verify-rate-limit-window");
+    }
+
+    private static void requirePositive(java.time.Duration duration, String propertyName) {
+        if (duration.isZero() || duration.isNegative()) {
+            throw new IllegalStateException(propertyName + " must be positive");
         }
     }
 
