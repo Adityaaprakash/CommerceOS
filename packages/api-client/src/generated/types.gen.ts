@@ -1070,6 +1070,14 @@ export type DispatchShipmentRequest = {
   trackingUrl?: string;
 };
 
+export type DomainVerificationResponse = {
+  alreadyVerified?: boolean;
+  domain?: TenantDomainResponse;
+  routingEnabled?: boolean;
+  verificationErrorCode?: string;
+  verified?: boolean;
+};
+
 /**
  * Eligible published product variant available for isolated TEST checkout
  */
@@ -6477,6 +6485,50 @@ export type GetDomainResponses = {
 };
 
 export type GetDomainResponse = GetDomainResponses[keyof GetDomainResponses];
+
+export type RotateChallengeData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    domainId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/domains/{domainId}/challenge/rotate";
+};
+
+export type RotateChallengeResponses = {
+  /**
+   * OK
+   */
+  200: RegisteredCustomDomainResponse;
+};
+
+export type RotateChallengeResponse = RotateChallengeResponses[keyof RotateChallengeResponses];
+
+export type VerifyDomainDnsData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    domainId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/domains/{domainId}/verify";
+};
+
+export type VerifyDomainDnsResponses = {
+  /**
+   * OK
+   */
+  200: DomainVerificationResponse;
+};
+
+export type VerifyDomainDnsResponse = VerifyDomainDnsResponses[keyof VerifyDomainDnsResponses];
 
 export type List4Data = {
   body?: never;

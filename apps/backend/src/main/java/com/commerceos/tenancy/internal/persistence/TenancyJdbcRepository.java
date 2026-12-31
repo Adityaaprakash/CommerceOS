@@ -857,6 +857,111 @@ public class TenancyJdbcRepository {
                         """).param("domainId", domainId).param("now", utcNow).update();
     }
 
+    public int rotateDomainChallenge(
+            UUID tenantId,
+            UUID domainId,
+            long expectedVersion,
+            int nextGeneration,
+            String challengeHash,
+            Instant expiresAt,
+            UUID actorUserId,
+            Instant now) {
+        OffsetDateTime utcNow = toUtcOffset(now);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.tenant_domains
+                        SET challenge_hash = :challengeHash,
+                            challenge_generation = :nextGeneration,
+                            challenge_expires_at = :expiresAt,
+                            challenge_rotated_at = :now,
+                            last_verification_error_code = NULL,
+                            version = version + 1,
+                            updated_by_user_id = :actorUserId,
+                            updated_at = :now
+                        WHERE id = :domainId
+                          AND tenant_id = :tenantId
+                          AND domain_type = 'CUSTOM'
+                          AND status = 'PENDING'
+                          AND version = :expectedVersion
+                        """)
+                .param("challengeHash", challengeHash)
+                .param("nextGeneration", nextGeneration)
+                .param("expiresAt", toUtcOffset(expiresAt))
+                .param("actorUserId", actorUserId)
+                .param("domainId", domainId)
+                .param("tenantId", tenantId)
+                .param("expectedVersion", expectedVersion)
+                .param("now", utcNow)
+                .update();
+    }
+
+    public int markCustomDomainVerified(
+            UUID tenantId, UUID domainId, long expectedVersion, int expectedGeneration, UUID actorUserId, Instant now) {
+        OffsetDateTime utcNow = toUtcOffset(now);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.tenant_domains
+                        SET status = 'VERIFIED',
+                            verified_at = :now,
+                            last_verified_check_at = :now,
+                            last_verification_error_code = NULL,
+                            challenge_hash = NULL,
+                            routing_enabled = false,
+                            verification_attempts = verification_attempts + 1,
+                            version = version + 1,
+                            updated_by_user_id = :actorUserId,
+                            updated_at = :now
+                        WHERE id = :domainId
+                          AND tenant_id = :tenantId
+                          AND domain_type = 'CUSTOM'
+                          AND status = 'PENDING'
+                          AND version = :expectedVersion
+                          AND challenge_generation = :expectedGeneration
+                        """)
+                .param("actorUserId", actorUserId)
+                .param("domainId", domainId)
+                .param("tenantId", tenantId)
+                .param("expectedVersion", expectedVersion)
+                .param("expectedGeneration", expectedGeneration)
+                .param("now", utcNow)
+                .update();
+    }
+
+    public int recordDomainVerificationFailure(
+            UUID tenantId,
+            UUID domainId,
+            long expectedVersion,
+            int expectedGeneration,
+            String errorCode,
+            UUID actorUserId,
+            Instant now) {
+        OffsetDateTime utcNow = toUtcOffset(now);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.tenant_domains
+                        SET verification_attempts = verification_attempts + 1,
+                            last_verification_error_code = :errorCode,
+                            last_verified_check_at = :now,
+                            version = version + 1,
+                            updated_by_user_id = :actorUserId,
+                            updated_at = :now
+                        WHERE id = :domainId
+                          AND tenant_id = :tenantId
+                          AND domain_type = 'CUSTOM'
+                          AND status = 'PENDING'
+                          AND version = :expectedVersion
+                          AND challenge_generation = :expectedGeneration
+                        """)
+                .param("errorCode", errorCode)
+                .param("actorUserId", actorUserId)
+                .param("domainId", domainId)
+                .param("tenantId", tenantId)
+                .param("expectedVersion", expectedVersion)
+                .param("expectedGeneration", expectedGeneration)
+                .param("now", utcNow)
+                .update();
+    }
+
     public void clearPrimaryFlags(UUID tenantId, Instant now) {
         jdbcClient
                 .sql("""

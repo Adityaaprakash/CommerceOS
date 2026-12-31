@@ -2659,6 +2659,26 @@
         },
         "type": "object"
       },
+      "DomainVerificationResponse": {
+        "properties": {
+          "alreadyVerified": {
+            "type": "boolean"
+          },
+          "domain": {
+            "$ref": "#/components/schemas/TenantDomainResponse"
+          },
+          "routingEnabled": {
+            "type": "boolean"
+          },
+          "verificationErrorCode": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "EligibleTestVariantView": {
         "description": "Eligible published product variant available for isolated TEST checkout",
         "properties": {
@@ -15670,6 +15690,100 @@
           }
         },
         "summary": "Get a single tenant-owned domain record without exposing verification digests",
+        "tags": ["Merchant Domains"]
+      }
+    },
+    "/api/v1/merchant/domains/{domainId}/challenge/rotate": {
+      "post": {
+        "operationId": "rotateChallenge",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "domainId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredCustomDomainResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Rotate the DNS TXT ownership challenge token (OWNER, MFA step-up, If-Match, rate-limited)",
+        "tags": ["Merchant Domains"]
+      }
+    },
+    "/api/v1/merchant/domains/{domainId}/verify": {
+      "post": {
+        "operationId": "verifyDomainDns",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "domainId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainVerificationResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Verify custom domain ownership via DNS TXT lookup (OWNER, MFA step-up, If-Match)",
         "tags": ["Merchant Domains"]
       }
     },

@@ -79,6 +79,7 @@ export type {
   CustomerAddressResponse,
   CustomerProfileResponse,
   DispatchShipmentRequest,
+  DomainVerificationResponse,
   EmailActionRequest,
   ExchangeResponse,
   GenericAcceptedResponse,

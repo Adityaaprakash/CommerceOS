@@ -204,6 +204,9 @@ class MerchantCustomDomainLifecycleIntegrationTests extends AbstractAuthIntegrat
                 tenancyRepository,
                 tenantTxExecutor,
                 allowAllEntitlements(),
+                recordName -> com.commerceos.tenancy.application.DnsTxtResolverPort.DnsTxtLookupResult.ofStatus(
+                        recordName, com.commerceos.tenancy.application.DnsTxtResolverPort.DnsLookupStatus.NOT_FOUND),
+                (scope, tid, req, max, window, policy) -> {},
                 auditRecorder,
                 tenancyProperties,
                 environment,

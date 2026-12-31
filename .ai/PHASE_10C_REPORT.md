@@ -10,8 +10,8 @@ Starting baseline: Phase `10B` closure commit **`b404cfa13d213afb6c096711621417f
 
 | Checkpoint | Scope                                                                              | Commit | Remote CI | Status / Marker                                 |
 | ---------- | ---------------------------------------------------------------------------------- | ------ | --------- | ----------------------------------------------- |
-| **10C.1**  | Custom domain persistence (`V065`), normalization policy & merchant lifecycle APIs | Pending | Pending  | `PHASE_10C1_DOMAIN_LIFECYCLE_FOUNDATION_VERIFIED` |
-| **10C.2**  | DNS TXT ownership proof, bounded resolver, challenge rotation & takeover defense   | Not started | — | — |
+| **10C.1**  | Custom domain persistence (`V065`), normalization policy & merchant lifecycle APIs | `1368794` + `e1a224d` + `762a9d3` + `98ab401` | `52912057165` (`5/5`) | `PHASE_10C1_DOMAIN_LIFECYCLE_FOUNDATION_VERIFIED` |
+| **10C.2**  | DNS TXT ownership proof, bounded resolver, challenge rotation & takeover defense   | Pending | Pending | `PHASE_10C2_DNS_OWNERSHIP_VERIFICATION_OK` |
 | **10C.3**  | Host routing eligibility, secure disconnect & multi-instance cache invalidation    | Not started | — | — |
 
 ---
@@ -63,3 +63,28 @@ Starting baseline: Phase `10B` closure commit **`b404cfa13d213afb6c096711621417f
 | Targeted suite total | **`30/30` tests across `7` suites** + `MerchantCustomDomainLifecycleIntegrationTests` `3/3` + `OpenApiContractSyncTest` `1/1` | `PASS` |
 
 - **Preserved external / Phase 10E gates:** `FailClosedEntitlementChecker` untouched (`BLOCKED_BY_PENDING_PHASE_10E`), `ADR-017` Option B unchanged, persistent Compose PostgreSQL preserved at `V064`, zero real DNS/TLS/cloud/domain actions executed.
+- **Remote CI verification:** Commits `1368794` + `e1a224d` (Gitleaks test password cleanup) + `762a9d3` (upgrade test count assertions) + `98ab401` (`js-yaml@4.3.3` override for `GHSA-2xrw-5p2q-h55j`), GitHub Actions run **`52912057165`** (**`5/5` passed**: Hygiene, OpenAPI, Backend `761/761`, Frontend, SCA/SBOM/Container `0` high/critical; `3 low | 5 moderate`).
+
+---
+
+## 10C.2 — DNS Ownership Verification & Takeover Protection (`PHASE_10C2_DNS_OWNERSHIP_VERIFICATION_OK`)
+
+### Implemented Changes
+
+- **Zero new migration:** Reuses `V065` columns on `public.tenant_domains` (`challenge_generation`, `challenge_expires_at`, `challenge_rotated_at`, `verification_attempts`, `last_verification_error_code`, `last_verified_check_at`, `routing_enabled`, `version`, `updated_by_user_id`). Persistent Compose PostgreSQL remains untouched at `V064`.
+- **Injectable bounded DNS TXT resolver (`DnsTxtResolverPort`, `JndiDnsTxtResolverAdapter`):**
+  - Pure-Java JNDI `DnsContextFactory` implementation (zero shell execution, zero HTTP ownership proof).
+  - Explicit bounded timeouts (`2000ms` initial, `1` retry), bounded record count (`<= 32`), bounded record length (`<= 512`), RFC 1035 multi-chunk TXT string concatenation and escape unquoting, safe error classification (`NOT_FOUND`, `TIMEOUT`, `SERVFAIL`, `UNAVAILABLE`), and zero raw untrusted DNS content logging.
+- **Challenge rotation & out-of-transaction verification (`MerchantDomainService`, `MerchantDomainController`, `TenancyJdbcRepository`, `MerchantDomainDtos`):**
+  - `POST /api/v1/merchant/domains/{domainId}/challenge/rotate` — `OWNER` (`STORE_SETTINGS_MANAGE`), fresh MFA step-up, strong numeric `If-Match`, `PublicRateLimiter` (`FAIL_CLOSED`), `FailClosedEntitlementChecker` preserved, monotonic `challenge_generation` increment, fresh domain-separated token/digest, `CUSTOM_DOMAIN_CHALLENGE_ROTATED` audit (zero raw token).
+  - `POST /api/v1/merchant/domains/{domainId}/verify` — executes a 3-phase flow: (1) short pre-check TX with `FOR SHARE` authorization, `If-Match`, expiry & idempotency check; (2) bounded DNS TXT lookup strictly **outside** any DB transaction or lock; (3) short authoritative `FOR UPDATE` re-check TX rejecting concurrent rotation or disconnect (`409 CONFLICT`), clearing `challenge_hash = NULL`, keeping `routing_enabled = false` & `tls_status = PENDING` (DNS proof alone never routes publicly), and committing attempt count + error code + audit even on verification failure (`422` / `503` / `409`).
+- **OpenAPI & SDK:** Regenerated `packages/api-client/openapi/openapi.json` and `src/generated/*`, exported `DomainVerificationResponse`.
+
+### Acceptance Evidence (`10C2-01`–`10C2-20`)
+
+| IDs            | Verification                                                                                                      | Result |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- | ------ |
+| `10C2-01`–`02` | `DnsTxtResolverUnitTests` (`2/2`)                                                                                 | `PASS` |
+| `10C2-03`–`19` | `MerchantDomainDnsVerificationIntegrationTests` (`3/3`: out-of-TX check, multi-TXT, idempotency, rotation, stale TXT takeover, concurrent rotation/disconnect, expiry, Redis rate limit `429`, fail-closed `403`, `412`), `MerchantCustomDomainLifecycleIntegrationTests` (`3/3`) | `PASS` |
+| `10C2-20`      | `ModuleArchitectureTests` (`2/2`), `CustomDomainPolicyUnitTests` (`4/4`), `OpenApiContractSyncTest` (`1/1`), Spotless (`957` Java + `8` format files), Checkstyle (`0` violations) | `PASS` |
+| Note           | Synthetic deterministic fake resolver used for unit/integration proof; **real public DNS verification NOT claimed** | Honest boundary |

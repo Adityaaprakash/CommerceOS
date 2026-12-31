@@ -2,6 +2,7 @@ package com.commerceos.tenancy.api.web;
 
 import com.commerceos.shared.security.AuthenticatedActor;
 import com.commerceos.shared.web.TenantRequestHeaders;
+import com.commerceos.tenancy.application.MerchantDomainDtos.DomainVerificationResponse;
 import com.commerceos.tenancy.application.MerchantDomainDtos.RegisterCustomDomainRequest;
 import com.commerceos.tenancy.application.MerchantDomainDtos.RegisteredCustomDomainResponse;
 import com.commerceos.tenancy.application.MerchantDomainDtos.TenantDomainListResponse;
@@ -11,6 +12,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.Objects;
 import java.util.UUID;
@@ -83,5 +85,47 @@ public class MerchantDomainController {
                 .cacheControl(CacheControl.noStore())
                 .eTag(Long.toString(created.domain().version()))
                 .body(created);
+    }
+
+    @PostMapping("/{domainId}/challenge/rotate")
+    @Operation(summary = "Rotate the DNS TXT ownership challenge token (OWNER, MFA step-up, If-Match, rate-limited)")
+    public ResponseEntity<RegisteredCustomDomainResponse> rotateChallenge(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @Parameter(in = ParameterIn.HEADER, name = "X-Tenant-Id", required = true) @RequestHeader("X-Tenant-Id")
+                    UUID tenantId,
+            @Parameter(in = ParameterIn.HEADER, name = "If-Match", required = true)
+                    @RequestHeader(value = "If-Match", required = false)
+                    String ifMatch,
+            @PathVariable UUID domainId,
+            HttpServletRequest httpRequest) {
+        UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
+        long expectedVersion = TenantRequestHeaders.parseRequiredIfMatchVersion(ifMatch);
+        RegisteredCustomDomainResponse rotated =
+                domainService.rotateChallenge(actor, activeTenantId, domainId, expectedVersion, httpRequest);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .eTag(Long.toString(rotated.domain().version()))
+                .body(rotated);
+    }
+
+    @PostMapping("/{domainId}/verify")
+    @Operation(summary = "Verify custom domain ownership via DNS TXT lookup (OWNER, MFA step-up, If-Match)")
+    public ResponseEntity<DomainVerificationResponse> verifyDomainDns(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @Parameter(in = ParameterIn.HEADER, name = "X-Tenant-Id", required = true) @RequestHeader("X-Tenant-Id")
+                    UUID tenantId,
+            @Parameter(in = ParameterIn.HEADER, name = "If-Match", required = true)
+                    @RequestHeader(value = "If-Match", required = false)
+                    String ifMatch,
+            @PathVariable UUID domainId,
+            HttpServletRequest httpRequest) {
+        UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
+        long expectedVersion = TenantRequestHeaders.parseRequiredIfMatchVersion(ifMatch);
+        DomainVerificationResponse verified =
+                domainService.verifyCustomDomainDns(actor, activeTenantId, domainId, expectedVersion, httpRequest);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .eTag(Long.toString(verified.domain().version()))
+                .body(verified);
     }
 }

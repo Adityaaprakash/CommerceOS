@@ -59,4 +59,11 @@ public final class MerchantDomainDtos {
             String challengeToken,
             int challengeGeneration,
             Instant challengeExpiresAt) {}
+
+    public record DomainVerificationResponse(
+            TenantDomainResponse domain,
+            boolean verified,
+            boolean alreadyVerified,
+            boolean routingEnabled,
+            String verificationErrorCode) {}
 }
