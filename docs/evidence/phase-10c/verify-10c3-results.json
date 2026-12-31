@@ -1,0 +1,17 @@
+{
+  "startedAt": "2026-12-31T07:15:31.953Z",
+  "marker": "LIVE_10C3_CUSTOM_DOMAIN_ROUTING_DISCONNECTION_OK",
+  "checks": {
+    "dns_only_custom_domain_blocked_both_nodes": "PASS",
+    "active_custom_domain_routed_both_nodes_isolated": "PASS",
+    "host_only_cookies_and_spoof_rejection": "PASS",
+    "phase_10e_fail_closed_preserved": "PASS",
+    "atomic_disconnect_restores_primary_subdomain": "PASS",
+    "immediate_disconnect_revocation_both_nodes": "PASS",
+    "durable_outbox_invalidation_published": "PASS"
+  },
+  "outboxPublished": 1,
+  "persistentFlywayBefore": "064|64|0",
+  "persistentFlywayAfter": "064|64|0",
+  "completedAt": "2026-12-31T07:15:55.346Z"
+}

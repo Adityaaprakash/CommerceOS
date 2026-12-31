@@ -174,6 +174,11 @@ public class TenantHostResolver implements TrustedTenantContextPort {
             throw CommerceOsException.of(
                     ApiErrorCode.TENANCY_NOT_RESOLVED, "Storefront has not been published for live access.");
         }
+        if (lookup.domainType() == com.commerceos.tenancy.application.TenantModels.DomainType.CUSTOM
+                && !lookup.routingEnabled()) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.TENANCY_NOT_RESOLVED, "Custom storefront domain is not active for routing.");
+        }
         if (properties.requireTlsActive() && lookup.tlsStatus() != TlsStatus.ACTIVE) {
             throw CommerceOsException.of(
                     ApiErrorCode.TENANCY_NOT_RESOLVED, "Verified domain TLS certificate is not active.");

@@ -66,4 +66,11 @@ public final class MerchantDomainDtos {
             boolean alreadyVerified,
             boolean routingEnabled,
             String verificationErrorCode) {}
+
+    public record DisconnectCustomDomainRequest(
+            @Size(max = 160, message = "Disconnect reason must not exceed 160 characters.")
+            String reason) {}
+
+    public record DisconnectDomainResponse(
+            TenantDomainResponse domain, boolean alreadyDisconnected, String restoredPrimarySubdomain) {}
 }

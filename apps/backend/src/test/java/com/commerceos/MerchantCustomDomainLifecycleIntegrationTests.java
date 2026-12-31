@@ -73,6 +73,12 @@ class MerchantCustomDomainLifecycleIntegrationTests extends AbstractAuthIntegrat
     private TenantTransactionExecutor tenantTxExecutor;
 
     @Autowired
+    private com.commerceos.shared.outbox.OutboxPublisher outboxPublisher;
+
+    @Autowired
+    private com.commerceos.tenancy.internal.cache.DomainRoutingCacheService routingCacheService;
+
+    @Autowired
     private AuditRecorder auditRecorder;
 
     @Autowired
@@ -207,6 +213,8 @@ class MerchantCustomDomainLifecycleIntegrationTests extends AbstractAuthIntegrat
                 recordName -> com.commerceos.tenancy.application.DnsTxtResolverPort.DnsTxtLookupResult.ofStatus(
                         recordName, com.commerceos.tenancy.application.DnsTxtResolverPort.DnsLookupStatus.NOT_FOUND),
                 (scope, tid, req, max, window, policy) -> {},
+                outboxPublisher,
+                routingCacheService,
                 auditRecorder,
                 tenancyProperties,
                 environment,

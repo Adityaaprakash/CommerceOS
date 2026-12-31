@@ -78,6 +78,8 @@ export type {
   CustomerAddressListResponse,
   CustomerAddressResponse,
   CustomerProfileResponse,
+  DisconnectCustomDomainRequest,
+  DisconnectDomainResponse,
   DispatchShipmentRequest,
   DomainVerificationResponse,
   EmailActionRequest,

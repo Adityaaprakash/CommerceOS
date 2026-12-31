@@ -8,12 +8,15 @@ import com.commerceos.shared.entitlement.EntitlementChecker;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
+import com.commerceos.shared.outbox.OutboxPublisher;
+import com.commerceos.shared.outbox.TenantOutboxEvent;
 import com.commerceos.shared.ratelimit.PublicRateLimiter;
 import com.commerceos.shared.security.AuthenticatedActor;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import com.commerceos.tenancy.application.DnsTxtResolverPort.DnsLookupStatus;
 import com.commerceos.tenancy.application.DnsTxtResolverPort.DnsTxtLookupResult;
 import com.commerceos.tenancy.application.MembershipModels.AuthorizedMerchantWorkspace;
+import com.commerceos.tenancy.application.MerchantDomainDtos.DisconnectDomainResponse;
 import com.commerceos.tenancy.application.MerchantDomainDtos.DomainVerificationResponse;
 import com.commerceos.tenancy.application.MerchantDomainDtos.RegisteredCustomDomainResponse;
 import com.commerceos.tenancy.application.MerchantDomainDtos.TenantDomainListResponse;
@@ -24,6 +27,8 @@ import com.commerceos.tenancy.application.TenantModels.TenantDomainRecord;
 import com.commerceos.tenancy.application.TenantModels.TenantRecord;
 import com.commerceos.tenancy.application.TenantModels.TenantStatus;
 import com.commerceos.tenancy.application.TenantModels.TlsStatus;
+import com.commerceos.tenancy.internal.cache.DomainRoutingCacheService;
+import com.commerceos.tenancy.internal.cache.DomainRoutingInvalidationOutboxHandler;
 import com.commerceos.tenancy.internal.config.TenancyProperties;
 import com.commerceos.tenancy.internal.persistence.TenancyJdbcRepository;
 import jakarta.servlet.http.HttpServletRequest;
@@ -47,6 +52,8 @@ import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Merchant-facing custom domain management service enforcing {@code OWNER}-only permissions
@@ -72,6 +79,8 @@ public class MerchantDomainService {
     private final EntitlementChecker entitlementChecker;
     private final DnsTxtResolverPort dnsTxtResolver;
     private final PublicRateLimiter publicRateLimiter;
+    private final OutboxPublisher outboxPublisher;
+    private final DomainRoutingCacheService routingCacheService;
     private final AuditRecorder auditRecorder;
     private final TenancyProperties properties;
     private final Environment environment;
@@ -84,6 +93,8 @@ public class MerchantDomainService {
             EntitlementChecker entitlementChecker,
             DnsTxtResolverPort dnsTxtResolver,
             PublicRateLimiter publicRateLimiter,
+            OutboxPublisher outboxPublisher,
+            DomainRoutingCacheService routingCacheService,
             AuditRecorder auditRecorder,
             TenancyProperties properties,
             Environment environment,
@@ -94,6 +105,8 @@ public class MerchantDomainService {
         this.entitlementChecker = Objects.requireNonNull(entitlementChecker, "entitlementChecker must not be null");
         this.dnsTxtResolver = Objects.requireNonNull(dnsTxtResolver, "dnsTxtResolver must not be null");
         this.publicRateLimiter = Objects.requireNonNull(publicRateLimiter, "publicRateLimiter must not be null");
+        this.outboxPublisher = Objects.requireNonNull(outboxPublisher, "outboxPublisher must not be null");
+        this.routingCacheService = Objects.requireNonNull(routingCacheService, "routingCacheService must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.environment = Objects.requireNonNull(environment, "environment must not be null");
@@ -290,6 +303,130 @@ public class MerchantDomainService {
 
         // Phase 3: short authoritative re-check write transaction with FOR UPDATE lock.
         return commitVerifyOutcome(tenantId, domainId, snapshot, evaluation, workspace, clock.instant());
+    }
+
+    /**
+     * Atomically disconnects a custom domain while preserving orders, content, audit history, and
+     * the permanent platform subdomain ({@code ADR-012}). Intentionally NOT blocked by
+     * {@link EntitlementChecker} so merchants can always revoke custom host routing.
+     */
+    public DisconnectDomainResponse disconnectCustomDomain(
+            AuthenticatedActor actor, UUID tenantId, UUID domainId, long expectedVersion, String rawReason) {
+        Objects.requireNonNull(domainId, "domainId must not be null");
+        AuthorizedMerchantWorkspace workspace =
+                authorizationGuard.requireStepUpPermission(actor, tenantId, WorkspacePermission.STORE_SETTINGS_MANAGE);
+        String reason = normalizeOptionalReason(rawReason);
+        Instant now = clock.instant();
+
+        return tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+            TenantRecord tenant = authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
+                    tenantId, workspace.merchantUserId(), WorkspacePermission.STORE_SETTINGS_MANAGE);
+            requireActiveOrRestricted(tenant);
+            tenancyRepository.lockTenantById(tenantId);
+
+            TenantDomainRecord current = tenancyRepository
+                    .lockDomainByIdForTenant(tenantId, domainId)
+                    .orElseThrow(() -> CommerceOsException.notFound("Domain was not found."));
+            if (current.domainType() != DomainType.CUSTOM) {
+                throw CommerceOsException.conflict("Permanent platform subdomains cannot be disconnected.");
+            }
+            if (current.status() == DomainStatus.DISCONNECTED) {
+                return new DisconnectDomainResponse(toResponse(current), true, null);
+            }
+            assertExpectedVersion(current, expectedVersion);
+
+            int updated = tenancyRepository.disconnectCustomDomainAtomically(
+                    tenantId, domainId, expectedVersion, reason, workspace.merchantUserId(), now);
+            if (updated != 1) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.PRECONDITION_FAILED, "Domain state changed concurrently; reload and retry.");
+            }
+
+            String restoredSubdomain = restorePrimarySubdomainIfNeeded(tenantId, current, workspace, now);
+            TenantDomainRecord persisted = reloadTenantDomainOrConflict(tenantId, domainId);
+            enqueueRoutingInvalidationAndHint(tenantId, domainId, persisted.normalizedHost(), persisted.version(), now);
+            recordDisconnectAudit(tenantId, domainId, persisted, restoredSubdomain, reason, workspace, now);
+            return new DisconnectDomainResponse(toResponse(persisted), false, restoredSubdomain);
+        });
+    }
+
+    private String restorePrimarySubdomainIfNeeded(
+            UUID tenantId, TenantDomainRecord disconnected, AuthorizedMerchantWorkspace workspace, Instant now) {
+        if (!disconnected.primaryFlag()) {
+            return null;
+        }
+        return tenancyRepository
+                .findVerifiedSubdomainForTenant(tenantId)
+                .map(sub -> {
+                    tenancyRepository.promoteSubdomainPrimaryById(tenantId, sub.id(), workspace.merchantUserId(), now);
+                    return sub.normalizedHost();
+                })
+                .orElse(null);
+    }
+
+    private void enqueueRoutingInvalidationAndHint(
+            UUID tenantId, UUID domainId, String normalizedHost, long newVersion, Instant now) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("host", normalizedHost);
+        payload.put("reason", "DISCONNECTED");
+        payload.put("version", newVersion);
+        outboxPublisher.enqueueTenant(new TenantOutboxEvent(
+                tenantId,
+                UUID.randomUUID(),
+                "TENANT_DOMAIN",
+                domainId.toString(),
+                newVersion,
+                DomainRoutingInvalidationOutboxHandler.EVENT_TYPE,
+                1,
+                payload,
+                now,
+                null));
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    routingCacheService.invalidateHostFencedBestEffort(normalizedHost, newVersion);
+                }
+            });
+        }
+    }
+
+    private void recordDisconnectAudit(
+            UUID tenantId,
+            UUID domainId,
+            TenantDomainRecord persisted,
+            String restoredSubdomain,
+            String reason,
+            AuthorizedMerchantWorkspace workspace,
+            Instant now) {
+        Map<String, Object> meta =
+                domainAuditMeta(domainId, persisted.normalizedHost(), persisted.challengeGeneration(), null, null);
+        meta.put("version", persisted.version());
+        if (restoredSubdomain != null) {
+            meta.put("restoredPrimarySubdomain", restoredSubdomain);
+        }
+        if (reason != null) {
+            meta.put("reason", reason);
+        }
+        recordDomainAudit(
+                tenantId,
+                workspace.merchantUserId(),
+                "CUSTOM_DOMAIN_DISCONNECTED",
+                domainId,
+                AuditResult.SUCCESS,
+                meta,
+                now);
+    }
+
+    private static String normalizeOptionalReason(String rawReason) {
+        if (rawReason == null) {
+            return null;
+        }
+        String trimmed = rawReason.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        return trimmed.length() <= 160 ? trimmed : trimmed.substring(0, 160);
     }
 
     private VerifySnapshot prepareVerifySnapshot(

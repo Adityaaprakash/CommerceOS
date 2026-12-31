@@ -1,6 +1,6 @@
 # CommerceOS — Phase 10C Report (Custom Domains, DNS Proof & Routing)
 
-Last updated: `2026-12-31` | Scope: **Phase `10C.1`–`10C.3` (In Progress)** — `10C.4` (Caddy on-demand TLS / `ask` edge), `10C.5` (merchant domain UI & `ADR-012` recovery UI), `10C.6` (final regression & persistent DB upgrade), and Phase `10D` remain **deferred / not started**.
+Last updated: `2026-12-31` | Scope: **Phase `10C.1`–`10C.3` Complete** (`10C.3` pending remote CI confirmation) — `10C.4` (Caddy on-demand TLS / `ask` edge), `10C.5` (merchant domain UI & `ADR-012` recovery UI), `10C.6` (final regression & persistent DB upgrade), and Phase `10D` remain **deferred / not started**.
 
 Starting baseline: Phase `10B` closure commit **`b404cfa13d213afb6c096711621417fd14df13d4`** (remote CI **`52746300489`**, **`5/5` passed**; `754/754` backend across `143` suites; `448/448` Vitest across `102` files; persistent Compose PostgreSQL **`V064`**, `64/64` applied, `0` failed, **`81` `FORCE RLS` tables**).
 
@@ -11,8 +11,8 @@ Starting baseline: Phase `10B` closure commit **`b404cfa13d213afb6c096711621417f
 | Checkpoint | Scope                                                                              | Commit | Remote CI | Status / Marker                                 |
 | ---------- | ---------------------------------------------------------------------------------- | ------ | --------- | ----------------------------------------------- |
 | **10C.1**  | Custom domain persistence (`V065`), normalization policy & merchant lifecycle APIs | `1368794` + `e1a224d` + `762a9d3` + `98ab401` | `52912057165` (`5/5`) | `PHASE_10C1_DOMAIN_LIFECYCLE_FOUNDATION_VERIFIED` |
-| **10C.2**  | DNS TXT ownership proof, bounded resolver, challenge rotation & takeover defense   | Pending | Pending | `PHASE_10C2_DNS_OWNERSHIP_VERIFICATION_OK` |
-| **10C.3**  | Host routing eligibility, secure disconnect & multi-instance cache invalidation    | Not started | — | — |
+| **10C.2**  | DNS TXT ownership proof, bounded resolver, challenge rotation & takeover defense   | `a0cfdebd830a86c85437a62cb48215dcdf280dd4` | `52917024914` (`5/5`) | `PHASE_10C2_DNS_OWNERSHIP_VERIFICATION_OK` |
+| **10C.3**  | Host routing eligibility, secure disconnect & multi-instance cache invalidation    | Pending | Pending | `LIVE_10C3_CUSTOM_DOMAIN_ROUTING_DISCONNECTION_OK` |
 
 ---
 
@@ -88,3 +88,32 @@ Starting baseline: Phase `10B` closure commit **`b404cfa13d213afb6c096711621417f
 | `10C2-03`–`19` | `MerchantDomainDnsVerificationIntegrationTests` (`3/3`: out-of-TX check, multi-TXT, idempotency, rotation, stale TXT takeover, concurrent rotation/disconnect, expiry, Redis rate limit `429`, fail-closed `403`, `412`), `MerchantCustomDomainLifecycleIntegrationTests` (`3/3`) | `PASS` |
 | `10C2-20`      | `ModuleArchitectureTests` (`2/2`), `CustomDomainPolicyUnitTests` (`4/4`), `OpenApiContractSyncTest` (`1/1`), Spotless (`957` Java + `8` format files), Checkstyle (`0` violations) | `PASS` |
 | Note           | Synthetic deterministic fake resolver used for unit/integration proof; **real public DNS verification NOT claimed** | Honest boundary |
+- **Remote CI verification:** Commit `a0cfdebd830a86c85437a62cb48215dcdf280dd4`, GitHub Actions run **`52917024914`** (**`5/5` passed**: Hygiene, OpenAPI, Backend, Frontend, SCA/SBOM/Container).
+
+---
+
+## 10C.3 — Custom Host Routing, Secure Disconnection & Multi-Instance Invalidation (`LIVE_10C3_CUSTOM_DOMAIN_ROUTING_DISCONNECTION_OK`)
+
+### Implemented Changes
+
+- **Migration (`V066__resolve_verified_domain_routing_enabled.sql`, pure LF; `V001`–`V065` untouched; persistent Compose DB stays `V064`):**
+  - Updated `public.resolve_verified_domain(p_host text)` (owned by `rls_lookup_owner`, `SECURITY DEFINER`, `SET search_path = pg_catalog, public`, `REVOKE ALL FROM PUBLIC`, `GRANT EXECUTE TO app_runtime`) to expose `routing_enabled boolean`. Zero new tables (`81` `FORCE RLS` preserved).
+- **Authoritative host routing (`TenantModels`, `TenancyJdbcRepository`, `TenantHostResolver` — zero parallel resolver):**
+  - `TenantHostResolver.validateEligibilityOrThrow` now denies `DomainType.CUSTOM` rows unless `routing_enabled = true` — guaranteeing DNS verification alone never routes publicly even when `requireTlsActive=false`.
+  - Queries PostgreSQL `resolve_verified_domain` directly on every request (zero long-lived positive host cache), so disconnection, suspension, or archival stops routing immediately even during Redis outage or delayed outbox delivery.
+- **Atomic merchant disconnect (`MerchantDomainDtos`, `MerchantDomainService`, `MerchantDomainController`, `TenancyJdbcRepository`):**
+  - `POST /api/v1/merchant/domains/{domainId}/disconnect` — `OWNER` (`STORE_SETTINGS_MANAGE`), fresh MFA step-up, strong numeric `If-Match`, intentionally **not** gated by `FailClosedEntitlementChecker` so merchants can always revoke custom hosts.
+  - Rejects `SUBDOMAIN` (`409`, preserving `ADR-012`), idempotent on already-`DISCONNECTED`, atomically sets `DISCONNECTED` / `REVOKED` / `primary_flag=false` / `routing_enabled=false` / `challenge_hash=NULL` / `challenge_expires_at=NULL`, restores `primary_flag=true` on the permanent `SUBDOMAIN` if needed, preserves orders/content/audit history, records `CUSTOM_DOMAIN_DISCONNECTED`, enqueues `DOMAIN_ROUTING_INVALIDATED`, and fires `afterCommit` best-effort Redis invalidation.
+- **Host-scoped monotonic Redis invalidation (`DomainRoutingCacheService`, `DomainRoutingInvalidationOutboxHandler`):**
+  - Keys `cos:dom:v1:host:{sha256(host)}:{fence,entry,rev}` with atomic Lua compare-and-set fencing (zero `FLUSHDB`/`FLUSHALL`/global key scans), idempotent on duplicate/out-of-order outbox delivery, retryable `OutboxHandlingException` (`terminal=false`) on Redis outage.
+- **TLS `ask` boundary (`10C.4`):** `InternalTlsController` (`/internal/domains/tls-eligible`) remains untouched and denies `PENDING`/`DISCONNECTED`/`REVOKED`/suspended/archived hosts. Zero real ACME/TLS/DNS/cloud actions executed.
+- **OpenAPI & SDK:** Regenerated `packages/api-client/openapi/openapi.json` and `src/generated/*`, exported `DisconnectCustomDomainRequest` and `DisconnectDomainResponse`.
+
+### Acceptance Evidence (`10C3-01`–`10C3-26`)
+
+| Verification | Details | Result |
+| --- | --- | --- |
+| Backend suites (`8` suites) | `ModuleArchitectureTests`, `MerchantDomainRoutingAndDisconnectIntegrationTests`, `MerchantDomainDnsVerificationIntegrationTests`, `MerchantCustomDomainLifecycleIntegrationTests`, `TenancyEndToEndIntegrationTests`, `TenantRlsAndPoolReuseIntegrationTest`, `PostgresRolesAndFlywayIntegrationTest` (`V001`–`V066`), `PopulatedV042ToV043UpgradeIntegrationTest` (`66` migrations, `81` `FORCE RLS`) — **`28/28` passed**, Spotless (`960` Java + `8` format files), Checkstyle `0` violations | `PASS` |
+| Live dual-instance acceptance | `apps/merchant-dashboard/e2e/verify-10c3.mjs` → `docs/evidence/phase-10c/verify-10c3-results.json`: **`LIVE_10C3_CUSTOM_DOMAIN_ROUTING_DISCONNECTION_OK`** across 2 Next.js storefront instances (`:3125` & `:3126`), packaged JAR (`191` CycloneDX components), worker outbox (`DOMAIN_ROUTING_INVALIDATED` `PUBLISHED = 1`), disposable PG, host-only cookies, spoof rejection, persistent Compose DB untouched at **`064|64|0`** | `PASS` |
+| Workspace gates | Prettier clean, `6/6` typecheck, `0/0` ESLint, `@commerceos/api-client` build clean, `git diff --check` clean | `PASS` |
+| Honest external limits | Synthetic test hostnames only (`.example` / `.local`); **real public DNS, real ACME/TLS certs, and Caddy `ask` edge remain deferred to `10C.4`+** | Boundary preserved |

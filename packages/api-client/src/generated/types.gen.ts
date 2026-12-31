@@ -1061,6 +1061,16 @@ export type CustomerProfileResponse = {
   version?: number;
 };
 
+export type DisconnectCustomDomainRequest = {
+  reason?: string;
+};
+
+export type DisconnectDomainResponse = {
+  alreadyDisconnected?: boolean;
+  domain?: TenantDomainResponse;
+  restoredPrimarySubdomain?: string;
+};
+
 /**
  * Optional carrier and manual AWB metadata updated on shipment dispatch
  */
@@ -6507,6 +6517,29 @@ export type RotateChallengeResponses = {
 };
 
 export type RotateChallengeResponse = RotateChallengeResponses[keyof RotateChallengeResponses];
+
+export type DisconnectCustomDomainData = {
+  body?: DisconnectCustomDomainRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "If-Match": string;
+  };
+  path: {
+    domainId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/domains/{domainId}/disconnect";
+};
+
+export type DisconnectCustomDomainResponses = {
+  /**
+   * OK
+   */
+  200: DisconnectDomainResponse;
+};
+
+export type DisconnectCustomDomainResponse =
+  DisconnectCustomDomainResponses[keyof DisconnectCustomDomainResponses];
 
 export type VerifyDomainDnsData = {
   body?: never;

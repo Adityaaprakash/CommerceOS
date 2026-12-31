@@ -130,7 +130,31 @@ public final class TenantModels {
             String normalizedHost,
             DomainType domainType,
             DomainStatus domainStatus,
-            TlsStatus tlsStatus) {}
+            TlsStatus tlsStatus,
+            boolean routingEnabled) {
+
+        public VerifiedDomainLookup(
+                UUID tenantId,
+                String tenantSlug,
+                TenantStatus tenantStatus,
+                boolean storefrontPublished,
+                String normalizedHost,
+                DomainType domainType,
+                DomainStatus domainStatus,
+                TlsStatus tlsStatus) {
+            this(
+                    tenantId,
+                    tenantSlug,
+                    tenantStatus,
+                    storefrontPublished,
+                    normalizedHost,
+                    domainType,
+                    domainStatus,
+                    tlsStatus,
+                    domainStatus == DomainStatus.VERIFIED
+                            && (domainType == DomainType.SUBDOMAIN || tlsStatus == TlsStatus.ACTIVE));
+        }
+    }
 
     public record ProvisionTenantCommand(
             String provisionKey,

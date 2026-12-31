@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(63);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("065");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(64);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("066");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(65);
+        assertThat(fullMigrate.info().applied()).hasSize(66);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -241,6 +241,8 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[63].getScript())
                 .isEqualTo("V064__storefront_theme_and_page_drafts.sql");
         assertThat(fullMigrate.info().applied()[64].getScript()).isEqualTo("V065__custom_domain_lifecycle.sql");
+        assertThat(fullMigrate.info().applied()[65].getScript())
+                .isEqualTo("V066__resolve_verified_domain_routing_enabled.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(

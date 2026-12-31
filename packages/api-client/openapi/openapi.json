@@ -2638,6 +2638,30 @@
         },
         "type": "object"
       },
+      "DisconnectCustomDomainRequest": {
+        "properties": {
+          "reason": {
+            "maxLength": 160,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DisconnectDomainResponse": {
+        "properties": {
+          "alreadyDisconnected": {
+            "type": "boolean"
+          },
+          "domain": {
+            "$ref": "#/components/schemas/TenantDomainResponse"
+          },
+          "restoredPrimarySubdomain": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "DispatchShipmentRequest": {
         "description": "Optional carrier and manual AWB metadata updated on shipment dispatch",
         "properties": {
@@ -15737,6 +15761,62 @@
           }
         },
         "summary": "Rotate the DNS TXT ownership challenge token (OWNER, MFA step-up, If-Match, rate-limited)",
+        "tags": ["Merchant Domains"]
+      }
+    },
+    "/api/v1/merchant/domains/{domainId}/disconnect": {
+      "post": {
+        "operationId": "disconnectCustomDomain",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "domainId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisconnectCustomDomainRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisconnectDomainResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Disconnect a custom domain immediately (OWNER, MFA step-up, If-Match; preserves subdomain)",
         "tags": ["Merchant Domains"]
       }
     },

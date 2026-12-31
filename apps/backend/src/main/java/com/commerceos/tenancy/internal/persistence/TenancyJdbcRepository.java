@@ -794,7 +794,8 @@ public class TenancyJdbcRepository {
                         rs.getString("normalized_host"),
                         DomainType.valueOf(rs.getString("domain_type")),
                         DomainStatus.valueOf(rs.getString("domain_status")),
-                        TlsStatus.valueOf(rs.getString("tls_status"))))
+                        TlsStatus.valueOf(rs.getString("tls_status")),
+                        rs.getBoolean("routing_enabled")))
                 .optional();
     }
 
@@ -1028,6 +1029,73 @@ public class TenancyJdbcRepository {
                         WHERE id = :domainId
                         """)
                 .param("domainId", domainId)
+                .param("now", toUtcOffset(now))
+                .update();
+    }
+
+    public int disconnectCustomDomainAtomically(
+            UUID tenantId, UUID domainId, long expectedVersion, String reason, UUID actorUserId, Instant now) {
+        OffsetDateTime utcNow = toUtcOffset(now);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.tenant_domains
+                        SET status = 'DISCONNECTED',
+                            tls_status = 'REVOKED',
+                            primary_flag = false,
+                            routing_enabled = false,
+                            challenge_hash = NULL,
+                            challenge_expires_at = NULL,
+                            disconnected_at = :now,
+                            disconnect_reason = :reason,
+                            disconnected_by_user_id = :actorUserId,
+                            updated_by_user_id = :actorUserId,
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE id = :domainId
+                          AND tenant_id = :tenantId
+                          AND domain_type = 'CUSTOM'
+                          AND status <> 'DISCONNECTED'
+                          AND version = :expectedVersion
+                        """)
+                .param("domainId", domainId)
+                .param("tenantId", tenantId)
+                .param("expectedVersion", expectedVersion)
+                .param("reason", reason)
+                .param("actorUserId", actorUserId)
+                .param("now", utcNow)
+                .update();
+    }
+
+    public Optional<TenantDomainRecord> findVerifiedSubdomainForTenant(UUID tenantId) {
+        return jdbcClient
+                .sql("""
+                        SELECT * FROM public.tenant_domains
+                        WHERE tenant_id = :tenantId
+                          AND domain_type = 'SUBDOMAIN'
+                          AND status = 'VERIFIED'
+                        LIMIT 1
+                        """)
+                .param("tenantId", tenantId)
+                .query((rs, rowNum) -> mapDomain(rs))
+                .optional();
+    }
+
+    public void promoteSubdomainPrimaryById(UUID tenantId, UUID domainId, UUID actorUserId, Instant now) {
+        jdbcClient
+                .sql("""
+                        UPDATE public.tenant_domains
+                        SET primary_flag = true,
+                            updated_by_user_id = :actorUserId,
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE id = :domainId
+                          AND tenant_id = :tenantId
+                          AND domain_type = 'SUBDOMAIN'
+                          AND status = 'VERIFIED'
+                        """)
+                .param("domainId", domainId)
+                .param("tenantId", tenantId)
+                .param("actorUserId", actorUserId)
                 .param("now", toUtcOffset(now))
                 .update();
     }

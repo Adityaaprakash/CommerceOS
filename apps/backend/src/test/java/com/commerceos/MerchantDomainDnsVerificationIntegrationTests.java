@@ -78,6 +78,12 @@ class MerchantDomainDnsVerificationIntegrationTests extends AbstractAuthIntegrat
     private PublicRateLimiter publicRateLimiter;
 
     @Autowired
+    private com.commerceos.shared.outbox.OutboxPublisher outboxPublisher;
+
+    @Autowired
+    private com.commerceos.tenancy.internal.cache.DomainRoutingCacheService routingCacheService;
+
+    @Autowired
     private AuditRecorder auditRecorder;
 
     @Autowired
@@ -401,6 +407,8 @@ class MerchantDomainDnsVerificationIntegrationTests extends AbstractAuthIntegrat
                 allowAllEntitlements(),
                 resolver,
                 publicRateLimiter,
+                outboxPublisher,
+                routingCacheService,
                 auditRecorder,
                 props,
                 environment,

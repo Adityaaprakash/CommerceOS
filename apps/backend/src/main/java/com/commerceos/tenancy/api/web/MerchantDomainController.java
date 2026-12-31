@@ -2,6 +2,8 @@ package com.commerceos.tenancy.api.web;
 
 import com.commerceos.shared.security.AuthenticatedActor;
 import com.commerceos.shared.web.TenantRequestHeaders;
+import com.commerceos.tenancy.application.MerchantDomainDtos.DisconnectCustomDomainRequest;
+import com.commerceos.tenancy.application.MerchantDomainDtos.DisconnectDomainResponse;
 import com.commerceos.tenancy.application.MerchantDomainDtos.DomainVerificationResponse;
 import com.commerceos.tenancy.application.MerchantDomainDtos.RegisterCustomDomainRequest;
 import com.commerceos.tenancy.application.MerchantDomainDtos.RegisteredCustomDomainResponse;
@@ -127,5 +129,27 @@ public class MerchantDomainController {
                 .cacheControl(CacheControl.noStore())
                 .eTag(Long.toString(verified.domain().version()))
                 .body(verified);
+    }
+
+    @PostMapping("/{domainId}/disconnect")
+    @Operation(summary = "Disconnect a custom domain immediately (OWNER, MFA step-up, If-Match; preserves subdomain)")
+    public ResponseEntity<DisconnectDomainResponse> disconnectCustomDomain(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @Parameter(in = ParameterIn.HEADER, name = "X-Tenant-Id", required = true) @RequestHeader("X-Tenant-Id")
+                    UUID tenantId,
+            @Parameter(in = ParameterIn.HEADER, name = "If-Match", required = true)
+                    @RequestHeader(value = "If-Match", required = false)
+                    String ifMatch,
+            @PathVariable UUID domainId,
+            @Valid @RequestBody(required = false) DisconnectCustomDomainRequest request) {
+        UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
+        long expectedVersion = TenantRequestHeaders.parseRequiredIfMatchVersion(ifMatch);
+        String reason = request != null ? request.reason() : null;
+        DisconnectDomainResponse disconnected =
+                domainService.disconnectCustomDomain(actor, activeTenantId, domainId, expectedVersion, reason);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .eTag(Long.toString(disconnected.domain().version()))
+                .body(disconnected);
     }
 }
