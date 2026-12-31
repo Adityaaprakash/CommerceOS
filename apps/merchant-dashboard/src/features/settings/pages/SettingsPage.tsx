@@ -32,6 +32,7 @@ export function SettingsPage() {
   const canEditGst = canManageStore && canManageTax;
   const canAccessPayments = evaluator.canAccessRoute("payments");
   const canAccessShipping = evaluator.canAccessRoute("shipping");
+  const canAccessDomains = evaluator.canAccessRoute("domains");
 
   const defaultTab: SettingsTabId = canManageStore ? "store" : "tax-rules";
   const [selectedTab, setSelectedTab] = useState<SettingsTabId>(defaultTab);
@@ -112,6 +113,14 @@ export function SettingsPage() {
                 className="inline-flex min-h-9 items-center rounded-[6px] border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
               >
                 Shipping &amp; zones
+              </Link>
+            ) : null}
+            {canAccessDomains ? (
+              <Link
+                to="/domains"
+                className="inline-flex min-h-9 items-center rounded-[6px] border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              >
+                Domains
               </Link>
             ) : null}
           </div>

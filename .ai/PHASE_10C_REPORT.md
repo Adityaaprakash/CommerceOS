@@ -1,10 +1,10 @@
 # CommerceOS — Phase 10C Report (Custom Domains, DNS Proof & Routing)
 
-Last updated: `2026-12-31` | Scope: **Phase `10C.1`–`10C.4` Complete** (`10C.4` pending remote CI confirmation) — `10C.5` (merchant domain UI & `ADR-012` recovery UI), `10C.6` (final regression & persistent DB upgrade), and Phase `10D` remain **deferred / not started**.
+Last updated: `2026-12-31` | Scope: **Phase `10C.1`–`10C.5` Complete** (`10C.5` pending remote CI confirmation) — `10C.6` (final regression & persistent DB upgrade) and Phase `10D` remain **deferred / not started**.
 
 Starting baseline: Phase `10B` closure commit **`b404cfa13d213afb6c096711621417fd14df13d4`** (remote CI **`52746300489`**, **`5/5` passed**; `754/754` backend across `143` suites; `448/448` Vitest across `102` files; persistent Compose PostgreSQL **`V064`**, `64/64` applied, `0` failed, **`81` `FORCE RLS` tables**).
 
-> Persistent Compose PostgreSQL stays untouched at **`V064`** (`064|64|0`, `81` `FORCE RLS` tables) throughout `10C.1`–`10C.4`. `V065` and `V066` are verified strictly on disposable Testcontainers PostgreSQL instances.
+> Persistent Compose PostgreSQL stays untouched at **`V064`** (`064|64|0`, `81` `FORCE RLS` tables) throughout `10C.1`–`10C.5`. `V065` and `V066` are verified strictly on disposable Testcontainers PostgreSQL instances.
 
 ## Checkpoint Matrix
 
@@ -13,7 +13,8 @@ Starting baseline: Phase `10B` closure commit **`b404cfa13d213afb6c096711621417f
 | **10C.1**  | Custom domain persistence (`V065`), normalization policy & merchant lifecycle APIs | `1368794` + `e1a224d` + `762a9d3` + `98ab401` | `52912057165` (`5/5`) | `PHASE_10C1_DOMAIN_LIFECYCLE_FOUNDATION_VERIFIED` |
 | **10C.2**  | DNS TXT ownership proof, bounded resolver, challenge rotation & takeover defense   | `a0cfdebd830a86c85437a62cb48215dcdf280dd4` | `52917024914` (`5/5`) | `PHASE_10C2_DNS_OWNERSHIP_VERIFICATION_OK` |
 | **10C.3**  | Host routing eligibility, secure disconnect & multi-instance cache invalidation    | `56f9dc2f25fa3c421c2399d3751f9b2a33f2fb02` | `52922539337` (`5/5`) | `LIVE_10C3_CUSTOM_DOMAIN_ROUTING_DISCONNECTION_OK` |
-| **10C.4**  | Caddy on-demand TLS oracle, version-/host-bound readiness & edge hardening         | Pending | Pending | `LIVE_10C4_ON_DEMAND_TLS_ELIGIBILITY_OK` |
+| **10C.4**  | Caddy on-demand TLS oracle, version-/host-bound readiness & edge hardening         | `08142b7d2d5055139070e8018f3f8eee4a007254` | `52928897101` (`5/5`) | `LIVE_10C4_ON_DEMAND_TLS_ELIGIBILITY_OK` |
+| **10C.5**  | Merchant domain management dashboard & ADR-012 recovery boundary                   | Pending | Pending | `LIVE_10C5_MERCHANT_DOMAIN_MANAGEMENT_OK` |
 
 ---
 
@@ -144,3 +145,33 @@ Starting baseline: Phase `10B` closure commit **`b404cfa13d213afb6c096711621417f
 | Live Caddy on-demand TLS | `apps/merchant-dashboard/e2e/verify-10c4.mjs` → `docs/evidence/phase-10c/verify-10c4-results.json`: **`LIVE_10C4_ON_DEMAND_TLS_ELIGIBILITY_OK`** (`caddy:2.11.9-alpine` ephemeral local CA, zero prod ACME, zero host trust-store change; verified custom & subdomain handshakes `authorized: true`; pending/disconnected/suspended denied; `ask` leaves `PENDING|false`; version-/host-bound `tls-status` & delayed-activation `409`; persistent Compose DB untouched at **`064|64|0`**) | `PASS` |
 | Config hygiene | `caddy validate` clean on `Caddyfile` and `Caddyfile.rehearsal` | `PASS` |
 | OpenAPI drift | Public `/v3/api-docs` excludes all `/internal/**` routes (`OpenApiContractSyncTest` `1/1`); zero drift | `PASS` |
+
+- **Remote CI verification:** Commit `08142b7d2d5055139070e8018f3f8eee4a007254`, GitHub Actions run **`52928897101`** (**`5/5` passed**: Hygiene, OpenAPI, Backend, Frontend, SCA/SBOM/Container).
+
+---
+
+## 10C.5 — Merchant Domain Management Dashboard & ADR-012 Recovery (`LIVE_10C5_MERCHANT_DOMAIN_MANAGEMENT_OK`)
+
+### Implemented Changes
+
+- **Routing, navigation, permissions & tenant-scoped query keys (`routes.ts`, `nav-config.ts`, `permissions.ts`, `query-keys.ts`, `AppRouter.tsx`, `SettingsPage.tsx`):**
+  - Added lazy-loaded `/domains` (`DomainsPage-B3AP0WyB.js`, `25.49 kB` / `7.91 kB` gzip) plus `/merchant/domains` redirect alias and `Domains` shortcut in `SettingsPage`.
+  - Protected via `RequireRoutePermission` (`STORE_SETTINGS_MANAGE` + `ownerOnly: true`), matching `MerchantDomainController` / `MerchantDomainService`.
+  - Added `merchantQueryKeys.tenant(tenantId).domains()` so workspace switching & logout cancel/purge domain state automatically.
+- **Feature module (`apps/merchant-dashboard/src/features/domains/`):**
+  - `api/domains-api.ts`: typed client wrappers reusing generated `@commerceos/api-client` DTOs (`GET`, `POST`, `POST /challenge/rotate`, `POST /verify`, `POST /disconnect` with `If-Match`).
+  - `validation/domain-validation.ts`: hostname normalization preview & UX validation, distinct server-derived lifecycle stages (`PERMANENT_SUBDOMAIN`, `OWNERSHIP_PENDING`, `CERT_PENDING`, `CERT_FAILED`, `CERT_REVOKED`, `CONNECTED`, `DISCONNECTED`), verification error explanations, and safe clipboard helper.
+  - `hooks/useDomainStepUp.ts`: retries once through reusable MFA step-up dialog on `err.kind === "MFA_STEP_UP_REQUIRED"` with workspace-scope guards.
+  - `components/DnsChallengePanel.tsx`: transient **in-memory-only** one-time DNS TXT token panel (never persisted in `localStorage`/`sessionStorage`) with accessible copy buttons and `aria-live` status updates.
+  - `components/AddCustomDomainForm.tsx`: normalized hostname preview, honest `BLOCKED_BY_PENDING_PHASE_10E` gate banner (disables new registrations without inventing bypasses).
+  - `components/SubdomainRecoveryCard.tsx`: honest `ADR-012` permanent-subdomain protection and offline platform-operations recovery guidance (zero ID document uploads, zero fake KYC approvals, zero simulated Phase `10F` admin console).
+  - `pages/DomainsPage.tsx`: responsive domain cards, permanent non-removable subdomain card, verify/rotate actions with `Retry-After` cooldown countdown, disconnect `<Dialog>` with optional reason (explicitly available while `BLOCKED_BY_PENDING_PHASE_10E`), honest notice that manual primary-domain switching is not exposed by the backend REST API yet, honest note that disconnection does not auto-revoke external CA certificates, and `key={tenantId}` reset on workspace switches.
+- **Visual polish from screenshot inspection:** Aligned `Add custom domain` button flush with the hostname input on desktop, and switched `SubdomainRecoveryCard` permanent-subdomain wrap to `[overflow-wrap:anywhere]` so mobile avoids awkward mid-word breaks.
+
+### Acceptance Evidence (`10C5-01`–`10C5-25`)
+
+| Verification | Details | Result |
+| --- | --- | --- |
+| Vitest unit/component | `merchant-domains-10c5.test.tsx` (`5/5`), `page-editor-10b3.test.tsx` (`3/3`), plus `42` passing existing merchant suites (`192` total) | `PASS` |
+| Live E2E, axe & responsive | `apps/merchant-dashboard/e2e/verify-10c5.mjs` → `docs/evidence/phase-10c/verify-10c5-results.json`: **`LIVE_10C5_MERCHANT_DOMAIN_MANAGEMENT_OK`** (`0` axe violations across all 5 WCAG tags desktop `1440` & mobile `390`, `0px` horizontal overflow across `320/360/390/768/1024/1280/1440/1920`, zero `localStorage`/`sessionStorage` writes, disconnect restores primary subdomain under `BLOCKED_BY_PENDING_PHASE_10E`, workspace switch clears state, `MANAGER` denied with `Permission required`, persistent DB untouched at **`064|64|0`**) | `PASS` |
+| Screenshots visually inspected | `10c5-domains-desktop-1440.png`, `10c5-domains-mobile-390.png`, `10c5-domains-disconnect-dialog.png` | `PASS` |

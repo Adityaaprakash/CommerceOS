@@ -124,6 +124,15 @@ export const MERCHANT_MODULE_ROUTES: readonly MerchantModuleRoute[] = [
     description: "Store details, GST configuration, tax rules, and shipping zones.",
   },
   {
+    id: "domains",
+    label: "Domains",
+    path: "/domains",
+    group: "administration",
+    phase: "10C",
+    description:
+      "Permanent platform subdomain, custom domain DNS verification, TLS readiness, and ADR-012 recovery.",
+  },
+  {
     id: "payments",
     label: "Payments",
     path: "/payments",

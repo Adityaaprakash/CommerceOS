@@ -138,6 +138,12 @@ const SettingsPage = lazy(() =>
   })),
 );
 
+const DomainsPage = lazy(() =>
+  import("../../features/domains/pages/DomainsPage").then((m) => ({
+    default: m.DomainsPage,
+  })),
+);
+
 const PaymentsPage = lazy(() =>
   import("../../features/payments/pages/PaymentsPage").then((m) => ({
     default: m.PaymentsPage,
@@ -314,6 +320,7 @@ export function AppRouter() {
           r.id !== "analytics" &&
           r.id !== "exports" &&
           r.id !== "settings" &&
+          r.id !== "domains" &&
           r.id !== "payments" &&
           r.id !== "shipping" &&
           r.id !== "staff" &&
@@ -538,6 +545,19 @@ export function AppRouter() {
           </ProtectedMerchantShell>
         }
       />
+      <Route
+        path="/domains"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="domains">
+              <Suspense fallback={<AppLoadingState label="Loading domains…" />}>
+                <DomainsPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route path="/merchant/domains" element={<Navigate to="/domains" replace />} />
       <Route
         path="/payments"
         element={
