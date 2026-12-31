@@ -428,6 +428,7 @@ class MerchantCustomDomainLifecycleIntegrationTests extends AbstractAuthIntegrat
             Flyway latest = Flyway.configure()
                     .dataSource(pg.getJdbcUrl(), "migration_owner", migPass)
                     .locations("classpath:db/migration")
+                    .target("065")
                     .cleanDisabled(true)
                     .baselineOnMigrate(false)
                     .load();

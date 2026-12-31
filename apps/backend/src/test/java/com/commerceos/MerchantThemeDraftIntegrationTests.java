@@ -338,6 +338,7 @@ class MerchantThemeDraftIntegrationTests extends AbstractAuthIntegrationTest {
             Flyway v064 = Flyway.configure()
                     .dataSource(pg.getJdbcUrl(), "migration_owner", MIGRATION_PW)
                     .locations("classpath:db/migration")
+                    .target("064")
                     .validateOnMigrate(true)
                     .load();
             assertThat(v064.migrate().migrationsExecuted).isEqualTo(1);
