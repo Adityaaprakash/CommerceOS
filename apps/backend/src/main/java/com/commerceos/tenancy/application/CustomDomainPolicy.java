@@ -42,6 +42,51 @@ public final class CustomDomainPolicy {
             }
         }
 
+        Set<String> protectedHosts = collectProtectedHosts(configuredProtectedDomains, controlPlaneOrigins);
+        for (String protectedHost : protectedHosts) {
+            if (matchesHostOrSubdomain(normalizedHost, protectedHost)) {
+                throw CommerceOsException.of(
+                        ApiErrorCode.BAD_REQUEST, "Protected platform or control-plane hostnames are not permitted.");
+            }
+        }
+
+        return normalizedHost;
+    }
+
+    /**
+     * Checks whether an already-normalized hostname is a loopback/internal suffix, the bare apex
+     * {@code baseDomain}, a configured protected domain, or a control-plane portal origin host.
+     * Unlike {@link #validateCustomDomainCandidate}, valid tenant subdomains under
+     * {@code baseDomain} (e.g. {@code kitroom.commerceos.in}) return {@code false}.
+     */
+    public static boolean isProtectedOrPlatformHost(
+            String normalizedHost,
+            String baseDomain,
+            Collection<String> configuredProtectedDomains,
+            Collection<String> controlPlaneOrigins) {
+        if (normalizedHost == null || normalizedHost.isBlank()) {
+            return true;
+        }
+        String cleanHost = normalizedHost.trim().toLowerCase(Locale.ROOT);
+        String normalizedBase = HostnameNormalizer.normalizeDomainName(baseDomain);
+        if (cleanHost.equals(normalizedBase)) {
+            return true;
+        }
+        for (String blockedSuffix : ALWAYS_BLOCKED_SUFFIXES) {
+            if (matchesHostOrSubdomain(cleanHost, blockedSuffix)) {
+                return true;
+            }
+        }
+        for (String protectedHost : collectProtectedHosts(configuredProtectedDomains, controlPlaneOrigins)) {
+            if (matchesHostOrSubdomain(cleanHost, protectedHost)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Set<String> collectProtectedHosts(
+            Collection<String> configuredProtectedDomains, Collection<String> controlPlaneOrigins) {
         Set<String> protectedHosts = new LinkedHashSet<>();
         if (configuredProtectedDomains != null) {
             for (String entry : configuredProtectedDomains) {
@@ -53,15 +98,7 @@ public final class CustomDomainPolicy {
                 addOriginHostIfPresent(protectedHosts, origin);
             }
         }
-
-        for (String protectedHost : protectedHosts) {
-            if (matchesHostOrSubdomain(normalizedHost, protectedHost)) {
-                throw CommerceOsException.of(
-                        ApiErrorCode.BAD_REQUEST, "Protected platform or control-plane hostnames are not permitted.");
-            }
-        }
-
-        return normalizedHost;
+        return protectedHosts;
     }
 
     static boolean matchesHostOrSubdomain(String normalizedHost, String suffix) {

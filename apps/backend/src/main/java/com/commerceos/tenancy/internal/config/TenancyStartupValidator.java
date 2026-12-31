@@ -1,5 +1,6 @@
 package com.commerceos.tenancy.internal.config;
 
+import com.commerceos.shared.security.IpCidrMatcher;
 import com.commerceos.tenancy.application.HostnameNormalizer;
 import com.commerceos.tenancy.internal.security.CidrMatcher;
 import java.util.Arrays;
@@ -39,6 +40,7 @@ public class TenancyStartupValidator implements InitializingBean {
                     "commerceos.tenancy.trust-forwarded-host=true requires non-empty trusted-proxy-cidrs");
         }
         validateDurations();
+        validateTlsAndRoutingConfig();
         if (hasText(properties.internalHmacSecret())) {
             requireValidBase64Key(properties.internalHmacSecret(), "commerceos.tenancy.internal-hmac-secret");
         }
@@ -59,6 +61,21 @@ public class TenancyStartupValidator implements InitializingBean {
             throw new IllegalStateException("commerceos.tenancy.domain-challenge-ttl must not exceed 7d");
         }
         requirePositive(properties.domainVerifyRateLimitWindow(), "commerceos.tenancy.domain-verify-rate-limit-window");
+    }
+
+    private void validateTlsAndRoutingConfig() {
+        if (properties.tlsAskMaxRequestsPerMinute() < 1 || properties.tlsAskMaxRequestsPerMinute() > 10_000) {
+            throw new IllegalStateException(
+                    "commerceos.tenancy.tls-ask-max-requests-per-minute must be between 1 and 10000");
+        }
+        if (hasText(properties.routingTargetCname())) {
+            HostnameNormalizer.normalizeCustomDomainInput(properties.routingTargetCname());
+        }
+        for (String ip : properties.routingTargetIps()) {
+            if (!IpCidrMatcher.isValidIpLiteral(ip == null ? "" : ip.trim())) {
+                throw new IllegalStateException("Invalid IP literal in commerceos.tenancy.routing-target-ips");
+            }
+        }
     }
 
     private static void requirePositive(java.time.Duration duration, String propertyName) {

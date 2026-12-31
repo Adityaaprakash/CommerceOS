@@ -1,0 +1,18 @@
+{
+  "startedAt": "2026-12-31T08:08:23.117Z",
+  "marker": "LIVE_10C4_ON_DEMAND_TLS_ELIGIBILITY_OK",
+  "checks": {
+    "internal_auth_and_cookie_rejection": "PASS",
+    "oracle_denies_protected_pending_disconnected": "PASS",
+    "caddy_on_demand_tls_local_ca_verified_hosts_pass": "PASS",
+    "ask_alone_never_activates_routing": "PASS",
+    "caddy_on_demand_tls_denies_pending_disconnected_suspended": "PASS",
+    "version_host_bound_tls_lifecycle_and_delayed_reject": "PASS"
+  },
+  "persistentFlywayBefore": "064|64|0",
+  "caddyImage": "caddy:2.11.9-alpine",
+  "productionAcmeUsed": false,
+  "hostTrustStoreModified": false,
+  "persistentFlywayAfter": "064|64|0",
+  "completedAt": "2026-12-31T08:08:27.548Z"
+}

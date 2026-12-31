@@ -112,8 +112,13 @@ commerceos:
     internal-signature-ttl: 2m
     internal-signature-future-skew: 30s
     trust-forwarded-host: ${COMMERCEOS_TENANCY_TRUST_FORWARDED_HOST:false}
+    trusted-internal-cidrs: ${COMMERCEOS_TENANCY_TRUSTED_INTERNAL_CIDRS:}
     allow-direct-host-resolution: false
     require-tls-active: ${COMMERCEOS_TENANCY_REQUIRE_TLS_ACTIVE:true}
+    tls-ask-max-requests-per-minute: ${COMMERCEOS_TENANCY_TLS_ASK_MAX_PER_MIN:120}
+    routing-target-cname: ${COMMERCEOS_TENANCY_ROUTING_TARGET_CNAME:}
+    routing-target-ips: ${COMMERCEOS_TENANCY_ROUTING_TARGET_IPS:}
+    require-routing-target-before-tls: ${COMMERCEOS_TENANCY_REQUIRE_ROUTING_TARGET_BEFORE_TLS:false}
     seed-demo-tenants: false
     merchant-portal-origin: ${COMMERCEOS_TENANCY_MERCHANT_ORIGIN:}
     staff-invitation-ttl: 72h

@@ -1,10 +1,10 @@
 # CommerceOS — Phase 10C Report (Custom Domains, DNS Proof & Routing)
 
-Last updated: `2026-12-31` | Scope: **Phase `10C.1`–`10C.3` Complete** (`10C.3` pending remote CI confirmation) — `10C.4` (Caddy on-demand TLS / `ask` edge), `10C.5` (merchant domain UI & `ADR-012` recovery UI), `10C.6` (final regression & persistent DB upgrade), and Phase `10D` remain **deferred / not started**.
+Last updated: `2026-12-31` | Scope: **Phase `10C.1`–`10C.4` Complete** (`10C.4` pending remote CI confirmation) — `10C.5` (merchant domain UI & `ADR-012` recovery UI), `10C.6` (final regression & persistent DB upgrade), and Phase `10D` remain **deferred / not started**.
 
 Starting baseline: Phase `10B` closure commit **`b404cfa13d213afb6c096711621417fd14df13d4`** (remote CI **`52746300489`**, **`5/5` passed**; `754/754` backend across `143` suites; `448/448` Vitest across `102` files; persistent Compose PostgreSQL **`V064`**, `64/64` applied, `0` failed, **`81` `FORCE RLS` tables**).
 
-> Persistent Compose PostgreSQL stays untouched at **`V064`** (`064|64|0`, `81` `FORCE RLS` tables) throughout `10C.1`–`10C.3`. `V065` is verified strictly on disposable Testcontainers PostgreSQL instances.
+> Persistent Compose PostgreSQL stays untouched at **`V064`** (`064|64|0`, `81` `FORCE RLS` tables) throughout `10C.1`–`10C.4`. `V065` and `V066` are verified strictly on disposable Testcontainers PostgreSQL instances.
 
 ## Checkpoint Matrix
 
@@ -12,7 +12,8 @@ Starting baseline: Phase `10B` closure commit **`b404cfa13d213afb6c096711621417f
 | ---------- | ---------------------------------------------------------------------------------- | ------ | --------- | ----------------------------------------------- |
 | **10C.1**  | Custom domain persistence (`V065`), normalization policy & merchant lifecycle APIs | `1368794` + `e1a224d` + `762a9d3` + `98ab401` | `52912057165` (`5/5`) | `PHASE_10C1_DOMAIN_LIFECYCLE_FOUNDATION_VERIFIED` |
 | **10C.2**  | DNS TXT ownership proof, bounded resolver, challenge rotation & takeover defense   | `a0cfdebd830a86c85437a62cb48215dcdf280dd4` | `52917024914` (`5/5`) | `PHASE_10C2_DNS_OWNERSHIP_VERIFICATION_OK` |
-| **10C.3**  | Host routing eligibility, secure disconnect & multi-instance cache invalidation    | Pending | Pending | `LIVE_10C3_CUSTOM_DOMAIN_ROUTING_DISCONNECTION_OK` |
+| **10C.3**  | Host routing eligibility, secure disconnect & multi-instance cache invalidation    | `56f9dc2f25fa3c421c2399d3751f9b2a33f2fb02` | `52922539337` (`5/5`) | `LIVE_10C3_CUSTOM_DOMAIN_ROUTING_DISCONNECTION_OK` |
+| **10C.4**  | Caddy on-demand TLS oracle, version-/host-bound readiness & edge hardening         | Pending | Pending | `LIVE_10C4_ON_DEMAND_TLS_ELIGIBILITY_OK` |
 
 ---
 
@@ -117,3 +118,29 @@ Starting baseline: Phase `10B` closure commit **`b404cfa13d213afb6c096711621417f
 | Live dual-instance acceptance | `apps/merchant-dashboard/e2e/verify-10c3.mjs` → `docs/evidence/phase-10c/verify-10c3-results.json`: **`LIVE_10C3_CUSTOM_DOMAIN_ROUTING_DISCONNECTION_OK`** across 2 Next.js storefront instances (`:3125` & `:3126`), packaged JAR (`191` CycloneDX components), worker outbox (`DOMAIN_ROUTING_INVALIDATED` `PUBLISHED = 1`), disposable PG, host-only cookies, spoof rejection, persistent Compose DB untouched at **`064|64|0`** | `PASS` |
 | Workspace gates | Prettier clean, `6/6` typecheck, `0/0` ESLint, `@commerceos/api-client` build clean, `git diff --check` clean | `PASS` |
 | Honest external limits | Synthetic test hostnames only (`.example` / `.local`); **real public DNS, real ACME/TLS certs, and Caddy `ask` edge remain deferred to `10C.4`+** | Boundary preserved |
+
+- **Remote CI verification:** Commit `56f9dc2f25fa3c421c2399d3751f9b2a33f2fb02`, GitHub Actions run **`52922539337`** (**`5/5` passed**: Hygiene, OpenAPI, Backend `768/768`, Frontend, SCA/SBOM/Container).
+
+---
+
+## 10C.4 — Caddy On-Demand TLS, Certificate Eligibility & Edge Hardening (`LIVE_10C4_ON_DEMAND_TLS_ELIGIBILITY_OK`)
+
+### Implemented Changes
+
+- **Zero new migration:** Reuses `V065` / `V066` columns on `public.tenant_domains` (`status`, `tls_status`, `routing_enabled`, `version`, `normalized_host`). Persistent Compose PostgreSQL stays untouched at `V064`.
+- **Hardened internal TLS eligibility oracle & version-/host-bound lifecycle (`InternalTlsService`, `InternalTlsController`, `TenancySecurityConfigurer`, `TenancyJdbcRepository`, `CustomDomainPolicy`, `TenantProvisioningService`):**
+  - `GET /internal/domains/tls-eligible` (`@Hidden`, `ROLE_INTERNAL_CONTROL` via `X-Internal-Control-Token`, rejects end-user cookies, `Cache-Control: no-store, private`): enforces non-allocating fixed-window rate guard (`tls-ask-max-requests-per-minute`, default `120`, `429 Retry-After: 60`), strict hostname normalization (`400 INVALID_HOSTNAME`), `CustomDomainPolicy.isProtectedOrPlatformHost` (`403 PROTECTED_HOST` blocking apex `baseDomain`, control-plane portal origins, `protectedCustomDomains`, `.internal`/`.localdomain`/`.invalid`/`.home.arpa`/`.arpa`), fail-closed `DataAccessException` handling (`503 UNAVAILABLE`), `resolve_verified_domain` (`404 DOMAIN_NOT_VERIFIED`), tenant status `ACTIVE|RESTRICTED` (`403 TENANT_INELIGIBLE`), `tls_status != REVOKED` (`403 TLS_REVOKED`), and optional `requireRoutingTargetBeforeTls` DNS gate. Allows `storefront_published=false` and `tls_status=PENDING|PROVISIONING|FAILED|ACTIVE` so cert bootstrap avoids circularity without activating `routing_enabled`.
+  - `POST /internal/domains/tls-status` (`@Hidden`, `ROLE_INTERNAL_CONTROL`, tenant locked before domain): strictly binds updates to `domainId`, `normalizedHost`, `expectedVersion`, and `status='VERIFIED'`, rejecting `PENDING` regressions (`400`), stale replays / delayed activation after disconnect, suspension, archival, or host reassociation (`409`). Enables `routing_enabled=true` on `CUSTOM` strictly when `tls_status=ACTIVE`, disables it on `FAILED`/`REVOKED`, enqueues `DOMAIN_ROUTING_INVALIDATED` + `afterCommit` Redis fenced invalidation, and writes `TENANT_DOMAIN_TLS_STATUS_UPDATED` tenant audit log.
+  - Low-cardinality Micrometer counters (`commerceos.tenancy.tls.eligibility`, `commerceos.tenancy.tls.status_update`) tagged strictly with bounded `outcome`/`reason`/`status` — **zero raw hostnames, tenant IDs, or client IPs**.
+- **Bounded config-driven routing-target DNS check (`DnsRoutingTargetResolverPort`, `JndiDnsRoutingTargetResolverAdapter`, `GET /internal/domains/routing-target`):** pure-Java JNDI `CNAME`/`A`/`AAAA` lookup (`2000ms` timeout, `1` retry, `<= 16` records/type, zero shell commands, zero outbound HTTP, zero invented prod IPs — returns `NOT_CONFIGURED` cleanly when `routing-target-cname`/`routing-target-ips` are unset).
+- **Edge / Caddy hardening (`infrastructure/deployment/Caddyfile`, `.env.prod.example`, `application.yml`, `TenancyProperties`, `TenancyStartupValidator`):** added `admin off`, stripped `Authorization` & client `X-Internal-Control-Token` on loopback `:8082` ask shim, added `dial_timeout 3s` / `response_header_timeout 5s`, documented optional `COMMERCEOS_TENANCY_TRUSTED_INTERNAL_CIDRS`, `TLS_ASK_MAX_PER_MIN`, `ROUTING_TARGET_CNAME`, and `ROUTING_TARGET_IPS` placeholders (blank/commented).
+- **Honest CA & Security Boundaries:** Disconnecting a custom domain immediately disables routing and blocks future Caddy `ask` approvals in PostgreSQL (`DISCONNECTED`/`REVOKED`), **but does NOT automatically submit a revocation request to an external ACME CA** — previously issued public certificates remain valid at the CA until natural expiry unless manually revoked via CA operations. `CADDY-CVE` (`caddy:2.11.9-alpine` `22 HIGH` Go `stdlib v1.27.3` CVEs; patch target Go `1.27.5`) remains tracked and unwaived. `FailClosedEntitlementChecker` remains untouched on merchant `register`/`rotate`/`verify`.
+
+### Acceptance Evidence (`10C4-01`–`10C4-24`)
+
+| Verification | Details | Result |
+| --- | --- | --- |
+| Backend suites (`9` suites) | `InternalTlsUnitTests` (`4/4`), `InternalTlsLifecycleIntegrationTests` (`1/1`), `OpenApiContractSyncTest` (`1/1`), plus `TenancyServletHttpIntegrationTest`, `TenancyEndToEndIntegrationTests`, `MerchantDomainRoutingAndDisconnectIntegrationTests`, `TenancyPolicyAndHmacUnitTests`, `CustomDomainPolicyUnitTests`, `ModuleArchitectureTests` (`27/27` passed total), Spotless (`965` Java + `8` format files), Checkstyle `0` violations, CycloneDX `191` components | `PASS` |
+| Live Caddy on-demand TLS | `apps/merchant-dashboard/e2e/verify-10c4.mjs` → `docs/evidence/phase-10c/verify-10c4-results.json`: **`LIVE_10C4_ON_DEMAND_TLS_ELIGIBILITY_OK`** (`caddy:2.11.9-alpine` ephemeral local CA, zero prod ACME, zero host trust-store change; verified custom & subdomain handshakes `authorized: true`; pending/disconnected/suspended denied; `ask` leaves `PENDING|false`; version-/host-bound `tls-status` & delayed-activation `409`; persistent Compose DB untouched at **`064|64|0`**) | `PASS` |
+| Config hygiene | `caddy validate` clean on `Caddyfile` and `Caddyfile.rehearsal` | `PASS` |
+| OpenAPI drift | Public `/v3/api-docs` excludes all `/internal/**` routes (`OpenApiContractSyncTest` `1/1`); zero drift | `PASS` |

@@ -50,7 +50,10 @@ public class TenancySecurityConfigurer {
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) {
         InternalControlAuthFilter filter = new InternalControlAuthFilter(properties, exceptionResolver);
         return http -> http.addFilterBefore(filter, AnonymousAuthenticationFilter.class)
-                .authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.GET, "/internal/domains/tls-eligible")
+                .authorizeHttpRequests(auth -> auth.requestMatchers(
+                                HttpMethod.GET, "/internal/domains/tls-eligible", "/internal/domains/routing-target")
+                        .hasAuthority(ROLE_INTERNAL_CONTROL)
+                        .requestMatchers(HttpMethod.POST, "/internal/domains/tls-status")
                         .hasAuthority(ROLE_INTERNAL_CONTROL)
                         .requestMatchers("/internal/**")
                         .denyAll());

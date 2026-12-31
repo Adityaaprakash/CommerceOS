@@ -535,6 +535,10 @@ public class TenantProvisioningService {
 
     public TlsEligibilityDecision evaluateTlsEligibility(String rawDomain) {
         String normalizedHost = HostnameNormalizer.normalizeDomainName(rawDomain);
+        if (CustomDomainPolicy.isProtectedOrPlatformHost(
+                normalizedHost, properties.baseDomain(), properties.protectedCustomDomains(), java.util.List.of())) {
+            return new TlsEligibilityDecision(false, normalizedHost, null, null, "PROTECTED_HOST");
+        }
         VerifiedDomainLookup match =
                 repository.resolveVerifiedDomainViaLookupFn(normalizedHost).orElse(null);
         if (match == null || match.domainStatus() != DomainStatus.VERIFIED) {

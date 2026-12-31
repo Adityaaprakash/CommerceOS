@@ -1014,6 +1014,37 @@ public class TenancyJdbcRepository {
         updateDomainTlsStatus(domainId, tlsStatus, tlsStatus == TlsStatus.ACTIVE, now);
     }
 
+    public int updateVerifiedDomainTlsStatusAtomically(
+            UUID tenantId,
+            UUID domainId,
+            String normalizedHost,
+            long expectedVersion,
+            TlsStatus tlsStatus,
+            boolean routingEnabled,
+            Instant now) {
+        return jdbcClient
+                .sql("""
+                        UPDATE public.tenant_domains
+                        SET tls_status = :tlsStatus,
+                            routing_enabled = :routingEnabled,
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE id = :domainId
+                          AND tenant_id = :tenantId
+                          AND normalized_host = :normalizedHost
+                          AND status = 'VERIFIED'
+                          AND version = :expectedVersion
+                        """)
+                .param("tlsStatus", tlsStatus.name())
+                .param("routingEnabled", routingEnabled)
+                .param("now", toUtcOffset(now))
+                .param("domainId", domainId)
+                .param("tenantId", tenantId)
+                .param("normalizedHost", normalizedHost)
+                .param("expectedVersion", expectedVersion)
+                .update();
+    }
+
     public void disconnectDomain(UUID domainId, Instant now) {
         jdbcClient
                 .sql("""

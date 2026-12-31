@@ -28,7 +28,11 @@ public record TenancyProperties(
         List<String> protectedCustomDomains,
         Duration domainChallengeTtl,
         int maxDomainVerifyAttemptsPerWindow,
-        Duration domainVerifyRateLimitWindow) {
+        Duration domainVerifyRateLimitWindow,
+        int tlsAskMaxRequestsPerMinute,
+        String routingTargetCname,
+        List<String> routingTargetIps,
+        boolean requireRoutingTargetBeforeTls) {
 
     @ConstructorBinding
     public TenancyProperties {
@@ -44,6 +48,9 @@ public record TenancyProperties(
         domainChallengeTtl = defaultDuration(domainChallengeTtl, Duration.ofHours(72));
         maxDomainVerifyAttemptsPerWindow = maxDomainVerifyAttemptsPerWindow > 0 ? maxDomainVerifyAttemptsPerWindow : 10;
         domainVerifyRateLimitWindow = defaultDuration(domainVerifyRateLimitWindow, Duration.ofMinutes(15));
+        tlsAskMaxRequestsPerMinute = tlsAskMaxRequestsPerMinute == 0 ? 120 : tlsAskMaxRequestsPerMinute;
+        routingTargetCname = trimToNull(routingTargetCname);
+        routingTargetIps = immutableList(routingTargetIps);
     }
 
     private static String defaultIfBlank(String value, String fallback) {
@@ -95,7 +102,11 @@ public record TenancyProperties(
                 List.of(),
                 Duration.ofHours(72),
                 10,
-                Duration.ofMinutes(15));
+                Duration.ofMinutes(15),
+                120,
+                null,
+                List.of(),
+                false);
     }
 
     public TenancyProperties(
@@ -129,6 +140,54 @@ public record TenancyProperties(
                 List.of(),
                 Duration.ofHours(72),
                 10,
-                Duration.ofMinutes(15));
+                Duration.ofMinutes(15),
+                120,
+                null,
+                List.of(),
+                false);
+    }
+
+    public TenancyProperties(
+            String baseDomain,
+            String internalHmacSecret,
+            String internalControlToken,
+            Duration internalSignatureTtl,
+            Duration internalSignatureFutureSkew,
+            boolean trustForwardedHost,
+            List<String> trustedProxyCidrs,
+            List<String> trustedInternalCidrs,
+            boolean allowDirectHostResolution,
+            boolean requireTlsActive,
+            boolean seedDemoTenants,
+            List<String> reservedSubdomains,
+            String merchantPortalOrigin,
+            Duration staffInvitationTtl,
+            List<String> protectedCustomDomains,
+            Duration domainChallengeTtl,
+            int maxDomainVerifyAttemptsPerWindow,
+            Duration domainVerifyRateLimitWindow) {
+        this(
+                baseDomain,
+                internalHmacSecret,
+                internalControlToken,
+                internalSignatureTtl,
+                internalSignatureFutureSkew,
+                trustForwardedHost,
+                trustedProxyCidrs,
+                trustedInternalCidrs,
+                allowDirectHostResolution,
+                requireTlsActive,
+                seedDemoTenants,
+                reservedSubdomains,
+                merchantPortalOrigin,
+                staffInvitationTtl,
+                protectedCustomDomains,
+                domainChallengeTtl,
+                maxDomainVerifyAttemptsPerWindow,
+                domainVerifyRateLimitWindow,
+                120,
+                null,
+                List.of(),
+                false);
     }
 }
