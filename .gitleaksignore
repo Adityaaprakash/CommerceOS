@@ -43,3 +43,8 @@ bc23670f9773c5d9cecfbc57180d5f2e96c7ed6b:docs/operations/PRODUCTION_RUNBOOKS.md:
 # Verified synthetic test placeholder literal from Phase 10B.4 preview helper unit test (commit 7b8f44c7dfcd6484d05e74ad5d1c07854ecff20f).
 # Non-functional dummy string replaced with low-entropy expression in working tree; retained here for history scan compatibility.
 7b8f44c7dfcd6484d05e74ad5d1c07854ecff20f:apps/storefront/src/__tests__/signed-preview-10b4.test.ts:generic-api-key:62
+
+# Verified disposable Testcontainers dummy passwords from Phase 10C.1 upgrade test (commit 1368794b2114d1fc096e5f9dadc70adccd601567).
+# Replaced with runtime-generated random values in working tree; retained here for history scan compatibility.
+1368794b2114d1fc096e5f9dadc70adccd601567:apps/backend/src/test/java/com/commerceos/MerchantCustomDomainLifecycleIntegrationTests.java:generic-api-key:355
+1368794b2114d1fc096e5f9dadc70adccd601567:apps/backend/src/test/java/com/commerceos/MerchantCustomDomainLifecycleIntegrationTests.java:generic-api-key:357

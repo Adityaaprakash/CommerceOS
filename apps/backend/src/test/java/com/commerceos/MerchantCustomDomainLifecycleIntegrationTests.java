@@ -346,15 +346,19 @@ class MerchantCustomDomainLifecycleIntegrationTests extends AbstractAuthIntegrat
 
     @Test
     void populatedV064ToV065UpgradePreservesRowsEnforcesGrantsAndMaintains81ForceRlsTables() throws Exception {
+        String bootPass =
+                "boot-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String migPass = "mig-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String appPass = "app-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         try (PostgreSQLContainer pg = new PostgreSQLContainer("postgres:16.15-alpine")
                 .withDatabaseName("commerceos_v065_upg")
                 .withUsername("commerceos_admin")
-                .withPassword("UpgBootPw_3cM8qL1x")
+                .withPassword(bootPass)
                 .withEnv("POSTGRES_INITDB_ARGS", "--encoding=UTF8 --locale=C.UTF-8")
                 .withEnv("COMMERCEOS_MIGRATION_USER", "migration_owner")
-                .withEnv("COMMERCEOS_MIGRATION_PASSWORD", "UpgMigPw_5vB9pN2z")
+                .withEnv("COMMERCEOS_MIGRATION_PASSWORD", migPass)
                 .withEnv("COMMERCEOS_RUNTIME_USER", "app_runtime")
-                .withEnv("COMMERCEOS_RUNTIME_PASSWORD", "UpgAppPw_8hK4wD7y")
+                .withEnv("COMMERCEOS_RUNTIME_PASSWORD", appPass)
                 .withEnv("COMMERCEOS_LOOKUP_USER", "rls_lookup_owner")
                 .withCopyFileToContainer(
                         org.testcontainers.utility.MountableFile.forHostPath(
@@ -363,7 +367,7 @@ class MerchantCustomDomainLifecycleIntegrationTests extends AbstractAuthIntegrat
             pg.start();
 
             Flyway v064 = Flyway.configure()
-                    .dataSource(pg.getJdbcUrl(), "migration_owner", "UpgMigPw_5vB9pN2z")
+                    .dataSource(pg.getJdbcUrl(), "migration_owner", migPass)
                     .locations("classpath:db/migration")
                     .target("064")
                     .cleanDisabled(true)
@@ -374,8 +378,7 @@ class MerchantCustomDomainLifecycleIntegrationTests extends AbstractAuthIntegrat
             // Seed one verified subdomain, one pending custom domain, and one active custom domain pre-V065.
             UUID tenantId = UUID.randomUUID();
             String validHash = "a".repeat(64);
-            try (Connection mig =
-                    DriverManager.getConnection(pg.getJdbcUrl(), "migration_owner", "UpgMigPw_5vB9pN2z")) {
+            try (Connection mig = DriverManager.getConnection(pg.getJdbcUrl(), "migration_owner", migPass)) {
                 try (PreparedStatement ps = mig.prepareStatement(
                         "INSERT INTO public.tenants (id, slug, name, status, storefront_published, timezone, currency, provision_key, created_at, updated_at) "
                                 + "VALUES (?, 'upgstore', 'Upgrade Store', 'ACTIVE', true, 'Asia/Kolkata', 'INR', 'upg-key-1', now(), now())")) {
@@ -423,7 +426,7 @@ class MerchantCustomDomainLifecycleIntegrationTests extends AbstractAuthIntegrat
 
             // Upgrade V064 -> V065 and verify idempotent rerun.
             Flyway latest = Flyway.configure()
-                    .dataSource(pg.getJdbcUrl(), "migration_owner", "UpgMigPw_5vB9pN2z")
+                    .dataSource(pg.getJdbcUrl(), "migration_owner", migPass)
                     .locations("classpath:db/migration")
                     .cleanDisabled(true)
                     .baselineOnMigrate(false)
@@ -431,8 +434,7 @@ class MerchantCustomDomainLifecycleIntegrationTests extends AbstractAuthIntegrat
             assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
             assertThat(latest.migrate().migrationsExecuted).isZero();
 
-            try (Connection mig =
-                    DriverManager.getConnection(pg.getJdbcUrl(), "migration_owner", "UpgMigPw_5vB9pN2z")) {
+            try (Connection mig = DriverManager.getConnection(pg.getJdbcUrl(), "migration_owner", migPass)) {
                 assertThat(queryInt(
                                 mig,
                                 "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
