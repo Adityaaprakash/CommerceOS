@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(66);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("068");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(67);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("069");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(68);
+        assertThat(fullMigrate.info().applied()).hasSize(69);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -245,8 +245,31 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .isEqualTo("V066__resolve_verified_domain_routing_enabled.sql");
         assertThat(fullMigrate.info().applied()[66].getScript()).isEqualTo("V067__subscription_billing_foundation.sql");
         assertThat(fullMigrate.info().applied()[67].getScript()).isEqualTo("V068__subscription_billing_operations.sql");
+        assertThat(fullMigrate.info().applied()[68].getScript()).isEqualTo("V069__platform_webhook_events.sql");
+        assertV069PlatformWebhookGrantsAndHistoryAcls();
+    }
 
+    private void assertV069PlatformWebhookGrantsAndHistoryAcls() throws Exception {
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
+            assertThat(queryBoolean(
+                            migConn,
+                            "SELECT has_table_privilege(?, 'public.platform_webhook_events', 'SELECT') "
+                                    + "AND has_table_privilege(?, 'public.platform_webhook_events', 'INSERT') "
+                                    + "AND has_table_privilege(?, 'public.platform_webhook_events', 'UPDATE') "
+                                    + "AND NOT has_table_privilege(?, 'public.platform_webhook_events', 'DELETE') "
+                                    + "AND NOT has_table_privilege(?, 'public.platform_webhook_events', 'TRUNCATE')",
+                            RUNTIME_USER,
+                            RUNTIME_USER,
+                            RUNTIME_USER,
+                            RUNTIME_USER,
+                            RUNTIME_USER))
+                    .isTrue();
+            assertThat(queryBoolean(
+                            migConn,
+                            "SELECT has_function_privilege(?, 'public.resolve_subscription_by_external_id(text,text)', 'EXECUTE') "
+                                    + "AND NOT has_function_privilege('public', 'public.resolve_subscription_by_external_id(text,text)', 'EXECUTE')",
+                            RUNTIME_USER))
+                    .isTrue();
             String historyOwner = queryString(
                     migConn,
                     "SELECT r.rolname FROM pg_class c JOIN pg_roles r ON r.oid = c.relowner WHERE c.relname = 'flyway_schema_history'");

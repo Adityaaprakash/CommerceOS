@@ -2699,6 +2699,16 @@ export type PlatformOutboxSummary = {
   tenantId?: string;
 };
 
+export type PlatformWebhookAckResponse = {
+  accepted?: boolean;
+  conflictAnomalyRecorded?: boolean;
+  duplicate?: boolean;
+  eventType?: string;
+  providerEventId?: string;
+  status?: string;
+  webhookEventId?: string;
+};
+
 /**
  * Cursor-paginated list of DPDP privacy requests.
  */
@@ -10049,3 +10059,24 @@ export type ReceiveWebhookResponses = {
 };
 
 export type ReceiveWebhookResponse = ReceiveWebhookResponses[keyof ReceiveWebhookResponses];
+
+export type ReceivePlatformWebhookData = {
+  body?: never;
+  headers?: {
+    "X-Razorpay-Event-Id"?: string;
+    "X-Razorpay-Signature"?: string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/webhooks/subscription-billing";
+};
+
+export type ReceivePlatformWebhookResponses = {
+  /**
+   * OK
+   */
+  200: PlatformWebhookAckResponse;
+};
+
+export type ReceivePlatformWebhookResponse =
+  ReceivePlatformWebhookResponses[keyof ReceivePlatformWebhookResponses];

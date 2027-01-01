@@ -312,6 +312,76 @@ public class SubscriptionBillingOperationJdbcRepository {
                 .optional();
     }
 
+    public Optional<BillingOperationRecord> findById(UUID tenantId, UUID operationId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(operationId, "operationId must not be null");
+        return jdbcClient
+                .sql("SELECT " + COLUMNS
+                        + " FROM public.subscription_billing_operations"
+                        + " WHERE tenant_id = :tenantId AND id = :id")
+                .param("tenantId", tenantId)
+                .param("id", operationId)
+                .query(SubscriptionBillingOperationJdbcRepository::mapRow)
+                .optional();
+    }
+
+    public Optional<BillingOperationRecord> markReconciliationRequiredInTx(
+            UUID tenantId, UUID operationId, String uncertaintyReason, String detail, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.subscription_billing_operations
+                        SET status = 'RECONCILIATION_REQUIRED',
+                            uncertainty_reason = :reason,
+                            failure_detail = :detail,
+                            lease_owner = NULL,
+                            lease_until = NULL,
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND id = :id
+                          AND status IN ('INITIATING', 'AWAITING_AUTHORIZATION', 'OUTCOME_UNKNOWN')
+                        RETURNING
+                        """ + COLUMNS)
+                .param("reason", trimTo(uncertaintyReason, 64))
+                .param("detail", trimTo(detail, 240))
+                .param("now", toUtc(now))
+                .param("tenantId", tenantId)
+                .param("id", operationId)
+                .query(SubscriptionBillingOperationJdbcRepository::mapRow)
+                .optional();
+    }
+
+    public Optional<BillingOperationRecord> markRejectedByReconciliationInTx(
+            UUID tenantId, UUID operationId, String providerStatus, String failureCode, String detail, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.subscription_billing_operations
+                        SET status = 'REJECTED',
+                            provider_status = :providerStatus,
+                            failure_code = :failureCode,
+                            failure_detail = :detail,
+                            completed_at = :now,
+                            lease_owner = NULL,
+                            lease_until = NULL,
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND id = :id
+                          AND status IN ('AWAITING_AUTHORIZATION', 'OUTCOME_UNKNOWN', 'RECONCILIATION_REQUIRED')
+                        RETURNING
+                        """ + COLUMNS)
+                .param("providerStatus", trimTo(providerStatus, 32))
+                .param("failureCode", trimTo(failureCode, 64))
+                .param("detail", trimTo(detail, 240))
+                .param("now", toUtc(now))
+                .param("tenantId", tenantId)
+                .param("id", operationId)
+                .query(SubscriptionBillingOperationJdbcRepository::mapRow)
+                .optional();
+    }
+
     public List<BillingOperationRecord> findOperationsNeedingReconciliation(UUID tenantId, int limit) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         return jdbcClient

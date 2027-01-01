@@ -7087,6 +7087,33 @@
         },
         "type": "object"
       },
+      "PlatformWebhookAckResponse": {
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "conflictAnomalyRecorded": {
+            "type": "boolean"
+          },
+          "duplicate": {
+            "type": "boolean"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "providerEventId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "webhookEventId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PrivacyRequestPageResponse": {
         "description": "Cursor-paginated list of DPDP privacy requests.",
         "properties": {
@@ -23132,6 +23159,43 @@
         "summary": "Ingest, verify x-api-key, deduplicate, and durably queue a Shiprocket tracking webhook",
         "tags": ["Shipping Webhooks"]
       }
+    },
+    "/api/v1/webhooks/subscription-billing": {
+      "post": {
+        "operationId": "receivePlatformWebhook",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Razorpay-Event-Id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Razorpay-Signature",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformWebhookAckResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Authenticate raw bytes, deduplicate, and durably queue a platform SaaS billing webhook event",
+        "tags": ["Platform Billing Webhooks"]
+      }
     }
   },
   "servers": [
@@ -23312,6 +23376,10 @@
     {
       "description": "Server-authoritative 10-minute checkout quote calculation and persistence",
       "name": "Checkout Quote"
+    },
+    {
+      "description": "Raw-body HMAC platform SaaS billing webhook ingestion",
+      "name": "Platform Billing Webhooks"
     },
     {
       "description": "Tenant-scoped COD cash collection recording and remittance reconciliation",

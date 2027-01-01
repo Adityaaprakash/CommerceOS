@@ -359,6 +359,77 @@ public class SubscriptionJdbcRepository {
     }
 
     /**
+     * Atomically applies a verified paid activation or renewal switching the subscription's
+     * active plan snapshot to {@code targetPlan} and clearing pending initiation pointers.
+     */
+    public Optional<SubscriptionDetailRecord> applyConfirmedActivationWithPlanInTx(
+            UUID tenantId,
+            UUID subscriptionId,
+            long expectedVersion,
+            PlanDefinition targetPlan,
+            String providerPlanId,
+            String providerStatus,
+            Instant periodStart,
+            Instant periodEnd,
+            String lastProviderPaymentId,
+            String reason,
+            Instant now) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(targetPlan, "targetPlan must not be null");
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        OffsetDateTime utcNow = toUtc(now);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.subscriptions
+                        SET plan_id = :planId,
+                            plan_code_snapshot = :planCode,
+                            plan_version_snapshot = :planVersion,
+                            billing_interval = :interval,
+                            currency = :currency,
+                            unit_price_paise = :unitPrice,
+                            pricing_provisional = :provisional,
+                            provider_plan_id = COALESCE(:providerPlanId, provider_plan_id),
+                            state = 'ACTIVE',
+                            pending_operation_id = NULL,
+                            pending_plan_id = NULL,
+                            period_start = :periodStart,
+                            period_end = :periodEnd,
+                            grace_end = NULL,
+                            last_paid_period_start = :periodStart,
+                            last_paid_period_end = :periodEnd,
+                            last_provider_payment_id = COALESCE(:lastPaymentId, last_provider_payment_id),
+                            provider_status = :providerStatus,
+                            last_transition_at = :now,
+                            last_transition_reason = :reason,
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND id = :id
+                          AND version = :expectedVersion
+                        RETURNING
+                        """ + DETAIL_COLUMNS)
+                .param("planId", targetPlan.id())
+                .param("planCode", targetPlan.code())
+                .param("planVersion", targetPlan.version())
+                .param("interval", targetPlan.billingInterval().name())
+                .param("currency", targetPlan.currency())
+                .param("unitPrice", targetPlan.monthlyPricePaise())
+                .param("provisional", targetPlan.pricingProvisional())
+                .param("providerPlanId", providerPlanId)
+                .param("periodStart", toUtc(periodStart))
+                .param("periodEnd", toUtc(periodEnd))
+                .param("lastPaymentId", lastProviderPaymentId)
+                .param("providerStatus", trimTo(providerStatus, 32))
+                .param("now", utcNow)
+                .param("reason", trimTo(reason, 120))
+                .param("tenantId", tenantId)
+                .param("id", subscriptionId)
+                .param("expectedVersion", expectedVersion)
+                .query(SubscriptionJdbcRepository::mapDetailRow)
+                .optional();
+    }
+
+    /**
      * Optimistically updates subscription lifecycle state inside caller's active tenant transaction.
      * Returns empty if {@code expectedVersion} does not match (stale concurrent writer).
      */

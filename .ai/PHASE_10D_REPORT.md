@@ -1,6 +1,6 @@
 # CommerceOS — Phase 10D Report (SaaS Billing & Platform Webhook Engine)
 
-Last updated: `2027-01-01` | Scope: **Phase `10D.1` Complete & CI-Verified; `10D.2` Locally Verified** (`10D.3`–`10D.6` and `10E` not started).
+Last updated: `2027-01-01` | Scope: **Phase `10D.1`–`10D.2` Complete & CI-Verified; `10D.3` Locally Verified** (`10D.4`–`10D.6` and `10E` not started).
 
 Starting baseline: Phase `10C` closure commit **`56de6646cee96e030b6e679b5623b14cd8645f1f`** (remote CI **`53098724246`**, **`5/5` passed**: Hygiene `19s`, OpenAPI `1m36s`, Frontend `2m26s`, Backend `18m39s`, SCA/SBOM/Container `4m46s`; `150` Surefire suites / `773` tests; `453/453` Vitest across `103` files; persistent Compose PostgreSQL **`V066`**, `66/66` applied, `0` failed, **`81` `FORCE RLS` tables**).
 
@@ -8,11 +8,11 @@ Starting baseline: Phase `10C` closure commit **`56de6646cee96e030b6e679b5623b14
 
 ## Checkpoint Matrix
 
-| Checkpoint | Scope                                                                             | Commit                | Remote CI             | Status / Marker                                          |
-| ---------- | --------------------------------------------------------------------------------- | --------------------- | --------------------- | -------------------------------------------------------- |
-| **10D.1**  | Subscription lifecycle, authoritative pricing (`V067`), immutable terms history   | `f0edc39` + `b0ba1f1` | `53106944653` (`5/5`) | `PHASE_10D1_SUBSCRIPTION_BILLING_FOUNDATION_VERIFIED`    |
-| **10D.2**  | Isolated platform Razorpay subscription adapter & merchant initiation (`V068`)    | Pending               | Pending               | `PHASE_10D2_PLATFORM_RAZORPAY_SUBSCRIPTION_INITIATION_OK`|
-| **10D.3**  | Separate `platform_webhook_events` inbox, HMAC verification & reconciliation      | Deferred              | Deferred              | `PHASE_10D3_PLATFORM_BILLING_WEBHOOK_RECONCILIATION_OK`  |
+| Checkpoint | Scope                                                                             | Commit                | Remote CI             | Status / Marker                                           |
+| ---------- | --------------------------------------------------------------------------------- | --------------------- | --------------------- | --------------------------------------------------------- |
+| **10D.1**  | Subscription lifecycle, authoritative pricing (`V067`), immutable terms history   | `f0edc39` + `b0ba1f1` | `53106944653` (`5/5`) | `PHASE_10D1_SUBSCRIPTION_BILLING_FOUNDATION_VERIFIED`     |
+| **10D.2**  | Isolated platform Razorpay subscription adapter & merchant initiation (`V068`)    | `1b83c15`             | `53112184330` (`5/5`) | `PHASE_10D2_PLATFORM_RAZORPAY_SUBSCRIPTION_INITIATION_OK` |
+| **10D.3**  | Separate `platform_webhook_events` inbox (`V069`), HMAC & reconciliation          | Pending               | Pending               | `PHASE_10D3_PLATFORM_BILLING_WEBHOOK_RECONCILIATION_OK`   |
 
 ## Capability Reuse Matrix (`10D.1`–`10D.3`)
 
@@ -93,4 +93,41 @@ Starting baseline: Phase `10C` closure commit **`56de6646cee96e030b6e679b5623b14
 | --- | --- | --- |
 | Focused backend suites (`8` suites) | `PlatformBillingAdapterUnitTests` (`2/2`), `PlatformSubscriptionInitiationIntegrationTests` (`2/2`), `SubscriptionBillingFoundationIntegrationTests` (`3/3`, pinned `.target("067")`), `ModuleArchitectureTests` (`2/2`), `PostgresRolesAndFlywayIntegrationTest` (`9/9`, `68` migrations), `PopulatedV042ToV043UpgradeIntegrationTest` (`1/1`, `68` migrations, `83` `FORCE RLS`), `AuditAndOutboxIntegrationTest` (`4/4`), `PostgresRlsAndContextIsolationIntegrationTest` (`84/84`) — **`107/107` passed** | `PASS` |
 | Static & contract checks | Spotless clean (`982` Java + `8` format files), Checkstyle **`0` violations**, `OpenApiContractSyncTest` **`1/1`** | `PASS` |
+| Preserved boundaries | Persistent Compose DB untouched at **`V066`** (`066\|66\|0`, `81` `FORCE RLS`), `FailClosedEntitlementChecker` active, commerce tables untouched, zero real Razorpay calls | Boundary preserved |
+
+### Remote CI Stamp (`10D.2`)
+
+- Commit: `1b83c15b2c3d2ceccb289cabbfbda6ba22808c3e`
+- GitHub Actions run: **`53112184330`** — **`5/5` success** (Hygiene `19s`, OpenAPI `1m39s`, Frontend `2m33s`, Backend `16m6s`, SCA/SBOM/Container `4m11s`).
+
+---
+
+## 10D.3 — Separate Platform Webhook Inbox, HMAC Verification & Reconciliation (`PHASE_10D3_PLATFORM_BILLING_WEBHOOK_RECONCILIATION_OK`)
+
+### Implemented Changes
+
+- **Migration (`V069__platform_webhook_events.sql`, pure LF; `V001`–`V068` untouched; persistent Compose DB stays `V066`):**
+  - Added global table `public.platform_webhook_events` (non-tenant `FORCE RLS` matching `platform_outbox_events` / `platform_audit_logs`; total tenant `FORCE RLS` tables unchanged at **`83`**).
+  - Least-privilege grants: `SELECT, INSERT, UPDATE` only for `app_runtime` (zero `DELETE`/`TRUNCATE`).
+  - Unique dedup index `uk_platform_webhook_events_dedup (provider, environment, provider_event_id)` plus partial indexes for pending and stale-lease worker claiming.
+  - Added narrow `SECURITY DEFINER` pre-tenant routing lookup `public.resolve_subscription_by_external_id(text, text)` owned by `rls_lookup_owner` (`SET search_path = pg_catalog, public`, `EXECUTE` granted strictly to `app_runtime`, zero `PUBLIC`).
+- **Raw-body HMAC verification & payload encryption (`com.commerceos.platformops.internal.billing`):**
+  - `PlatformBillingWebhookVerifier` — constant-time `HmacSHA256` (`MessageDigest.isEqual`) over raw bytes using strictly `commerceos.billing.razorpay.webhook-secret` (+ optional `previousWebhookSecret` rotation grace). Zero references to merchant commerce webhook secrets.
+  - `PlatformBillingPayloadCodec` — AES-256-GCM envelope encryption via `EnvelopeAesGcmCodec` bound to `provider|environment|eventRowId` AAD (with explicit `plaintext-minimized` marker only when key is unset in non-`prod`; `prod` startup fails closed without a key).
+- **Webhook ingestion API (`POST /api/v1/webhooks/subscription-billing`):**
+  - `PlatformBillingWebhookController` rejects client `X-Tenant-Id` headers (`403 TENANCY_NOT_RESOLVED`), enforces `maxPayloadBytes` (`413`), and reads raw bytes prior to JSON parsing. Permitted explicitly in `MerchantSubscriptionSecurityConfigurer`.
+  - `PlatformBillingWebhookService` enforces `enabled` fail-closed (`503 PROVIDER_UNAVAILABLE`), validates `X-Razorpay-Event-Id` & HMAC signature, ignores untrusted payload `notes.tenantId`, deduplicates identically (`duplicate=true`), records conflicting payload anomalies (`conflict_detected=true`, `conflict_count + 1`, `PLATFORM_BILLING_WEBHOOK_CONFLICT` audit log), and emits low-cardinality Micrometer counters.
+- **Event translation, worker processing & reconciliation:**
+  - `PlatformBillingEventTranslator` enforces terminal non-resurrection (`CANCELLED`/`EXPIRED`), stale `pending`/`halted`/`paused` protection against newer `ACTIVE` states, duplicate renewal idempotency, uncharged `authenticated` rejection, and `provider_plan_id` mismatch escalation to `RECONCILIATION_REQUIRED`.
+  - `PlatformBillingWebhookProcessor` claims due rows (`FOR UPDATE SKIP LOCKED`), routes strictly via `resolve_subscription_by_external_id`, switches plan snapshot atomically on confirmed activation (`SubscriptionJdbcRepository.applyConfirmedActivationWithPlanInTx`), maps V067 `subscription_terms_history.event_kind` (`ACTIVATED`/`RENEWED`/`PAST_DUE`/`PAUSED`/`RESUMED`/`CANCELLED`/`EXPIRED`), fences completions by `lease_owner`/`lease_generation`, and retries with bounded exponential backoff up to `FAILED`.
+  - `PlatformBillingReconciliationService` & `WorkerPlatformBillingScheduler` (`@Profile("worker")`, heartbeat `"billing_reconciliation"`) reconcile missed webhooks and `AWAITING_AUTHORIZATION`/`OUTCOME_UNKNOWN` operations with provider fetches strictly outside DB transactions; ambiguous operations lacking an `externalSubscriptionId` escalate to `RECONCILIATION_REQUIRED` with zero blind `POST /v1/subscriptions` retries.
+- **OpenAPI & SDK:** Regenerated `packages/api-client/openapi/openapi.json` and `src/generated/*` (`PlatformWebhookAckResponse`, `ReceivePlatformWebhook*`).
+
+### Acceptance Evidence (`10D3`)
+
+| Verification | Details | Result |
+| --- | --- | --- |
+| Focused backend suites (`8` suites) | `PlatformBillingWebhookAndReconciliationUnitTests` (`3/3`), `PlatformBillingWebhookIntegrationTests` (`2/2` — HMAC, rotation grace, cross-direction wrong-secret rejection, `403` `X-Tenant-Id`, `413` oversized, concurrent dedup, conflict anomaly, forged notes ignored, AES-256-GCM envelope storage, unmatched & plan-mismatch `RECONCILIATION_REQUIRED`, out-of-order & terminal non-resurrection, lease fencing, out-of-TX reconciliation, ambiguous escalation without blind `POST`, `10E` gate), `PlatformSubscriptionInitiationIntegrationTests` (`2/2`), `PlatformBillingAdapterUnitTests` (`2/2`), `SubscriptionBillingFoundationIntegrationTests` (`3/3`), `ModuleArchitectureTests` (`2/2`), `PostgresRolesAndFlywayIntegrationTest` (`9/9`, `69` migrations, V069 grants/ACL), `PopulatedV042ToV043UpgradeIntegrationTest` (`1/1`, `69` migrations, `83` `FORCE RLS`) — **`24/24` passed** | `PASS` |
+| Static & contract checks | Spotless clean (`993` Java + `8` format files), Checkstyle **`0` violations**, `OpenApiContractSyncTest` **`1/1`** | `PASS` |
+| V067 CHECK constraint catch | Integration test caught `event_kind` receiving `decision.reason()` instead of V067 CHECK values; fixed via `mapHistoryEventKind(...)` and re-verified green | `PASS` |
 | Preserved boundaries | Persistent Compose DB untouched at **`V066`** (`066\|66\|0`, `81` `FORCE RLS`), `FailClosedEntitlementChecker` active, commerce tables untouched, zero real Razorpay calls | Boundary preserved |
