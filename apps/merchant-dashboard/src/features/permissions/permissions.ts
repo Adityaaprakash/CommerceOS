@@ -35,6 +35,7 @@ export const MERCHANT_ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission
   exports: { anyOf: ["FINANCE_EXPORT"] },
   settings: { anyOf: ["STORE_SETTINGS_MANAGE", "TAX_MANAGE", "THEME_PUBLISH"] },
   domains: { anyOf: ["STORE_SETTINGS_MANAGE"], ownerOnly: true },
+  billing: { anyOf: ["BILLING_MANAGE"], ownerOnly: true },
   payments: { anyOf: ["INTEGRATIONS_MANAGE", "REFUND_INITIATE", "FINANCE_EXPORT"] },
   shipping: { anyOf: ["INTEGRATIONS_MANAGE", "INVENTORY_MANAGE"] },
   staff: { anyOf: ["STAFF_ADMIN"], ownerOnly: true },

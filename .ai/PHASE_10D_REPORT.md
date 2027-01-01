@@ -177,3 +177,42 @@ Starting baseline: Phase `10C` closure commit **`56de6646cee96e030b6e679b5623b14
 | Static & contract checks | Spotless clean (`998` Java + `8` format files), Checkstyle **`0` violations**, `OpenApiContractSyncTest` **`1/1`** | `PASS` |
 | Real bugs caught & fixed | (1) `@ConstructorBinding` required on `PlatformBillingProperties` canonical constructor; (2) `reconcileRecoverableSubscription` added so `PAST_DUE` subscriptions reconcile after initial op is `CONFIRMED`; (3) `grace_end` anchored to `max(periodEnd, dbNow) + graceDays` to satisfy `chk_subscriptions_grace_state` on early renewal failures | `PASS` |
 | Preserved boundaries | Persistent Compose DB untouched at **`V066`** (`066\|66\|0`, `81` `FORCE RLS`), `FailClosedEntitlementChecker` active, commerce `invoices`/`orders` untouched, `R-05` & `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING` preserved | Boundary preserved |
+
+### Remote CI Stamp (`10D.4`)
+
+- Commit: `0bcd3e19664db098f926948ccf7717943c369cea`
+- GitHub Actions run: **`53125513797`** — **`5/5` success** (Hygiene `19s`, OpenAPI `1m45s`, Frontend `3m43s`, Backend `13m46s`, SCA/SBOM/Container `3m8s`).
+
+---
+
+## 10D.5 — Merchant Subscription & Billing Management Workspace (`LIVE_10D5_MERCHANT_BILLING_WORKSPACE_OK`)
+
+### Implemented Changes
+
+- **Routing, Navigation, RBAC & Cache Isolation:**
+  - Added `/billing` route (alias `/merchant/subscription` → `/billing`, nav group `administration`, phase `10D`, icon `Receipt`) in `apps/merchant-dashboard/src/app/routing/routes.ts`, `src/components/navigation/nav-config.ts`, and `src/app/routing/AppRouter.tsx` (lazy-loaded `BillingPage`, excluded from placeholder route generator).
+  - Configured `billing: { anyOf: ["BILLING_MANAGE"], ownerOnly: true }` in `apps/merchant-dashboard/src/features/permissions/permissions.ts`.
+  - Added tenant-scoped query keys `subscription()` and `billingInvoices()` in `apps/merchant-dashboard/src/lib/query/query-keys.ts` and keyed `BillingWorkspaceView` by `tenantId` with `captureRequestScope`/`isScopeCurrent`/`beginPendingMutation`.
+- **Feature Module (`apps/merchant-dashboard/src/features/billing/`):**
+  - `api/billing-api.ts`: Generated-DTO typed client over `GET /merchant/subscription`, `GET /merchant/subscription/plans`, `POST /merchant/subscription/change-plan` (`Idempotency-Key`), `GET /merchant/subscription/invoices`, `GET /merchant/subscription/invoices/{invoiceId}/download`, and `POST /merchant/subscription/recover`.
+  - `billing-format.ts`: Exact integer paise INR formatting (no float drift), IST timestamps, grace deadline countdown, `V068` operation state mapping (`INITIATING`, `AWAITING_AUTHORIZATION`, `CONFIRMED`, `REJECTED`, `OUTCOME_UNKNOWN`, `RECONCILIATION_REQUIRED`), acronym-aware feature labels, safe URL validation (`https:` only for authorization URLs; loopback HTTP restricted to local non-prod dev downloads via `getSafeExportDownloadHref`).
+  - `hooks/useBillingStepUp.ts`: Reusable fresh MFA step-up wrapper for `BILLING_MANAGE`.
+  - `components/SubscriptionOverviewCard.tsx`: Authoritative plan/cycle/mandate/pre-debit view with RBI > ₹15,000 AFA alert, `BLOCKED_BY_PENDING_PHASE_10E` gate banner, and provisional `R-02`/`R-05` notices (fixed Axe `definition-list` semantics by placing subtext inside `<dd>`).
+  - `components/PaymentRecoveryBanner.tsx`: Shown on `PAST_DUE`, `PAUSED`, `PENDING_AUTHORIZATION`, or active/ambiguous operations with grace countdown, failure count, honest non-duplication copy, safe HTTPS `Complete authorization` link, and MFA-gated `Check provider status` button.
+  - `components/PlanSelectionSection.tsx`: Server-authoritative plan cards with `CheckCircle2` / `MinusCircle` entitlement indicators, current-plan lock, blocking-operation lock preventing blind duplicate `POST`s, and confirmation `Dialog` reusing one stable `Idempotency-Key` per attempt.
+  - `components/BillingInvoicesSection.tsx` & `components/TermsHistorySection.tsx`: Keyboard-focusable horizontally scrollable tables (`role="region"`, `aria-label`, `tabIndex={0}`), `Provisional (R-05)` badge, CGST/SGST/IGST breakdown, and safe private presigned PDF download trigger (`triggerSecureAttachmentDownload`) with zero browser storage persistence.
+  - `pages/BillingPage.tsx`: Composed workspace with loading skeletons, error/retry states, empty states, live feedback alerts, and workspace-switch isolation.
+- **Tests & Live E2E:**
+  - `apps/merchant-dashboard/src/__tests__/merchant-billing-10d5.test.tsx` (`7/7` passing).
+  - `apps/merchant-dashboard/e2e/verify-10d5.mjs` (`LIVE_10D5_MERCHANT_BILLING_WORKSPACE_OK`).
+
+### Acceptance Evidence (`10D5`)
+
+| Verification | Details | Result |
+| --- | --- | --- |
+| Workspace gates | Prettier `format:check`, `peers check`, `typecheck` (`6/6`), `eslint .`, `merchant-dashboard` build (`BillingPage` chunk `30.88 kB` / `9.32 kB` gzip), `git diff --check` | `PASS` |
+| Merchant dashboard Vitest | **`199/199`** across **`45`** test files (incl. `merchant-billing-10d5.test.tsx` **`7/7`**) | `PASS` |
+| Live Playwright + backend (`verify-10d5.mjs`) | Packaged JAR + disposable PG upgraded to **`070\|70\|0`**; checks `kitroom_past_due_ambiguous_invoice_rendered`, `responsive_9_viewports_zero_overflow` (`320, 360, 375, 390, 768, 1024, 1280, 1440, 1920`, all `0px` overflow), `workspace_switch_clears_billing_state_and_dialog_opens`, `manager_denied_billing_route`; zero `localStorage`/`sessionStorage` writes | `PASS` |
+| Accessibility (5-tag `axe-core`) | Desktop `1440x900`: **`0` violations** (`0` serious); Mobile `390x844`: **`0` violations** (`0` serious) — caught & fixed `definition-list` and `scrollable-region-focusable` live | `PASS` |
+| Visual evidence | `docs/evidence/phase-10d/10d5-billing-desktop-1440.png`, `10d5-billing-mobile-390.png`, `10d5-billing-confirm-dialog.png`, `verify-10d5-results.json` (visually inspected & polished) | `PASS` |
+| Preserved boundaries | Persistent Compose DB untouched at **`V066`** (`066\|66\|0`, `81` `FORCE RLS`), `FailClosedEntitlementChecker` active, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `R-02`/`R-05` provisional | Boundary preserved |

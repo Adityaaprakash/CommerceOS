@@ -144,6 +144,12 @@ const DomainsPage = lazy(() =>
   })),
 );
 
+const BillingPage = lazy(() =>
+  import("../../features/billing/pages/BillingPage").then((m) => ({
+    default: m.BillingPage,
+  })),
+);
+
 const PaymentsPage = lazy(() =>
   import("../../features/payments/pages/PaymentsPage").then((m) => ({
     default: m.PaymentsPage,
@@ -321,6 +327,7 @@ export function AppRouter() {
           r.id !== "exports" &&
           r.id !== "settings" &&
           r.id !== "domains" &&
+          r.id !== "billing" &&
           r.id !== "payments" &&
           r.id !== "shipping" &&
           r.id !== "staff" &&
@@ -558,6 +565,19 @@ export function AppRouter() {
         }
       />
       <Route path="/merchant/domains" element={<Navigate to="/domains" replace />} />
+      <Route
+        path="/billing"
+        element={
+          <ProtectedMerchantShell>
+            <RequireRoutePermission routeId="billing">
+              <Suspense fallback={<AppLoadingState label="Loading billing…" />}>
+                <BillingPage />
+              </Suspense>
+            </RequireRoutePermission>
+          </ProtectedMerchantShell>
+        }
+      />
+      <Route path="/merchant/subscription" element={<Navigate to="/billing" replace />} />
       <Route
         path="/payments"
         element={

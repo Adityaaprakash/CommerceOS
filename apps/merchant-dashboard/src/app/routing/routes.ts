@@ -133,6 +133,15 @@ export const MERCHANT_MODULE_ROUTES: readonly MerchantModuleRoute[] = [
       "Permanent platform subdomain, custom domain DNS verification, TLS readiness, and ADR-012 recovery.",
   },
   {
+    id: "billing",
+    label: "Billing",
+    path: "/billing",
+    group: "administration",
+    phase: "10D",
+    description:
+      "SaaS subscription status, server-controlled plans, mandate recovery, and immutable billing invoices.",
+  },
+  {
     id: "payments",
     label: "Payments",
     path: "/payments",
