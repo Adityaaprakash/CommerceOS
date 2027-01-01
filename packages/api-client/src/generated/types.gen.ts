@@ -2087,6 +2087,31 @@ export type MerchantSettingsResponse = {
   version?: number;
 };
 
+/**
+ * Authorized read-only snapshot of a tenant's SaaS subscription and available plans
+ */
+export type MerchantSubscriptionResponse = {
+  availableNextActions?: Array<string>;
+  availablePlans?: Array<PlanCatalogItemView>;
+  billingInterval?: string;
+  cancelAtPeriodEnd?: boolean;
+  cancelledAt?: string;
+  currency?: string;
+  entitlementEnforcementGate?: string;
+  expiredAt?: string;
+  lastPaidPeriodEnd?: string;
+  lastPaidPeriodStart?: string;
+  planVersion?: number;
+  pricingProvisional?: boolean;
+  providerLinked?: boolean;
+  providerStatus?: string;
+  summary?: TrialSubscriptionView;
+  tenantId?: string;
+  termsHistory?: Array<SubscriptionTermsSnapshotView>;
+  unitPricePaise?: number;
+  version?: number;
+};
+
 export type MerchantThemeMediaListResponse = {
   items?: Array<PublishedMediaAssetSummary>;
 };
@@ -2610,6 +2635,31 @@ export type PlaceOrderRequest = {
   contactPhone?: string;
   paymentMethod?: "PREPAID" | "COD";
   quoteId: string;
+};
+
+/**
+ * Authoritative versioned SaaS plan definition (provisional until commercial R-02 approval)
+ */
+export type PlanCatalogItemView = {
+  availableForNewSubscriptions?: boolean;
+  billingInterval?: string;
+  code?: string;
+  currency?: string;
+  entitlements?: Array<PlanEntitlementView>;
+  name?: string;
+  pricingProvisional?: boolean;
+  trialEligible?: boolean;
+  unitPricePaise?: number;
+  version?: number;
+};
+
+/**
+ * Server-controlled feature entitlement entry for a SaaS plan
+ */
+export type PlanEntitlementView = {
+  enabled?: boolean;
+  featureCode?: string;
+  limitValue?: number;
 };
 
 export type PlatformOutboxDetailResponse = {
@@ -4143,6 +4193,26 @@ export type SubmitPrivacyRequest = {
   correctionNote?: string;
   operationKey: string;
   type: "ACCESS" | "EXPORT" | "CORRECTION" | "DELETE";
+};
+
+/**
+ * Immutable historical snapshot of subscription pricing and lifecycle transitions
+ */
+export type SubscriptionTermsSnapshotView = {
+  baseAmountPaise?: number;
+  billingInterval?: string;
+  createdAt?: string;
+  currency?: string;
+  eventKind?: string;
+  id?: string;
+  newState?: string;
+  periodEnd?: string;
+  periodStart?: string;
+  planCode?: string;
+  planVersion?: number;
+  previousState?: string;
+  pricingProvisional?: boolean;
+  reason?: string;
 };
 
 /**
@@ -9225,6 +9295,44 @@ export type RollbackThemeResponses = {
 };
 
 export type RollbackThemeResponse = RollbackThemeResponses[keyof RollbackThemeResponses];
+
+export type GetSubscriptionData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/subscription";
+};
+
+export type GetSubscriptionResponses = {
+  /**
+   * OK
+   */
+  200: MerchantSubscriptionResponse;
+};
+
+export type GetSubscriptionResponse = GetSubscriptionResponses[keyof GetSubscriptionResponses];
+
+export type ListPlansData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/subscription/plans";
+};
+
+export type ListPlansResponses = {
+  /**
+   * OK
+   */
+  200: Array<PlanCatalogItemView>;
+};
+
+export type ListPlansResponse = ListPlansResponses[keyof ListPlansResponses];
 
 export type ListTaxRulesData = {
   body?: never;

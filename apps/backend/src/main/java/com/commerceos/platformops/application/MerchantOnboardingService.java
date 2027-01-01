@@ -309,7 +309,7 @@ public class MerchantOnboardingService {
                         FROM public.subscriptions s
                         JOIN public.plans p ON p.id = s.plan_id
                         WHERE s.tenant_id = :t
-                          AND s.state IN ('TRIALING', 'ACTIVE', 'PAST_DUE')
+                          AND s.state IN ('TRIALING', 'PENDING_AUTHORIZATION', 'ACTIVE', 'PAST_DUE', 'PAUSED')
                         """)
                 .param("t", tenantId)
                 .query((rs, rowNum) -> {

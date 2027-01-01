@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(64);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("066");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(65);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("067");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(66);
+        assertThat(fullMigrate.info().applied()).hasSize(67);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -243,6 +243,7 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[64].getScript()).isEqualTo("V065__custom_domain_lifecycle.sql");
         assertThat(fullMigrate.info().applied()[65].getScript())
                 .isEqualTo("V066__resolve_verified_domain_routing_enabled.sql");
+        assertThat(fullMigrate.info().applied()[66].getScript()).isEqualTo("V067__subscription_billing_foundation.sql");
 
         try (Connection migConn = connect(MIGRATION_USER, MIGRATION_PW)) {
             String historyOwner = queryString(
@@ -493,7 +494,8 @@ class PostgresRolesAndFlywayIntegrationTest {
             "outbox_events",
             "memberships",
             "staff_invitations",
-            "subscriptions"
+            "subscriptions",
+            "subscription_terms_history"
         };
         String[] allV005ToV009Tables = {
             "public.tenants",
@@ -506,6 +508,7 @@ class PostgresRolesAndFlywayIntegrationTest {
             "public.plans",
             "public.entitlements",
             "public.subscriptions",
+            "public.subscription_terms_history",
             "public.memberships",
             "public.staff_invitations",
             "public.support_grants"

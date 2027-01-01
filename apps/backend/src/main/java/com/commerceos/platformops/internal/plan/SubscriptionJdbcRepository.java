@@ -1,9 +1,15 @@
 package com.commerceos.platformops.internal.plan;
 
+import com.commerceos.platformops.application.BillingInterval;
+import com.commerceos.platformops.application.PlanModels.PlanDefinition;
+import com.commerceos.platformops.application.SubscriptionState;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -11,12 +17,22 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * Tenant-scoped JDBC repository for {@code public.subscriptions} ({@code FORCE RLS}).
- * Never grants or uses {@code DELETE}; partial unique index guarantees at most one effective
- * ({@code TRIALING}/{@code ACTIVE}/{@code PAST_DUE}) subscription per tenant.
+ * Tenant-scoped JDBC repository for {@code public.subscriptions} and append-only
+ * {@code public.subscription_terms_history} ({@code FORCE RLS}). Never grants or uses
+ * {@code DELETE}; partial unique index guarantees at most one non-terminal subscription per tenant.
  */
 @Repository
 public class SubscriptionJdbcRepository {
+
+    private static final String DETAIL_COLUMNS = """
+            id, tenant_id, plan_id, plan_code_snapshot, plan_version_snapshot, billing_interval,
+            currency, unit_price_paise, tax_rate_bps, pricing_provisional, state,
+            provider, provider_plan_id, provider_environment, external_subscription_id, provider_status,
+            pending_operation_id, pending_plan_id, period_start, period_end, trial_end, grace_end,
+            last_paid_period_start, last_paid_period_end, last_provider_payment_id,
+            cancel_at_period_end, cancelled_at, expired_at, last_transition_at, last_transition_reason,
+            version, created_at, updated_at
+            """;
 
     private final JdbcClient jdbcClient;
     private final TenantTransactionExecutor tenantTxExecutor;
@@ -37,12 +53,106 @@ public class SubscriptionJdbcRepository {
             Instant graceEnd,
             long version) {}
 
+    public record SubscriptionDetailRecord(
+            UUID id,
+            UUID tenantId,
+            UUID planId,
+            String planCodeSnapshot,
+            Integer planVersionSnapshot,
+            BillingInterval billingInterval,
+            String currency,
+            Long unitPricePaise,
+            Integer taxRateBps,
+            boolean pricingProvisional,
+            SubscriptionState state,
+            String provider,
+            String providerPlanId,
+            String providerEnvironment,
+            String externalSubscriptionId,
+            String providerStatus,
+            UUID pendingOperationId,
+            UUID pendingPlanId,
+            Instant periodStart,
+            Instant periodEnd,
+            Instant trialEnd,
+            Instant graceEnd,
+            Instant lastPaidPeriodStart,
+            Instant lastPaidPeriodEnd,
+            String lastProviderPaymentId,
+            boolean cancelAtPeriodEnd,
+            Instant cancelledAt,
+            Instant expiredAt,
+            Instant lastTransitionAt,
+            String lastTransitionReason,
+            long version,
+            Instant createdAt,
+            Instant updatedAt) {}
+
+    public record TermsHistoryRecord(
+            UUID id,
+            UUID tenantId,
+            UUID subscriptionId,
+            String eventKind,
+            UUID planId,
+            String planCode,
+            int planVersion,
+            BillingInterval billingInterval,
+            String currency,
+            long baseAmountPaise,
+            boolean pricingProvisional,
+            Instant periodStart,
+            Instant periodEnd,
+            String previousState,
+            String newState,
+            String providerEventRef,
+            String actorType,
+            String actorId,
+            String reason,
+            Instant createdAt) {}
+
+    public record TransitionUpdateCommand(
+            UUID tenantId,
+            UUID subscriptionId,
+            long expectedVersion,
+            SubscriptionState newState,
+            Instant periodStart,
+            Instant periodEnd,
+            Instant trialEnd,
+            Instant graceEnd,
+            Instant lastPaidPeriodStart,
+            Instant lastPaidPeriodEnd,
+            String lastProviderPaymentId,
+            String providerStatus,
+            boolean cancelAtPeriodEnd,
+            Instant cancelledAt,
+            Instant expiredAt,
+            String reason,
+            Instant now) {}
+
     /**
-     * Inserts the initial server-controlled {@code TRIALING} subscription in the caller's active
-     * tenant transaction. Returns {@code true} only when a new row was created.
+     * Backward-compatible initial trial creation inside caller's active tenant transaction.
      */
     public boolean ensureInitialTrialSubscription(
             UUID tenantId, UUID planId, Instant periodStart, Instant trialEnd, Instant now) {
+        return ensureInitialTrialSubscription(tenantId, planId, null, null, null, true, periodStart, trialEnd, now)
+                .isPresent();
+    }
+
+    /**
+     * Inserts the initial server-controlled {@code TRIALING} subscription with immutable pricing
+     * snapshot fields inside caller's active tenant transaction. Returns the created subscription
+     * ID only when newly inserted.
+     */
+    public Optional<UUID> ensureInitialTrialSubscription(
+            UUID tenantId,
+            UUID planId,
+            String planCodeSnapshot,
+            Integer planVersionSnapshot,
+            Long unitPricePaise,
+            boolean pricingProvisional,
+            Instant periodStart,
+            Instant trialEnd,
+            Instant now) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(planId, "planId must not be null");
         Objects.requireNonNull(periodStart, "periodStart must not be null");
@@ -51,29 +161,41 @@ public class SubscriptionJdbcRepository {
 
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         OffsetDateTime utcNow = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
+        UUID newId = UUID.randomUUID();
         int rows = jdbcClient
                 .sql("""
                         INSERT INTO public.subscriptions (
-                            id, tenant_id, plan_id, state, external_subscription_id,
-                            period_start, period_end, trial_end, grace_end, version,
+                            id, tenant_id, plan_id, plan_code_snapshot, plan_version_snapshot,
+                            billing_interval, currency, unit_price_paise, pricing_provisional,
+                            state, external_subscription_id,
+                            period_start, period_end, trial_end, grace_end,
+                            last_transition_at, last_transition_reason, version,
                             created_at, updated_at
                         ) VALUES (
-                            :id, :tenantId, :planId, 'TRIALING', NULL,
-                            :periodStart, :periodEnd, :trialEnd, NULL, 1,
+                            :id, :tenantId, :planId, :planCode, :planVersion,
+                            'MONTHLY', 'INR', :unitPrice, :provisional,
+                            'TRIALING', NULL,
+                            :periodStart, :periodEnd, :trialEnd, NULL,
+                            :now, 'INITIAL_TRIAL', 1,
                             :now, :now
                         )
-                        ON CONFLICT (tenant_id) WHERE state IN ('TRIALING', 'ACTIVE', 'PAST_DUE')
+                        ON CONFLICT (tenant_id)
+                            WHERE state IN ('TRIALING', 'PENDING_AUTHORIZATION', 'ACTIVE', 'PAST_DUE', 'PAUSED')
                         DO NOTHING
                         """)
-                .param("id", UUID.randomUUID())
+                .param("id", newId)
                 .param("tenantId", tenantId)
                 .param("planId", planId)
+                .param("planCode", planCodeSnapshot)
+                .param("planVersion", planVersionSnapshot)
+                .param("unitPrice", unitPricePaise)
+                .param("provisional", pricingProvisional)
                 .param("periodStart", OffsetDateTime.ofInstant(periodStart, ZoneOffset.UTC))
                 .param("periodEnd", OffsetDateTime.ofInstant(trialEnd, ZoneOffset.UTC))
                 .param("trialEnd", OffsetDateTime.ofInstant(trialEnd, ZoneOffset.UTC))
                 .param("now", utcNow)
                 .update();
-        return rows == 1;
+        return rows == 1 ? Optional.of(newId) : Optional.empty();
     }
 
     public Optional<SubscriptionRecord> findEffectiveSubscription(UUID tenantId) {
@@ -86,7 +208,7 @@ public class SubscriptionJdbcRepository {
                                        trial_end, grace_end, version
                                 FROM public.subscriptions
                                 WHERE tenant_id = :tenantId
-                                  AND state IN ('TRIALING', 'ACTIVE', 'PAST_DUE')
+                                  AND state IN ('TRIALING', 'PENDING_AUTHORIZATION', 'ACTIVE', 'PAST_DUE', 'PAUSED')
                                 """)
                         .param("tenantId", tenantId)
                         .query((rs, rowNum) -> {
@@ -106,5 +228,253 @@ public class SubscriptionJdbcRepository {
                                     rs.getLong("version"));
                         })
                         .optional());
+    }
+
+    public Optional<SubscriptionDetailRecord> findEffectiveOrLatestDetail(UUID tenantId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        return jdbcClient
+                .sql("SELECT " + DETAIL_COLUMNS
+                        + " FROM public.subscriptions WHERE tenant_id = :tenantId"
+                        + " ORDER BY CASE WHEN state IN ('TRIALING','PENDING_AUTHORIZATION','ACTIVE','PAST_DUE','PAUSED') THEN 0 ELSE 1 END ASC,"
+                        + " updated_at DESC, id DESC LIMIT 1")
+                .param("tenantId", tenantId)
+                .query(SubscriptionJdbcRepository::mapDetailRow)
+                .optional();
+    }
+
+    public Optional<SubscriptionDetailRecord> lockEffectiveSubscriptionInTx(UUID tenantId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + DETAIL_COLUMNS
+                        + " FROM public.subscriptions WHERE tenant_id = :tenantId"
+                        + " AND state IN ('TRIALING','PENDING_AUTHORIZATION','ACTIVE','PAST_DUE','PAUSED')"
+                        + " FOR UPDATE")
+                .param("tenantId", tenantId)
+                .query(SubscriptionJdbcRepository::mapDetailRow)
+                .optional();
+    }
+
+    public Optional<SubscriptionDetailRecord> lockByIdInTx(UUID tenantId, UUID subscriptionId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(subscriptionId, "subscriptionId must not be null");
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("SELECT " + DETAIL_COLUMNS
+                        + " FROM public.subscriptions WHERE tenant_id = :tenantId AND id = :id FOR UPDATE")
+                .param("tenantId", tenantId)
+                .param("id", subscriptionId)
+                .query(SubscriptionJdbcRepository::mapDetailRow)
+                .optional();
+    }
+
+    /**
+     * Optimistically updates subscription lifecycle state inside caller's active tenant transaction.
+     * Returns empty if {@code expectedVersion} does not match (stale concurrent writer).
+     */
+    public Optional<SubscriptionDetailRecord> applyTransitionInTx(TransitionUpdateCommand cmd) {
+        Objects.requireNonNull(cmd, "cmd must not be null");
+        tenantTxExecutor.bindCurrentTransactionToTenant(cmd.tenantId());
+        OffsetDateTime utcNow = toUtc(cmd.now());
+        return jdbcClient
+                .sql("""
+                        UPDATE public.subscriptions
+                        SET state = :newState,
+                            period_start = :periodStart,
+                            period_end = :periodEnd,
+                            trial_end = :trialEnd,
+                            grace_end = :graceEnd,
+                            last_paid_period_start = :lastPaidStart,
+                            last_paid_period_end = :lastPaidEnd,
+                            last_provider_payment_id = :lastPaymentId,
+                            provider_status = :providerStatus,
+                            cancel_at_period_end = :cancelAtPeriodEnd,
+                            cancelled_at = :cancelledAt,
+                            expired_at = :expiredAt,
+                            last_transition_at = :now,
+                            last_transition_reason = :reason,
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND id = :id
+                          AND version = :expectedVersion
+                        RETURNING
+                        """ + DETAIL_COLUMNS)
+                .param("newState", cmd.newState().name())
+                .param("periodStart", toUtc(cmd.periodStart()))
+                .param("periodEnd", toUtc(cmd.periodEnd()))
+                .param("trialEnd", toUtc(cmd.trialEnd()))
+                .param("graceEnd", toUtc(cmd.graceEnd()))
+                .param("lastPaidStart", toUtc(cmd.lastPaidPeriodStart()))
+                .param("lastPaidEnd", toUtc(cmd.lastPaidPeriodEnd()))
+                .param("lastPaymentId", cmd.lastProviderPaymentId())
+                .param("providerStatus", cmd.providerStatus())
+                .param("cancelAtPeriodEnd", cmd.cancelAtPeriodEnd())
+                .param("cancelledAt", toUtc(cmd.cancelledAt()))
+                .param("expiredAt", toUtc(cmd.expiredAt()))
+                .param("now", utcNow)
+                .param("reason", trimTo(cmd.reason(), 120))
+                .param("tenantId", cmd.tenantId())
+                .param("id", cmd.subscriptionId())
+                .param("expectedVersion", cmd.expectedVersion())
+                .query(SubscriptionJdbcRepository::mapDetailRow)
+                .optional();
+    }
+
+    public void insertTermsHistoryInTx(
+            UUID tenantId,
+            UUID subscriptionId,
+            String eventKind,
+            PlanDefinition plan,
+            Instant periodStart,
+            Instant periodEnd,
+            String previousState,
+            String newState,
+            String providerEventRef,
+            String actorType,
+            String actorId,
+            String reason,
+            Instant createdAt) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(subscriptionId, "subscriptionId must not be null");
+        Objects.requireNonNull(plan, "plan must not be null");
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.subscription_terms_history (
+                            id, tenant_id, subscription_id, event_kind,
+                            plan_id, plan_code, plan_version, billing_interval, currency,
+                            base_amount_paise, pricing_provisional,
+                            period_start, period_end, previous_state, new_state,
+                            provider_event_ref, actor_type, actor_id, reason, created_at
+                        ) VALUES (
+                            :id, :tenantId, :subId, :eventKind,
+                            :planId, :planCode, :planVersion, :interval, :currency,
+                            :baseAmount, :provisional,
+                            :periodStart, :periodEnd, :prevState, :newState,
+                            :providerEventRef, :actorType, :actorId, :reason, :createdAt
+                        )
+                        """)
+                .param("id", UUID.randomUUID())
+                .param("tenantId", tenantId)
+                .param("subId", subscriptionId)
+                .param("eventKind", eventKind)
+                .param("planId", plan.id())
+                .param("planCode", plan.code())
+                .param("planVersion", plan.version())
+                .param("interval", plan.billingInterval().name())
+                .param("currency", plan.currency())
+                .param("baseAmount", plan.monthlyPricePaise())
+                .param("provisional", plan.pricingProvisional())
+                .param("periodStart", toUtc(periodStart))
+                .param("periodEnd", toUtc(periodEnd))
+                .param("prevState", previousState)
+                .param("newState", newState)
+                .param("providerEventRef", trimTo(providerEventRef, 128))
+                .param("actorType", actorType)
+                .param("actorId", actorId)
+                .param("reason", trimTo(reason, 160))
+                .param("createdAt", toUtc(createdAt))
+                .update();
+    }
+
+    public List<TermsHistoryRecord> findTermsHistory(UUID tenantId, UUID subscriptionId, int limit) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(subscriptionId, "subscriptionId must not be null");
+        int capped = Math.max(1, Math.min(limit, 50));
+        return jdbcClient
+                .sql("""
+                        SELECT id, tenant_id, subscription_id, event_kind,
+                               plan_id, plan_code, plan_version, billing_interval, currency,
+                               base_amount_paise, pricing_provisional,
+                               period_start, period_end, previous_state, new_state,
+                               provider_event_ref, actor_type, actor_id, reason, created_at
+                        FROM public.subscription_terms_history
+                        WHERE tenant_id = :tenantId AND subscription_id = :subId
+                        ORDER BY created_at DESC, id DESC
+                        LIMIT :limit
+                        """)
+                .param("tenantId", tenantId)
+                .param("subId", subscriptionId)
+                .param("limit", capped)
+                .query(SubscriptionJdbcRepository::mapHistoryRow)
+                .list();
+    }
+
+    private static SubscriptionDetailRecord mapDetailRow(ResultSet rs, int rowNum) throws SQLException {
+        return new SubscriptionDetailRecord(
+                rs.getObject("id", UUID.class),
+                rs.getObject("tenant_id", UUID.class),
+                rs.getObject("plan_id", UUID.class),
+                rs.getString("plan_code_snapshot"),
+                (Integer) rs.getObject("plan_version_snapshot"),
+                BillingInterval.parse(rs.getString("billing_interval")),
+                rs.getString("currency"),
+                (Long) rs.getObject("unit_price_paise"),
+                (Integer) rs.getObject("tax_rate_bps"),
+                rs.getBoolean("pricing_provisional"),
+                SubscriptionState.parse(rs.getString("state")),
+                rs.getString("provider"),
+                rs.getString("provider_plan_id"),
+                rs.getString("provider_environment"),
+                rs.getString("external_subscription_id"),
+                rs.getString("provider_status"),
+                rs.getObject("pending_operation_id", UUID.class),
+                rs.getObject("pending_plan_id", UUID.class),
+                toInstant(rs.getObject("period_start", OffsetDateTime.class)),
+                toInstant(rs.getObject("period_end", OffsetDateTime.class)),
+                toInstant(rs.getObject("trial_end", OffsetDateTime.class)),
+                toInstant(rs.getObject("grace_end", OffsetDateTime.class)),
+                toInstant(rs.getObject("last_paid_period_start", OffsetDateTime.class)),
+                toInstant(rs.getObject("last_paid_period_end", OffsetDateTime.class)),
+                rs.getString("last_provider_payment_id"),
+                rs.getBoolean("cancel_at_period_end"),
+                toInstant(rs.getObject("cancelled_at", OffsetDateTime.class)),
+                toInstant(rs.getObject("expired_at", OffsetDateTime.class)),
+                toInstant(rs.getObject("last_transition_at", OffsetDateTime.class)),
+                rs.getString("last_transition_reason"),
+                rs.getLong("version"),
+                toInstant(rs.getObject("created_at", OffsetDateTime.class)),
+                toInstant(rs.getObject("updated_at", OffsetDateTime.class)));
+    }
+
+    private static TermsHistoryRecord mapHistoryRow(ResultSet rs, int rowNum) throws SQLException {
+        return new TermsHistoryRecord(
+                rs.getObject("id", UUID.class),
+                rs.getObject("tenant_id", UUID.class),
+                rs.getObject("subscription_id", UUID.class),
+                rs.getString("event_kind"),
+                rs.getObject("plan_id", UUID.class),
+                rs.getString("plan_code"),
+                rs.getInt("plan_version"),
+                BillingInterval.parse(rs.getString("billing_interval")),
+                rs.getString("currency"),
+                rs.getLong("base_amount_paise"),
+                rs.getBoolean("pricing_provisional"),
+                toInstant(rs.getObject("period_start", OffsetDateTime.class)),
+                toInstant(rs.getObject("period_end", OffsetDateTime.class)),
+                rs.getString("previous_state"),
+                rs.getString("new_state"),
+                rs.getString("provider_event_ref"),
+                rs.getString("actor_type"),
+                rs.getString("actor_id"),
+                rs.getString("reason"),
+                toInstant(rs.getObject("created_at", OffsetDateTime.class)));
+    }
+
+    private static OffsetDateTime toUtc(Instant instant) {
+        return instant == null ? null : OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+
+    private static Instant toInstant(OffsetDateTime odt) {
+        return odt == null ? null : odt.toInstant();
+    }
+
+    private static String trimTo(String raw, int max) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        return trimmed.length() <= max ? trimmed : trimmed.substring(0, max);
     }
 }

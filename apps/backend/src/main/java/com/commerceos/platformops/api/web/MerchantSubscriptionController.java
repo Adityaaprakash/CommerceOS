@@ -1,0 +1,64 @@
+package com.commerceos.platformops.api.web;
+
+import com.commerceos.platformops.application.MerchantSubscriptionDtos.MerchantSubscriptionResponse;
+import com.commerceos.platformops.application.MerchantSubscriptionDtos.PlanCatalogItemView;
+import com.commerceos.platformops.application.MerchantSubscriptionService;
+import com.commerceos.shared.security.AuthenticatedActor;
+import com.commerceos.shared.web.TenantRequestHeaders;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Merchant SaaS subscription read controller under {@code /api/v1/merchant/subscription}.
+ * Platform subscription mutations/initiations are implemented in Phase {@code 10D.2}.
+ */
+@RestController
+@RequestMapping("/api/v1/merchant/subscription")
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@Tag(name = "Merchant Subscription", description = "Tenant SaaS subscription, provisional plans, and billing terms")
+public class MerchantSubscriptionController {
+
+    private final MerchantSubscriptionService subscriptionService;
+
+    public MerchantSubscriptionController(MerchantSubscriptionService subscriptionService) {
+        this.subscriptionService = Objects.requireNonNull(subscriptionService, "subscriptionService must not be null");
+    }
+
+    @GetMapping
+    @Operation(summary = "Read the authenticated workspace's SaaS subscription, terms history, and plans (OWNER)")
+    public ResponseEntity<MerchantSubscriptionResponse> getSubscription(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @Parameter(in = ParameterIn.HEADER, name = "X-Tenant-Id", required = true) @RequestHeader("X-Tenant-Id")
+                    UUID tenantId) {
+        UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
+        MerchantSubscriptionResponse response = subscriptionService.getSubscription(actor, activeTenantId);
+        return ResponseEntity.ok()
+                .eTag("\"" + response.version() + "\"")
+                .cacheControl(CacheControl.noStore())
+                .body(response);
+    }
+
+    @GetMapping("/plans")
+    @Operation(summary = "List authoritative server-controlled SaaS plan definitions (OWNER)")
+    public ResponseEntity<List<PlanCatalogItemView>> listPlans(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @Parameter(in = ParameterIn.HEADER, name = "X-Tenant-Id", required = true) @RequestHeader("X-Tenant-Id")
+                    UUID tenantId) {
+        UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
+        List<PlanCatalogItemView> plans = subscriptionService.listPlans(actor, activeTenantId);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(plans);
+    }
+}

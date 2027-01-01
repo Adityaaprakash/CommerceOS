@@ -5385,6 +5385,86 @@
         },
         "type": "object"
       },
+      "MerchantSubscriptionResponse": {
+        "description": "Authorized read-only snapshot of a tenant's SaaS subscription and available plans",
+        "properties": {
+          "availableNextActions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "availablePlans": {
+            "items": {
+              "$ref": "#/components/schemas/PlanCatalogItemView"
+            },
+            "type": "array"
+          },
+          "billingInterval": {
+            "type": "string"
+          },
+          "cancelAtPeriodEnd": {
+            "type": "boolean"
+          },
+          "cancelledAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "entitlementEnforcementGate": {
+            "type": "string"
+          },
+          "expiredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastPaidPeriodEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastPaidPeriodStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "planVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pricingProvisional": {
+            "type": "boolean"
+          },
+          "providerLinked": {
+            "type": "boolean"
+          },
+          "providerStatus": {
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/TrialSubscriptionView"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "termsHistory": {
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionTermsSnapshotView"
+            },
+            "type": "array"
+          },
+          "unitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "MerchantThemeMediaListResponse": {
         "properties": {
           "items": {
@@ -6840,6 +6920,63 @@
           }
         },
         "required": ["quoteId"],
+        "type": "object"
+      },
+      "PlanCatalogItemView": {
+        "description": "Authoritative versioned SaaS plan definition (provisional until commercial R-02 approval)",
+        "properties": {
+          "availableForNewSubscriptions": {
+            "type": "boolean"
+          },
+          "billingInterval": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "entitlements": {
+            "items": {
+              "$ref": "#/components/schemas/PlanEntitlementView"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pricingProvisional": {
+            "type": "boolean"
+          },
+          "trialEligible": {
+            "type": "boolean"
+          },
+          "unitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PlanEntitlementView": {
+        "description": "Server-controlled feature entitlement entry for a SaaS plan",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "featureCode": {
+            "type": "string"
+          },
+          "limitValue": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "PlatformOutboxDetailResponse": {
@@ -10853,6 +10990,60 @@
           }
         },
         "required": ["operationKey", "type"],
+        "type": "object"
+      },
+      "SubscriptionTermsSnapshotView": {
+        "description": "Immutable historical snapshot of subscription pricing and lifecycle transitions",
+        "properties": {
+          "baseAmountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "billingInterval": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "eventKind": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "newState": {
+            "type": "string"
+          },
+          "periodEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "periodStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "planCode": {
+            "type": "string"
+          },
+          "planVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "previousState": {
+            "type": "string"
+          },
+          "pricingProvisional": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "SupportGrantListResponse": {
@@ -21423,6 +21614,69 @@
         "tags": ["Merchant Storefront Publishing"]
       }
     },
+    "/api/v1/merchant/subscription": {
+      "get": {
+        "operationId": "getSubscription",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantSubscriptionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Read the authenticated workspace's SaaS subscription, terms history, and plans (OWNER)",
+        "tags": ["Merchant Subscription"]
+      }
+    },
+    "/api/v1/merchant/subscription/plans": {
+      "get": {
+        "operationId": "listPlans",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlanCatalogItemView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List authoritative server-controlled SaaS plan definitions (OWNER)",
+        "tags": ["Merchant Subscription"]
+      }
+    },
     "/api/v1/merchant/tax-rules": {
       "get": {
         "operationId": "listTaxRules",
@@ -22806,6 +23060,10 @@
     {
       "description": "Domain-neutral SKU variant, option combination, and pricing APIs",
       "name": "Merchant Variants"
+    },
+    {
+      "description": "Tenant SaaS subscription, provisional plans, and billing terms",
+      "name": "Merchant Subscription"
     },
     {
       "description": "Tenant-scoped India GST tax rate rules and lifecycle management",

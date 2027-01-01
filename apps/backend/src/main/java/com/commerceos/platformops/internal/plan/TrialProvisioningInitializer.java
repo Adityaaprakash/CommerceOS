@@ -52,16 +52,38 @@ public class TrialProvisioningInitializer {
 
         Instant periodStart = event.occurredAt();
         Instant trialEnd = periodStart.plus(Duration.ofDays(trialProperties.durationDays()));
-        boolean created = subscriptionRepository.ensureInitialTrialSubscription(
-                event.tenantId(), plan.id(), periodStart, trialEnd, periodStart);
-        if (created) {
+        java.util.Optional<java.util.UUID> createdId = subscriptionRepository.ensureInitialTrialSubscription(
+                event.tenantId(),
+                plan.id(),
+                plan.code(),
+                plan.version(),
+                plan.monthlyPricePaise(),
+                plan.pricingProvisional(),
+                periodStart,
+                trialEnd,
+                periodStart);
+        if (createdId.isPresent()) {
+            subscriptionRepository.insertTermsHistoryInTx(
+                    event.tenantId(),
+                    createdId.get(),
+                    "TRIAL_STARTED",
+                    plan,
+                    periodStart,
+                    trialEnd,
+                    null,
+                    "TRIALING",
+                    null,
+                    ActorType.SYSTEM.name(),
+                    "system:tenant-provisioning",
+                    "Initial server-controlled trial",
+                    periodStart);
             Map<String, Object> metadata = new LinkedHashMap<>();
             metadata.put("planCode", plan.code());
             metadata.put("planVersion", plan.version());
             metadata.put("state", "TRIALING");
             metadata.put("trialDays", trialProperties.durationDays());
             metadata.put("trialEnd", trialEnd.toString());
-            metadata.put("provisionalCommercialPolicy", true);
+            metadata.put("provisionalCommercialPolicy", plan.pricingProvisional());
             metadata.put("entitlementEnforcementGate", "BLOCKED_BY_PENDING_PHASE_10E");
 
             auditRecorder.recordTenant(new TenantAuditEntry(
