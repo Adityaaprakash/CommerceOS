@@ -216,3 +216,42 @@ Starting baseline: Phase `10C` closure commit **`56de6646cee96e030b6e679b5623b14
 | Accessibility (5-tag `axe-core`) | Desktop `1440x900`: **`0` violations** (`0` serious); Mobile `390x844`: **`0` violations** (`0` serious) — caught & fixed `definition-list` and `scrollable-region-focusable` live | `PASS` |
 | Visual evidence | `docs/evidence/phase-10d/10d5-billing-desktop-1440.png`, `10d5-billing-mobile-390.png`, `10d5-billing-confirm-dialog.png`, `verify-10d5-results.json` (visually inspected & polished) | `PASS` |
 | Preserved boundaries | Persistent Compose DB untouched at **`V066`** (`066\|66\|0`, `81` `FORCE RLS`), `FailClosedEntitlementChecker` active, `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `R-02`/`R-05` provisional | Boundary preserved |
+
+### Remote CI Stamp (`10D.5`)
+
+- Commit: `73b9776680a809b017bdfb210b8796aead629866`
+- GitHub Actions run: **`53129762270`** — **`5/5` success** (Hygiene `23s`, OpenAPI `1m47s`, Frontend `2m36s`, Backend `21m4s`, SCA/SBOM/Container `3m33s`).
+
+---
+
+## 10D.6 — Integrated Regression, Persistent `V066 → V070` Upgrade & Formal Phase `10D` Closure
+
+**Status:** `PHASE 10D COMPLETE — ENGINEERING VERIFIED` (pending `10D.6` commit CI confirmation; **STOP strictly before Phase `10E`**)
+
+### Consolidated Regression Totals
+
+| Gate | Result |
+| --- | --- |
+| Backend `mvnw clean verify` (`task-16240`, `1h 51m`) | **`794/794` tests passed across `157` Surefire suites (`0` failures, `0` errors, `0` skipped)** |
+| Spotless & Checkstyle | Spotless clean (**`998`** Java + **`8`** format files); Checkstyle **`0` violations** |
+| CycloneDX 1.5 SBOM & packaged JAR | **`191` components** (`bom.json`); `commerceos-backend-0.1.0-SNAPSHOT.jar` (**`105,566,951` bytes**) |
+| OpenAPI & TypeScript SDK | `pnpm openapi:check` **`PASS`** (`OpenApiContractSyncTest` `1/1`, zero drift) |
+| Workspace Vitest (`task-16226` + `task-16230`) | **`460/460` across `104` files** (`api-client` `8/8`, `ui` `5/5`, `validation` `7/7`, `merchant-dashboard` `199/199` [`45` files — note `auth-9a3.test.tsx:107` timed out once under parallel jsdom load and passed `9/9` solo], `platform-admin` `1/1`, `storefront` `240/240` [`55` files]) |
+| Formatting, peers, types, lint, builds, audit | Prettier `format:check`, `peers check`, `typecheck` **`6/6`**, `eslint .` (`0` warnings/errors), `pnpm build` **`6/6`**, `pnpm audit --audit-level=high` **`0` high/critical** (`3 low \| 5 moderate`), `git diff --check` |
+
+### Controlled Persistent Compose PostgreSQL Upgrade (`V066 → V070`)
+
+- **Pre-upgrade snapshot:** `FLYWAY=066|66|0`, `V001_V066_MD5=2a2f9de01505275d572c461a9285180a`, `FORCE_RLS=81`, `COUNTS=tenants:2|domains:2|reserved:31|products:12|orders:0|invoices:0|plans:3|subscriptions:0|audit_logs:83`, `APP_RUNTIME=false|false|false|false|true`.
+- **Backup (external):** `C:\Projects\commerceos-backups\commerceos-pre-10d6-v066-20270101T133348Z.dump` (**`762,194` bytes**, SHA-256 **`5a67a05d29befb05dddea8a262e719c5f2f6c8f6f3509e50bea88f6e432a4dcb`**, `pg_restore --list`: `1304` lines) + `.sha256` sidecar. All prior backups preserved.
+- **Isolated restore check (`DISPOSABLE_RESTORE_10D6_OK`):** Fresh `postgres:16.15-alpine` container restored with `--single-transaction --exit-on-error` → `PG_RESTORE_EXIT=0`, exact matching `066|66|0`, checksum MD5, `FORCE_RLS=81`, counts, and `APP_RUNTIME` flags.
+- **`MigrationRunnerMain` Pass 1 (`migration_owner`):** `MIGRATION_OK version=070 applied=4 flyway_elapsed_ms=2284 elapsed_ms=3165` (`V067` `-518214636`, `V068` `-1346855500`, `V069` `-1933016842`, `V070` `385033420`).
+- **`MigrationRunnerMain` Pass 2 (idempotent):** `MIGRATION_OK version=070 applied=0 flyway_elapsed_ms=1065 elapsed_ms=1584`.
+- **Post-upgrade invariants (`PERSISTENT_V066_TO_V070_UPGRADE_OK`):** `070|70|0`, `V001_V066_MD5` unchanged (**`2a2f9de01505275d572c461a9285180a`**), **`FORCE_RLS=84`**, all counts unchanged, `billing_invoices` `UPDATE` column privilege = **`object_key`** only, `BILLING_DANGEROUS_GRANTS=0`, `ANY_TRUNCATE_GRANTS=0`, `trg_billing_invoices_immutable` active (`1`), `resolve_subscription_by_external_id` owned by `rls_lookup_owner` (`secdef=true`, `app_exec=true`, `pub_exec=false`), `APP_RUNTIME=false|false|false|false|true`.
+- **Dual packaged JAR boot (`DUAL_JAR_BOOT_V070_OK`, `billing.enabled=false`, demo seeders off, 2 cycles):** API `/actuator/health` HTTP `200` `UP` (`18088`), Worker `/healthz` HTTP `200` `UP` (`8082`, `dbUp=true`, `loopHealthy=true`), post-boot persistent DB unchanged (`070|70|0` & exact counts).
+
+### Golden Journeys (`A–T`), Runbook & Security/Financial Review
+
+- **Evidence JSON:** [`docs/evidence/phase-10d/verify-10d6-closure.json`](../docs/evidence/phase-10d/verify-10d6-closure.json) (`A–T` **20/20 `PASS`**).
+- **Operations runbook:** [`docs/operations/saas-billing-runbook.md`](../docs/operations/saas-billing-runbook.md).
+- **Security & financial review:** Strict isolation from merchant commerce payments/orders/invoices verified (`ModuleArchitectureTests` `2/2`); zero browser-only activations; exact integer paise math; non-extending grace periods (`COALESCE`); column-level `object_key` immutability trigger; zero `localStorage`/`sessionStorage` persistence; HMAC-SHA256 webhook verification with `X-Tenant-Id` `403` and `SECURITY DEFINER` lookup; provisional `R-02`/`R-05` notices intact.
+- **Preserved open gates (unwaived):** `BLOCKED_BY_PENDING_PHASE_10E`, `ADR-017` Option B, `R-01`–`R-05`, `R-07`, `EMAIL-01` (`REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`), `ENT-01`, `TLS-01`, `PITR-01`, `KMS-01`, `MON-01`, `CADDY-CVE`, `A11Y-01` (`MANUAL_NVDA_PENDING`), `GH-01` (`MAIN_PROTECTED=False`), `DEP-01` (`3 low | 5 moderate`), `REAL_RAZORPAY_TEST_VERIFICATION_PENDING`, `REAL_SHIPROCKET_VERIFICATION_PENDING`.

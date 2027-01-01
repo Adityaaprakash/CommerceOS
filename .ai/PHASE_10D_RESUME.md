@@ -8,12 +8,12 @@ Last updated: `2027-01-01`
 - Phase `10D.2` complete at `1b83c15` (CI **`53112184330`**, `5/5`).
 - Phase `10D.3` complete at `c75891f` (CI **`53116418163`**, `5/5`).
 - Phase `10D.4` complete at `0bcd3e1` (CI **`53125513797`**, `5/5`).
-- Persistent Compose PostgreSQL: **`V066`** (`066|66|0`, `81` `FORCE RLS` tables). Must remain untouched until `10D.6`.
+- Phase `10D.5` complete at `73b9776` (CI **`53129762270`**, `5/5`).
+- Persistent Compose PostgreSQL upgraded safely to **`V070`** (`070|70|0`, `84` `FORCE RLS` tables, backup `commerceos-pre-10d6-v066-20270101T133348Z.dump`, SHA-256 `5a67a05d29befb05dddea8a262e719c5f2f6c8f6f3509e50bea88f6e432a4dcb`).
 
-## Active Checkpoint — `10D.5`
-- Locally verified (`LIVE_10D5_MERCHANT_BILLING_WORKSPACE_OK`, `199/199` merchant Vitest across `45` files, `0` axe violations on desktop `1440` & mobile `390`, `0px` overflow across `9` viewports `320`–`1920`, persistent PG `066|66|0`).
-- Ready to commit `feat(merchant): implement subscription and billing management workspace`, push `origin/main`, and verify `5/5` remote CI.
+## Active Checkpoint — `10D.6` Closure
+- Locally verified (`794/794` backend across `157` suites, `460/460` workspace Vitest across `104` files, `6/6` builds, `6/6` typecheck, `OpenApiContractSyncTest` `1/1`, `DISPOSABLE_RESTORE_10D6_OK`, `PERSISTENT_V066_TO_V070_UPGRADE_OK`, `DUAL_JAR_BOOT_V070_OK`).
+- Ready to commit `chore(phase10d): complete saas billing regression and database upgrade`, push `origin/main`, and verify `5/5` remote CI.
 
-## Next
-- `10D.6`: Integrated regression, full `mvnw clean verify`, full workspace suite, persistent `V066 -> V070` upgrade, and Phase 10D closure.
-- **STOP strictly before Phase `10E`.**
+## Boundary
+- **STOP strictly after Phase `10D.6` remote CI passes `5/5`. Do NOT start Phase `10E`.**
