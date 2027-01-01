@@ -187,7 +187,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         DAILY_METRICS("daily_metrics", true, false),
         ANALYTICS_BUCKET_WATERMARKS("analytics_bucket_watermarks", true, false),
         EXPORT_JOBS("export_jobs", true, true),
-        SUBSCRIPTIONS("subscriptions", true, false);
+        SUBSCRIPTIONS("subscriptions", true, false),
+        SUBSCRIPTION_TERMS_HISTORY("subscription_terms_history", false, false);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -287,6 +288,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "stock_reservation_groups",
             "stock_reservations",
             "subscriptions",
+            "subscription_terms_history",
             "tax_rules",
             "tenant_settings",
             "themes",
@@ -1969,7 +1971,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     DAILY_METRICS,
                     ANALYTICS_BUCKET_WATERMARKS,
                     EXPORT_JOBS,
-                    SUBSCRIPTIONS ->
+                    SUBSCRIPTIONS,
+                    SUBSCRIPTION_TERMS_HISTORY ->
                 buildShippingSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case RETURN_REQUESTS,
                     RETURN_ITEMS,
@@ -2287,6 +2290,12 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "', 'SALES', '{}'::jsonb, 'UTC', DATE '2026-12-16', DATE '2026-12-16', 'PENDING', "
                         + "md5('" + rowId + "') || md5('" + rowId + "'), repeat('d', 64), 0, now(), "
                         + "'NOT_APPLICABLE', now(), now(), 1)";
+            default -> buildSubscriptionSyntheticSql(table, loomId, targetTenantId, rowId);
+        };
+    }
+
+    private String buildSubscriptionSyntheticSql(TenantRlsTable table, UUID loomId, UUID targetTenantId, UUID rowId) {
+        return switch (table) {
             case SUBSCRIPTIONS ->
                 // Use CANCELLED probe row so partial unique index uk_subscriptions_single_effective_per_tenant
                 // preserves the tenant's auto-initialized TRIALING subscription from TrialProvisioningInitializer.
@@ -2296,7 +2305,17 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "'a1000000-0000-0000-0000-000000000001', 'CANCELLED', NULL, "
                         + "now() - interval '30 days', now() - interval '16 days', now() - interval '16 days', NULL, 1, "
                         + "now(), now())";
-            default -> throw new IllegalStateException("Unexpected shipping table: " + table);
+            case SUBSCRIPTION_TERMS_HISTORY ->
+                "INSERT INTO public.subscription_terms_history (id, tenant_id, subscription_id, event_kind, "
+                        + "plan_id, plan_code, plan_version, billing_interval, currency, base_amount_paise, "
+                        + "pricing_provisional, period_start, period_end, previous_state, new_state, "
+                        + "actor_type, actor_id, reason, created_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', "
+                        + "(SELECT id FROM public.subscriptions WHERE tenant_id = '" + loomId + "' LIMIT 1), "
+                        + "'TRIAL_STARTED', 'a1000000-0000-0000-0000-000000000001', 'STARTER', 1, 'MONTHLY', 'INR', "
+                        + "79900, true, now() - interval '14 days', now(), NULL, 'TRIALING', 'SYSTEM', 'probe', "
+                        + "'rls-probe', now())";
+            default -> throw new IllegalStateException("Unexpected subscription table: " + table);
         };
     }
 
