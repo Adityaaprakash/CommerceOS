@@ -31,6 +31,10 @@ public class SubscriptionJdbcRepository {
             pending_operation_id, pending_plan_id, period_start, period_end, trial_end, grace_end,
             last_paid_period_start, last_paid_period_end, last_provider_payment_id,
             cancel_at_period_end, cancelled_at, expired_at, last_transition_at, last_transition_reason,
+            mandate_status, mandate_authorized_at, mandate_failed_at, mandate_revoked_at,
+            mandate_last_error, mandate_max_amount_paise, next_charge_at,
+            pre_debit_status, pre_debit_notified_at, pre_debit_scheduled_for, pre_debit_reference,
+            renewal_failure_count, last_renewal_failure_at, next_retry_at, grace_started_at,
             version, created_at, updated_at
             """;
 
@@ -84,6 +88,21 @@ public class SubscriptionJdbcRepository {
             Instant expiredAt,
             Instant lastTransitionAt,
             String lastTransitionReason,
+            String mandateStatus,
+            Instant mandateAuthorizedAt,
+            Instant mandateFailedAt,
+            Instant mandateRevokedAt,
+            String mandateLastError,
+            Long mandateMaxAmountPaise,
+            Instant nextChargeAt,
+            String preDebitStatus,
+            Instant preDebitNotifiedAt,
+            Instant preDebitScheduledFor,
+            String preDebitReference,
+            int renewalFailureCount,
+            Instant lastRenewalFailureAt,
+            Instant nextRetryAt,
+            Instant graceStartedAt,
             long version,
             Instant createdAt,
             Instant updatedAt) {}
@@ -371,6 +390,7 @@ public class SubscriptionJdbcRepository {
             String providerStatus,
             Instant periodStart,
             Instant periodEnd,
+            Instant nextChargeAt,
             String lastProviderPaymentId,
             String reason,
             Instant now) {
@@ -395,6 +415,16 @@ public class SubscriptionJdbcRepository {
                             period_start = :periodStart,
                             period_end = :periodEnd,
                             grace_end = NULL,
+                            grace_started_at = NULL,
+                            renewal_failure_count = 0,
+                            next_retry_at = NULL,
+                            mandate_status = 'AUTHORIZED',
+                            mandate_authorized_at = COALESCE(mandate_authorized_at, :now),
+                            mandate_last_error = NULL,
+                            next_charge_at = COALESCE(:nextChargeAt, :periodEnd),
+                            pre_debit_status = 'NOT_SCHEDULED',
+                            pre_debit_scheduled_for = NULL,
+                            pre_debit_reference = NULL,
                             last_paid_period_start = :periodStart,
                             last_paid_period_end = :periodEnd,
                             last_provider_payment_id = COALESCE(:lastPaymentId, last_provider_payment_id),
@@ -418,6 +448,7 @@ public class SubscriptionJdbcRepository {
                 .param("providerPlanId", providerPlanId)
                 .param("periodStart", toUtc(periodStart))
                 .param("periodEnd", toUtc(periodEnd))
+                .param("nextChargeAt", toUtc(nextChargeAt))
                 .param("lastPaymentId", lastProviderPaymentId)
                 .param("providerStatus", trimTo(providerStatus, 32))
                 .param("now", utcNow)
@@ -427,6 +458,123 @@ public class SubscriptionJdbcRepository {
                 .param("expectedVersion", expectedVersion)
                 .query(SubscriptionJdbcRepository::mapDetailRow)
                 .optional();
+    }
+
+    public int updateMandateStatusInTx(
+            UUID tenantId,
+            UUID subscriptionId,
+            String mandateStatus,
+            Instant eventTime,
+            String lastError,
+            String providerStatus,
+            Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.subscriptions
+                        SET mandate_status = :mandateStatus,
+                            mandate_authorized_at = CASE WHEN :mandateStatus = 'AUTHORIZED'
+                                THEN COALESCE(mandate_authorized_at, :eventTime) ELSE mandate_authorized_at END,
+                            mandate_failed_at = CASE WHEN :mandateStatus = 'FAILED'
+                                THEN :eventTime ELSE mandate_failed_at END,
+                            mandate_revoked_at = CASE WHEN :mandateStatus IN ('REVOKED', 'CANCELLED')
+                                THEN :eventTime ELSE mandate_revoked_at END,
+                            mandate_last_error = :lastError,
+                            provider_status = COALESCE(:providerStatus, provider_status),
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId AND id = :id
+                        """)
+                .param("mandateStatus", mandateStatus)
+                .param("eventTime", toUtc(eventTime))
+                .param("lastError", trimTo(lastError, 160))
+                .param("providerStatus", trimTo(providerStatus, 32))
+                .param("now", toUtc(now))
+                .param("tenantId", tenantId)
+                .param("id", subscriptionId)
+                .update();
+    }
+
+    public int recordRenewalFailureInTx(
+            UUID tenantId,
+            UUID subscriptionId,
+            Instant graceStartedAt,
+            Instant graceEnd,
+            Instant nextRetryAt,
+            Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.subscriptions
+                        SET renewal_failure_count = renewal_failure_count + 1,
+                            last_renewal_failure_at = :now,
+                            grace_started_at = COALESCE(grace_started_at, :graceStartedAt),
+                            grace_end = COALESCE(grace_end, :graceEnd),
+                            next_retry_at = :nextRetryAt,
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId AND id = :id
+                        """)
+                .param("graceStartedAt", toUtc(graceStartedAt))
+                .param("graceEnd", toUtc(graceEnd))
+                .param("nextRetryAt", toUtc(nextRetryAt))
+                .param("now", toUtc(now))
+                .param("tenantId", tenantId)
+                .param("id", subscriptionId)
+                .update();
+    }
+
+    public int markPreDebitQueuedInTx(
+            UUID tenantId, UUID subscriptionId, Instant scheduledFor, String reference, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.subscriptions
+                        SET pre_debit_status = 'QUEUED',
+                            pre_debit_scheduled_for = :scheduledFor,
+                            pre_debit_reference = :ref,
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND id = :id
+                          AND state = 'ACTIVE'
+                          AND COALESCE(pre_debit_reference, '') <> :ref
+                        """)
+                .param("scheduledFor", toUtc(scheduledFor))
+                .param("ref", trimTo(reference, 128))
+                .param("now", toUtc(now))
+                .param("tenantId", tenantId)
+                .param("id", subscriptionId)
+                .update();
+    }
+
+    public List<SubscriptionDetailRecord> findGraceExpiredInTenant(UUID tenantId, Instant now, int limit) {
+        return jdbcClient
+                .sql("SELECT " + DETAIL_COLUMNS
+                        + " FROM public.subscriptions"
+                        + " WHERE tenant_id = :tenantId AND state = 'PAST_DUE'"
+                        + " AND grace_end IS NOT NULL AND grace_end <= :now"
+                        + " ORDER BY grace_end ASC, id ASC LIMIT :limit")
+                .param("tenantId", tenantId)
+                .param("now", toUtc(now))
+                .param("limit", Math.max(1, Math.min(limit, 50)))
+                .query(SubscriptionJdbcRepository::mapDetailRow)
+                .list();
+    }
+
+    public List<SubscriptionDetailRecord> findPreDebitEligibleInTenant(UUID tenantId, Instant windowEnd, int limit) {
+        return jdbcClient
+                .sql("SELECT " + DETAIL_COLUMNS
+                        + " FROM public.subscriptions"
+                        + " WHERE tenant_id = :tenantId AND state = 'ACTIVE'"
+                        + " AND next_charge_at IS NOT NULL AND next_charge_at <= :windowEnd"
+                        + " AND pre_debit_status IN ('NOT_SCHEDULED', 'ELIGIBLE')"
+                        + " ORDER BY next_charge_at ASC, id ASC LIMIT :limit")
+                .param("tenantId", tenantId)
+                .param("windowEnd", toUtc(windowEnd))
+                .param("limit", Math.max(1, Math.min(limit, 50)))
+                .query(SubscriptionJdbcRepository::mapDetailRow)
+                .list();
     }
 
     /**
@@ -594,6 +742,21 @@ public class SubscriptionJdbcRepository {
                 toInstant(rs.getObject("expired_at", OffsetDateTime.class)),
                 toInstant(rs.getObject("last_transition_at", OffsetDateTime.class)),
                 rs.getString("last_transition_reason"),
+                rs.getString("mandate_status"),
+                toInstant(rs.getObject("mandate_authorized_at", OffsetDateTime.class)),
+                toInstant(rs.getObject("mandate_failed_at", OffsetDateTime.class)),
+                toInstant(rs.getObject("mandate_revoked_at", OffsetDateTime.class)),
+                rs.getString("mandate_last_error"),
+                (Long) rs.getObject("mandate_max_amount_paise"),
+                toInstant(rs.getObject("next_charge_at", OffsetDateTime.class)),
+                rs.getString("pre_debit_status"),
+                toInstant(rs.getObject("pre_debit_notified_at", OffsetDateTime.class)),
+                toInstant(rs.getObject("pre_debit_scheduled_for", OffsetDateTime.class)),
+                rs.getString("pre_debit_reference"),
+                rs.getInt("renewal_failure_count"),
+                toInstant(rs.getObject("last_renewal_failure_at", OffsetDateTime.class)),
+                toInstant(rs.getObject("next_retry_at", OffsetDateTime.class)),
+                toInstant(rs.getObject("grace_started_at", OffsetDateTime.class)),
                 rs.getLong("version"),
                 toInstant(rs.getObject("created_at", OffsetDateTime.class)),
                 toInstant(rs.getObject("updated_at", OffsetDateTime.class)));

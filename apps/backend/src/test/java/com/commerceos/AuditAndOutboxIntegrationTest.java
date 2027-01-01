@@ -140,7 +140,7 @@ class AuditAndOutboxIntegrationTest {
             st.execute(
                     "TRUNCATE TABLE public.page_sections, public.pages, public.themes, public.audit_logs, public.platform_audit_logs, public.outbox_events, public.platform_outbox_events CASCADE");
             st.execute(
-                    "TRUNCATE TABLE public.subscription_billing_operations, public.subscription_terms_history, public.subscriptions, public.tenant_settings, public.onboarding_states, public.tenant_domains, public.platform_idempotency_records");
+                    "TRUNCATE TABLE public.billing_invoices, public.subscription_billing_operations, public.subscription_terms_history, public.subscriptions, public.tenant_settings, public.onboarding_states, public.tenant_domains, public.platform_idempotency_records");
             st.execute("DELETE FROM public.reserved_subdomains WHERE original_tenant_id IS NOT NULL");
             st.execute("DELETE FROM public.tenants");
         }

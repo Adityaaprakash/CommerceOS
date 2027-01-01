@@ -276,7 +276,7 @@ class PopulatedV042ToV043UpgradeIntegrationTest {
         try (Connection mig =
                 DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
             assertThat(countSql(mig, "SELECT count(*) FROM public.flyway_schema_history WHERE success"))
-                    .isEqualTo(69);
+                    .isEqualTo(70);
             Map<String, Integer> afterChecksums = readChecksums(mig);
             PRE_UPGRADE_CHECKSUMS.forEach(
                     (version, sum) -> assertThat(afterChecksums.get(version)).isEqualTo(sum));
@@ -284,7 +284,7 @@ class PopulatedV042ToV043UpgradeIntegrationTest {
                     .containsKeys(
                             "043", "044", "045", "046", "047", "048", "049", "050", "051", "052", "053", "054", "055",
                             "056", "057", "058", "059", "060", "061", "062", "063", "064", "065", "066", "067", "068",
-                            "069");
+                            "069", "070");
 
             int forceRlsCount = countSql(mig, """
                     SELECT count(*) FROM pg_class c
@@ -292,7 +292,7 @@ class PopulatedV042ToV043UpgradeIntegrationTest {
                     JOIN pg_tables t ON t.schemaname = n.nspname AND t.tablename = c.relname
                     WHERE n.nspname = 'public' AND c.relrowsecurity AND c.relforcerowsecurity
                     """);
-            assertThat(forceRlsCount).isEqualTo(83);
+            assertThat(forceRlsCount).isEqualTo(84);
             assertThat(countSql(mig, """
                     SELECT count(*) FROM pg_roles
                     WHERE rolname = 'app_runtime' AND NOT rolsuper AND NOT rolbypassrls

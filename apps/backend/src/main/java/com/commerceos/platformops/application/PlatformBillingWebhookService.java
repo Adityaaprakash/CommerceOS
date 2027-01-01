@@ -79,6 +79,7 @@ public class PlatformBillingWebhookService {
             String providerStatus,
             Long currentStartEpochSeconds,
             Long currentEndEpochSeconds,
+            Long chargeAtEpochSeconds,
             Long endedAtEpochSeconds,
             Integer paidCount,
             String providerPaymentId,
@@ -254,6 +255,7 @@ public class PlatformBillingWebhookService {
                 textOrNull(sub, "status"),
                 longOrNull(sub, "current_start"),
                 longOrNull(sub, "current_end"),
+                longOrNull(sub, "charge_at"),
                 longOrNull(sub, "ended_at"),
                 intOrNull(sub, "paid_count"),
                 textOrNull(pay, "id"),
@@ -272,6 +274,7 @@ public class PlatformBillingWebhookService {
         safe.put("providerStatus", payload.providerStatus());
         safe.put("currentStartEpochSeconds", payload.currentStartEpochSeconds());
         safe.put("currentEndEpochSeconds", payload.currentEndEpochSeconds());
+        safe.put("chargeAtEpochSeconds", payload.chargeAtEpochSeconds());
         safe.put("endedAtEpochSeconds", payload.endedAtEpochSeconds());
         safe.put("paidCount", payload.paidCount());
         safe.put("providerPaymentId", payload.providerPaymentId());

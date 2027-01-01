@@ -1,10 +1,10 @@
 # CommerceOS — Phase 10D Report (SaaS Billing & Platform Webhook Engine)
 
-Last updated: `2027-01-01` | Scope: **Phase `10D.1`–`10D.2` Complete & CI-Verified; `10D.3` Locally Verified** (`10D.4`–`10D.6` and `10E` not started).
+Last updated: `2027-01-01` | Scope: **Phase `10D.1`–`10D.3` Complete & CI-Verified; `10D.4` Locally Verified** (`10D.5`–`10D.6` and `10E` not started).
 
 Starting baseline: Phase `10C` closure commit **`56de6646cee96e030b6e679b5623b14cd8645f1f`** (remote CI **`53098724246`**, **`5/5` passed**: Hygiene `19s`, OpenAPI `1m36s`, Frontend `2m26s`, Backend `18m39s`, SCA/SBOM/Container `4m46s`; `150` Surefire suites / `773` tests; `453/453` Vitest across `103` files; persistent Compose PostgreSQL **`V066`**, `66/66` applied, `0` failed, **`81` `FORCE RLS` tables**).
 
-> Persistent Compose PostgreSQL remains untouched at **`V066`** (`066|66|0`, `81` `FORCE RLS` tables) throughout `10D.1`–`10D.3`. Migrations `V067+` are verified strictly on disposable Testcontainers PostgreSQL instances until Phase `10D.6`.
+> Persistent Compose PostgreSQL remains untouched at **`V066`** (`066|66|0`, `81` `FORCE RLS` tables) throughout `10D.1`–`10D.5`. The controlled persistent upgrade is executed strictly during `10D.6`.
 
 ## Checkpoint Matrix
 
@@ -12,7 +12,10 @@ Starting baseline: Phase `10C` closure commit **`56de6646cee96e030b6e679b5623b14
 | ---------- | --------------------------------------------------------------------------------- | --------------------- | --------------------- | --------------------------------------------------------- |
 | **10D.1**  | Subscription lifecycle, authoritative pricing (`V067`), immutable terms history   | `f0edc39` + `b0ba1f1` | `53106944653` (`5/5`) | `PHASE_10D1_SUBSCRIPTION_BILLING_FOUNDATION_VERIFIED`     |
 | **10D.2**  | Isolated platform Razorpay subscription adapter & merchant initiation (`V068`)    | `1b83c15`             | `53112184330` (`5/5`) | `PHASE_10D2_PLATFORM_RAZORPAY_SUBSCRIPTION_INITIATION_OK` |
-| **10D.3**  | Separate `platform_webhook_events` inbox (`V069`), HMAC & reconciliation          | Pending               | Pending               | `PHASE_10D3_PLATFORM_BILLING_WEBHOOK_RECONCILIATION_OK`   |
+| **10D.3**  | Separate `platform_webhook_events` inbox (`V069`), HMAC & reconciliation          | `c75891f`             | `53116418163` (`5/5`) | `PHASE_10D3_PLATFORM_BILLING_WEBHOOK_RECONCILIATION_OK`   |
+| **10D.4**  | SaaS GST invoices (`V070`), renewal recovery, grace periods & mandate/pre-debit   | Pending               | Pending               | `PHASE_10D4_SAAS_INVOICES_AND_RECOVERY_OK`                |
+| **10D.5**  | Merchant subscription & billing management workspace                              | Deferred              | Deferred              | Pending                                                   |
+| **10D.6**  | Integrated regression, persistent DB upgrade & Phase 10D closure                  | Deferred              | Deferred              | Pending                                                   |
 
 ## Capability Reuse Matrix (`10D.1`–`10D.3`)
 
@@ -131,3 +134,46 @@ Starting baseline: Phase `10C` closure commit **`56de6646cee96e030b6e679b5623b14
 | Static & contract checks | Spotless clean (`993` Java + `8` format files), Checkstyle **`0` violations**, `OpenApiContractSyncTest` **`1/1`** | `PASS` |
 | V067 CHECK constraint catch | Integration test caught `event_kind` receiving `decision.reason()` instead of V067 CHECK values; fixed via `mapHistoryEventKind(...)` and re-verified green | `PASS` |
 | Preserved boundaries | Persistent Compose DB untouched at **`V066`** (`066\|66\|0`, `81` `FORCE RLS`), `FailClosedEntitlementChecker` active, commerce tables untouched, zero real Razorpay calls | Boundary preserved |
+
+### Remote CI Stamp (`10D.3`)
+
+- Commit: `c75891f6f9338137be51579a71108fe87bd26f16`
+- GitHub Actions run: **`53116418163`** — **`5/5` success** (Hygiene `22s`, OpenAPI `1m45s`, Frontend `2m50s`, Backend `19m10s`, SCA/SBOM/Container `3m28s`).
+
+---
+
+## 10D.4 — B2B SaaS GST Invoices, Renewal Recovery, Grace Periods & Mandate/Pre-Debit (`PHASE_10D4_SAAS_INVOICES_AND_RECOVERY_OK`)
+
+### Reuse Matrix
+
+| Capability | Existing Implementation | 10D.4 Reuse / Extension |
+| --- | --- | --- |
+| Private storage | `StoragePort`, `StorageBucketPurpose.INVOICES` | Private presigned PDF download (`saas-billing/{tenantId}/{invoiceId}.pdf`, `5m` TTL) |
+| PDF rendering | Apache PDFBox 3.x + `LiberationSans-Regular.ttf` | Dedicated `SaasBillingInvoicePdfRenderer` (zero `platformops -> orders` coupling) |
+| Outbox notifications | `OutboxPublisher` (`TransactionalOutboxPublisher`) | `billing.{invoice_issued,mandate_authorized,renewal_failed,grace_expired,pre_debit_due,subscription_cancelled}` (`REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING`) |
+| Merchant tax details | `TenantDirectory.findTaxSettings` & `findPublicTenantProfile` | Authoritative GSTIN / state code / legal name snapshots |
+| Subscription & ops | `SubscriptionJdbcRepository`, `PlatformBillingEventTranslator`, `PlatformBillingReconciliationService` | Extended with mandate, pre-debit, grace/retry, and `PAST_DUE`/`PAUSED` recovery |
+
+### Implemented Changes
+
+- **Migration (`V070__saas_billing_invoices_mandates_and_recovery.sql`, pure LF; persistent DB remains `V066`):**
+  - Extended `public.subscriptions` with `mandate_status`, `mandate_*_at`, `mandate_last_error`, `mandate_max_amount_paise`, `next_charge_at`, `pre_debit_status`, `pre_debit_*`, `renewal_failure_count`, `last_renewal_failure_at`, `next_retry_at`, and `grace_started_at`.
+  - Added global `public.platform_invoice_sequences` (`SELECT, INSERT, UPDATE` only) and tenant-scoped immutable `public.billing_invoices` (`FORCE RLS` = **`84`** tenant `FORCE RLS` tables, `SELECT, INSERT` + column-level `UPDATE (object_key)` only, `trg_billing_invoices_immutable` rejecting financial updates/deletes and `object_key` overwrites).
+- **GST & PDF generation (`SaasBillingTaxCalculator`, `SaasBillingInvoicePdfRenderer`, `BillingInvoiceJdbcRepository`, `SaasBillingInvoiceService`):**
+  - Exact integer paise GST calculation (`UNCONFIGURED_PROVISIONAL` when seller GSTIN/state/rate unconfigured; `INTRA_STATE` CGST+SGST; `INTER_STATE` IGST; `FYyy-yy` fiscal rollover in `Asia/Kolkata`). Zero fabricated GSTINs, SAC codes, or statutory approvals (`R-05` pending).
+  - Idempotent issuance on confirmed paid events (`external_invoice_id` + cycle uniqueness); out-of-TX PDF upload; `OWNER` endpoints `GET /api/v1/merchant/subscription/invoices` and `GET /api/v1/merchant/subscription/invoices/{invoiceId}/download` (cross-tenant IDOR returns `404`).
+- **Mandate, pre-debit, grace & recovery (`PlatformBillingEventTranslator`, `PlatformBillingWebhookProcessor`, `PlatformBillingReconciliationService`, `WorkerPlatformBillingScheduler`, `MerchantSubscriptionController`):**
+  - `subscription.authenticated` updates `mandate_status = AUTHORIZED` without activating subscription prematurely.
+  - `subscription.pending`/`halted` transition to `PAST_DUE` preserving original `grace_end` (`COALESCE`, non-extending on duplicate failure events), computing `graceAnchor = max(current.periodEnd(), dbNow) + graceDays` (respecting `chk_subscriptions_grace_state`), and scheduling bounded exponential retries (`24h..72h`).
+  - Pre-debit queueing (`QUEUED`, never falsely `NOTIFIED_PROVIDER`!) within `24h` lead window with `requiresAfa = unitPricePaise > 1_500_000L` (₹15,000 RBI threshold).
+  - Added `POST /api/v1/merchant/subscription/recover` (`OWNER` + fresh MFA step-up) and `reconcileRecoverableSubscription(...)` so `PAST_DUE`/`PAUSED` subscriptions recover cleanly out-of-TX even when the initial initiation operation is already `CONFIRMED`.
+- **OpenAPI & SDK:** Regenerated `packages/api-client/openapi/openapi.json` and `src/generated/*`, exported `BillingInvoiceView`, `BillingInvoiceDownloadResponse`, `SubscriptionOperationSummaryView`, and `SubscriptionRecoveryResponse`.
+
+### Acceptance Evidence (`10D4`)
+
+| Verification | Details | Result |
+| --- | --- | --- |
+| Focused backend suites (`10` suites) | `PlatformBillingWebhookAndReconciliationUnitTests` (`4/4`), `SaasBillingInvoiceAndRecoveryIntegrationTests` (`2/2`), `PlatformBillingWebhookIntegrationTests` (`2/2`), `PlatformSubscriptionInitiationIntegrationTests` (`2/2`), `SubscriptionBillingFoundationIntegrationTests` (`3/3`), `ModuleArchitectureTests` (`2/2`), `PostgresRolesAndFlywayIntegrationTest` (`9/9`, `70` migrations), `PopulatedV042ToV043UpgradeIntegrationTest` (`1/1`, `70` migrations, `84` `FORCE RLS`), `AuditAndOutboxIntegrationTest` (`4/4`), `PostgresRlsAndContextIsolationIntegrationTest` (`85/85`, all `84` tenant tables) — **`114/114` passed** | `PASS` |
+| Static & contract checks | Spotless clean (`998` Java + `8` format files), Checkstyle **`0` violations**, `OpenApiContractSyncTest` **`1/1`** | `PASS` |
+| Real bugs caught & fixed | (1) `@ConstructorBinding` required on `PlatformBillingProperties` canonical constructor; (2) `reconcileRecoverableSubscription` added so `PAST_DUE` subscriptions reconcile after initial op is `CONFIRMED`; (3) `grace_end` anchored to `max(periodEnd, dbNow) + graceDays` to satisfy `chk_subscriptions_grace_state` on early renewal failures | `PASS` |
+| Preserved boundaries | Persistent Compose DB untouched at **`V066`** (`066\|66\|0`, `81` `FORCE RLS`), `FailClosedEntitlementChecker` active, commerce `invoices`/`orders` untouched, `R-05` & `REAL_NOTIFICATION_SENDER_VERIFICATION_PENDING` preserved | Boundary preserved |

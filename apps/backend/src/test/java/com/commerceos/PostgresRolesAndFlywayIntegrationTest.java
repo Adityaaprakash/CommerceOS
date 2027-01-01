@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(67);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("069");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(68);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("070");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(69);
+        assertThat(fullMigrate.info().applied()).hasSize(70);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -246,6 +246,8 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[66].getScript()).isEqualTo("V067__subscription_billing_foundation.sql");
         assertThat(fullMigrate.info().applied()[67].getScript()).isEqualTo("V068__subscription_billing_operations.sql");
         assertThat(fullMigrate.info().applied()[68].getScript()).isEqualTo("V069__platform_webhook_events.sql");
+        assertThat(fullMigrate.info().applied()[69].getScript())
+                .isEqualTo("V070__saas_billing_invoices_mandates_and_recovery.sql");
         assertV069PlatformWebhookGrantsAndHistoryAcls();
     }
 
@@ -520,7 +522,8 @@ class PostgresRolesAndFlywayIntegrationTest {
             "staff_invitations",
             "subscriptions",
             "subscription_terms_history",
-            "subscription_billing_operations"
+            "subscription_billing_operations",
+            "billing_invoices"
         };
         String[] allV005ToV009Tables = {
             "public.tenants",
@@ -535,6 +538,7 @@ class PostgresRolesAndFlywayIntegrationTest {
             "public.subscriptions",
             "public.subscription_terms_history",
             "public.subscription_billing_operations",
+            "public.billing_invoices",
             "public.memberships",
             "public.staff_invitations",
             "public.support_grants"

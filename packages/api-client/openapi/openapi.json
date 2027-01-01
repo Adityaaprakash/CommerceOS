@@ -563,6 +563,126 @@
         },
         "type": "object"
       },
+      "BillingInvoiceDownloadResponse": {
+        "description": "Short-lived private presigned download URL for a B2B SaaS billing invoice PDF",
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "downloadUrl": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "gstProvisional": {
+            "type": "boolean"
+          },
+          "invoiceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "BillingInvoiceView": {
+        "description": "Immutable B2B SaaS subscription invoice summary (GST provisional until CA review R-05)",
+        "properties": {
+          "baseAmountPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "billingInterval": {
+            "type": "string"
+          },
+          "cgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "fiscalSeries": {
+            "type": "string"
+          },
+          "gstProvisional": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "igstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "merchantGstin": {
+            "type": "string"
+          },
+          "paidAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "pdfAvailable": {
+            "type": "boolean"
+          },
+          "periodEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "periodStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "placeOfSupply": {
+            "type": "string"
+          },
+          "planCode": {
+            "type": "string"
+          },
+          "planVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sacCode": {
+            "type": "string"
+          },
+          "sgstPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "supplyType": {
+            "type": "string"
+          },
+          "taxPaise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxRateBps": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalAmountPaise": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "CancellationLineRequest": {
         "properties": {
           "orderItemId": {
@@ -5437,6 +5557,16 @@
             "format": "date-time",
             "type": "string"
           },
+          "graceStartedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/BillingInvoiceView"
+            },
+            "type": "array"
+          },
           "lastPaidPeriodEnd": {
             "format": "date-time",
             "type": "string"
@@ -5445,9 +5575,37 @@
             "format": "date-time",
             "type": "string"
           },
+          "mandateAuthorizedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "mandateStatus": {
+            "type": "string"
+          },
+          "nextChargeAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "nextRetryAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "pendingOperation": {
+            "$ref": "#/components/schemas/SubscriptionOperationSummaryView"
+          },
           "planVersion": {
             "format": "int32",
             "type": "integer"
+          },
+          "preDebitRequiresAfa": {
+            "type": "boolean"
+          },
+          "preDebitScheduledFor": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "preDebitStatus": {
+            "type": "string"
           },
           "pricingProvisional": {
             "type": "boolean"
@@ -5457,6 +5615,10 @@
           },
           "providerStatus": {
             "type": "string"
+          },
+          "renewalFailureCount": {
+            "format": "int32",
+            "type": "integer"
           },
           "summary": {
             "$ref": "#/components/schemas/TrialSubscriptionView"
@@ -11102,6 +11264,70 @@
           },
           "unitPricePaise": {
             "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "SubscriptionOperationSummaryView": {
+        "description": "Read-only summary of the latest active or ambiguous subscription billing operation",
+        "properties": {
+          "authorizationUrl": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "externalSubscriptionId": {
+            "type": "string"
+          },
+          "operationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "providerStatus": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "targetPlanCode": {
+            "type": "string"
+          },
+          "targetPlanVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "uncertaintyReason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SubscriptionRecoveryResponse": {
+        "description": "Result of an owner-triggered authoritative provider subscription recovery check",
+        "properties": {
+          "currentSubscriptionState": {
+            "type": "string"
+          },
+          "entitlementEnforcementGate": {
+            "type": "string"
+          },
+          "operationsEscalated": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "operationsReconciled": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "operationsScanned": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "operationsUnavailable": {
+            "format": "int32",
             "type": "integer"
           }
         },
@@ -21807,6 +22033,88 @@
         "tags": ["Merchant Subscription"]
       }
     },
+    "/api/v1/merchant/subscription/invoices": {
+      "get": {
+        "operationId": "listInvoices",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BillingInvoiceView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "List immutable tenant-scoped B2B SaaS subscription invoices (OWNER)",
+        "tags": ["Merchant Subscription"]
+      }
+    },
+    "/api/v1/merchant/subscription/invoices/{invoiceId}/download": {
+      "get": {
+        "operationId": "downloadInvoice",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invoiceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingInvoiceDownloadResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Get a short-lived private presigned PDF download URL for a SaaS billing invoice (OWNER)",
+        "tags": ["Merchant Subscription"]
+      }
+    },
     "/api/v1/merchant/subscription/plans": {
       "get": {
         "operationId": "listPlans",
@@ -21837,6 +22145,36 @@
           }
         },
         "summary": "List authoritative server-controlled SaaS plan definitions (OWNER)",
+        "tags": ["Merchant Subscription"]
+      }
+    },
+    "/api/v1/merchant/subscription/recover": {
+      "post": {
+        "operationId": "recoverSubscription",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionRecoveryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Trigger authoritative out-of-TX reconciliation for pending or ambiguous billing operations (OWNER + step-up MFA)",
         "tags": ["Merchant Subscription"]
       }
     },

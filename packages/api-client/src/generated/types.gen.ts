@@ -265,6 +265,49 @@ export type AttributeValueResponse = {
   version?: number;
 };
 
+/**
+ * Short-lived private presigned download URL for a B2B SaaS billing invoice PDF
+ */
+export type BillingInvoiceDownloadResponse = {
+  contentType?: string;
+  downloadUrl?: string;
+  expiresAt?: string;
+  gstProvisional?: boolean;
+  invoiceId?: string;
+  invoiceNumber?: string;
+};
+
+/**
+ * Immutable B2B SaaS subscription invoice summary (GST provisional until CA review R-05)
+ */
+export type BillingInvoiceView = {
+  baseAmountPaise?: number;
+  billingInterval?: string;
+  cgstPaise?: number;
+  currency?: string;
+  fiscalSeries?: string;
+  gstProvisional?: boolean;
+  id?: string;
+  igstPaise?: number;
+  invoiceNumber?: string;
+  issuedAt?: string;
+  merchantGstin?: string;
+  paidAt?: string;
+  pdfAvailable?: boolean;
+  periodEnd?: string;
+  periodStart?: string;
+  placeOfSupply?: string;
+  planCode?: string;
+  planVersion?: number;
+  sacCode?: string;
+  sgstPaise?: number;
+  state?: string;
+  supplyType?: string;
+  taxPaise?: number;
+  taxRateBps?: number;
+  totalAmountPaise?: number;
+};
+
 export type CancellationLineRequest = {
   orderItemId: string;
   quantity?: number;
@@ -2107,12 +2150,23 @@ export type MerchantSubscriptionResponse = {
   currency?: string;
   entitlementEnforcementGate?: string;
   expiredAt?: string;
+  graceStartedAt?: string;
+  invoices?: Array<BillingInvoiceView>;
   lastPaidPeriodEnd?: string;
   lastPaidPeriodStart?: string;
+  mandateAuthorizedAt?: string;
+  mandateStatus?: string;
+  nextChargeAt?: string;
+  nextRetryAt?: string;
+  pendingOperation?: SubscriptionOperationSummaryView;
   planVersion?: number;
+  preDebitRequiresAfa?: boolean;
+  preDebitScheduledFor?: string;
+  preDebitStatus?: string;
   pricingProvisional?: boolean;
   providerLinked?: boolean;
   providerStatus?: string;
+  renewalFailureCount?: number;
   summary?: TrialSubscriptionView;
   tenantId?: string;
   termsHistory?: Array<SubscriptionTermsSnapshotView>;
@@ -4237,6 +4291,33 @@ export type SubscriptionOperationResponse = {
   targetPlanCode?: string;
   targetPlanVersion?: number;
   unitPricePaise?: number;
+};
+
+/**
+ * Read-only summary of the latest active or ambiguous subscription billing operation
+ */
+export type SubscriptionOperationSummaryView = {
+  authorizationUrl?: string;
+  expiresAt?: string;
+  externalSubscriptionId?: string;
+  operationId?: string;
+  providerStatus?: string;
+  status?: string;
+  targetPlanCode?: string;
+  targetPlanVersion?: number;
+  uncertaintyReason?: string;
+};
+
+/**
+ * Result of an owner-triggered authoritative provider subscription recovery check
+ */
+export type SubscriptionRecoveryResponse = {
+  currentSubscriptionState?: string;
+  entitlementEnforcementGate?: string;
+  operationsEscalated?: number;
+  operationsReconciled?: number;
+  operationsScanned?: number;
+  operationsUnavailable?: number;
 };
 
 /**
@@ -9379,6 +9460,48 @@ export type ChangePlanResponses = {
 
 export type ChangePlanResponse = ChangePlanResponses[keyof ChangePlanResponses];
 
+export type ListInvoicesData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: {
+    limit?: number;
+  };
+  url: "/api/v1/merchant/subscription/invoices";
+};
+
+export type ListInvoicesResponses = {
+  /**
+   * OK
+   */
+  200: Array<BillingInvoiceView>;
+};
+
+export type ListInvoicesResponse = ListInvoicesResponses[keyof ListInvoicesResponses];
+
+export type DownloadInvoiceData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path: {
+    invoiceId: string;
+  };
+  query?: never;
+  url: "/api/v1/merchant/subscription/invoices/{invoiceId}/download";
+};
+
+export type DownloadInvoiceResponses = {
+  /**
+   * OK
+   */
+  200: BillingInvoiceDownloadResponse;
+};
+
+export type DownloadInvoiceResponse = DownloadInvoiceResponses[keyof DownloadInvoiceResponses];
+
 export type ListPlansData = {
   body?: never;
   headers: {
@@ -9397,6 +9520,26 @@ export type ListPlansResponses = {
 };
 
 export type ListPlansResponse = ListPlansResponses[keyof ListPlansResponses];
+
+export type RecoverSubscriptionData = {
+  body?: never;
+  headers: {
+    "X-Tenant-Id": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/subscription/recover";
+};
+
+export type RecoverSubscriptionResponses = {
+  /**
+   * OK
+   */
+  200: SubscriptionRecoveryResponse;
+};
+
+export type RecoverSubscriptionResponse =
+  RecoverSubscriptionResponses[keyof RecoverSubscriptionResponses];
 
 export type ListTaxRulesData = {
   body?: never;

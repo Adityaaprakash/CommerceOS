@@ -200,7 +200,58 @@ class PlatformBillingWebhookAndReconciliationUnitTests {
                 false);
         assertThat(PlatformBillingEventTranslator.evaluate(trialing, authed, NOW)
                         .action())
-                .isEqualTo(Action.IGNORE_NOOP);
+                .isEqualTo(Action.RECORD_MANDATE_AUTHORIZED);
+    }
+
+    @Test
+    void computesExactProvisionalIntraAndInterStateGstFiscalSeriesAndGraceBounds() {
+        var unconfigured = com.commerceos.platformops.internal.billing.SaasBillingTaxCalculator.compute(
+                149900L, 1800, "", "", "KA", true);
+        assertThat(unconfigured.supplyType()).isEqualTo("UNCONFIGURED_PROVISIONAL");
+        assertThat(unconfigured.taxPaise()).isZero();
+        assertThat(unconfigured.totalAmountPaise()).isEqualTo(149900L);
+        assertThat(unconfigured.provisional()).isTrue();
+
+        var intra = com.commerceos.platformops.internal.billing.SaasBillingTaxCalculator.compute(
+                149900L, 1800, "29AABCC1234D1Z5", "KA", "KA", true);
+        assertThat(intra.supplyType()).isEqualTo("INTRA_STATE");
+        assertThat(intra.cgstPaise() + intra.sgstPaise()).isEqualTo(intra.taxPaise());
+        assertThat(intra.igstPaise()).isZero();
+        assertThat(intra.totalAmountPaise()).isEqualTo(149900L + intra.taxPaise());
+
+        var inter = com.commerceos.platformops.internal.billing.SaasBillingTaxCalculator.compute(
+                149900L, 1800, "29AABCC1234D1Z5", "KA", "MH", true);
+        assertThat(inter.supplyType()).isEqualTo("INTER_STATE");
+        assertThat(inter.igstPaise()).isEqualTo(inter.taxPaise());
+        assertThat(inter.cgstPaise()).isZero();
+
+        assertThat(com.commerceos.platformops.internal.billing.SaasBillingTaxCalculator.fiscalSeries(
+                        Instant.parse("2027-01-01T00:00:00Z")))
+                .isEqualTo("FY26-27");
+        assertThat(com.commerceos.platformops.internal.billing.SaasBillingTaxCalculator.fiscalSeries(
+                        Instant.parse("2027-04-01T00:00:00Z")))
+                .isEqualTo("FY27-28");
+        assertThat(com.commerceos.platformops.internal.billing.SaasBillingTaxCalculator.formatInvoiceNumber(
+                        "COS", "FY26-27", 7L))
+                .isEqualTo("COS-26-27-00007");
+
+        // Grace expiry boundary and bounded retry backoff.
+        assertThat(PlatformBillingEventTranslator.isGraceExpired(SubscriptionState.PAST_DUE, NOW, NOW.minusSeconds(1)))
+                .isFalse();
+        assertThat(PlatformBillingEventTranslator.isGraceExpired(SubscriptionState.PAST_DUE, NOW, NOW))
+                .isTrue();
+        assertThat(PlatformBillingEventTranslator.computeBoundedRetryAt(1, 24, 72, NOW))
+                .isEqualTo(NOW.plus(Duration.ofHours(24)));
+        assertThat(PlatformBillingEventTranslator.computeBoundedRetryAt(2, 24, 72, NOW))
+                .isEqualTo(NOW.plus(Duration.ofHours(48)));
+        assertThat(PlatformBillingEventTranslator.computeBoundedRetryAt(5, 24, 72, NOW))
+                .isEqualTo(NOW.plus(Duration.ofHours(72)));
+        assertThat(PlatformBillingEventTranslator.isPreDebitDue(
+                        SubscriptionState.ACTIVE, NOW.plus(Duration.ofHours(20)), 24, NOW))
+                .isTrue();
+        assertThat(PlatformBillingEventTranslator.isPreDebitDue(
+                        SubscriptionState.ACTIVE, NOW.plus(Duration.ofHours(30)), 24, NOW))
+                .isFalse();
     }
 
     private static PlatformBillingProperties props(String kekId, String key, Map<String, String> prev) {

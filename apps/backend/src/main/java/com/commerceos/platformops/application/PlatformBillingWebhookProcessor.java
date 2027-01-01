@@ -25,6 +25,8 @@ import com.commerceos.shared.audit.AuditResult;
 import com.commerceos.shared.audit.PlatformAuditEntry;
 import com.commerceos.shared.audit.SafeMetadataSanitizer;
 import com.commerceos.shared.audit.TenantAuditEntry;
+import com.commerceos.shared.outbox.OutboxPublisher;
+import com.commerceos.shared.outbox.TenantOutboxEvent;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
@@ -55,6 +57,8 @@ public class PlatformBillingWebhookProcessor {
     private final SubscriptionJdbcRepository subscriptionRepository;
     private final SubscriptionBillingOperationJdbcRepository operationRepository;
     private final PlanCatalogRepository planCatalogRepository;
+    private final SaasBillingInvoiceService invoiceService;
+    private final OutboxPublisher outboxPublisher;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final PlatformBillingProperties properties;
     private final ObjectMapper objectMapper;
@@ -67,6 +71,8 @@ public class PlatformBillingWebhookProcessor {
             SubscriptionJdbcRepository subscriptionRepository,
             SubscriptionBillingOperationJdbcRepository operationRepository,
             PlanCatalogRepository planCatalogRepository,
+            SaasBillingInvoiceService invoiceService,
+            OutboxPublisher outboxPublisher,
             TenantTransactionExecutor tenantTxExecutor,
             PlatformBillingProperties properties,
             ObjectMapper objectMapper,
@@ -79,6 +85,8 @@ public class PlatformBillingWebhookProcessor {
         this.operationRepository = Objects.requireNonNull(operationRepository, "operationRepository must not be null");
         this.planCatalogRepository =
                 Objects.requireNonNull(planCatalogRepository, "planCatalogRepository must not be null");
+        this.invoiceService = Objects.requireNonNull(invoiceService, "invoiceService must not be null");
+        this.outboxPublisher = Objects.requireNonNull(outboxPublisher, "outboxPublisher must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
@@ -161,6 +169,7 @@ public class PlatformBillingWebhookProcessor {
                 observation.currentEnd() == null
                         ? null
                         : observation.currentEnd().getEpochSecond(),
+                observation.chargeAt() == null ? null : observation.chargeAt().getEpochSecond(),
                 observation.endedAt() == null ? null : observation.endedAt().getEpochSecond(),
                 observation.paidCount(),
                 observation.providerPaymentId(),
@@ -229,6 +238,22 @@ public class PlatformBillingWebhookProcessor {
                     eventRef));
             return new ApplyOutcome("RECONCILIATION_REQUIRED", decision.reason(), sub.tenantId(), sub.id());
         }
+        if (decision.action() == Action.RECORD_MANDATE_AUTHORIZED) {
+            subscriptionRepository.updateMandateStatusInTx(
+                    sub.tenantId(), sub.id(), "AUTHORIZED", dbNow, null, obs.providerStatus(), dbNow);
+            outboxPublisher.enqueueTenant(new TenantOutboxEvent(
+                    sub.tenantId(),
+                    null,
+                    "Subscription",
+                    sub.id().toString(),
+                    sub.version() + 1,
+                    "billing.mandate_authorized",
+                    1,
+                    Map.of("subscriptionId", sub.id().toString(), "eventRef", eventRef),
+                    null,
+                    null));
+            return new ApplyOutcome("PROCESSED", null, sub.tenantId(), sub.id());
+        }
         if (decision.action() == Action.REFRESH_RENEWAL) {
             return applyActivationOrRenewal(sub, pendingOp, obs, decision, eventRef, dbNow);
         }
@@ -261,6 +286,7 @@ public class PlatformBillingWebhookProcessor {
                         obs.providerStatus(),
                         decision.periodStart(),
                         decision.periodEnd(),
+                        obs.chargeAt(),
                         obs.providerPaymentId(),
                         decision.reason(),
                         dbNow)
@@ -269,6 +295,9 @@ public class PlatformBillingWebhookProcessor {
         if (pendingOp != null) {
             operationRepository.markConfirmedInTx(sub.tenantId(), pendingOp.id(), obs.providerStatus(), dbNow);
         }
+        String extInvId = obs.providerPaymentId() != null ? obs.providerPaymentId() : eventRef;
+        invoiceService.issueConfirmedInvoiceInTx(
+                updated, plan, updated.periodStart(), updated.periodEnd(), obs.providerPaymentId(), extInvId, dbNow);
         subscriptionRepository.insertTermsHistoryInTx(
                 sub.tenantId(),
                 sub.id(),
@@ -332,8 +361,53 @@ public class PlatformBillingWebhookProcessor {
                 "platform-billing-worker",
                 decision.reason(),
                 dbNow);
+        recordPostTransitionSideEffects(sub, updated, decision, eventRef, dbNow);
         recordTenantAudit(sub, updated.state().name(), decision.reason(), eventRef, dbNow);
         return new ApplyOutcome("PROCESSED", null, sub.tenantId(), sub.id());
+    }
+
+    private void recordPostTransitionSideEffects(
+            SubscriptionDetailRecord prev,
+            SubscriptionDetailRecord updated,
+            TranslationDecision decision,
+            String eventRef,
+            Instant dbNow) {
+        if (decision.targetState() == SubscriptionState.PAST_DUE) {
+            var rec = properties.recovery();
+            Instant nextRetry = PlatformBillingEventTranslator.computeBoundedRetryAt(
+                    prev.renewalFailureCount() + 1, rec.baseRetryHours(), rec.maxRetryHours(), dbNow);
+            subscriptionRepository.recordRenewalFailureInTx(
+                    prev.tenantId(), prev.id(), dbNow, decision.graceEnd(), nextRetry, dbNow);
+            outboxPublisher.enqueueTenant(new TenantOutboxEvent(
+                    prev.tenantId(),
+                    null,
+                    "Subscription",
+                    prev.id().toString(),
+                    updated.version(),
+                    "billing.renewal_failed",
+                    1,
+                    Map.of(
+                            "subscriptionId", prev.id().toString(),
+                            "graceEnd", String.valueOf(decision.graceEnd()),
+                            "nextRetryAt", nextRetry.toString(),
+                            "eventRef", eventRef),
+                    null,
+                    null));
+        } else if (decision.targetState() == SubscriptionState.CANCELLED) {
+            subscriptionRepository.updateMandateStatusInTx(
+                    prev.tenantId(), prev.id(), "CANCELLED", dbNow, null, updated.providerStatus(), dbNow);
+            outboxPublisher.enqueueTenant(new TenantOutboxEvent(
+                    prev.tenantId(),
+                    null,
+                    "Subscription",
+                    prev.id().toString(),
+                    updated.version(),
+                    "billing.subscription_cancelled",
+                    1,
+                    Map.of("subscriptionId", prev.id().toString(), "eventRef", eventRef),
+                    null,
+                    null));
+        }
     }
 
     private static String mapHistoryEventKind(TranslationDecision decision, SubscriptionState previousState) {
@@ -436,6 +510,7 @@ public class PlatformBillingWebhookProcessor {
                 p.paymentStatus(),
                 toInstant(p.currentStartEpochSeconds()),
                 toInstant(p.currentEndEpochSeconds()),
+                toInstant(p.chargeAtEpochSeconds()),
                 toInstant(p.endedAtEpochSeconds()),
                 toInstant(p.eventCreatedAtEpochSeconds()),
                 p.paidCount() == null ? 0 : p.paidCount(),

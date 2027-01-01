@@ -18,6 +18,7 @@ public final class PlatformBillingEventTranslator {
     public enum Action {
         APPLY_TRANSITION,
         REFRESH_RENEWAL,
+        RECORD_MANDATE_AUTHORIZED,
         IGNORE_NOOP,
         RECONCILIATION_REQUIRED
     }
@@ -30,10 +31,39 @@ public final class PlatformBillingEventTranslator {
             String paymentStatus,
             Instant currentStart,
             Instant currentEnd,
+            Instant chargeAt,
             Instant endedAt,
             Instant eventOccurredAt,
             int paidCount,
-            boolean hasVerifiedPaymentEvidence) {}
+            boolean hasVerifiedPaymentEvidence) {
+
+        public EventObservation(
+                String eventType,
+                String providerStatus,
+                String providerPlanId,
+                String providerPaymentId,
+                String paymentStatus,
+                Instant currentStart,
+                Instant currentEnd,
+                Instant endedAt,
+                Instant eventOccurredAt,
+                int paidCount,
+                boolean hasVerifiedPaymentEvidence) {
+            this(
+                    eventType,
+                    providerStatus,
+                    providerPlanId,
+                    providerPaymentId,
+                    paymentStatus,
+                    currentStart,
+                    currentEnd,
+                    null,
+                    endedAt,
+                    eventOccurredAt,
+                    paidCount,
+                    hasVerifiedPaymentEvidence);
+        }
+    }
 
     public record TranslationDecision(
             Action action,
@@ -82,7 +112,16 @@ public final class PlatformBillingEventTranslator {
         }
 
         return switch (obs.eventType()) {
-            case "subscription.authenticated" -> TranslationDecision.ignore("AUTHENTICATED_AWAITING_CHARGE");
+            case "subscription.authenticated" ->
+                new TranslationDecision(
+                        Action.RECORD_MANDATE_AUTHORIZED,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "MANDATE_AUTHORIZED_AWAITING_CHARGE");
             case "subscription.activated", "subscription.charged" -> evaluatePaidOrActive(current, obs, dbNow);
             case "subscription.pending", "subscription.halted" -> evaluatePastDue(current, obs, dbNow);
             case "subscription.paused" -> evaluatePaused(current, obs);
@@ -91,6 +130,25 @@ public final class PlatformBillingEventTranslator {
             case "subscription.completed", "subscription.expired" -> evaluateExpired(current, obs, dbNow);
             default -> TranslationDecision.ignore("UNHANDLED_EVENT_TYPE");
         };
+    }
+
+    public static boolean isGraceExpired(SubscriptionState state, Instant graceEnd, Instant now) {
+        return state == SubscriptionState.PAST_DUE && graceEnd != null && !now.isBefore(graceEnd);
+    }
+
+    public static Instant computeBoundedRetryAt(
+            int nextFailureCount, int baseRetryHours, int maxRetryHours, Instant now) {
+        long hours =
+                Math.min(maxRetryHours, (long) baseRetryHours * (1L << Math.min(Math.max(nextFailureCount - 1, 0), 6)));
+        return now.plusSeconds(hours * 3_600L);
+    }
+
+    public static boolean isPreDebitDue(SubscriptionState state, Instant nextChargeAt, int leadHours, Instant now) {
+        if (state != SubscriptionState.ACTIVE || nextChargeAt == null) {
+            return false;
+        }
+        Instant windowStart = nextChargeAt.minusSeconds(Math.max(1, leadHours) * 3_600L);
+        return !now.isBefore(windowStart) && now.isBefore(nextChargeAt);
     }
 
     private static TranslationDecision evaluatePaidOrActive(
@@ -155,9 +213,11 @@ public final class PlatformBillingEventTranslator {
         if (!SubscriptionLifecyclePolicy.isTransitionAllowed(current.state(), SubscriptionState.PAST_DUE)) {
             return TranslationDecision.ignore("PAST_DUE_IGNORED_FROM_" + current.state());
         }
+        Instant graceAnchor =
+                current.periodEnd() != null && current.periodEnd().isAfter(dbNow) ? current.periodEnd() : dbNow;
         Instant graceEnd = current.graceEnd() != null
                 ? current.graceEnd()
-                : dbNow.plusSeconds(SubscriptionLifecyclePolicy.DEFAULT_GRACE_DAYS * 86_400L);
+                : graceAnchor.plusSeconds(SubscriptionLifecyclePolicy.DEFAULT_GRACE_DAYS * 86_400L);
         return new TranslationDecision(
                 Action.APPLY_TRANSITION,
                 SubscriptionState.PAST_DUE,

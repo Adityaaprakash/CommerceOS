@@ -189,7 +189,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         EXPORT_JOBS("export_jobs", true, true),
         SUBSCRIPTIONS("subscriptions", true, false),
         SUBSCRIPTION_TERMS_HISTORY("subscription_terms_history", false, false),
-        SUBSCRIPTION_BILLING_OPERATIONS("subscription_billing_operations", true, false);
+        SUBSCRIPTION_BILLING_OPERATIONS("subscription_billing_operations", true, false),
+        BILLING_INVOICES("billing_invoices", false, false);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -218,6 +219,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "attributes",
             "attribute_values",
             "audit_logs",
+            "billing_invoices",
             "cart_items",
             "carts",
             "cancellation_requests",
@@ -537,6 +539,39 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         seedPhase7EExportRow(s.loomcraft().tenantId(), s.loomcraftOwner().userId(), "loom");
         seedPhase10D2BillingOpRow(s.kitroom().tenantId(), s.kitroomOwner().userId(), "kit");
         seedPhase10D2BillingOpRow(s.loomcraft().tenantId(), s.loomcraftOwner().userId(), "loom");
+        seedPhase10D4BillingInvoiceRow(s.kitroom().tenantId(), "kit");
+        seedPhase10D4BillingInvoiceRow(s.loomcraft().tenantId(), "loom");
+    }
+
+    private void seedPhase10D4BillingInvoiceRow(UUID tenantId, String prefix) {
+        suite.executeInTrustedTenantTx(tenantId, () -> {
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.billing_invoices (
+                                id, tenant_id, subscription_id, invoice_number, fiscal_series,
+                                external_invoice_id, provider, provider_payment_id, plan_code, plan_version,
+                                billing_interval, period_start, period_end, currency,
+                                base_amount_paise, tax_rate_bps, cgst_paise, sgst_paise, igst_paise,
+                                tax_paise, total_amount_paise, supply_type,
+                                merchant_legal_name, gst_provisional, state, snapshot_json,
+                                issued_at, paid_at, created_at
+                            ) VALUES (
+                                :id, :tid, (SELECT id FROM public.subscriptions WHERE tenant_id = :tid LIMIT 1),
+                                :invNum, 'FY26-27', :extInvId, 'RAZORPAY', 'pay_seed_rls', 'STARTER', 1,
+                                'MONTHLY', now() - interval '30 days', now(), 'INR',
+                                79900, 0, 0, 0, 0, 0, 79900, 'UNCONFIGURED_PROVISIONAL',
+                                'Seed Merchant', true, 'PAID', '{}'::jsonb,
+                                now(), now(), now()
+                            )
+                            ON CONFLICT (tenant_id, external_invoice_id) DO NOTHING
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", tenantId)
+                    .param("invNum", "COS-SEED-" + prefix.toUpperCase(java.util.Locale.ROOT) + "-00001")
+                    .param("extInvId", "seed-inv-" + prefix)
+                    .update();
+            return null;
+        });
     }
 
     private void seedPhase10D2BillingOpRow(UUID tenantId, UUID ownerId, String prefix) {
@@ -2005,7 +2040,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     EXPORT_JOBS,
                     SUBSCRIPTIONS,
                     SUBSCRIPTION_TERMS_HISTORY,
-                    SUBSCRIPTION_BILLING_OPERATIONS ->
+                    SUBSCRIPTION_BILLING_OPERATIONS,
+                    BILLING_INVOICES ->
                 buildShippingSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case RETURN_REQUESTS,
                     RETURN_ITEMS,
@@ -2358,6 +2394,18 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "repeat('f', 64), 'INITIATE_SUBSCRIPTION', 'a1000000-0000-0000-0000-000000000002', "
                         + "'GROWTH', 1, 'MONTHLY', 'INR', 149900, true, 'RAZORPAY', 'TEST', 'plan_rls_probe', "
                         + "'REJECTED', '" + seededOwnerUserIds.get(loomId) + "', 1, now(), now())";
+            case BILLING_INVOICES ->
+                "INSERT INTO public.billing_invoices (id, tenant_id, subscription_id, invoice_number, fiscal_series, "
+                        + "external_invoice_id, provider, plan_code, plan_version, billing_interval, period_start, "
+                        + "period_end, currency, base_amount_paise, tax_rate_bps, cgst_paise, sgst_paise, igst_paise, "
+                        + "tax_paise, total_amount_paise, supply_type, merchant_legal_name, gst_provisional, state, "
+                        + "snapshot_json, issued_at, paid_at, created_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', "
+                        + "(SELECT id FROM public.subscriptions WHERE tenant_id = '" + loomId + "' LIMIT 1), "
+                        + "'COS-RLS-" + rowId.toString().substring(0, 8) + "', 'FY26-27', 'rls-inv-" + rowId + "', "
+                        + "'RAZORPAY', 'STARTER', 1, 'MONTHLY', now() - interval '60 days', now() - interval '30 days', "
+                        + "'INR', 79900, 0, 0, 0, 0, 0, 79900, 'UNCONFIGURED_PROVISIONAL', 'RLS Probe', true, 'PAID', "
+                        + "'{}'::jsonb, now(), now(), now())";
             default -> throw new IllegalStateException("Unexpected subscription table: " + table);
         };
     }

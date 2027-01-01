@@ -82,7 +82,12 @@ public class WorkerPlatformBillingScheduler {
             for (UUID tenantId : tenants) {
                 try {
                     var opOutcome = reconciliationService.reconcileTenantOperations(tenantId, workerId, batchSize);
-                    total += opOutcome.reconciled() + opOutcome.escalated();
+                    var graceOutcome = reconciliationService.processGraceAndPreDebitForTenant(
+                            tenantId, workerId, batchSize, java.time.Instant.now());
+                    total += opOutcome.reconciled()
+                            + opOutcome.escalated()
+                            + graceOutcome.graceExpired()
+                            + graceOutcome.preDebitQueued();
                 } catch (RuntimeException ex) {
                     log.warn("Platform billing reconciliation failed for tenant {}: {}", tenantId, ex.getMessage());
                 }

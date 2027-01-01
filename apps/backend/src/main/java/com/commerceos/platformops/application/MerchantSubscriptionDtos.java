@@ -51,6 +51,64 @@ public final class MerchantSubscriptionDtos {
             String reason,
             Instant createdAt) {}
 
+    @Schema(description = "Read-only summary of the latest active or ambiguous subscription billing operation")
+    public record SubscriptionOperationSummaryView(
+            UUID operationId,
+            String status,
+            String targetPlanCode,
+            int targetPlanVersion,
+            String externalSubscriptionId,
+            String providerStatus,
+            String authorizationUrl,
+            String uncertaintyReason,
+            Instant expiresAt) {}
+
+    @Schema(description = "Immutable B2B SaaS subscription invoice summary (GST provisional until CA review R-05)")
+    public record BillingInvoiceView(
+            UUID id,
+            String invoiceNumber,
+            String fiscalSeries,
+            String planCode,
+            int planVersion,
+            String billingInterval,
+            Instant periodStart,
+            Instant periodEnd,
+            String currency,
+            long baseAmountPaise,
+            int taxRateBps,
+            long cgstPaise,
+            long sgstPaise,
+            long igstPaise,
+            long taxPaise,
+            long totalAmountPaise,
+            String supplyType,
+            String merchantGstin,
+            String placeOfSupply,
+            String sacCode,
+            boolean gstProvisional,
+            String state,
+            Instant issuedAt,
+            Instant paidAt,
+            boolean pdfAvailable) {}
+
+    @Schema(description = "Short-lived private presigned download URL for a B2B SaaS billing invoice PDF")
+    public record BillingInvoiceDownloadResponse(
+            UUID invoiceId,
+            String invoiceNumber,
+            String contentType,
+            String downloadUrl,
+            Instant expiresAt,
+            boolean gstProvisional) {}
+
+    @Schema(description = "Result of an owner-triggered authoritative provider subscription recovery check")
+    public record SubscriptionRecoveryResponse(
+            int operationsScanned,
+            int operationsReconciled,
+            int operationsEscalated,
+            int operationsUnavailable,
+            String currentSubscriptionState,
+            String entitlementEnforcementGate) {}
+
     @Schema(description = "Authorized read-only snapshot of a tenant's SaaS subscription and available plans")
     public record MerchantSubscriptionResponse(
             UUID tenantId,
@@ -66,6 +124,17 @@ public final class MerchantSubscriptionDtos {
             Instant expiredAt,
             boolean providerLinked,
             String providerStatus,
+            String mandateStatus,
+            Instant mandateAuthorizedAt,
+            Instant nextChargeAt,
+            String preDebitStatus,
+            Instant preDebitScheduledFor,
+            boolean preDebitRequiresAfa,
+            int renewalFailureCount,
+            Instant nextRetryAt,
+            Instant graceStartedAt,
+            SubscriptionOperationSummaryView pendingOperation,
+            List<BillingInvoiceView> invoices,
             long version,
             boolean pricingProvisional,
             List<String> availableNextActions,

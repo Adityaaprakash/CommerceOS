@@ -310,4 +310,20 @@ commerceos:
       batch-size: ${COMMERCEOS_BILLING_RECONCILE_BATCH_SIZE:25}
       claim-lease-duration: ${COMMERCEOS_BILLING_RECONCILE_LEASE:2m}
       max-recovery-attempts: ${COMMERCEOS_BILLING_RECONCILE_MAX_ATTEMPTS:8}
+    invoice:
+      prefix: ${COMMERCEOS_BILLING_INVOICE_PREFIX:COS}
+      seller-legal-name: ${COMMERCEOS_BILLING_SELLER_LEGAL_NAME:}
+      seller-gstin: ${COMMERCEOS_BILLING_SELLER_GSTIN:}
+      seller-state-code: ${COMMERCEOS_BILLING_SELLER_STATE_CODE:}
+      sac-code: ${COMMERCEOS_BILLING_SAC_CODE:}
+      default-tax-rate-bps: ${COMMERCEOS_BILLING_DEFAULT_TAX_RATE_BPS:0}
+      download-url-ttl: ${COMMERCEOS_BILLING_INVOICE_DOWNLOAD_TTL:5m}
+      provisional: ${COMMERCEOS_BILLING_INVOICE_PROVISIONAL:true}
+    recovery:
+      grace-days: ${COMMERCEOS_BILLING_GRACE_DAYS:7}
+      max-retry-attempts: ${COMMERCEOS_BILLING_MAX_RETRY_ATTEMPTS:3}
+      base-retry-hours: ${COMMERCEOS_BILLING_BASE_RETRY_HOURS:24}
+      max-retry-hours: ${COMMERCEOS_BILLING_MAX_RETRY_HOURS:72}
+      pre-debit-lead-hours: ${COMMERCEOS_BILLING_PRE_DEBIT_LEAD_HOURS:24}
+      afa-threshold-paise: ${COMMERCEOS_BILLING_AFA_THRESHOLD_PAISE:1500000}
     plan-mappings: {}

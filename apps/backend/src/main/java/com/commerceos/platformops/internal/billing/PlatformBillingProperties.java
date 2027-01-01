@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 /**
  * Isolated CommerceOS platform SaaS billing configuration ({@code commerceos.billing}).
@@ -26,8 +27,45 @@ public record PlatformBillingProperties(
         RazorpayPlatformConfig razorpay,
         WebhookConfig webhook,
         ReconciliationConfig reconciliation,
+        InvoiceConfig invoice,
+        RecoveryConfig recovery,
         Map<String, String> planMappings) {
 
+    public PlatformBillingProperties(
+            boolean enabled,
+            String provider,
+            String environment,
+            String activeKekId,
+            String masterEncryptionKey,
+            Map<String, String> previousMasterKeys,
+            Duration initiationLeaseDuration,
+            Duration authLinkExpiry,
+            int totalCountMonthly,
+            int totalCountAnnual,
+            RazorpayPlatformConfig razorpay,
+            WebhookConfig webhook,
+            ReconciliationConfig reconciliation,
+            Map<String, String> planMappings) {
+        this(
+                enabled,
+                provider,
+                environment,
+                activeKekId,
+                masterEncryptionKey,
+                previousMasterKeys,
+                initiationLeaseDuration,
+                authLinkExpiry,
+                totalCountMonthly,
+                totalCountAnnual,
+                razorpay,
+                webhook,
+                reconciliation,
+                null,
+                null,
+                planMappings);
+    }
+
+    @ConstructorBinding
     public PlatformBillingProperties {
         provider = upperOrDefault(provider, "RAZORPAY");
         environment = upperOrDefault(environment, "TEST");
@@ -40,7 +78,17 @@ public record PlatformBillingProperties(
         razorpay = razorpay == null ? defaultRazorpayConfig() : razorpay;
         webhook = webhook == null ? defaultWebhookConfig() : webhook;
         reconciliation = reconciliation == null ? defaultReconciliationConfig() : reconciliation;
+        invoice = invoice == null ? defaultInvoiceConfig() : invoice;
+        recovery = recovery == null ? defaultRecoveryConfig() : recovery;
         planMappings = planMappings == null ? Map.of() : Map.copyOf(planMappings);
+    }
+
+    private static InvoiceConfig defaultInvoiceConfig() {
+        return new InvoiceConfig("COS", "", "", "", "", 0, Duration.ofMinutes(5), true);
+    }
+
+    private static RecoveryConfig defaultRecoveryConfig() {
+        return new RecoveryConfig(7, 3, 24, 72, 24, 1_500_000L);
     }
 
     private static String upperOrDefault(String value, String fallback) {
@@ -123,6 +171,41 @@ public record PlatformBillingProperties(
             batchSize = batchSize <= 0 ? 25 : Math.min(batchSize, 100);
             claimLeaseDuration = claimLeaseDuration == null ? Duration.ofMinutes(2) : claimLeaseDuration;
             maxRecoveryAttempts = maxRecoveryAttempts <= 0 ? 8 : maxRecoveryAttempts;
+        }
+    }
+
+    public record InvoiceConfig(
+            String prefix,
+            String sellerLegalName,
+            String sellerGstin,
+            String sellerStateCode,
+            String sacCode,
+            int defaultTaxRateBps,
+            Duration downloadUrlTtl,
+            boolean provisional) {
+
+        public InvoiceConfig {
+            prefix = textOrDefault(prefix, "COS");
+            defaultTaxRateBps = Math.max(0, Math.min(defaultTaxRateBps, 10_000));
+            downloadUrlTtl = downloadUrlTtl == null ? Duration.ofMinutes(5) : downloadUrlTtl;
+        }
+    }
+
+    public record RecoveryConfig(
+            int graceDays,
+            int maxRetryAttempts,
+            int baseRetryHours,
+            int maxRetryHours,
+            int preDebitLeadHours,
+            long afaThresholdPaise) {
+
+        public RecoveryConfig {
+            graceDays = positiveOrDefault(graceDays, 7);
+            maxRetryAttempts = positiveOrDefault(maxRetryAttempts, 3);
+            baseRetryHours = positiveOrDefault(baseRetryHours, 24);
+            maxRetryHours = positiveOrDefault(maxRetryHours, 72);
+            preDebitLeadHours = positiveOrDefault(preDebitLeadHours, 24);
+            afaThresholdPaise = afaThresholdPaise <= 0L ? 1_500_000L : afaThresholdPaise;
         }
     }
 }
