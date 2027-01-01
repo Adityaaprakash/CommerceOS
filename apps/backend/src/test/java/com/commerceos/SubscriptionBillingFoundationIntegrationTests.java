@@ -240,6 +240,7 @@ class SubscriptionBillingFoundationIntegrationTests extends AbstractAuthIntegrat
             var upgrade = Flyway.configure()
                     .dataSource(pg.getJdbcUrl(), "migration_owner", migPw)
                     .locations("classpath:db/migration")
+                    .target("067")
                     .cleanDisabled(true)
                     .validateOnMigrate(true)
                     .load()

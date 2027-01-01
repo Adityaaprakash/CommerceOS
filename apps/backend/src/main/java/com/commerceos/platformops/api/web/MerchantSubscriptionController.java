@@ -1,7 +1,10 @@
 package com.commerceos.platformops.api.web;
 
+import com.commerceos.platformops.application.MerchantSubscriptionDtos.InitiateSubscriptionChangeRequest;
 import com.commerceos.platformops.application.MerchantSubscriptionDtos.MerchantSubscriptionResponse;
 import com.commerceos.platformops.application.MerchantSubscriptionDtos.PlanCatalogItemView;
+import com.commerceos.platformops.application.MerchantSubscriptionDtos.SubscriptionOperationResponse;
+import com.commerceos.platformops.application.MerchantSubscriptionInitiationService;
 import com.commerceos.platformops.application.MerchantSubscriptionService;
 import com.commerceos.shared.security.AuthenticatedActor;
 import com.commerceos.shared.web.TenantRequestHeaders;
@@ -9,6 +12,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -17,13 +21,15 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Merchant SaaS subscription read controller under {@code /api/v1/merchant/subscription}.
- * Platform subscription mutations/initiations are implemented in Phase {@code 10D.2}.
+ * Merchant SaaS subscription controller under {@code /api/v1/merchant/subscription}.
+ * Platform subscription initiation stays pending until verified webhook/reconciliation confirmation.
  */
 @RestController
 @RequestMapping("/api/v1/merchant/subscription")
@@ -32,9 +38,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class MerchantSubscriptionController {
 
     private final MerchantSubscriptionService subscriptionService;
+    private final MerchantSubscriptionInitiationService initiationService;
 
-    public MerchantSubscriptionController(MerchantSubscriptionService subscriptionService) {
+    public MerchantSubscriptionController(
+            MerchantSubscriptionService subscriptionService, MerchantSubscriptionInitiationService initiationService) {
         this.subscriptionService = Objects.requireNonNull(subscriptionService, "subscriptionService must not be null");
+        this.initiationService = Objects.requireNonNull(initiationService, "initiationService must not be null");
     }
 
     @GetMapping
@@ -60,5 +69,23 @@ public class MerchantSubscriptionController {
         UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
         List<PlanCatalogItemView> plans = subscriptionService.listPlans(actor, activeTenantId);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(plans);
+    }
+
+    @PostMapping("/change-plan")
+    @Operation(
+            summary =
+                    "Initiate an isolated platform SaaS subscription or plan change (OWNER + step-up MFA + Idempotency-Key)")
+    public ResponseEntity<SubscriptionOperationResponse> changePlan(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @Parameter(in = ParameterIn.HEADER, name = "X-Tenant-Id", required = true) @RequestHeader("X-Tenant-Id")
+                    UUID tenantId,
+            @Parameter(in = ParameterIn.HEADER, name = "Idempotency-Key", required = true)
+                    @RequestHeader(value = "Idempotency-Key", required = false)
+                    String idempotencyKey,
+            @Valid @RequestBody InitiateSubscriptionChangeRequest request) {
+        UUID activeTenantId = TenantRequestHeaders.assertMatchingBoundTenant(tenantId);
+        SubscriptionOperationResponse response =
+                initiationService.initiatePlanChange(actor, activeTenantId, idempotencyKey, request);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
     }
 }

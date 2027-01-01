@@ -1236,6 +1236,14 @@ export type InitiateReturnEvidenceRequest = {
   sizeBytes?: number;
 };
 
+/**
+ * Request to initiate a SaaS subscription or plan change. Commercial terms (price, currency, tax, providerPlanId) are resolved strictly server-side; unknown fields are rejected.
+ */
+export type InitiateSubscriptionChangeRequest = {
+  planCode: string;
+  planVersion?: number;
+};
+
 export type InspectReturnRequest = {
   operationKey: string;
   quarantineQuantity?: number;
@@ -4193,6 +4201,32 @@ export type SubmitPrivacyRequest = {
   correctionNote?: string;
   operationKey: string;
   type: "ACCESS" | "EXPORT" | "CORRECTION" | "DELETE";
+};
+
+/**
+ * Outcome of an isolated platform SaaS subscription initiation (remains pending until verified webhook/reconciliation)
+ */
+export type SubscriptionOperationResponse = {
+  authorizationUrl?: string;
+  billingInterval?: string;
+  currency?: string;
+  entitlementEnforcementGate?: string;
+  expiresAt?: string;
+  externalSubscriptionId?: string;
+  failureCode?: string;
+  failureDetail?: string;
+  idempotentReplay?: boolean;
+  operationId?: string;
+  operationKind?: string;
+  pricingProvisional?: boolean;
+  provider?: string;
+  providerEnvironment?: string;
+  providerStatus?: string;
+  status?: string;
+  subscriptionId?: string;
+  targetPlanCode?: string;
+  targetPlanVersion?: number;
+  unitPricePaise?: number;
 };
 
 /**
@@ -9314,6 +9348,26 @@ export type GetSubscriptionResponses = {
 };
 
 export type GetSubscriptionResponse = GetSubscriptionResponses[keyof GetSubscriptionResponses];
+
+export type ChangePlanData = {
+  body: InitiateSubscriptionChangeRequest;
+  headers: {
+    "X-Tenant-Id": string;
+    "Idempotency-Key": string;
+  };
+  path?: never;
+  query?: never;
+  url: "/api/v1/merchant/subscription/change-plan";
+};
+
+export type ChangePlanResponses = {
+  /**
+   * OK
+   */
+  200: SubscriptionOperationResponse;
+};
+
+export type ChangePlanResponse = ChangePlanResponses[keyof ChangePlanResponses];
 
 export type ListPlansData = {
   body?: never;

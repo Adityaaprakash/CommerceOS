@@ -3085,6 +3085,23 @@
         "required": ["contentType"],
         "type": "object"
       },
+      "InitiateSubscriptionChangeRequest": {
+        "description": "Request to initiate a SaaS subscription or plan change. Commercial terms (price, currency, tax, providerPlanId) are resolved strictly server-side; unknown fields are rejected.",
+        "properties": {
+          "planCode": {
+            "maxLength": 32,
+            "minLength": 0,
+            "type": "string"
+          },
+          "planVersion": {
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": ["planCode"],
+        "type": "object"
+      },
       "InspectReturnRequest": {
         "properties": {
           "operationKey": {
@@ -10990,6 +11007,77 @@
           }
         },
         "required": ["operationKey", "type"],
+        "type": "object"
+      },
+      "SubscriptionOperationResponse": {
+        "description": "Outcome of an isolated platform SaaS subscription initiation (remains pending until verified webhook/reconciliation)",
+        "properties": {
+          "authorizationUrl": {
+            "type": "string"
+          },
+          "billingInterval": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "entitlementEnforcementGate": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "externalSubscriptionId": {
+            "type": "string"
+          },
+          "failureCode": {
+            "type": "string"
+          },
+          "failureDetail": {
+            "type": "string"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "operationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "operationKind": {
+            "type": "string"
+          },
+          "pricingProvisional": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "providerEnvironment": {
+            "type": "string"
+          },
+          "providerStatus": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subscriptionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "targetPlanCode": {
+            "type": "string"
+          },
+          "targetPlanVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "unitPricePaise": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "SubscriptionTermsSnapshotView": {
@@ -21641,6 +21729,54 @@
           }
         },
         "summary": "Read the authenticated workspace's SaaS subscription, terms history, and plans (OWNER)",
+        "tags": ["Merchant Subscription"]
+      }
+    },
+    "/api/v1/merchant/subscription/change-plan": {
+      "post": {
+        "operationId": "changePlan",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InitiateSubscriptionChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionOperationResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Initiate an isolated platform SaaS subscription or plan change (OWNER + step-up MFA + Idempotency-Key)",
         "tags": ["Merchant Subscription"]
       }
     },

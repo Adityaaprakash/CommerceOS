@@ -277,3 +277,37 @@ commerceos:
   trial:
     default-plan-code: ${COMMERCEOS_TRIAL_DEFAULT_PLAN_CODE:STARTER}
     duration-days: ${COMMERCEOS_TRIAL_DURATION_DAYS:14}
+  billing:
+    enabled: ${COMMERCEOS_BILLING_ENABLED:false}
+    provider: ${COMMERCEOS_BILLING_PROVIDER:RAZORPAY}
+    environment: ${COMMERCEOS_BILLING_ENVIRONMENT:TEST}
+    active-kek-id: ${COMMERCEOS_BILLING_ACTIVE_KEK_ID:billing-kek-v1}
+    master-encryption-key: ${COMMERCEOS_BILLING_KEK_KEY:}
+    previous-master-keys: {}
+    initiation-lease-duration: ${COMMERCEOS_BILLING_LEASE_DURATION:60s}
+    auth-link-expiry: ${COMMERCEOS_BILLING_AUTH_LINK_EXPIRY:24h}
+    total-count-monthly: ${COMMERCEOS_BILLING_TOTAL_COUNT_MONTHLY:120}
+    total-count-annual: ${COMMERCEOS_BILLING_TOTAL_COUNT_ANNUAL:10}
+    razorpay:
+      base-url: ${COMMERCEOS_BILLING_RAZORPAY_BASE_URL:https://api.razorpay.com}
+      allow-custom-base-url: ${COMMERCEOS_BILLING_RAZORPAY_ALLOW_CUSTOM_BASE_URL:false}
+      key-id: ${COMMERCEOS_BILLING_RAZORPAY_KEY_ID:}
+      key-secret: ${COMMERCEOS_BILLING_RAZORPAY_KEY_SECRET:}
+      webhook-secret: ${COMMERCEOS_BILLING_RAZORPAY_WEBHOOK_SECRET:}
+      previous-webhook-secret: ${COMMERCEOS_BILLING_RAZORPAY_PREVIOUS_WEBHOOK_SECRET:}
+      connect-timeout: ${COMMERCEOS_BILLING_RAZORPAY_CONNECT_TIMEOUT:5s}
+      read-timeout: ${COMMERCEOS_BILLING_RAZORPAY_READ_TIMEOUT:10s}
+    webhook:
+      max-payload-bytes: ${COMMERCEOS_BILLING_WEBHOOK_MAX_BYTES:262144}
+      max-attempts: ${COMMERCEOS_BILLING_WEBHOOK_MAX_ATTEMPTS:8}
+      stale-lease-duration: ${COMMERCEOS_BILLING_WEBHOOK_STALE_LEASE:2m}
+      base-retry-seconds: ${COMMERCEOS_BILLING_WEBHOOK_BASE_RETRY_SECONDS:5}
+      max-retry-seconds: ${COMMERCEOS_BILLING_WEBHOOK_MAX_RETRY_SECONDS:300}
+      worker-enabled: ${COMMERCEOS_BILLING_WEBHOOK_WORKER_ENABLED:true}
+    reconciliation:
+      enabled: ${COMMERCEOS_BILLING_RECONCILE_ENABLED:true}
+      poll-delay-ms: ${COMMERCEOS_BILLING_RECONCILE_POLL_DELAY_MS:300000}
+      batch-size: ${COMMERCEOS_BILLING_RECONCILE_BATCH_SIZE:25}
+      claim-lease-duration: ${COMMERCEOS_BILLING_RECONCILE_LEASE:2m}
+      max-recovery-attempts: ${COMMERCEOS_BILLING_RECONCILE_MAX_ATTEMPTS:8}
+    plan-mappings: {}

@@ -188,7 +188,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         ANALYTICS_BUCKET_WATERMARKS("analytics_bucket_watermarks", true, false),
         EXPORT_JOBS("export_jobs", true, true),
         SUBSCRIPTIONS("subscriptions", true, false),
-        SUBSCRIPTION_TERMS_HISTORY("subscription_terms_history", false, false);
+        SUBSCRIPTION_TERMS_HISTORY("subscription_terms_history", false, false),
+        SUBSCRIPTION_BILLING_OPERATIONS("subscription_billing_operations", true, false);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -288,6 +289,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "stock_reservation_groups",
             "stock_reservations",
             "subscriptions",
+            "subscription_billing_operations",
             "subscription_terms_history",
             "tax_rules",
             "tenant_settings",
@@ -533,6 +535,36 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                 s.loomcraft().tenantId(), "loom", s.loomcraftShopper().userId());
         seedPhase7EExportRow(s.kitroom().tenantId(), s.kitroomOwner().userId(), "kit");
         seedPhase7EExportRow(s.loomcraft().tenantId(), s.loomcraftOwner().userId(), "loom");
+        seedPhase10D2BillingOpRow(s.kitroom().tenantId(), s.kitroomOwner().userId(), "kit");
+        seedPhase10D2BillingOpRow(s.loomcraft().tenantId(), s.loomcraftOwner().userId(), "loom");
+    }
+
+    private void seedPhase10D2BillingOpRow(UUID tenantId, UUID ownerId, String prefix) {
+        suite.executeInTrustedTenantTx(tenantId, () -> {
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.subscription_billing_operations (
+                                id, tenant_id, subscription_id, operation_key, request_hash,
+                                operation_kind, target_plan_id, target_plan_code, target_plan_version,
+                                billing_interval, currency, unit_price_paise, pricing_provisional,
+                                provider, provider_environment, provider_plan_id, status,
+                                initiated_by_user_id, version, created_at, updated_at
+                            ) VALUES (
+                                :id, :tid, NULL, :opKey, repeat('d', 64),
+                                'INITIATE_SUBSCRIPTION', 'a1000000-0000-0000-0000-000000000002', 'GROWTH', 1,
+                                'MONTHLY', 'INR', 149900, true,
+                                'RAZORPAY', 'TEST', 'plan_seed_rls', 'REJECTED',
+                                :ownerId, 1, now(), now()
+                            )
+                            ON CONFLICT (tenant_id, operation_key) DO NOTHING
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", tenantId)
+                    .param("opKey", "seed-bop-" + prefix)
+                    .param("ownerId", ownerId)
+                    .update();
+            return null;
+        });
     }
 
     private void seedPhase7EExportRow(UUID tenantId, UUID requesterId, String prefix) {
@@ -1972,7 +2004,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     ANALYTICS_BUCKET_WATERMARKS,
                     EXPORT_JOBS,
                     SUBSCRIPTIONS,
-                    SUBSCRIPTION_TERMS_HISTORY ->
+                    SUBSCRIPTION_TERMS_HISTORY,
+                    SUBSCRIPTION_BILLING_OPERATIONS ->
                 buildShippingSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case RETURN_REQUESTS,
                     RETURN_ITEMS,
@@ -2315,6 +2348,16 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "'TRIAL_STARTED', 'a1000000-0000-0000-0000-000000000001', 'STARTER', 1, 'MONTHLY', 'INR', "
                         + "79900, true, now() - interval '14 days', now(), NULL, 'TRIALING', 'SYSTEM', 'probe', "
                         + "'rls-probe', now())";
+            case SUBSCRIPTION_BILLING_OPERATIONS ->
+                "INSERT INTO public.subscription_billing_operations (id, tenant_id, subscription_id, operation_key, "
+                        + "request_hash, operation_kind, target_plan_id, target_plan_code, target_plan_version, "
+                        + "billing_interval, currency, unit_price_paise, pricing_provisional, provider, "
+                        + "provider_environment, provider_plan_id, status, initiated_by_user_id, version, "
+                        + "created_at, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId + "', NULL, 'rls-op-" + rowId + "', "
+                        + "repeat('f', 64), 'INITIATE_SUBSCRIPTION', 'a1000000-0000-0000-0000-000000000002', "
+                        + "'GROWTH', 1, 'MONTHLY', 'INR', 149900, true, 'RAZORPAY', 'TEST', 'plan_rls_probe', "
+                        + "'REJECTED', '" + seededOwnerUserIds.get(loomId) + "', 1, now(), now())";
             default -> throw new IllegalStateException("Unexpected subscription table: " + table);
         };
     }

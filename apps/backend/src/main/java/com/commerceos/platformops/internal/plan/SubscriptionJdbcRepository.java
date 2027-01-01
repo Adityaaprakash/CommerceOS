@@ -269,6 +269,96 @@ public class SubscriptionJdbcRepository {
     }
 
     /**
+     * Attaches a newly created, unconfirmed provider subscription to an existing effective row (leaving
+     * its lifecycle state unchanged) or inserts a {@code PENDING_AUTHORIZATION} row when the tenant has
+     * no effective subscription. Never activates a subscription from initiation alone.
+     */
+    public UUID attachPendingInitiationInTx(
+            UUID tenantId,
+            UUID existingSubscriptionId,
+            UUID operationId,
+            PlanDefinition targetPlan,
+            String provider,
+            String providerPlanId,
+            String providerEnvironment,
+            String externalSubscriptionId,
+            String providerStatus,
+            Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        OffsetDateTime utcNow = toUtc(now);
+        if (existingSubscriptionId != null) {
+            jdbcClient
+                    .sql("""
+                            UPDATE public.subscriptions
+                            SET pending_operation_id = :opId,
+                                pending_plan_id = :planId,
+                                provider = COALESCE(provider, :provider),
+                                provider_plan_id = COALESCE(provider_plan_id, :providerPlanId),
+                                provider_environment = COALESCE(provider_environment, :env),
+                                external_subscription_id = COALESCE(external_subscription_id, :extSubId),
+                                provider_status = :providerStatus,
+                                version = version + 1,
+                                updated_at = :now
+                            WHERE tenant_id = :tenantId AND id = :subId
+                            """)
+                    .param("opId", operationId)
+                    .param("planId", targetPlan.id())
+                    .param("provider", provider)
+                    .param("providerPlanId", providerPlanId)
+                    .param("env", providerEnvironment)
+                    .param("extSubId", externalSubscriptionId)
+                    .param("providerStatus", providerStatus)
+                    .param("now", utcNow)
+                    .param("tenantId", tenantId)
+                    .param("subId", existingSubscriptionId)
+                    .update();
+            return existingSubscriptionId;
+        }
+        UUID newId = UUID.randomUUID();
+        jdbcClient
+                .sql("""
+                        INSERT INTO public.subscriptions (
+                            id, tenant_id, plan_id, plan_code_snapshot, plan_version_snapshot,
+                            billing_interval, currency, unit_price_paise, pricing_provisional,
+                            state, provider, provider_plan_id, provider_environment,
+                            external_subscription_id, provider_status,
+                            pending_operation_id, pending_plan_id,
+                            period_start, period_end, trial_end, grace_end,
+                            last_transition_at, last_transition_reason, version,
+                            created_at, updated_at
+                        ) VALUES (
+                            :id, :tenantId, :planId, :planCode, :planVer,
+                            :interval, :currency, :unitPrice, :provisional,
+                            'PENDING_AUTHORIZATION', :provider, :providerPlanId, :env,
+                            :extSubId, :providerStatus,
+                            :opId, :planId,
+                            :now, :periodEnd, NULL, NULL,
+                            :now, 'SUBSCRIPTION_INITIATED', 1,
+                            :now, :now
+                        )
+                        """)
+                .param("id", newId)
+                .param("tenantId", tenantId)
+                .param("planId", targetPlan.id())
+                .param("planCode", targetPlan.code())
+                .param("planVer", targetPlan.version())
+                .param("interval", targetPlan.billingInterval().name())
+                .param("currency", targetPlan.currency())
+                .param("unitPrice", targetPlan.monthlyPricePaise())
+                .param("provisional", targetPlan.pricingProvisional())
+                .param("provider", provider)
+                .param("providerPlanId", providerPlanId)
+                .param("env", providerEnvironment)
+                .param("extSubId", externalSubscriptionId)
+                .param("providerStatus", providerStatus)
+                .param("opId", operationId)
+                .param("now", utcNow)
+                .param("periodEnd", toUtc(now.plusSeconds(86_400L)))
+                .update();
+        return newId;
+    }
+
+    /**
      * Optimistically updates subscription lifecycle state inside caller's active tenant transaction.
      * Returns empty if {@code expectedVersion} does not match (stale concurrent writer).
      */

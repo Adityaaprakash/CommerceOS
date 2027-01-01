@@ -2,6 +2,9 @@ package com.commerceos.platformops.application;
 
 import com.commerceos.platformops.application.MerchantOnboardingDtos.TrialSubscriptionView;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -68,5 +71,41 @@ public final class MerchantSubscriptionDtos {
             List<String> availableNextActions,
             List<PlanCatalogItemView> availablePlans,
             List<SubscriptionTermsSnapshotView> termsHistory,
+            String entitlementEnforcementGate) {}
+
+    @Schema(
+            description =
+                    "Request to initiate a SaaS subscription or plan change. Commercial terms (price, currency, tax, providerPlanId) are resolved strictly server-side; unknown fields are rejected.")
+    public record InitiateSubscriptionChangeRequest(
+            @NotBlank(message = "planCode is required.")
+            @Size(max = 32, message = "planCode must not exceed 32 characters.")
+            String planCode,
+
+            @Min(value = 1, message = "planVersion must be >= 1.")
+            Integer planVersion) {}
+
+    @Schema(
+            description =
+                    "Outcome of an isolated platform SaaS subscription initiation (remains pending until verified webhook/reconciliation)")
+    public record SubscriptionOperationResponse(
+            UUID operationId,
+            UUID subscriptionId,
+            String operationKind,
+            String status,
+            String targetPlanCode,
+            int targetPlanVersion,
+            String billingInterval,
+            String currency,
+            long unitPricePaise,
+            boolean pricingProvisional,
+            String provider,
+            String providerEnvironment,
+            String externalSubscriptionId,
+            String providerStatus,
+            String authorizationUrl,
+            String failureCode,
+            String failureDetail,
+            Instant expiresAt,
+            boolean idempotentReplay,
             String entitlementEnforcementGate) {}
 }
