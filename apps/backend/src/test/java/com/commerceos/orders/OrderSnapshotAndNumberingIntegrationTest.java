@@ -34,7 +34,9 @@ import com.commerceos.shared.security.AuthenticatedActor;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -46,6 +48,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -200,6 +203,7 @@ class OrderSnapshotAndNumberingIntegrationTest {
                 .findActiveCustomerForShopper(storeA.tenantId(), shopper.userId())
                 .orElseThrow()
                 .customerId();
+        AtomicInteger expectedFiscalYear = new AtomicInteger();
         UUID orderId = tenantTxExecutor.executeInTenantTransaction(storeA.tenantId(), () -> {
             CreateOrderCommand cmd = buildSnapshotOrderCommand(
                     storeA.tenantId(),
@@ -211,6 +215,8 @@ class OrderSnapshotAndNumberingIntegrationTest {
                     fx.patchDefId(),
                     fx.patchVarId());
             CreatedOrderDraft draft = orderPlacementPort.createPendingPrepaidOrder(cmd);
+            expectedFiscalYear.set(ZonedDateTime.ofInstant(draft.dbNow(), ZoneId.of("Asia/Kolkata"))
+                    .getYear());
             UUID resGroupId = UUID.randomUUID();
             Instant exp = draft.dbNow().plusSeconds(900);
             jdbcClient
@@ -239,7 +245,8 @@ class OrderSnapshotAndNumberingIntegrationTest {
         mutateCatalogAndAddress(ownerActor, shopperActor, storeA.tenantId(), customerAddr, fx);
 
         OrderDetailProjection detail = orderReadService.getOrderDetail(storeA.tenantId(), orderId);
-        assertThat(detail.order().displayNumber().value()).isEqualTo("ORD-2026-00001");
+        assertThat(detail.order().displayNumber().value())
+                .isEqualTo(String.format("ORD-%04d-00001", expectedFiscalYear.get()));
         assertThat(detail.order().status()).isEqualTo(OrderStatus.PENDING_PAYMENT);
         assertThat(detail.order().addressSnapshotJson()).contains("42 MG Road").contains("560001");
         assertThat(detail.order().grandTotalPaise()).isEqualTo(134_400L);
@@ -300,8 +307,10 @@ class OrderSnapshotAndNumberingIntegrationTest {
                 }))
                 .isInstanceOf(IllegalArgumentException.class);
 
+        String currentIstYear =
+                Integer.toString(ZonedDateTime.now(ZoneId.of("Asia/Kolkata")).getYear());
         tenantTxExecutor.executeInTenantReadOnlyTransaction(storeB.tenantId(), () -> {
-            assertThat(sequenceRepository.findNextNumber(storeB.tenantId(), OrderSequenceType.ORDER, "2026"))
+            assertThat(sequenceRepository.findNextNumber(storeB.tenantId(), OrderSequenceType.ORDER, currentIstYear))
                     .isEmpty();
             assertThat(jdbcClient
                             .sql("SELECT count(*) FROM public.orders WHERE tenant_id = :tid")

@@ -1,0 +1,20 @@
+{
+  "startedAt": "2026-12-31T10:29:44.473Z",
+  "marker": "LIVE_10C6_CUSTOM_DOMAIN_TLS_CLOSURE_OK",
+  "checks": {
+    "permanent_subdomain_ui_and_10e_gate": "PASS",
+    "pending_domain_blocked_by_tls_oracle": "PASS",
+    "dns_only_ineligible_and_caddy_local_tls_ok": "PASS",
+    "dual_node_routing_isolation_and_spoof_defense": "PASS",
+    "ui_disconnect_immediate_revocation_and_delayed_reject": "PASS",
+    "worker_outbox_invalidation_published": "PASS",
+    "redis_outage_authoritative_pg_continuity": "PASS"
+  },
+  "outboxPublished": 2,
+  "persistentFlywayBefore": "064|64|0",
+  "caddyImage": "caddy:2.11.9-alpine",
+  "productionAcmeUsed": false,
+  "hostTrustStoreModified": false,
+  "persistentFlywayAfter": "064|64|0",
+  "completedAt": "2026-12-31T10:30:21.605Z"
+}

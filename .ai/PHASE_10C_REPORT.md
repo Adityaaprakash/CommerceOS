@@ -1,20 +1,21 @@
 # CommerceOS — Phase 10C Report (Custom Domains, DNS Proof & Routing)
 
-Last updated: `2026-12-31` | Scope: **Phase `10C.1`–`10C.5` Complete** (`10C.5` pending remote CI confirmation) — `10C.6` (final regression & persistent DB upgrade) and Phase `10D` remain **deferred / not started**.
+Last updated: `2027-01-01` | Scope: **Phase `10C.1`–`10C.6` Engineering Complete** (pending final `10C.6` remote CI verification) — Phase `10D` remains **not started**.
 
 Starting baseline: Phase `10B` closure commit **`b404cfa13d213afb6c096711621417fd14df13d4`** (remote CI **`52746300489`**, **`5/5` passed**; `754/754` backend across `143` suites; `448/448` Vitest across `102` files; persistent Compose PostgreSQL **`V064`**, `64/64` applied, `0` failed, **`81` `FORCE RLS` tables**).
 
-> Persistent Compose PostgreSQL stays untouched at **`V064`** (`064|64|0`, `81` `FORCE RLS` tables) throughout `10C.1`–`10C.5`. `V065` and `V066` are verified strictly on disposable Testcontainers PostgreSQL instances.
+> Throughout `10C.1`–`10C.5`, persistent Compose PostgreSQL remained untouched at **`V064`** (`064|64|0`, `81` `FORCE RLS` tables). During **`10C.6`**, after backup (`SHA-256` verified) and clean disposable `postgres:16.15-alpine` restore verification, persistent Compose PostgreSQL was upgraded to **`V066`** (`066|66|0`, `81` `FORCE RLS` tables, `V001`–`V064` checksum MD5 unchanged).
 
 ## Checkpoint Matrix
 
-| Checkpoint | Scope                                                                              | Commit | Remote CI | Status / Marker                                 |
-| ---------- | ---------------------------------------------------------------------------------- | ------ | --------- | ----------------------------------------------- |
-| **10C.1**  | Custom domain persistence (`V065`), normalization policy & merchant lifecycle APIs | `1368794` + `e1a224d` + `762a9d3` + `98ab401` | `52912057165` (`5/5`) | `PHASE_10C1_DOMAIN_LIFECYCLE_FOUNDATION_VERIFIED` |
-| **10C.2**  | DNS TXT ownership proof, bounded resolver, challenge rotation & takeover defense   | `a0cfdebd830a86c85437a62cb48215dcdf280dd4` | `52917024914` (`5/5`) | `PHASE_10C2_DNS_OWNERSHIP_VERIFICATION_OK` |
-| **10C.3**  | Host routing eligibility, secure disconnect & multi-instance cache invalidation    | `56f9dc2f25fa3c421c2399d3751f9b2a33f2fb02` | `52922539337` (`5/5`) | `LIVE_10C3_CUSTOM_DOMAIN_ROUTING_DISCONNECTION_OK` |
-| **10C.4**  | Caddy on-demand TLS oracle, version-/host-bound readiness & edge hardening         | `08142b7d2d5055139070e8018f3f8eee4a007254` | `52928897101` (`5/5`) | `LIVE_10C4_ON_DEMAND_TLS_ELIGIBILITY_OK` |
-| **10C.5**  | Merchant domain management dashboard & ADR-012 recovery boundary                   | Pending | Pending | `LIVE_10C5_MERCHANT_DOMAIN_MANAGEMENT_OK` |
+| Checkpoint | Scope                                                                              | Commit                                      | Remote CI             | Status / Marker                                     |
+| ---------- | ---------------------------------------------------------------------------------- | ------------------------------------------- | --------------------- | --------------------------------------------------- |
+| **10C.1**  | Custom domain persistence (`V065`), normalization policy & merchant lifecycle APIs | `1368794` + `e1a224d` + `762a9d3` + `98ab401` | `52912057165` (`5/5`) | `PHASE_10C1_DOMAIN_LIFECYCLE_FOUNDATION_VERIFIED`   |
+| **10C.2**  | DNS TXT ownership proof, bounded resolver, challenge rotation & takeover defense   | `a0cfdebd830a86c85437a62cb48215dcdf280dd4`  | `52917024914` (`5/5`) | `PHASE_10C2_DNS_OWNERSHIP_VERIFICATION_OK`          |
+| **10C.3**  | Host routing eligibility, secure disconnect & multi-instance cache invalidation    | `56f9dc2f25fa3c421c2399d3751f9b2a33f2fb02`  | `52922539337` (`5/5`) | `LIVE_10C3_CUSTOM_DOMAIN_ROUTING_DISCONNECTION_OK`  |
+| **10C.4**  | Caddy on-demand TLS oracle, version-/host-bound readiness & edge hardening         | `08142b7d2d5055139070e8018f3f8eee4a007254`  | `52928897101` (`5/5`) | `LIVE_10C4_ON_DEMAND_TLS_ELIGIBILITY_OK`            |
+| **10C.5**  | Merchant domain management dashboard & ADR-012 recovery boundary                   | `f0079e5662298caf472e29b3bd979fe4bfcba9f0`  | `52933048443` (`5/5`) | `LIVE_10C5_MERCHANT_DOMAIN_MANAGEMENT_OK`           |
+| **10C.6**  | Integrated acceptance, regression, `V064→V066` DB upgrade & operations runbook     | Pending push                                | Pending CI            | `LIVE_10C6_CUSTOM_DOMAIN_TLS_CLOSURE_OK`            |
 
 ---
 
@@ -175,3 +176,72 @@ Starting baseline: Phase `10B` closure commit **`b404cfa13d213afb6c096711621417f
 | Vitest unit/component | `merchant-domains-10c5.test.tsx` (`5/5`), `page-editor-10b3.test.tsx` (`3/3`), plus `42` passing existing merchant suites (`192` total) | `PASS` |
 | Live E2E, axe & responsive | `apps/merchant-dashboard/e2e/verify-10c5.mjs` → `docs/evidence/phase-10c/verify-10c5-results.json`: **`LIVE_10C5_MERCHANT_DOMAIN_MANAGEMENT_OK`** (`0` axe violations across all 5 WCAG tags desktop `1440` & mobile `390`, `0px` horizontal overflow across `320/360/390/768/1024/1280/1440/1920`, zero `localStorage`/`sessionStorage` writes, disconnect restores primary subdomain under `BLOCKED_BY_PENDING_PHASE_10E`, workspace switch clears state, `MANAGER` denied with `Permission required`, persistent DB untouched at **`064|64|0`**) | `PASS` |
 | Screenshots visually inspected | `10c5-domains-desktop-1440.png`, `10c5-domains-mobile-390.png`, `10c5-domains-disconnect-dialog.png` | `PASS` |
+
+- **Remote CI verification:** Commit `f0079e5662298caf472e29b3bd979fe4bfcba9f0`, GitHub Actions run **`52933048443`** (**`5/5` passed**: Hygiene, OpenAPI, Backend, Frontend, SCA/SBOM/Container).
+
+---
+
+## 10C.6 — Integrated Acceptance, Regression, Persistent DB Upgrade & Closure (`LIVE_10C6_CUSTOM_DOMAIN_TLS_CLOSURE_OK`)
+
+### Golden Journeys (`A–P`)
+
+| ID  | Journey                                                                                      | Primary Evidence                                                                                      | Status                                  |
+| --- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `A` | Permanent platform subdomain stays reserved, non-removable & routable                        | `verify-10c5.mjs`, `verify-10c6.mjs` (`permanent_subdomain_ui_and_10e_gate`), `resolve_verified_domain` | `PASS`                                  |
+| `B` | Merchant self-serve custom-domain registration under default `FailClosedEntitlementChecker` | `verify-10c6.mjs` (`403` `BLOCKED_BY_PENDING_PHASE_10E`), `AddCustomDomainForm` gate banner            | `BLOCKED_BY_PENDING_PHASE_10E`          |
+| `C` | Canonical hostname normalization, homoglyph/IDN & protected-namespace blocking               | `CustomDomainPolicyUnitTests`, `InternalTlsUnitTests` (`localhost` `400`, `api.internal` `403`)       | `PASS`                                  |
+| `D` | Global uniqueness & zero cross-tenant disclosure (`409 CONFLICT`)                            | `MerchantCustomDomainLifecycleIntegrationTests`, `uk_tenant_domains_host`                             | `PASS`                                  |
+| `E` | Domain-separated SHA-256 challenge storage & in-memory-only one-time token UI                | `verify-10c5.mjs` (zero `localStorage`/`sessionStorage` writes), `DnsChallengePanel`                  | `PASS`                                  |
+| `F` | Out-of-transaction DNS TXT verification (synthetic fake resolver), multi-TXT & expiry        | `DnsTxtResolverUnitTests` (`2/2`), `MerchantDomainDnsVerificationIntegrationTests` (`3/3`)            | `PASS`                                  |
+| `G` | Challenge rotation & stale TXT / concurrent rotation or disconnect takeover defense          | `MerchantDomainDnsVerificationIntegrationTests` (`409` on stale version/generation)                   | `PASS`                                  |
+| `H` | Real public DNS resolution (`CNAME`/`A`/`AAAA` and `_commerceos-challenge.*` TXT)            | Deferred pending domain registration (`R-01`) & cloud ingress (`R-07`)                                | `BLOCKED_BY_EXTERNAL_DEPENDENCY`        |
+| `I` | DNS proof alone never routes publicly (`routing_enabled=false`, `tls_status=PENDING`)        | `verify-10c6.mjs` (`dns_only_ineligible_and_caddy_local_tls_ok`), `TenantHostResolver`                | `PASS`                                  |
+| `J` | Hardened Caddy `ask` oracle (auth, cookie rejection, rate guard, local-CA handshake)         | `verify-10c4.mjs` (`LIVE_10C4_ON_DEMAND_TLS_ELIGIBILITY_OK`), `verify-10c6.mjs` (`caddy:2.11.9-alpine`) | `PASS`                                  |
+| `K` | Real public Let's Encrypt / ZeroSSL ACME certificate issuance & renewal                      | Local ephemeral CA only (`productionAcmeUsed: false`, `TLS-01` open)                                  | `BLOCKED_BY_EXTERNAL_DEPENDENCY`        |
+| `L` | Version-/host-bound TLS activation & delayed callback rejection (`409`)                      | `InternalTlsLifecycleIntegrationTests`, `verify-10c6.mjs` (`delayedAct.status === 409`)               | `PASS`                                  |
+| `M` | Dual-node storefront isolation, host-only cookies & `X-Tenant-Id` spoof rejection            | `verify-10c3.mjs`, `verify-10c6.mjs` (`dual_node_routing_isolation_and_spoof_defense`, `:3125`/`:3126`) | `PASS`                                  |
+| `N` | UI disconnect works under `BLOCKED_BY_PENDING_PHASE_10E` + immediate PG/outbox revocation    | `verify-10c6.mjs` (`ui_disconnect_immediate_revocation_and_delayed_reject`, `outboxPublished: 2`)     | `PASS`                                  |
+| `O` | Redis outage continuity via authoritative PostgreSQL (`resolve_verified_domain`)             | `verify-10c6.mjs` (`redis_outage_authoritative_pg_continuity`, `SPRING_DATA_REDIS_TIMEOUT=500ms`)     | `PASS`                                  |
+| `P` | Merchant RBAC (`OWNER`-only, `MANAGER` denied), workspace cache reset, axe & responsive UX   | `verify-10c5.mjs` (`0` axe across 5 WCAG tags desktop/mobile, `0px` overflow across 8 viewports)      | `PASS`                                  |
+
+> Manual `NVDA` screen-reader verification remains tracked under `A11Y-01` (`MANUAL_NVDA_PENDING`); manual primary-domain switching is not exposed via the backend REST API yet (honestly disclosed in `DomainsPage`).
+
+### Integrated Local Acceptance (`verify-10c6.mjs`)
+
+- Evidence: [`docs/evidence/phase-10c/verify-10c6-results.json`](../docs/evidence/phase-10c/verify-10c6-results.json) — marker **`LIVE_10C6_CUSTOM_DOMAIN_TLS_CLOSURE_OK`** (`completedAt: 2026-12-31T10:30:21.605Z`).
+- All **7/7** integrated checks passed (`permanent_subdomain_ui_and_10e_gate`, `pending_domain_blocked_by_tls_oracle`, `dns_only_ineligible_and_caddy_local_tls_ok`, `dual_node_routing_isolation_and_spoof_defense`, `ui_disconnect_immediate_revocation_and_delayed_reject`, `worker_outbox_invalidation_published` with `outboxPublished: 2`, `redis_outage_authoritative_pg_continuity`).
+- `caddyImage: "caddy:2.11.9-alpine"`, `productionAcmeUsed: false`, `hostTrustStoreModified: false`, persistent DB untouched during the live run (`064|64|0`).
+- **Operational finding captured in runbook §8:** `StorefrontReadService.getConfig()` performs 3 sequential Redis reads before falling back to PostgreSQL; keeping `SPRING_DATA_REDIS_TIMEOUT` bounded (`500ms` in `verify-10c6.mjs`) relative to `STOREFRONT_API_TIMEOUT_MS` prevents Next.js SSR timeouts during Redis outages.
+
+### Environmental Recovery, Regression & Workspace Gates
+
+- **Docker Desktop recovery:** Initial `10C.6` backend run (`task-15055`) halted at suite `97` when Windows Docker Desktop's engine pipe returned HTTP `500` on `CreateContainerCmdExec` (`3.499 GiB` VM holding static Testcontainers singletons until JVM exit). Running `docker desktop restart` inside a runner sub-shell (`task-15109`) only stayed alive while the sub-shell existed (`CURRENT_STATE.md` §3 note 2). After manual Docker Desktop startup outside the runner (`2027-01-01`, Engine `29.9.3`), all Compose services (`postgres`, `redis`, `minio`) returned healthy with zero volume resets or unrelated container changes.
+- **Backend regression & calendar-year fix:**
+  - Full `mvnw -B -ntp clean verify` (`task-15156`, `1h 14m`, zero Docker crashes) executed all **`150`** Surefire suites / **`773`** tests: **`772` passed, `1` failure, `0` errors, `0` skipped**.
+  - Single failure: `OrderSnapshotAndNumberingIntegrationTest.immutableOrderSnapshotsSurviveCatalogEditsArchivalAndAddressUpdates:242` hardcoded `"ORD-2026-00001"` instead of deriving `fiscalYear` in the tenant timezone (`Asia/Kolkata`) on `2027-01-01` (`"ORD-2027-00001"`). Fixed line `242` (from `draft.dbNow()` in `Asia/Kolkata`) and rollback assertion line `310` (current `Asia/Kolkata` year) — **zero `src/main` changes**.
+  - Post-fix `mvnw -B -ntp verify "-Dtest=OrderSnapshotAndNumberingIntegrationTest"` (`task-15192`): **`3/3` passed**, packaged JAR **`105,331,510` bytes**, CycloneDX BOM **`191` components** (`bom.json`).
+  - Post-format `mvnw -B -ntp spotless:check checkstyle:check` (`task-15201`): Spotless clean (**`965`** Java + **`8`** format files), Checkstyle **`0` violations**.
+  - Full clean `mvnw clean verify` on the fixed SHA (`2027-01-01`) is additionally verified in `10C.6` GitHub Actions CI.
+- **OpenAPI drift (`task-15150`):** `pnpm openapi:check` passed (`OpenApiContractSyncTest` `1/1`, zero OpenAPI or `@commerceos/api-client` drift).
+- **Consolidated workspace gates (reused from `task-15098`, exit `0`, zero frontend source changes since):**
+  - Vitest **`453/453`** across **`103`** files (`packages/api-client` `8/8`, `packages/ui` `5/5`, `packages/validation` `7/7`, `apps/merchant-dashboard` `192/192` across `44` files, `apps/platform-admin` `1/1`, `apps/storefront` `240/240` across `55` files).
+  - `pnpm format:check` clean, `pnpm -r peers check` clean, `pnpm typecheck` **`6/6`**, `pnpm lint` **`0` errors / `0` warnings**, `pnpm build` **`6/6`**, `pnpm audit --audit-level=high` **`0` high/critical** (`3 low | 5 moderate`), `git diff --check` clean.
+
+### Persistent Compose PostgreSQL Upgrade (`V064 → V066`)
+
+- **Pre-upgrade snapshot (`V064`):** `064|64|0`, checksum MD5 **`248ef682fdc3369c06bfe973bf648f2a`**, **`81` `FORCE RLS` tables**, `tenants=2`, `tenant_domains=2` (`kitroom.commerceos.local`, `loomcraft.commerceos.local`), `reserved_subdomains=31`, `products=12`, `orders=0`, `themes=2`, `pages=14`, `page_sections=14`, `audit_logs=83`, `outbox_events=0`, `merchant_users=0`, `memberships=0`; `app_runtime` `rolsuper=f, rolbypassrls=f, rolcreatedb=f, rolcreaterole=f, rolcanlogin=t`, `DELETE`-only on 8 mutable join/child tables (`cart_items`, `collection_products`, `customer_addresses`, `product_addons`, `product_attribute_values`, `product_categories`, `promotion_rules`, `variant_attribute_values`), zero `TRUNCATE`.
+- **Pre-upgrade backup:** `C:\Projects\commerceos-backups\commerceos-pre-10c6-v064-20270101T060615Z.dump` (**`758,162` bytes**, SHA-256 **`50f9f118d2660a9bc00ac5b74f9dab700bde9247ad8e8170a1fc0c47f81fa15f`**) + `.sha256` sidecar; all 8 prior backup files preserved untouched.
+- **Disposable restore verification:** Fresh `postgres:16.15-alpine` container (`01-init-roles.sh`) restored with `pg_restore --single-transaction --exit-on-error` -> **`PG_RESTORE_EXIT=0`**, zero warnings, exact matching `064|64|0`, checksum MD5, `81` `FORCE RLS`, all counts, `app_runtime` flags, and `resolve_verified_domain` ownership/ACL (**`DISPOSABLE_RESTORE_10C6_OK`**).
+- **`MigrationRunnerMain` Pass 1 (`migration_owner`):** `MIGRATION_OK version=066 applied=2 flyway_elapsed_ms=1686 elapsed_ms=2394` (applied `V065` checksum `-474805446` and `V066` checksum `-1799217204`).
+- **`MigrationRunnerMain` Pass 2 (idempotent):** `MIGRATION_OK version=066 applied=0 flyway_elapsed_ms=1315 elapsed_ms=2058`.
+- **Post-upgrade invariants (`PERSISTENT_V064_TO_V066_UPGRADE_OK`):** `066|66|0`, historical `V001`–`V064` checksum MD5 unchanged (**`248ef682fdc3369c06bfe973bf648f2a`**), **`81` `FORCE RLS` tables**, all tenant/domain/reservation/business counts unchanged, `6/6` `V065` CHECK constraints, `2/2` new indexes, `kitroom.commerceos.local` & `loomcraft.commerceos.local` backfilled to `routing_enabled=t`, `app_runtime` `DELETE`/`TRUNCATE` on `tenant_domains`/`reserved_subdomains`/`tenants` = **`0`** & `TRUNCATE` anywhere = **`0`**, `public.resolve_verified_domain(text)` owned by **`rls_lookup_owner`** (`SECURITY DEFINER`, `search_path=pg_catalog, public`, `PUBLIC` revoked, `app_runtime` `EXECUTE`, returns `routing_enabled boolean`).
+- **Dual packaged JAR boot (`DUAL_JAR_BOOT_V066_OK`, demo seeders & external delivery disabled):**
+  - API (`/actuator/health`): HTTP **`200`** `{"groups":["liveness","readiness"],"status":"UP"}`.
+  - API (`GET /internal/domains/tls-eligible?domain=kitroom.commerceos.local`): HTTP **`200`** `{"eligible":true,"normalizedHost":"kitroom.commerceos.local","tlsStatus":"PENDING","reason":"ELIGIBLE"}`.
+  - Worker (`:8082/healthz`): HTTP **`200`** `{"status":"UP","dbUp":true,"loopHealthy":true,"uptimeSeconds":2,"loops":{"analytics_aggregation":0,"exports":0,"outbox":0,"payment_reconciliation":0,"retention":0,"shipping_reconciliation":0}}`.
+  - Post-boot persistent DB snapshot unchanged: `066|2|2|31|12|0|83`.
+
+### Operations Runbook & Preserved External / Phase `10E` Limitations
+
+- **Operations runbook:** [`docs/operations/domain-and-tls-runbook.md`](../docs/operations/domain-and-tls-runbook.md) (registration/entitlement gate, DNS TXT verification & rotation, routing targets, Caddy `on_demand_tls` & internal token boundary, cert lifecycle/storage, disconnect vs external CA revocation limitation, `ADR-012` permanent subdomain recovery, troubleshooting incl. Redis timeout tuning, `TLS-01` checklist).
+- **Retained external / deferred gates (unwaived):** `ADR-017` Option B (actual Assisted Pilot production deployment deferred until after `10G`), `ENT-01` (`FailClosedEntitlementChecker` `BLOCKED_BY_PENDING_PHASE_10E`), `TLS-01` (real public DNS & ACME), `EMAIL-01`, `R-01`–`R-05`, `R-07`, `PITR-01`, `KMS-01`, `MON-01`, `CADDY-CVE` (`caddy:2.11.9-alpine` Go `stdlib v1.27.3` `HIGH` advisories pending upstream Go `>= 1.27.5`), `A11Y-01` (`MANUAL_NVDA_PENDING`), `GH-01` (`MAIN_PROTECTED=False`), `DEP-01` (`3 low | 5 moderate`), manual CA revocation on disconnect, no backend REST endpoint for manual primary-domain switching, and offline `ADR-012` ownership recovery pending Phase `10F` admin console.
