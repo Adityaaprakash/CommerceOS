@@ -519,7 +519,7 @@ describe("ProductCustomizationSection & AddonDefinitionDialog (Phase 9B.3)", () 
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Create add-on" }));
 
-    await within(dialog).findByText("Add-on creation restricted by entitlement policy");
+    await within(dialog).findByText("Add-on creation restricted by plan or workspace policy");
     expect(within(dialog).getByLabelText(/^Add-on code/i)).toHaveValue("gift_note");
     expect(within(dialog).getByLabelText(/^Display label/i)).toHaveValue("Gift Note");
     expect(within(dialog).getByLabelText(/^Price \(INR\)/i)).toHaveValue("49.50");

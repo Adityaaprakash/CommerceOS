@@ -237,8 +237,9 @@ export function StaffPage() {
 
       <Alert tone="info" title="RBAC & entitlement boundary">
         Privileged changes require fresh step-up MFA and are recorded in the immutable audit log.
-        Staff seat entitlements are not enforced yet (deferred to Phase 10E). Existing session
-        permissions are revalidated live from PostgreSQL on every API call.
+        Active members and pending invitations count against your plan&apos;s staff seat limit when
+        sending or accepting invitations, and existing session permissions are revalidated live from
+        PostgreSQL on every API call.
       </Alert>
 
       <SurfaceCard

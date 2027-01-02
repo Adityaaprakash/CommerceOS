@@ -300,11 +300,11 @@ class SaasBillingInvoiceAndRecoveryIntegrationTests extends AbstractAuthIntegrat
         assertThat(atBoundary.graceExpired()).isEqualTo(1);
         assertThat(readSub(t.tenantId()).state()).isEqualTo(SubscriptionState.EXPIRED);
         assertThat(entitlementChecker.resolveEnforcementGateStatus(t.tenantId()))
-                .isEqualTo("SUBSCRIPTION_EXPIRED");
+                .isEqualTo("TENANT_RESTRICTED");
         assertThatThrownBy(() -> entitlementChecker.requireFeatureEnabled(t.tenantId(), "custom_domain_enabled"))
                 .isInstanceOf(CommerceOsException.class)
                 .extracting("errorCode")
-                .isEqualTo(ApiErrorCode.FORBIDDEN);
+                .isEqualTo(ApiErrorCode.TENANT_RESTRICTED);
     }
 
     private void mutateInvoiceAmount(UUID tenantId, UUID invoiceId) throws SQLException {

@@ -5637,9 +5637,18 @@
             "format": "int64",
             "type": "integer"
           },
+          "usageQuotas": {
+            "items": {
+              "$ref": "#/components/schemas/QuotaUsageMetricView"
+            },
+            "type": "array"
+          },
           "version": {
             "format": "int64",
             "type": "integer"
+          },
+          "workspaceStatus": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -8332,6 +8341,48 @@
           "width": {
             "format": "int32",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "QuotaUsageMetricView": {
+        "description": "Authoritative plan quota usage metric and threshold state for a workspace resource",
+        "properties": {
+          "exceededAfterDowngrade": {
+            "type": "boolean"
+          },
+          "featureEnabled": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "limitReached": {
+            "type": "boolean"
+          },
+          "limitValue": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "percentUsed": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "period": {
+            "type": "string"
+          },
+          "resourceKey": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "usedValue": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "warningThresholdReached": {
+            "type": "boolean"
           }
         },
         "type": "object"

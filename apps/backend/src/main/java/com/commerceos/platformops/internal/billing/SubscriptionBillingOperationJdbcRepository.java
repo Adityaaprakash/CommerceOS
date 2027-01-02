@@ -185,7 +185,7 @@ public class SubscriptionBillingOperationJdbcRepository {
                             lease_owner = NULL,
                             lease_until = NULL,
                             version = version + 1,
-                            updated_at = :now
+                            updated_at = GREATEST(:now, created_at)
                         WHERE tenant_id = :tenantId
                           AND id = :id
                           AND status = 'INITIATING'
@@ -223,9 +223,9 @@ public class SubscriptionBillingOperationJdbcRepository {
                             failure_detail = :detail,
                             lease_owner = NULL,
                             lease_until = NULL,
-                            completed_at = :now,
+                            completed_at = GREATEST(:now, created_at),
                             version = version + 1,
-                            updated_at = :now
+                            updated_at = GREATEST(:now, created_at)
                         WHERE tenant_id = :tenantId
                           AND id = :id
                           AND status = 'INITIATING'
@@ -264,7 +264,7 @@ public class SubscriptionBillingOperationJdbcRepository {
                             lease_owner = NULL,
                             lease_until = NULL,
                             version = version + 1,
-                            updated_at = :now
+                            updated_at = GREATEST(:now, created_at)
                         WHERE tenant_id = :tenantId
                           AND id = :id
                           AND status = 'INITIATING'
@@ -292,11 +292,11 @@ public class SubscriptionBillingOperationJdbcRepository {
                         UPDATE public.subscription_billing_operations
                         SET status = 'CONFIRMED',
                             provider_status = :providerStatus,
-                            completed_at = :now,
+                            completed_at = GREATEST(:now, created_at),
                             lease_owner = NULL,
                             lease_until = NULL,
                             version = version + 1,
-                            updated_at = :now
+                            updated_at = GREATEST(:now, created_at)
                         WHERE tenant_id = :tenantId
                           AND id = :id
                           AND status IN (
@@ -337,7 +337,7 @@ public class SubscriptionBillingOperationJdbcRepository {
                             lease_owner = NULL,
                             lease_until = NULL,
                             version = version + 1,
-                            updated_at = :now
+                            updated_at = GREATEST(:now, created_at)
                         WHERE tenant_id = :tenantId
                           AND id = :id
                           AND status IN ('INITIATING', 'AWAITING_AUTHORIZATION', 'OUTCOME_UNKNOWN')
@@ -362,11 +362,11 @@ public class SubscriptionBillingOperationJdbcRepository {
                             provider_status = :providerStatus,
                             failure_code = :failureCode,
                             failure_detail = :detail,
-                            completed_at = :now,
+                            completed_at = GREATEST(:now, created_at),
                             lease_owner = NULL,
                             lease_until = NULL,
                             version = version + 1,
-                            updated_at = :now
+                            updated_at = GREATEST(:now, created_at)
                         WHERE tenant_id = :tenantId
                           AND id = :id
                           AND status IN ('AWAITING_AUTHORIZATION', 'OUTCOME_UNKNOWN', 'RECONCILIATION_REQUIRED')

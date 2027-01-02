@@ -2171,7 +2171,9 @@ export type MerchantSubscriptionResponse = {
   tenantId?: string;
   termsHistory?: Array<SubscriptionTermsSnapshotView>;
   unitPricePaise?: number;
+  usageQuotas?: Array<QuotaUsageMetricView>;
   version?: number;
+  workspaceStatus?: string;
 };
 
 export type MerchantThemeMediaListResponse = {
@@ -3151,6 +3153,23 @@ export type PublishedMediaAssetSummary = {
   mediaId?: string;
   productId?: string;
   width?: number;
+};
+
+/**
+ * Authoritative plan quota usage metric and threshold state for a workspace resource
+ */
+export type QuotaUsageMetricView = {
+  exceededAfterDowngrade?: boolean;
+  featureEnabled?: boolean;
+  label?: string;
+  limitReached?: boolean;
+  limitValue?: number;
+  percentUsed?: number;
+  period?: string;
+  resourceKey?: string;
+  unit?: string;
+  usedValue?: number;
+  warningThresholdReached?: boolean;
 };
 
 export type ReceiveReturnRequest = {

@@ -310,7 +310,8 @@ export function ProductMediaSection({
         setUploadPhase({
           kind: "entitlement_blocked",
           message:
-            "POST /api/v1/merchant/media/uploads is blocked by FailClosedEntitlementChecker (max_storage_mb) until Phase 10E runtime billing and storage counters are enabled. Existing product images remain viewable and editable.",
+            getMerchantErrorMessage(err) ||
+            "This upload exceeds your plan storage quota (max_storage_mb) or your workspace subscription is currently restricted. Existing product images remain viewable and editable.",
         });
         return;
       }
@@ -565,13 +566,10 @@ export function ProductMediaSection({
           description="Accepted formats: JPEG (.jpg/.jpeg) and PNG (.png), up to 10 MB each. SVG and unverified formats are rejected. Every uploaded image passes through private quarantine, ClamAV scanning, and EXIF-stripping re-encoding before publication."
         >
           <div className="space-y-4">
-            <Alert tone="info" title="Storage entitlement notice">
-              New uploads call{" "}
-              <code className="[overflow-wrap:anywhere]">POST /api/v1/merchant/media/uploads</code>,
-              which currently fails closed (<code>403</code>) under{" "}
-              <code className="[overflow-wrap:anywhere]">FailClosedEntitlementChecker</code> (
-              <code>max_storage_mb</code>) until Phase 10E enables runtime storage usage counters.
-              Existing image metadata and ordering remain editable below.
+            <Alert tone="info" title="Storage quota notice">
+              Uploaded product media counts toward your plan&apos;s <code>max_storage_mb</code>{" "}
+              allowance while an active or trialing subscription is in good standing. Deactivating
+              old images releases storage quota immediately.
             </Alert>
 
             {uploadPhase.kind === "entitlement_blocked" ? (

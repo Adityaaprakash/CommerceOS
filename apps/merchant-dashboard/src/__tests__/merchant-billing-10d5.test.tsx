@@ -88,8 +88,9 @@ const ACTIVE_SUBSCRIPTION: MerchantSubscriptionResponse = {
     periodStart: "2026-12-01T00:00:00Z",
     periodEnd: "2027-01-01T00:00:00Z",
     provisionalCommercialPolicy: true,
-    entitlementEnforcementGate: "BLOCKED_BY_PENDING_PHASE_10E",
+    entitlementEnforcementGate: "ENFORCED",
   },
+  workspaceStatus: "ACTIVE",
   planVersion: 1,
   billingInterval: "MONTHLY",
   currency: "INR",
@@ -126,7 +127,8 @@ const ACTIVE_SUBSCRIPTION: MerchantSubscriptionResponse = {
       createdAt: "2026-12-01T00:05:00Z",
     },
   ],
-  entitlementEnforcementGate: "BLOCKED_BY_PENDING_PHASE_10E",
+  entitlementEnforcementGate: "ENFORCED",
+  usageQuotas: [],
 };
 
 const INVOICES: BillingInvoiceView[] = [
@@ -227,7 +229,7 @@ describe("Phase 10D.5 — merchant subscription and billing workspace", () => {
     expect(getSafeBillingDownloadHref("http://127.0.0.1:19000/inv.pdf", false)).toBeNull();
   });
 
-  it("renders subscription overview, RBI AFA alert, Phase 10E gate, invoices, and handles safe PDF download", async () => {
+  it("renders subscription overview, RBI AFA alert, active entitlement gate, invoices, and handles safe PDF download", async () => {
     const clickedHrefs: string[] = [];
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
       this: HTMLAnchorElement,
@@ -257,7 +259,7 @@ describe("Phase 10D.5 — merchant subscription and billing workspace", () => {
       await screen.findByRole("heading", { level: 1, name: /Subscription & billing/i }),
     ).toBeInTheDocument();
     expect(await screen.findByText(/Starter \(STARTER v1\)/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/BLOCKED_BY_PENDING_PHASE_10E/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/ENFORCED/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/exceeds ₹15,000\.00/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Current plan$/i })).toBeDisabled();
     expect(screen.getByText("COS-26-27-0001")).toBeInTheDocument();
@@ -344,7 +346,7 @@ describe("Phase 10D.5 — merchant subscription and billing workspace", () => {
       operationsEscalated: 0,
       operationsUnavailable: 0,
       currentSubscriptionState: "ACTIVE",
-      entitlementEnforcementGate: "BLOCKED_BY_PENDING_PHASE_10E",
+      entitlementEnforcementGate: "ENFORCED",
     };
 
     const requestMock = vi.fn(async (path: string) => {

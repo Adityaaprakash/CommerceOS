@@ -844,6 +844,45 @@ public class TenancyJdbcRepository {
                 .update();
     }
 
+    /**
+     * Atomically transitions an {@code ACTIVE} tenant to {@code RESTRICTED} when billing grace or
+     * subscription coverage expires, strictly preserving {@code storefront_published} and existing data.
+     */
+    public boolean transitionTenantToRestrictedIfActive(UUID tenantId, Instant now) {
+        int updated = jdbcClient
+                .sql("""
+                        UPDATE public.tenants
+                        SET status = 'RESTRICTED',
+                            updated_at = :now
+                        WHERE id = :tenantId
+                          AND status = 'ACTIVE'
+                        """)
+                .param("tenantId", tenantId)
+                .param("now", toUtcOffset(now))
+                .update();
+        return updated == 1;
+    }
+
+    /**
+     * Atomically restores a {@code RESTRICTED} tenant to {@code ACTIVE} upon verified payment
+     * recovery, never mutating {@code SUSPENDED} or {@code ARCHIVED} tenants and preserving
+     * {@code storefront_published}.
+     */
+    public boolean restoreTenantActiveFromRestrictedIfEligible(UUID tenantId, Instant now) {
+        int updated = jdbcClient
+                .sql("""
+                        UPDATE public.tenants
+                        SET status = 'ACTIVE',
+                            updated_at = :now
+                        WHERE id = :tenantId
+                          AND status = 'RESTRICTED'
+                        """)
+                .param("tenantId", tenantId)
+                .param("now", toUtcOffset(now))
+                .update();
+        return updated == 1;
+    }
+
     public void markDomainVerified(UUID domainId, Instant now) {
         OffsetDateTime utcNow = toUtcOffset(now);
         jdbcClient.sql("""

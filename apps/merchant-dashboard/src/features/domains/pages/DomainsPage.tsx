@@ -78,7 +78,8 @@ function DomainsWorkspaceView({ tenantId }: { readonly tenantId: string }) {
   const permanentSubdomainRow = domains.find((d) => d.domainType === "SUBDOMAIN") ?? null;
   const customDomains = domains.filter((d) => d.domainType === "CUSTOM");
   const permanentHost = data?.permanentSubdomain ?? permanentSubdomainRow?.normalizedHost ?? null;
-  const entitlementBlocked = data?.customDomainEntitlementStatus === "BLOCKED_BY_PENDING_PHASE_10E";
+  const customDomainGate = data?.customDomainEntitlementStatus;
+  const entitlementBlocked = Boolean(customDomainGate && customDomainGate !== "AVAILABLE");
 
   async function refreshDomains() {
     await queryClient.invalidateQueries({
@@ -398,7 +399,7 @@ function DomainsWorkspaceView({ tenantId }: { readonly tenantId: string }) {
             {customDomains.length === 0 ? (
               <EmptyState
                 title="No custom domains registered"
-                description="Your storefront remains reachable on its permanent platform subdomain. Custom domains can be registered once Phase 10E entitlements are active."
+                description="Your storefront remains reachable on its permanent platform subdomain. Custom domains can be registered on Growth and Pro plans while your subscription is active."
               />
             ) : (
               <ul className="space-y-3" aria-label="Registered custom domains">

@@ -1,0 +1,62 @@
+{
+  "startedAt": "2027-01-02T16:58:06.851Z",
+  "marker": "LIVE_10E3_RESTRICTED_MODE_QUOTA_UX_OK",
+  "checks": {
+    "kitroom_restricted_banner_and_quota_bars_rendered": "PASS",
+    "responsive_9_viewports_zero_overflow": "PASS",
+    "browser_api_restricted_blocks_mutations_preserves_orders": "PASS",
+    "workspace_switch_isolates_restricted_and_quota_state": "PASS"
+  },
+  "axe": {
+    "kitroomDesktop": {
+      "total": 0,
+      "serious": 0
+    },
+    "kitroomMobile": {
+      "total": 0,
+      "serious": 0
+    },
+    "loomcraftDesktop": {
+      "total": 0,
+      "serious": 0
+    }
+  },
+  "viewports": {
+    "320": {
+      "overflowPx": 0
+    },
+    "360": {
+      "overflowPx": 0
+    },
+    "390": {
+      "overflowPx": 0
+    },
+    "480": {
+      "overflowPx": 0
+    },
+    "768": {
+      "overflowPx": 0
+    },
+    "1024": {
+      "overflowPx": 0
+    },
+    "1280": {
+      "overflowPx": 0
+    },
+    "1440": {
+      "overflowPx": 0
+    },
+    "1920": {
+      "overflowPx": 0
+    }
+  },
+  "screenshots": [
+    "docs/evidence/phase-10e/10e3-billing-restricted-quotas-desktop-1440.png",
+    "docs/evidence/phase-10e/10e3-billing-restricted-mobile-390.png",
+    "docs/evidence/phase-10e/10e3-billing-active-loomcraft-desktop-1440.png"
+  ],
+  "persistentFlywayBefore": "070|70|0",
+  "disposableFlyway": "071|71|0",
+  "persistentFlywayAfter": "070|70|0",
+  "completedAt": "2027-01-02T16:58:21.635Z"
+}

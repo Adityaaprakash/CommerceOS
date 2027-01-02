@@ -204,8 +204,8 @@ describe("ProductEditorPage (Phase 9B.2)", () => {
     expect(screen.getByLabelText(/URL slug/i)).toHaveValue("ceramic-pour-over-dripper");
     fireEvent.click(screen.getByRole("button", { name: "Create draft product" }));
 
-    await screen.findByText("Product creation is currently restricted");
-    expect(screen.getAllByText(/Phase 10E/i).length).toBeGreaterThanOrEqual(1);
+    await screen.findByText("Product creation restricted by plan or workspace policy");
+    expect(screen.getAllByText(/max_products/i).length).toBeGreaterThanOrEqual(1);
     unmount();
   }, 15000);
 

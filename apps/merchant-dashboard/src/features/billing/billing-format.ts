@@ -1,3 +1,4 @@
+import type { QuotaUsageMetricView } from "@commerceos/api-client";
 import { getSafeExportDownloadHref } from "../exports/exports-format";
 import { formatIstTimestamp } from "../staff/validation/staff-validation";
 
@@ -250,4 +251,125 @@ export function buildSafeInvoiceFileName(
   const raw = (invoiceNumber ?? invoiceId ?? "saas-invoice").trim();
   const sanitized = raw.replace(/[^a-zA-Z0-9._-]/g, "_").replace(/_{2,}/g, "_");
   return sanitized.toLowerCase().endsWith(".pdf") ? sanitized : `${sanitized}.pdf`;
+}
+
+export interface EntitlementGateMeta {
+  readonly code: string;
+  readonly label: string;
+  readonly tone: BillingBadgeTone;
+  readonly title: string;
+  readonly description: string;
+}
+
+export function formatEntitlementGateMeta(
+  gate?: string | null,
+  workspaceStatus?: string | null,
+): EntitlementGateMeta {
+  const normalizedGate = (gate ?? "").toUpperCase();
+  const normalizedWorkspace = (workspaceStatus ?? "").toUpperCase();
+
+  if (normalizedGate === "TENANT_RESTRICTED" || normalizedWorkspace === "RESTRICTED") {
+    return {
+      code: normalizedGate || "TENANT_RESTRICTED",
+      label: "Restricted mode",
+      tone: "danger",
+      title: "Workspace is in RESTRICTED mode",
+      description:
+        "New storefront checkouts and resource creation/publishing are paused until billing is recovered. Existing order fulfilment, refunds, invoices, analytics, compliance CSV exports, and billing recovery remain available.",
+    };
+  }
+  if (normalizedGate === "TENANT_SUSPENDED" || normalizedWorkspace === "SUSPENDED") {
+    return {
+      code: normalizedGate || "TENANT_SUSPENDED",
+      label: "Suspended",
+      tone: "danger",
+      title: "Workspace suspended",
+      description:
+        "This workspace is currently suspended. All runtime commerce and mutation capabilities are paused pending platform operator review.",
+    };
+  }
+  if (normalizedGate === "SUBSCRIPTION_EXPIRED") {
+    return {
+      code: normalizedGate,
+      label: "Subscription expired",
+      tone: "danger",
+      title: "Subscription period or trial expired",
+      description:
+        "New storefront checkouts and plan-gated mutations fail closed until a subscription renewal or plan activation is confirmed.",
+    };
+  }
+  if (normalizedGate === "SUBSCRIPTION_INACTIVE") {
+    return {
+      code: normalizedGate,
+      label: "Subscription inactive",
+      tone: "warning",
+      title: "Subscription inactive",
+      description:
+        "Authoritative plan entitlements require an active, trialing, or grace-period subscription before commercial actions resume.",
+    };
+  }
+  if (normalizedGate === "ENFORCED") {
+    return {
+      code: "ENFORCED",
+      label: "Entitlements active",
+      tone: "success",
+      title: "Plan quotas & entitlements active",
+      description:
+        "Authoritative PostgreSQL plan limits and feature entitlements are actively enforced for this workspace.",
+    };
+  }
+  return {
+    code: normalizedGate || "UNKNOWN",
+    label: normalizedGate || "Entitlement status",
+    tone: "info",
+    title: "Runtime entitlement status",
+    description: `Current runtime entitlement gate reported by the server: ${normalizedGate || "UNKNOWN"}.`,
+  };
+}
+
+export function formatBytesCompact(bytes: number | null | undefined): string {
+  const safe = Math.max(0, bytes ?? 0);
+  if (safe >= 1_073_741_824) {
+    return `${(safe / 1_073_741_824).toFixed(2)} GB`;
+  }
+  if (safe >= 1_048_576) {
+    const mb = safe / 1_048_576;
+    return `${mb % 1 === 0 ? mb.toFixed(0) : mb.toFixed(1)} MB`;
+  }
+  if (safe >= 1024) {
+    return `${Math.round(safe / 1024)} KB`;
+  }
+  return `${safe} B`;
+}
+
+export function formatQuotaUsageSummary(metric: QuotaUsageMetricView): string {
+  const unit = (metric.unit ?? "COUNT").toUpperCase();
+  const used = metric.usedValue ?? 0;
+  const limit = metric.limitValue;
+
+  if (unit === "BYTES") {
+    return limit == null
+      ? formatBytesCompact(used)
+      : `${formatBytesCompact(used)} / ${formatBytesCompact(limit)}`;
+  }
+  if (unit === "DAYS") {
+    return limit == null ? "Unlimited retention" : `${limit.toLocaleString("en-IN")} days`;
+  }
+  if (unit === "BOOLEAN") {
+    return metric.featureEnabled ? "Included on plan" : "Upgrade required";
+  }
+  if (!metric.featureEnabled && (limit == null || limit === 0)) {
+    return used > 0
+      ? `${used.toLocaleString("en-IN")} active (upgrade required)`
+      : "Not included on plan";
+  }
+  return limit == null
+    ? `${used.toLocaleString("en-IN")} used`
+    : `${used.toLocaleString("en-IN")} / ${limit.toLocaleString("en-IN")}`;
+}
+
+export function formatQuotaPeriodLabel(period?: string | null): string {
+  if (!period || period === "LIFETIME") return "Workspace total";
+  if (period === "PLAN") return "Plan capability";
+  return `Month ${period}`;
 }

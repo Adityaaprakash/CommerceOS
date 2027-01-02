@@ -3,6 +3,7 @@ package com.commerceos.catalog.internal.entitlement;
 import com.commerceos.shared.entitlement.EntitlementChecker;
 import com.commerceos.shared.entitlement.QuotaResource;
 import com.commerceos.shared.entitlement.UsageQuotaPort;
+import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.tenancy.application.TenantModels.TenantStatus;
 import java.util.Objects;
@@ -153,6 +154,10 @@ public class CatalogEntitlementPolicy {
     private static void requireActiveTenant(UUID tenantId, TenantStatus tenantStatus, String operation) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(tenantStatus, "tenantStatus must not be null");
+        if (tenantStatus == TenantStatus.RESTRICTED) {
+            throw CommerceOsException.of(
+                    ApiErrorCode.TENANT_RESTRICTED, operation + " is blocked while tenant workspace is RESTRICTED.");
+        }
         if (tenantStatus != TenantStatus.ACTIVE) {
             throw CommerceOsException.forbidden(
                     operation + " is blocked when tenant workspace status is " + tenantStatus.name() + ".");

@@ -101,10 +101,15 @@ export function isValidAddonCode(raw: string): boolean {
 }
 
 export function isEntitlementBlockedError(error: unknown): boolean {
+  if (!isMerchantApiError(error)) return false;
+  const code = error.code?.toUpperCase() ?? "";
+  const detail = error.detail.toLowerCase();
   return (
-    isMerchantApiError(error) &&
-    error.status === 403 &&
-    error.detail.toLowerCase().includes("entitlement")
+    code === "TENANT_RESTRICTED" ||
+    code === "PLAN_LIMIT_REACHED" ||
+    code === "PLAN_UPGRADE_REQUIRED" ||
+    ((error.status === 403 || error.status === 409) &&
+      (detail.includes("entitlement") || detail.includes("limit") || detail.includes("restricted")))
   );
 }
 

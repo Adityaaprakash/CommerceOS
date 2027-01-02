@@ -5,6 +5,7 @@ import {
   formatBillingInterval,
   formatBillingPeriod,
   formatBillingTimestamp,
+  formatEntitlementGateMeta,
   formatInrPaise,
   formatMandateStatus,
   formatPreDebitStatus,
@@ -23,8 +24,10 @@ export function SubscriptionOverviewCard({ subscription }: SubscriptionOverviewC
   const isProvisional = Boolean(
     subscription.pricingProvisional || summary?.provisionalCommercialPolicy,
   );
-  const entitlementBlocked =
-    subscription.entitlementEnforcementGate === "BLOCKED_BY_PENDING_PHASE_10E";
+  const gateMeta = formatEntitlementGateMeta(
+    subscription.entitlementEnforcementGate,
+    subscription.workspaceStatus,
+  );
 
   return (
     <SurfaceCard
@@ -33,19 +36,40 @@ export function SubscriptionOverviewCard({ subscription }: SubscriptionOverviewC
       headerAction={
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={stateMeta.tone}>{stateMeta.label}</Badge>
+          <Badge tone={gateMeta.tone}>{gateMeta.label}</Badge>
           {isProvisional ? <Badge tone="warning">Provisional policy</Badge> : null}
         </div>
       }
     >
       <div className="space-y-5">
-        {entitlementBlocked ? (
-          <Alert tone="info" title="Runtime entitlement enforcement pending (Phase 10E)">
-            Subscription records and plan pricing are tracked here, while automated runtime feature
-            gating remains fail-closed (
-            <code className="break-all font-mono text-xs">BLOCKED_BY_PENDING_PHASE_10E</code>) until
-            Phase 10E is enabled.
+        {gateMeta.code !== "ENFORCED" ? (
+          <Alert tone={gateMeta.tone === "success" ? "info" : gateMeta.tone} title={gateMeta.title}>
+            {gateMeta.description}{" "}
+            <span className="mt-1 block text-xs text-ink-muted">
+              Gate code: <code className="break-all font-mono text-xs">{gateMeta.code}</code>
+              {subscription.workspaceStatus ? (
+                <>
+                  {" "}
+                  · Workspace status:{" "}
+                  <code className="break-all font-mono text-xs">
+                    {subscription.workspaceStatus}
+                  </code>
+                </>
+              ) : null}
+            </span>
           </Alert>
-        ) : null}
+        ) : (
+          <p className="text-xs text-ink-muted">
+            Entitlement gate: <code className="break-all font-mono text-xs">{gateMeta.code}</code>
+            {subscription.workspaceStatus ? (
+              <>
+                {" "}
+                · Workspace:{" "}
+                <code className="break-all font-mono text-xs">{subscription.workspaceStatus}</code>
+              </>
+            ) : null}
+          </p>
+        )}
 
         {isProvisional ? (
           <Alert tone="warning" title="Provisional commercial pricing & GST documents">

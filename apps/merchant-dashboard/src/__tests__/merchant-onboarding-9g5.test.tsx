@@ -161,7 +161,9 @@ describe("Phase 9G.5 OnboardingPage", () => {
       { level: 1, name: "Onboarding & readiness" },
       { timeout: 5000 },
     );
-    expect(screen.getAllByText(/BLOCKED_BY_PENDING_PHASE_10E/i).length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText(/Subscription entitlement required to publish|ENFORCED/i).length,
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/REAL_RAZORPAY_TEST_VERIFICATION_PENDING/)).toBeInTheDocument();
     expect(await screen.findByText("Business & grievance identity")).toBeInTheDocument();
     expect(screen.getByText("Isolated TEST checkout verification")).toBeInTheDocument();

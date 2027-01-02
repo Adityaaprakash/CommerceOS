@@ -15,6 +15,7 @@ import com.commerceos.checkout.internal.persistence.CheckoutQuoteIntegrityCodec;
 import com.commerceos.checkout.internal.persistence.CheckoutQuoteJdbcRepository;
 import com.commerceos.customers.application.CustomerReadFacade;
 import com.commerceos.customers.application.CustomerReadFacade.CustomerCheckoutSummary;
+import com.commerceos.shared.entitlement.EntitlementChecker;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
@@ -30,6 +31,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.stereotype.Service;
 
@@ -47,6 +49,7 @@ public class CheckoutQuoteValidationService implements CheckoutQuoteValidator {
     private final CheckoutQuoteJdbcRepository quoteRepository;
     private final CheckoutQuoteIntegrityCodec integrityCodec;
     private final CheckoutCursorCodec cursorCodec;
+    private final EntitlementChecker entitlementChecker;
 
     public CheckoutQuoteValidationService(
             TenantTransactionExecutor transactions,
@@ -56,6 +59,50 @@ public class CheckoutQuoteValidationService implements CheckoutQuoteValidator {
             CheckoutQuoteJdbcRepository quoteRepository,
             CheckoutQuoteIntegrityCodec integrityCodec,
             CheckoutCursorCodec cursorCodec) {
+        this(
+                transactions,
+                tenantDirectory,
+                customerReadFacade,
+                cartRepository,
+                quoteRepository,
+                integrityCodec,
+                cursorCodec,
+                null,
+                false);
+    }
+
+    @Autowired
+    public CheckoutQuoteValidationService(
+            TenantTransactionExecutor transactions,
+            TenantDirectory tenantDirectory,
+            CustomerReadFacade customerReadFacade,
+            CartJdbcRepository cartRepository,
+            CheckoutQuoteJdbcRepository quoteRepository,
+            CheckoutQuoteIntegrityCodec integrityCodec,
+            CheckoutCursorCodec cursorCodec,
+            EntitlementChecker entitlementChecker) {
+        this(
+                transactions,
+                tenantDirectory,
+                customerReadFacade,
+                cartRepository,
+                quoteRepository,
+                integrityCodec,
+                cursorCodec,
+                Objects.requireNonNull(entitlementChecker, "entitlementChecker must not be null"),
+                true);
+    }
+
+    private CheckoutQuoteValidationService(
+            TenantTransactionExecutor transactions,
+            TenantDirectory tenantDirectory,
+            CustomerReadFacade customerReadFacade,
+            CartJdbcRepository cartRepository,
+            CheckoutQuoteJdbcRepository quoteRepository,
+            CheckoutQuoteIntegrityCodec integrityCodec,
+            CheckoutCursorCodec cursorCodec,
+            EntitlementChecker entitlementChecker,
+            boolean entitlementEnforced) {
         this.transactions = Objects.requireNonNull(transactions, "transactions must not be null");
         this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.customerReadFacade = Objects.requireNonNull(customerReadFacade, "customerReadFacade must not be null");
@@ -63,6 +110,7 @@ public class CheckoutQuoteValidationService implements CheckoutQuoteValidator {
         this.quoteRepository = Objects.requireNonNull(quoteRepository, "quoteRepository must not be null");
         this.integrityCodec = Objects.requireNonNull(integrityCodec, "integrityCodec must not be null");
         this.cursorCodec = Objects.requireNonNull(cursorCodec, "cursorCodec must not be null");
+        this.entitlementChecker = entitlementChecker;
     }
 
     @Override
@@ -123,7 +171,7 @@ public class CheckoutQuoteValidationService implements CheckoutQuoteValidator {
                 lockedQuote.id(), tenantId, lockedCart.id(), lockedCart.version(), snapshot, dbNow);
     }
 
-    private static void assertTenantEligibleForCheckout(TenantRecord tenant) {
+    private void assertTenantEligibleForCheckout(TenantRecord tenant) {
         if (!tenant.storefrontPublished()
                 || tenant.status() == TenantStatus.ARCHIVED
                 || tenant.status() == TenantStatus.SUSPENDED) {
@@ -132,6 +180,9 @@ public class CheckoutQuoteValidationService implements CheckoutQuoteValidator {
         }
         if (tenant.status() == TenantStatus.RESTRICTED) {
             throw CommerceOsException.forbidden("New checkouts are blocked while tenant workspace is RESTRICTED.");
+        }
+        if (entitlementChecker != null) {
+            entitlementChecker.requireActiveEntitlementAccess(tenant.id());
         }
     }
 

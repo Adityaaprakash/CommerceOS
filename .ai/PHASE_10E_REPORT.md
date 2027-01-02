@@ -1,6 +1,6 @@
 # CommerceOS — Phase 10E Engineering Report: Entitlements, Atomic Usage Counters & Restricted Mode
 
-**Status:** IN PROGRESS (`10E.1` implementing) | **Branch:** `main` | **Target baseline DB:** `V070` → `V071` (`84+ FORCE RLS` tables)
+**Status:** IN PROGRESS (`10E.3` complete, `10E.4` pending) | **Branch:** `main` | **Target baseline DB:** `V070` → `V071` (`85 FORCE RLS` tables)
 
 ---
 
@@ -106,3 +106,28 @@ Every entitlement decision follows deterministic fail-closed ordering anchored t
   - OpenAPI (`pnpm openapi:check`): zero drift (`StorefrontConfigResponse.showPlatformBadge` synced to `openapi.json` & `@commerceos/api-client`).
   - Workspace (`pnpm format:check`, `pnpm typecheck` `6/6`, `pnpm lint` `0/0`, sequential Vitest **`461/461` across `104` files**, `pnpm build` `6/6`): **PASS**.
   - Persistent PostgreSQL unchanged: **`070|70|0`**.
+
+---
+
+### Checkpoint `10E.3` — 7-Day Grace Expiry, Restricted Mode, Recovery & `/billing` UX (`IMPLEMENTED_VERIFIED`)
+- **Tenancy & Billing Lifecycle Transitions:**
+  - `TenancyJdbcRepository` & `TenantDirectory`: added `transitionTenantToRestrictedIfActive` and `restoreTenantActiveFromRestrictedIfEligible` preserving `storefront_published`.
+  - `PlatformBillingReconciliationService`: locks `tenants -> subscriptions` before expiring overdue 7-day grace periods into `EXPIRED` + `RESTRICTED`, recording `TENANT_RESTRICTED_GRACE_EXPIRED` / `PLATFORM_TENANT_RESTRICTED_GRACE_EXPIRED` audits and `billing.grace_expired` outbox event (`tenantRestricted: true`).
+  - `PlatformBillingWebhookProcessor`: locks `tenants -> subscriptions`, restores `RESTRICTED -> ACTIVE` on confirmed activation/renewal (`TENANT_RESTRICTED_RECOVERED` audit & `"tenant.restricted_recovered"` outbox; never auto-recovers `SUSPENDED` or `ARCHIVED`), and transitions `ACTIVE -> RESTRICTED` on webhook `EXPIRED`.
+  - `SubscriptionBillingOperationJdbcRepository`: updated `finalizeAwaitingAuthorizationInTx`, `finalizeRejectedInTx`, `finalizeOutcomeUnknownInTx`, `markConfirmedInTx`, `markReconciliationRequiredInTx`, and `markRejectedByReconciliationInTx` to write `GREATEST(:now, created_at)` on `updated_at` and terminal `completed_at` so JVM `Clock` vs PostgreSQL `clock_timestamp()` skew never violates `chk_sub_billing_ops_timestamps`.
+- **Fail-Closed Commercial/Mutation Guards & Quota Telemetry:**
+  - `AuthoritativePricingService`, `CheckoutQuoteService`, and `CheckoutQuoteValidationService`: preserved legacy manual constructors delegating to `@Autowired` `EntitlementChecker`-injected constructors and enforced `entitlementChecker.requireActiveEntitlementAccess(tenantId)` across checkout pricing, quote creation, and quote validation.
+  - `CatalogEntitlementPolicy`: `requireActiveTenant` rejects `TenantStatus.RESTRICTED` with `403 TENANT_RESTRICTED`.
+  - `AuthoritativeUsageQuotaService`: `canRemovePlatformBadge` delegates directly to `entitlementChecker.hasFeatureEnabled(tenantId, "remove_platform_badge")`.
+  - `MerchantQuotaTelemetryService`, `MerchantSubscriptionDtos`, and `MerchantSubscriptionService`: added `QuotaUsageMetricView`, `workspaceStatus`, and `usageQuotas` on `MerchantSubscriptionResponse`, reporting all `11` plan entitlements from live `usage_counters` / authoritative counts with `warningThresholdReached` (`>= 80%`), `limitReached`, `exceededAfterDowngrade`, and byte-to-MiB storage normalization (`UsageQuotaPort.BYTES_PER_MIB`).
+- **OpenAPI, Shared API Client & Merchant Dashboard UX:**
+  - Synchronized `packages/api-client/openapi/openapi.json`, generated client types (`packages/api-client/src/generated/*`), and `packages/api-client/src/index.ts` (`QuotaUsageMetricView`).
+  - Added `apps/merchant-dashboard/src/features/billing/components/UsageQuotasSection.tsx` and updated `billing-format.ts`, `SubscriptionOverviewCard.tsx`, `PaymentRecoveryBanner.tsx`, `BillingPage.tsx`, `DomainsPage.tsx`, `AddCustomDomainForm.tsx`, `OnboardingPage.tsx`, `ProvisionWorkspacePage.tsx`, `StaffPage.tsx`, `addon-validation.ts`, `media-validation.ts`, `AddonDefinitionDialog.tsx`, `ProductMediaSection.tsx`, `ProductVariantsSection.tsx`, and `ProductEditorPage.tsx` for restricted-mode UX, downgrade/soft-limit/hard-limit indicators, and recovery prompts.
+  - Added `apps/merchant-dashboard/src/__tests__/merchant-entitlement-quotas-10e3.test.tsx` and updated `merchant-billing-10d5.test.tsx`, `merchant-domains-10c5.test.tsx`, `merchant-onboarding-9g5.test.tsx`, `product-editor-9b2.test.tsx`, `self-service-signup-10a4.test.tsx`, `storefront-publication-10a5.test.tsx`, and `customization-editor-9b3.test.tsx`.
+  - Added `apps/merchant-dashboard/e2e/verify-10e3.mjs`, producing `docs/evidence/phase-10e/verify-10e3-results.json` and 3 desktop/mobile screenshots (`10e3-billing-restricted-quotas-desktop-1440.png`, `10e3-billing-restricted-mobile-390.png`, `10e3-billing-active-loomcraft-desktop-1440.png`).
+- **Verification Results:**
+  - Backend Spotless (`1009` Java + `8` formatting files) & Checkstyle (`0` violations): **PASS**
+  - Affected backend suites (`49/49` functional tests across `13` suites including `RestrictedModeAndRecoveryIntegrationTests` `2/2`, `SaasBillingInvoiceAndRecoveryIntegrationTests` `2/2`, `EntitlementResolutionIntegrationTests` `3/3`, `UsageQuotaEnforcementAndConcurrencyIntegrationTests` `4/4`, `FulfilmentAndInvoiceSecurityIntegrationTest` `2/2`, `MerchantExportJobAndCsvIntegrationTest` `2/2`, `PlatformBillingWebhookIntegrationTests` `2/2`, `CheckoutCodEligibilityAndPlacementIntegrationTest` `5/5`, `CheckoutQuoteIntegrationTest` `9/9`, `TaxRuleAndPricingIntegrationTest` `8/8`, `CatalogDomainAndValidationUnitTests` `7/7`, `CatalogPublishLifecycleWithReadinessFixtureIntegrationTest` `1/1`, `ModuleArchitectureTests` `2/2`): **PASS**
+  - OpenAPI sync (`pnpm openapi:check` / `OpenApiContractSyncTest` `1/1`), `mvnw.cmd -DskipTests package` (`191` CycloneDX components): **PASS**
+  - Workspace quality & sequential Vitest: `pnpm format:check`, `pnpm typecheck` (`6/6`), `pnpm lint` (`0` errors/warnings), `pnpm build` (`6/6`), `pnpm audit --audit-level=high` (`0` high/critical; `3` low, `5` moderate), `pnpm peers check`, and sequential `--maxWorkers=1` Vitest (`464/464` across `105` files; merchant dashboard `202/202` across `46` files, storefront `241/241` across `55` files): **PASS**
+  - Live Chromium Playwright + axe (`apps/merchant-dashboard/e2e/verify-10e3.mjs`): **`LIVE_10E3_RESTRICTED_MODE_QUOTA_UX_OK`** (`4/4` checks passed, `0/0` axe violations across 3 states, `0px` horizontal overflow across `9` viewports `320`–`1920`, disposable DB `071|71|0`, persistent DB untouched at **`070|70|0`**).

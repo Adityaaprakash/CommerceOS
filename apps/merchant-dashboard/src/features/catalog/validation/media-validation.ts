@@ -10,10 +10,18 @@ export const MEDIA_MAX_POLL_ATTEMPTS = 20;
 export const SUPPORTED_IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png"] as const;
 
 export function isMediaEntitlementBlockedError(error: unknown): boolean {
+  if (!isMerchantApiError(error)) return false;
+  const code = error.code?.toUpperCase() ?? "";
+  const detail = error.detail.toLowerCase();
   return (
-    isMerchantApiError(error) &&
-    error.status === 403 &&
-    error.detail.toLowerCase().includes("entitlement")
+    code === "TENANT_RESTRICTED" ||
+    code === "STORAGE_QUOTA_EXCEEDED" ||
+    code === "PLAN_LIMIT_REACHED" ||
+    ((error.status === 403 || error.status === 409) &&
+      (detail.includes("entitlement") ||
+        detail.includes("storage") ||
+        detail.includes("limit") ||
+        detail.includes("restricted")))
   );
 }
 

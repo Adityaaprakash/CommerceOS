@@ -325,7 +325,7 @@ describe("Phase 10A.4 — Self-service signup, provisioning, MFA and trial onboa
         periodEnd: "2027-01-12T10:00:00Z",
         trialEnd: "2027-01-12T10:00:00Z",
         provisionalCommercialPolicy: true,
-        entitlementEnforcementGate: "BLOCKED_BY_PENDING_PHASE_10E",
+        entitlementEnforcementGate: "ENFORCED",
       },
     };
     const client = createMockMerchantApiClient({
@@ -356,7 +356,7 @@ describe("Phase 10A.4 — Self-service signup, provisioning, MFA and trial onboa
     expect(await screen.findByText(/trial & plan status/i)).toBeInTheDocument();
     expect(screen.getByText(/Starter \(STARTER\)/i)).toBeInTheDocument();
     expect(screen.getByText("TRIALING")).toBeInTheDocument();
-    expect(screen.getAllByText("BLOCKED_BY_PENDING_PHASE_10E").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("ENFORCED").length).toBeGreaterThanOrEqual(1);
     unmount();
 
     const emptyWsClient = createMockMerchantApiClient({

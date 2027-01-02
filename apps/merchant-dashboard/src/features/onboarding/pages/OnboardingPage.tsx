@@ -124,10 +124,12 @@ export function OnboardingPage() {
 
       <Alert tone="info" title="Publication & external verification boundary">
         Storefront publication is gated by authoritative PostgreSQL readiness, OWNER role, fresh
-        step-up MFA, and runtime entitlement enforcement (
-        <span className="break-all font-mono text-xs">BLOCKED_BY_PENDING_PHASE_10E</span>). Passing
-        engineering checks does not constitute Assisted Pilot or commercial launch approval. Real
-        Razorpay sandbox verification remains pending (
+        step-up MFA, and active runtime subscription entitlements (gate:{" "}
+        <span className="break-all font-mono text-xs">
+          {data?.trialSubscription?.entitlementEnforcementGate ?? "ENFORCED"}
+        </span>
+        ). Passing engineering checks does not constitute Assisted Pilot or commercial launch
+        approval. Real Razorpay sandbox verification remains pending (
         <span className="break-all font-mono text-xs">REAL_RAZORPAY_TEST_VERIFICATION_PENDING</span>
         ).
       </Alert>
@@ -193,9 +195,8 @@ export function OnboardingPage() {
                 </div>
               </dl>
               <p className="mt-3 text-[11px] text-ink-muted">
-                Provisional commercial terms (R-02). No billing charges occur during trial. Plan
-                management and billing are deferred to Phase 10D; runtime entitlements remain
-                fail-closed until Phase 10E.
+                Provisional commercial terms (R-02). No billing charges occur during trial. Manage
+                plan upgrades, GST invoices, and usage quotas on Billing &amp; Plans.
               </p>
             </SurfaceCard>
           ) : null}
@@ -338,8 +339,22 @@ const BLOCKER_LABELS: Readonly<Record<string, { readonly label: string; readonly
     label: "Complete an authoritative isolated TEST checkout run.",
     to: "/onboarding",
   },
+  TENANT_RESTRICTED: {
+    label:
+      "Workspace is in RESTRICTED mode. Recover your subscription on Billing before publishing.",
+    to: "/billing",
+  },
+  SUBSCRIPTION_EXPIRED: {
+    label: "Subscription or trial has expired. Renew on Billing to publish.",
+    to: "/billing",
+  },
+  SUBSCRIPTION_INACTIVE: {
+    label: "An active subscription or valid trial is required to publish.",
+    to: "/billing",
+  },
   BLOCKED_BY_PENDING_PHASE_10E: {
-    label: "Publication entitlement enforcement remains fail-closed pending Phase 10E.",
+    label: "Subscription entitlement verification blocked publication.",
+    to: "/billing",
   },
 };
 
@@ -349,8 +364,13 @@ function PublicationStatusBadge({ gateStatus }: { readonly gateStatus?: string }
       return <Badge tone="success">Published</Badge>;
     case "READY_TO_PUBLISH":
       return <Badge tone="info">Ready to publish</Badge>;
+    case "TENANT_RESTRICTED":
+      return <Badge tone="danger">Restricted mode</Badge>;
+    case "SUBSCRIPTION_EXPIRED":
+    case "SUBSCRIPTION_INACTIVE":
+      return <Badge tone="danger">Subscription inactive</Badge>;
     case "BLOCKED_BY_PENDING_PHASE_10E":
-      return <Badge tone="warning">Blocked by Phase 10E</Badge>;
+      return <Badge tone="warning">Entitlement gated</Badge>;
     case "TENANT_INELIGIBLE":
       return <Badge tone="danger">Workspace ineligible</Badge>;
     default:
@@ -491,11 +511,15 @@ function StorefrontPublicationCard({
         </Alert>
       ) : null}
 
-      {!published && gateStatus === "BLOCKED_BY_PENDING_PHASE_10E" ? (
-        <Alert tone="warning" title="Blocked by pending Phase 10E entitlements">
-          All authoritative engineering checks passed, but production entitlement enforcement (
-          <span className="break-all font-mono text-xs">BLOCKED_BY_PENDING_PHASE_10E</span>) remains
-          fail-closed until Phase 10E is implemented. Publication cannot proceed yet.
+      {!published &&
+      (gateStatus === "TENANT_RESTRICTED" ||
+        gateStatus === "SUBSCRIPTION_EXPIRED" ||
+        gateStatus === "SUBSCRIPTION_INACTIVE" ||
+        gateStatus === "BLOCKED_BY_PENDING_PHASE_10E") ? (
+        <Alert tone="warning" title="Subscription entitlement required to publish">
+          Storefront publication is currently blocked by your subscription gate (
+          <span className="break-all font-mono text-xs">{gateStatus}</span>). Open Billing &amp;
+          Plans to restore or activate a plan before publishing.
         </Alert>
       ) : null}
 

@@ -176,6 +176,7 @@ export type {
   ProductPageResponse,
   ProductResponse,
   ProductSummaryResponse,
+  QuotaUsageMetricView,
   SavePageDraftRequest,
   PromotionRuleDto,
   PublishedMediaAssetSummary,

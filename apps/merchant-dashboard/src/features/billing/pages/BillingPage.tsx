@@ -27,6 +27,7 @@ import { PaymentRecoveryBanner } from "../components/PaymentRecoveryBanner";
 import { PlanSelectionSection } from "../components/PlanSelectionSection";
 import { SubscriptionOverviewCard } from "../components/SubscriptionOverviewCard";
 import { TermsHistorySection } from "../components/TermsHistorySection";
+import { UsageQuotasSection } from "../components/UsageQuotasSection";
 import { useBillingStepUp } from "../hooks/useBillingStepUp";
 import { recoverMerchantSubscription } from "../api/billing-api";
 
@@ -336,6 +337,11 @@ function BillingWorkspaceView({ tenantId }: { readonly tenantId: string }) {
           />
 
           <SubscriptionOverviewCard subscription={subscription} />
+
+          <UsageQuotasSection
+            quotas={subscription.usageQuotas ?? []}
+            planName={subscription.summary?.planName ?? subscription.summary?.planCode}
+          />
 
           <PlanSelectionSection
             plans={subscription.availablePlans ?? []}

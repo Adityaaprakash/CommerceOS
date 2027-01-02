@@ -144,12 +144,20 @@ export function ProductEditorPage() {
       if (!isScopeCurrent(scope)) return;
       if (isMerchantApiError(err)) {
         setServerFieldErrors(err.fieldErrors);
-        if (err.status === 403 && err.detail.toLowerCase().includes("entitlement")) {
+        if (
+          err.code === "TENANT_RESTRICTED" ||
+          err.code === "PLAN_LIMIT_REACHED" ||
+          ((err.status === 403 || err.status === 409) &&
+            (err.detail.toLowerCase().includes("entitlement") ||
+              err.detail.toLowerCase().includes("limit") ||
+              err.detail.toLowerCase().includes("restricted")))
+        ) {
           setBanner({
             tone: "warning",
-            title: "Product creation is currently restricted",
+            title: "Product creation restricted by plan or workspace policy",
             message:
-              "Creating new products is blocked by the backend fail-closed entitlement checker until Phase 10E billing and usage counters are enabled. Existing products can still be viewed and updated.",
+              getMerchantErrorMessage(err) ||
+              "Creating new products requires an active subscription within your max_products plan quota. Existing products can still be viewed, updated, or archived.",
           });
           return;
         }
@@ -384,10 +392,10 @@ export function ProductEditorPage() {
       ) : null}
 
       {isCreateMode ? (
-        <Alert tone="info" title="Entitlement enforcement notice">
-          New product creation calls <code>POST /api/v1/merchant/products</code>, which currently
-          fails closed (<code>403</code>) under <code>FailClosedEntitlementChecker</code> until
-          Phase 10E runtime billing and usage counters are enabled.
+        <Alert tone="info" title="Product quota & entitlement policy">
+          New product creation requires an active workspace subscription and counts toward your
+          plan&apos;s <code>max_products</code> quota. Archiving unused products releases capacity
+          automatically.
         </Alert>
       ) : null}
 

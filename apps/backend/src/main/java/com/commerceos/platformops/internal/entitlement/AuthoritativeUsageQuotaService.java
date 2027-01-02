@@ -15,7 +15,6 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.LongSupplier;
 import org.springframework.stereotype.Service;
@@ -287,19 +286,7 @@ public class AuthoritativeUsageQuotaService implements UsageQuotaPort {
     @Override
     public boolean canRemovePlatformBadge(UUID tenantId) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
-        return tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
-            Optional<TenantPolicySnapshot> opt = repository.findTenantPolicySnapshot(tenantId, "remove_platform_badge");
-            if (opt.isEmpty()) {
-                return false;
-            }
-            TenantPolicySnapshot snapshot = opt.get();
-            if (snapshot.tenantStatus() == TenantStatus.SUSPENDED
-                    || snapshot.tenantStatus() == TenantStatus.ARCHIVED
-                    || snapshot.planCode() == null) {
-                return false;
-            }
-            return Boolean.TRUE.equals(snapshot.featureEnabled());
-        });
+        return entitlementChecker.hasFeatureEnabled(tenantId, "remove_platform_badge");
     }
 
     private void enforceWithinPlanLimit(UUID tenantId, QuotaResource resource, long candidateTotal) {

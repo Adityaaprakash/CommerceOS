@@ -109,6 +109,20 @@ public final class MerchantSubscriptionDtos {
             String currentSubscriptionState,
             String entitlementEnforcementGate) {}
 
+    @Schema(description = "Authoritative plan quota usage metric and threshold state for a workspace resource")
+    public record QuotaUsageMetricView(
+            String resourceKey,
+            String label,
+            String period,
+            long usedValue,
+            Long limitValue,
+            String unit,
+            Integer percentUsed,
+            boolean featureEnabled,
+            boolean warningThresholdReached,
+            boolean limitReached,
+            boolean exceededAfterDowngrade) {}
+
     @Schema(description = "Authorized read-only snapshot of a tenant's SaaS subscription and available plans")
     public record MerchantSubscriptionResponse(
             UUID tenantId,
@@ -140,7 +154,13 @@ public final class MerchantSubscriptionDtos {
             List<String> availableNextActions,
             List<PlanCatalogItemView> availablePlans,
             List<SubscriptionTermsSnapshotView> termsHistory,
-            String entitlementEnforcementGate) {}
+            String entitlementEnforcementGate,
+
+            @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+            String workspaceStatus,
+
+            @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+            List<QuotaUsageMetricView> usageQuotas) {}
 
     @Schema(
             description =

@@ -7,8 +7,8 @@
 
 ## Checkpoints
 - [x] `10E.1` — Entitlement Foundation & Authoritative Plan Resolution (CI `53256047467` `5/5`)
-- [x] `10E.2` — Atomic Usage Counters & Resource Enforcement (`V071`, LOCALLY VERIFIED; committing & awaiting CI)
-- [ ] `10E.3` — Subscription Restrictions, Grace Expiry & Restricted Mode + `/billing` UI
+- [x] `10E.2` — Atomic Usage Counters & Resource Enforcement (`V071`, commit `07d2eae633288dd65038345ba7304197fa0e11b8`, CI `53273213888` `5/5`)
+- [x] `10E.3` — Subscription Restrictions, Grace Expiry & Restricted Mode + `/billing` UI (LOCALLY VERIFIED; committing & awaiting CI)
 - [ ] `10E.4` — Integrated Regression, Controlled Persistent `V070 -> V071` Upgrade & Closure
 
 ## Hard Stop Constraint

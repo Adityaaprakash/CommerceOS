@@ -73,11 +73,11 @@ export function AddCustomDomainForm({
   return (
     <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
       {entitlementBlocked ? (
-        <Alert tone="warning" title="Custom domain registration gated (Phase 10E pending)">
-          Your workspace plan entitlement check returned{" "}
-          <code className="break-all font-mono text-xs">BLOCKED_BY_PENDING_PHASE_10E</code>. Runtime
-          subscription entitlements remain fail-closed until Phase 10E is implemented. You can still
-          inspect your permanent subdomain and disconnect existing custom domains below.
+        <Alert tone="warning" title="Custom domain registration requires active Growth or Pro plan">
+          Your workspace plan entitlement check does not currently allow new custom domains (Growth
+          or Pro plan with an active subscription is required). Visit Billing &amp; Plans to upgrade
+          or recover your subscription. You can still inspect your permanent subdomain and
+          disconnect existing custom domains below.
         </Alert>
       ) : null}
 

@@ -185,7 +185,7 @@ describe("Phase 10C.5 merchant domain management", () => {
     expect(requestMock).not.toHaveBeenCalled();
   });
 
-  it("shows honest Phase 10E gate, ADR-012 boundary, and allows disconnect while gated", async () => {
+  it("shows plan upgrade gate, ADR-012 boundary, and allows disconnect while gated", async () => {
     let disconnected = false;
     const requestMock = vi
       .fn()
@@ -193,7 +193,7 @@ describe("Phase 10C.5 merchant domain management", () => {
         if (path === "/merchant/domains" && opts.method === "GET") {
           const list: TenantDomainListResponse = {
             permanentSubdomain: "kitroom.commerceos.local",
-            customDomainEntitlementStatus: "BLOCKED_BY_PENDING_PHASE_10E",
+            customDomainEntitlementStatus: "PLAN_UPGRADE_REQUIRED",
             domains: [
               disconnected ? { ...SUBDOMAIN_ROW, primary: true } : SUBDOMAIN_ROW,
               disconnected
@@ -238,7 +238,9 @@ describe("Phase 10C.5 merchant domain management", () => {
     await waitFor(() => {
       expect(screen.getAllByText("kitroom.commerceos.local").length).toBeGreaterThan(0);
     });
-    expect(screen.getAllByText(/BLOCKED_BY_PENDING_PHASE_10E/i).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/Growth or Pro plan with an active subscription is required/i).length,
+    ).toBeGreaterThan(0);
     expect(screen.getByText(/Non-removable/i)).toBeTruthy();
     expect(screen.getByText(/Self-service release or transfer is disabled/i)).toBeTruthy();
     expect(document.querySelector('input[type="file"]')).toBeNull();

@@ -308,11 +308,16 @@ export function ProductVariantsSection({
       if (!isScopeCurrent(scope)) return;
       if (
         isMerchantApiError(err) &&
-        err.status === 403 &&
-        err.detail.toLowerCase().includes("entitlement")
+        (err.code === "TENANT_RESTRICTED" ||
+          err.code === "PLAN_LIMIT_REACHED" ||
+          ((err.status === 403 || err.status === 409) &&
+            (err.detail.toLowerCase().includes("entitlement") ||
+              err.detail.toLowerCase().includes("limit") ||
+              err.detail.toLowerCase().includes("restricted"))))
       ) {
         setFormError(
-          "Creating new SKUs is currently blocked by the backend fail-closed entitlement checker until Phase 10E billing/usage counters are active. Existing variants can still be updated.",
+          getMerchantErrorMessage(err) ||
+            "Creating new SKUs is blocked by your plan SKU quota (max_skus) or restricted workspace status. Existing variants can still be updated.",
         );
       } else if (isMerchantApiError(err) && err.kind === "PRECONDITION_FAILED") {
         setFormError("This variant changed elsewhere. Close this dialog, reload, and retry.");
@@ -382,12 +387,16 @@ export function ProductVariantsSection({
         } catch (err) {
           const isEntitlement =
             isMerchantApiError(err) &&
-            err.status === 403 &&
-            err.detail.toLowerCase().includes("entitlement");
+            (err.code === "TENANT_RESTRICTED" ||
+              err.code === "PLAN_LIMIT_REACHED" ||
+              ((err.status === 403 || err.status === 409) &&
+                (err.detail.toLowerCase().includes("entitlement") ||
+                  err.detail.toLowerCase().includes("limit") ||
+                  err.detail.toLowerCase().includes("restricted"))));
           failed.push({
             sku: candidate.skuSuggestion,
             reason: isEntitlement
-              ? "Blocked by fail-closed entitlement checker (Phase 10E)."
+              ? getMerchantErrorMessage(err) || "Blocked by plan SKU quota or restricted mode."
               : getMerchantErrorMessage(err),
           });
           if (isEntitlement) {

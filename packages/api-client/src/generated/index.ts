@@ -763,6 +763,7 @@ export type {
   PublishThemeDraftData,
   PublishThemeDraftResponse,
   PublishThemeDraftResponses,
+  QuotaUsageMetricView,
   ReceiveData,
   ReceivePlatformWebhookData,
   ReceivePlatformWebhookResponse,

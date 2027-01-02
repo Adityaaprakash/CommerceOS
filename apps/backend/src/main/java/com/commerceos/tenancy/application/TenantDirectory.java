@@ -126,4 +126,24 @@ public class TenantDirectory {
         repository.updateStorefrontPublished(tenantId, true, now);
         repository.updateOnboardingPublishedAt(tenantId, now, now);
     }
+
+    /**
+     * Moves an {@code ACTIVE} workspace into {@code RESTRICTED} mode inside the caller's locked
+     * transaction, preserving {@code storefront_published} and existing commerce data.
+     */
+    public boolean transitionTenantToRestrictedIfActive(UUID tenantId, Instant now) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(now, "now must not be null");
+        return repository.transitionTenantToRestrictedIfActive(tenantId, now);
+    }
+
+    /**
+     * Restores a {@code RESTRICTED} workspace to {@code ACTIVE} inside the caller's locked
+     * transaction once verified subscription payment recovery is recorded.
+     */
+    public boolean restoreTenantActiveFromRestrictedIfEligible(UUID tenantId, Instant now) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(now, "now must not be null");
+        return repository.restoreTenantActiveFromRestrictedIfEligible(tenantId, now);
+    }
 }

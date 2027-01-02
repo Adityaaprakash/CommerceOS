@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 describe("Phase 10A.5 — Storefront publication readiness and guarded publish UI", () => {
-  it("lists server publish blockers and disables publish when prerequisites are incomplete or blocked by Phase 10E", async () => {
+  it("lists server publish blockers and disables publish when prerequisites are incomplete or subscription restricted", async () => {
     const client = createMockMerchantApiClient({
       listAuthorizedWorkspaces: vi.fn(async () => ({ workspaces: [OWNER_WS] })),
       request: vi.fn(async (path: string) => {
@@ -68,8 +68,8 @@ describe("Phase 10A.5 — Storefront publication readiness and guarded publish U
           return makeReadiness({
             allEngineeringChecksReady: true,
             canPublishStorefront: false,
-            publicationGateStatus: "BLOCKED_BY_PENDING_PHASE_10E",
-            publishBlockers: ["BLOCKED_BY_PENDING_PHASE_10E"],
+            publicationGateStatus: "TENANT_RESTRICTED",
+            publishBlockers: ["TENANT_RESTRICTED"],
           });
         }
         throw new Error(`Unexpected path: ${path}`);
@@ -77,7 +77,7 @@ describe("Phase 10A.5 — Storefront publication readiness and guarded publish U
     });
     renderOnboarding(client);
 
-    expect(await screen.findByText(/blocked by pending phase 10e entitlements/i)).toBeVisible();
+    expect(await screen.findByText(/subscription entitlement required to publish/i)).toBeVisible();
     expect(screen.getByRole("button", { name: /publish storefront/i })).toBeDisabled();
   });
 

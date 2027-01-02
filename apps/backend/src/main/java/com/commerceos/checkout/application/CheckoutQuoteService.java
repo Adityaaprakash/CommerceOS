@@ -29,6 +29,7 @@ import com.commerceos.checkout.internal.persistence.CheckoutCursorCodec;
 import com.commerceos.checkout.internal.persistence.CheckoutQuoteIntegrityCodec;
 import com.commerceos.checkout.internal.persistence.CheckoutQuoteJdbcRepository;
 import com.commerceos.customers.application.CustomerReadFacade.AddressSnapshotData;
+import com.commerceos.shared.entitlement.EntitlementChecker;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
@@ -49,6 +50,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.stereotype.Service;
 
@@ -70,6 +72,7 @@ public class CheckoutQuoteService {
     private final GuestCartCookieHelper cookieHelper;
     private final PublicRateLimiter publicRateLimiter;
     private final QuoteRateLimitProperties rateLimitProps;
+    private final EntitlementChecker entitlementChecker;
 
     public CheckoutQuoteService(
             TenantTransactionExecutor transactions,
@@ -82,6 +85,62 @@ public class CheckoutQuoteService {
             GuestCartCookieHelper cookieHelper,
             PublicRateLimiter publicRateLimiter,
             CheckoutProperties checkoutProperties) {
+        this(
+                transactions,
+                tenantDirectory,
+                shippingCalculationService,
+                cartRepository,
+                quoteRepository,
+                integrityCodec,
+                cursorCodec,
+                cookieHelper,
+                publicRateLimiter,
+                checkoutProperties,
+                null,
+                false);
+    }
+
+    @Autowired
+    public CheckoutQuoteService(
+            TenantTransactionExecutor transactions,
+            TenantDirectory tenantDirectory,
+            CheckoutShippingCalculationService shippingCalculationService,
+            CartJdbcRepository cartRepository,
+            CheckoutQuoteJdbcRepository quoteRepository,
+            CheckoutQuoteIntegrityCodec integrityCodec,
+            CheckoutCursorCodec cursorCodec,
+            GuestCartCookieHelper cookieHelper,
+            PublicRateLimiter publicRateLimiter,
+            CheckoutProperties checkoutProperties,
+            EntitlementChecker entitlementChecker) {
+        this(
+                transactions,
+                tenantDirectory,
+                shippingCalculationService,
+                cartRepository,
+                quoteRepository,
+                integrityCodec,
+                cursorCodec,
+                cookieHelper,
+                publicRateLimiter,
+                checkoutProperties,
+                Objects.requireNonNull(entitlementChecker, "entitlementChecker must not be null"),
+                true);
+    }
+
+    private CheckoutQuoteService(
+            TenantTransactionExecutor transactions,
+            TenantDirectory tenantDirectory,
+            CheckoutShippingCalculationService shippingCalculationService,
+            CartJdbcRepository cartRepository,
+            CheckoutQuoteJdbcRepository quoteRepository,
+            CheckoutQuoteIntegrityCodec integrityCodec,
+            CheckoutCursorCodec cursorCodec,
+            GuestCartCookieHelper cookieHelper,
+            PublicRateLimiter publicRateLimiter,
+            CheckoutProperties checkoutProperties,
+            EntitlementChecker entitlementChecker,
+            boolean entitlementEnforced) {
         this.transactions = Objects.requireNonNull(transactions, "transactions must not be null");
         this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.shippingCalculationService =
@@ -94,6 +153,7 @@ public class CheckoutQuoteService {
         this.publicRateLimiter = Objects.requireNonNull(publicRateLimiter, "publicRateLimiter must not be null");
         this.rateLimitProps = Objects.requireNonNull(checkoutProperties, "checkoutProperties must not be null")
                 .quoteRateLimit();
+        this.entitlementChecker = entitlementChecker;
     }
 
     public CheckoutQuoteResponse createQuote(
@@ -200,6 +260,9 @@ public class CheckoutQuoteService {
         }
         if (tenant.status() == TenantStatus.RESTRICTED) {
             throw CommerceOsException.forbidden("New checkouts are blocked while tenant workspace is RESTRICTED.");
+        }
+        if (entitlementChecker != null) {
+            entitlementChecker.requireActiveEntitlementAccess(tenantId);
         }
     }
 

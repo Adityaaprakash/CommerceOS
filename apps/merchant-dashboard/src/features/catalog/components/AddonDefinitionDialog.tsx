@@ -331,9 +331,10 @@ export function AddonDefinitionDialog({
         // Keep form values intact so user doesn't lose entered data
         setFeedback({
           tone: "warning",
-          title: "Add-on creation restricted by entitlement policy",
+          title: "Add-on creation restricted by plan or workspace policy",
           message:
-            "POST /api/v1/merchant/addons is blocked by FailClosedEntitlementChecker (feature_addons_enabled) until Phase 10E billing and usage counters are enabled. Existing add-on definitions can still be edited.",
+            getMerchantErrorMessage(err) ||
+            "Creating new add-ons requires an active subscription within your feature_addons_enabled quota. Existing add-on definitions can still be edited.",
         });
         return;
       }
@@ -424,10 +425,10 @@ export function AddonDefinitionDialog({
             </div>
 
             {!editing ? (
-              <Alert tone="info" title="Entitlement notice for new add-ons">
-                Creating new add-ons calls <code>POST /api/v1/merchant/addons</code>, which fails
-                closed (<code>403</code>) until Phase 10E enables{" "}
-                <code>feature_addons_enabled</code>. Editing existing definitions works immediately.
+              <Alert tone="info" title="Plan quota notice for new add-ons">
+                Creating new active add-on definitions counts against your plan&apos;s{" "}
+                <code>feature_addons_enabled</code> quota. Deactivating unused add-ons releases
+                capacity, and editing existing definitions remains available.
               </Alert>
             ) : null}
 

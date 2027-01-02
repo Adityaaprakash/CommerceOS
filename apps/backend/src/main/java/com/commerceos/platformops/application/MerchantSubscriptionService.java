@@ -5,6 +5,7 @@ import com.commerceos.platformops.application.MerchantSubscriptionDtos.BillingIn
 import com.commerceos.platformops.application.MerchantSubscriptionDtos.MerchantSubscriptionResponse;
 import com.commerceos.platformops.application.MerchantSubscriptionDtos.PlanCatalogItemView;
 import com.commerceos.platformops.application.MerchantSubscriptionDtos.PlanEntitlementView;
+import com.commerceos.platformops.application.MerchantSubscriptionDtos.QuotaUsageMetricView;
 import com.commerceos.platformops.application.MerchantSubscriptionDtos.SubscriptionOperationSummaryView;
 import com.commerceos.platformops.application.MerchantSubscriptionDtos.SubscriptionRecoveryResponse;
 import com.commerceos.platformops.application.MerchantSubscriptionDtos.SubscriptionTermsSnapshotView;
@@ -13,6 +14,7 @@ import com.commerceos.platformops.internal.billing.BillingInvoiceJdbcRepository;
 import com.commerceos.platformops.internal.billing.PlatformBillingProperties;
 import com.commerceos.platformops.internal.billing.SubscriptionBillingOperationJdbcRepository;
 import com.commerceos.platformops.internal.billing.SubscriptionBillingOperationJdbcRepository.BillingOperationRecord;
+import com.commerceos.platformops.internal.entitlement.MerchantQuotaTelemetryService;
 import com.commerceos.platformops.internal.plan.SubscriptionJdbcRepository;
 import com.commerceos.platformops.internal.plan.SubscriptionJdbcRepository.SubscriptionDetailRecord;
 import com.commerceos.platformops.internal.plan.SubscriptionJdbcRepository.TermsHistoryRecord;
@@ -52,6 +54,7 @@ public class MerchantSubscriptionService {
     private final PlatformBillingProperties billingProperties;
     private final PlanCatalogService planCatalogService;
     private final EntitlementChecker entitlementChecker;
+    private final MerchantQuotaTelemetryService quotaTelemetryService;
     private final Clock clock;
 
     public MerchantSubscriptionService(
@@ -64,6 +67,7 @@ public class MerchantSubscriptionService {
             PlatformBillingProperties billingProperties,
             PlanCatalogService planCatalogService,
             EntitlementChecker entitlementChecker,
+            MerchantQuotaTelemetryService quotaTelemetryService,
             Clock clock) {
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
@@ -76,6 +80,8 @@ public class MerchantSubscriptionService {
         this.billingProperties = Objects.requireNonNull(billingProperties, "billingProperties must not be null");
         this.planCatalogService = Objects.requireNonNull(planCatalogService, "planCatalogService must not be null");
         this.entitlementChecker = Objects.requireNonNull(entitlementChecker, "entitlementChecker must not be null");
+        this.quotaTelemetryService =
+                Objects.requireNonNull(quotaTelemetryService, "quotaTelemetryService must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
@@ -135,6 +141,7 @@ public class MerchantSubscriptionService {
 
     private MerchantSubscriptionResponse buildResponse(UUID tenantId, List<PlanCatalogItemView> availablePlans) {
         String gateStatus = entitlementChecker.resolveEnforcementGateStatus(tenantId);
+        String workspaceStatus = quotaTelemetryService.readWorkspaceStatus(tenantId);
         Optional<SubscriptionDetailRecord> optSub = subscriptionRepository.findEffectiveOrLatestDetail(tenantId);
         if (optSub.isEmpty()) {
             return new MerchantSubscriptionResponse(
@@ -167,7 +174,9 @@ public class MerchantSubscriptionService {
                     List.of("START_SUBSCRIPTION"),
                     availablePlans,
                     List.of(),
-                    gateStatus);
+                    gateStatus,
+                    workspaceStatus,
+                    List.of());
         }
 
         SubscriptionDetailRecord sub = optSub.get();
@@ -209,6 +218,8 @@ public class MerchantSubscriptionService {
         List<String> nextActions = SubscriptionLifecyclePolicy.availableMerchantActions(
                 sub.state(), sub.cancelAtPeriodEnd(), pendingOp != null);
 
+        List<QuotaUsageMetricView> usageQuotas = quotaTelemetryService.readQuotaMetrics(tenantId, sub.planId());
+
         return new MerchantSubscriptionResponse(
                 tenantId,
                 summary,
@@ -239,7 +250,9 @@ public class MerchantSubscriptionService {
                 nextActions,
                 availablePlans,
                 history,
-                gateStatus);
+                gateStatus,
+                workspaceStatus,
+                usageQuotas);
     }
 
     private static SubscriptionOperationSummaryView toOpSummary(BillingOperationRecord op) {

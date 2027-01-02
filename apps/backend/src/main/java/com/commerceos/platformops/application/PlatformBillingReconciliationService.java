@@ -17,9 +17,11 @@ import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.AuditResult;
 import com.commerceos.shared.audit.PlatformAuditEntry;
+import com.commerceos.shared.audit.TenantAuditEntry;
 import com.commerceos.shared.outbox.OutboxPublisher;
 import com.commerceos.shared.outbox.TenantOutboxEvent;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
+import com.commerceos.tenancy.application.TenantDirectory;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -48,6 +50,7 @@ public class PlatformBillingReconciliationService {
     private final OutboxPublisher outboxPublisher;
     private final PlatformBillingProperties properties;
     private final PlatformSubscriptionProviderPort providerPort;
+    private final TenantDirectory tenantDirectory;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final AuditRecorder auditRecorder;
 
@@ -59,6 +62,7 @@ public class PlatformBillingReconciliationService {
             OutboxPublisher outboxPublisher,
             PlatformBillingProperties properties,
             PlatformSubscriptionProviderPort providerPort,
+            TenantDirectory tenantDirectory,
             TenantTransactionExecutor tenantTxExecutor,
             AuditRecorder auditRecorder) {
         this.webhookProcessor = Objects.requireNonNull(webhookProcessor, "webhookProcessor must not be null");
@@ -70,6 +74,7 @@ public class PlatformBillingReconciliationService {
         this.outboxPublisher = Objects.requireNonNull(outboxPublisher, "outboxPublisher must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.providerPort = Objects.requireNonNull(providerPort, "providerPort must not be null");
+        this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
     }
@@ -96,6 +101,8 @@ public class PlatformBillingReconciliationService {
                 continue;
             }
             Boolean expired = tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+                // Deterministic lock order: tenants (FOR UPDATE) -> subscriptions (FOR UPDATE).
+                tenantDirectory.lockTenantById(tenantId);
                 var locked =
                         subscriptionRepository.lockByIdInTx(tenantId, sub.id()).orElse(null);
                 if (locked == null
@@ -124,6 +131,7 @@ public class PlatformBillingReconciliationService {
                 if (updated.isEmpty()) {
                     return false;
                 }
+                boolean enteredRestricted = tenantDirectory.transitionTenantToRestrictedIfActive(tenantId, now);
                 if (plan != null) {
                     subscriptionRepository.insertTermsHistoryInTx(
                             tenantId,
@@ -140,6 +148,35 @@ public class PlatformBillingReconciliationService {
                             "GRACE_PERIOD_EXPIRED",
                             now);
                 }
+                if (enteredRestricted) {
+                    auditRecorder.recordTenant(new TenantAuditEntry(
+                            tenantId,
+                            workerId,
+                            ActorType.SYSTEM,
+                            null,
+                            "TENANT_RESTRICTED_GRACE_EXPIRED",
+                            "tenant:" + tenantId,
+                            AuditResult.SUCCESS,
+                            Map.of(
+                                    "subscriptionId",
+                                    locked.id().toString(),
+                                    "reason",
+                                    "GRACE_PERIOD_EXPIRED",
+                                    "expiredAt",
+                                    now.toString()),
+                            now,
+                            locked.id().toString()));
+                    auditRecorder.recordPlatform(new PlatformAuditEntry(
+                            "platform-billing-worker:" + workerId,
+                            ActorType.SYSTEM,
+                            "PLATFORM_TENANT_RESTRICTED_GRACE_EXPIRED",
+                            "tenants/" + tenantId,
+                            tenantId,
+                            AuditResult.SUCCESS,
+                            Map.of("subscriptionId", locked.id().toString(), "expiredAt", now.toString()),
+                            now,
+                            locked.id().toString()));
+                }
                 outboxPublisher.enqueueTenant(new TenantOutboxEvent(
                         tenantId,
                         null,
@@ -148,7 +185,13 @@ public class PlatformBillingReconciliationService {
                         updated.get().version(),
                         "billing.grace_expired",
                         1,
-                        Map.of("subscriptionId", locked.id().toString(), "expiredAt", now.toString()),
+                        Map.of(
+                                "subscriptionId",
+                                locked.id().toString(),
+                                "expiredAt",
+                                now.toString(),
+                                "tenantRestricted",
+                                enteredRestricted),
                         null,
                         null));
                 return true;

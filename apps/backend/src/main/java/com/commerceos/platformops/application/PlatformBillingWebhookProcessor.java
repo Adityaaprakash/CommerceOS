@@ -28,6 +28,7 @@ import com.commerceos.shared.audit.TenantAuditEntry;
 import com.commerceos.shared.outbox.OutboxPublisher;
 import com.commerceos.shared.outbox.TenantOutboxEvent;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
+import com.commerceos.tenancy.application.TenantDirectory;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.List;
@@ -59,6 +60,7 @@ public class PlatformBillingWebhookProcessor {
     private final PlanCatalogRepository planCatalogRepository;
     private final SaasBillingInvoiceService invoiceService;
     private final OutboxPublisher outboxPublisher;
+    private final TenantDirectory tenantDirectory;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final PlatformBillingProperties properties;
     private final ObjectMapper objectMapper;
@@ -73,6 +75,7 @@ public class PlatformBillingWebhookProcessor {
             PlanCatalogRepository planCatalogRepository,
             SaasBillingInvoiceService invoiceService,
             OutboxPublisher outboxPublisher,
+            TenantDirectory tenantDirectory,
             TenantTransactionExecutor tenantTxExecutor,
             PlatformBillingProperties properties,
             ObjectMapper objectMapper,
@@ -87,6 +90,7 @@ public class PlatformBillingWebhookProcessor {
                 Objects.requireNonNull(planCatalogRepository, "planCatalogRepository must not be null");
         this.invoiceService = Objects.requireNonNull(invoiceService, "invoiceService must not be null");
         this.outboxPublisher = Objects.requireNonNull(outboxPublisher, "outboxPublisher must not be null");
+        this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
@@ -187,6 +191,8 @@ public class PlatformBillingWebhookProcessor {
             TransitionAuthority authority) {
         Instant dbNow = webhookRepository.dbClockNow();
         UUID tenantId = routing.tenantId();
+        // Deterministic lock order: tenants (FOR UPDATE) -> subscriptions (FOR UPDATE).
+        tenantDirectory.lockTenantById(tenantId);
         SubscriptionDetailRecord sub = subscriptionRepository
                 .lockByIdInTx(tenantId, routing.subscriptionId())
                 .orElse(null);
@@ -312,6 +318,36 @@ public class PlatformBillingWebhookProcessor {
                 "platform-billing-worker",
                 decision.reason(),
                 dbNow);
+        if (tenantDirectory.restoreTenantActiveFromRestrictedIfEligible(sub.tenantId(), dbNow)) {
+            auditRecorder.recordTenant(new TenantAuditEntry(
+                    sub.tenantId(),
+                    "platform-billing-worker",
+                    ActorType.SYSTEM,
+                    null,
+                    "TENANT_RESTRICTED_RECOVERED",
+                    "tenant:" + sub.tenantId(),
+                    AuditResult.SUCCESS,
+                    Map.of("subscriptionId", sub.id().toString(), "planCode", plan.code(), "eventRef", eventRef),
+                    dbNow,
+                    eventRef));
+            outboxPublisher.enqueueTenant(new TenantOutboxEvent(
+                    sub.tenantId(),
+                    null,
+                    "Tenant",
+                    sub.tenantId().toString(),
+                    updated.version(),
+                    "tenant.restricted_recovered",
+                    1,
+                    Map.of(
+                            "subscriptionId",
+                            sub.id().toString(),
+                            "planCode",
+                            plan.code(),
+                            "recoveredAt",
+                            dbNow.toString()),
+                    null,
+                    null));
+        }
         recordTenantAudit(sub, updated.state().name(), decision.reason(), eventRef, dbNow);
         return new ApplyOutcome("PROCESSED", null, sub.tenantId(), sub.id());
     }
@@ -405,6 +441,36 @@ public class PlatformBillingWebhookProcessor {
                     "billing.subscription_cancelled",
                     1,
                     Map.of("subscriptionId", prev.id().toString(), "eventRef", eventRef),
+                    null,
+                    null));
+        } else if (decision.targetState() == SubscriptionState.EXPIRED
+                && tenantDirectory.transitionTenantToRestrictedIfActive(prev.tenantId(), dbNow)) {
+            auditRecorder.recordTenant(new TenantAuditEntry(
+                    prev.tenantId(),
+                    "platform-billing-worker",
+                    ActorType.SYSTEM,
+                    null,
+                    "TENANT_RESTRICTED_SUBSCRIPTION_EXPIRED",
+                    "tenant:" + prev.tenantId(),
+                    AuditResult.SUCCESS,
+                    Map.of("subscriptionId", prev.id().toString(), "reason", decision.reason(), "eventRef", eventRef),
+                    dbNow,
+                    eventRef));
+            outboxPublisher.enqueueTenant(new TenantOutboxEvent(
+                    prev.tenantId(),
+                    null,
+                    "Subscription",
+                    prev.id().toString(),
+                    updated.version(),
+                    "billing.grace_expired",
+                    1,
+                    Map.of(
+                            "subscriptionId",
+                            prev.id().toString(),
+                            "expiredAt",
+                            dbNow.toString(),
+                            "tenantRestricted",
+                            true),
                     null,
                     null));
         }

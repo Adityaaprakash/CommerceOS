@@ -112,8 +112,8 @@ export function ProvisionWorkspacePage() {
           <div className="flex items-start gap-2 rounded-[6px] border border-border bg-surface-subtle p-3 text-xs text-ink-muted">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-ink" aria-hidden="true" />
             <span>
-              Your store starts on a 14-day STARTER trial with zero billing charges. Live
-              entitlement enforcement remains blocked pending Phase 10E.
+              Your store starts on a 14-day STARTER trial with zero billing charges. Plan quotas and
+              feature entitlements are actively enforced against your STARTER trial limits.
             </span>
           </div>
           {isSessionAuthenticated ? (

@@ -27,9 +27,13 @@ export function PaymentRecoveryBanner({
   const pendingOp = subscription.pendingOperation ?? null;
   const isPastDue = state === "PAST_DUE";
   const isPaused = state === "PAUSED";
+  const isExpired = state === "EXPIRED";
   const isPendingAuthState = state === "PENDING_AUTHORIZATION";
+  const isRestricted =
+    (subscription.workspaceStatus ?? "").toUpperCase() === "RESTRICTED" ||
+    (subscription.entitlementEnforcementGate ?? "").toUpperCase() === "TENANT_RESTRICTED";
 
-  if (!pendingOp && !isPastDue && !isPaused && !isPendingAuthState) {
+  if (!pendingOp && !isPastDue && !isPaused && !isExpired && !isRestricted && !isPendingAuthState) {
     return null;
   }
 
@@ -40,7 +44,7 @@ export function PaymentRecoveryBanner({
   const failureCount = subscription.renewalFailureCount ?? 0;
 
   const tone =
-    ambiguous || isPastDue
+    ambiguous || isPastDue || isRestricted || isExpired
       ? "danger"
       : isPaused || isPendingAuthState || pendingOp
         ? "warning"
@@ -48,19 +52,24 @@ export function PaymentRecoveryBanner({
 
   const title = ambiguous
     ? "Payment confirmation pending reconciliation"
-    : isPastDue
-      ? "Renewal payment failed — grace period active"
-      : isPaused
-        ? "Subscription paused pending payment verification"
-        : pendingOp?.status === "AWAITING_AUTHORIZATION"
-          ? "Subscription authorization pending"
-          : "Subscription update in progress";
+    : isRestricted
+      ? "Workspace in RESTRICTED mode — subscription recovery required"
+      : isExpired
+        ? "Subscription expired — renew to restore commercial access"
+        : isPastDue
+          ? "Renewal payment failed — grace period active"
+          : isPaused
+            ? "Subscription paused pending payment verification"
+            : pendingOp?.status === "AWAITING_AUTHORIZATION"
+              ? "Subscription authorization pending"
+              : "Subscription update in progress";
 
   return (
     <section aria-label="Subscription payment status and recovery">
       <Alert tone={tone} title={title}>
         <div className="space-y-3 text-sm">
           <div className="flex flex-wrap items-center gap-2">
+            {isRestricted ? <Badge tone="danger">Workspace restricted</Badge> : null}
             {opMeta ? <Badge tone={opMeta.tone}>{opMeta.label}</Badge> : null}
             {countdown ? <Badge tone="danger">{countdown}</Badge> : null}
             {failureCount > 0 ? (
@@ -77,6 +86,16 @@ export function PaymentRecoveryBanner({
               <strong>Do not start another plan change.</strong> CommerceOS never submits blind
               duplicate subscription charges — run a status check below or wait for scheduled
               reconciliation.
+            </p>
+          ) : isRestricted || isExpired ? (
+            <p>
+              New storefront checkouts and plan-gated creations/publishing are paused
+              {subscription.expiredAt
+                ? ` following expiry at ${formatBillingTimestamp(subscription.expiredAt)}`
+                : ""}
+              . Existing order fulfilment, shipping, refunds, invoices, compliance CSV exports, and
+              analytics remain available. Select a plan below and complete verified payment (or run
+              a provider status check) to restore full ACTIVE workspace access.
             </p>
           ) : isPastDue ? (
             <p>

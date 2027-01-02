@@ -24,6 +24,7 @@ import com.commerceos.customers.application.CustomerReadFacade;
 import com.commerceos.customers.application.CustomerReadFacade.AddressSnapshotData;
 import com.commerceos.inventory.application.InventoryReadFacade;
 import com.commerceos.inventory.application.InventoryReadFacade.StockLocationSummary;
+import com.commerceos.shared.entitlement.EntitlementChecker;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
@@ -44,6 +45,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -61,6 +63,7 @@ public class AuthoritativePricingService implements PricingCalculator {
     private final TenantTransactionExecutor tenantTxExecutor;
     private final Clock clock;
     private final MeterRegistry meterRegistry;
+    private final EntitlementChecker entitlementChecker;
 
     public AuthoritativePricingService(
             TenantDirectory tenantDirectory,
@@ -71,6 +74,54 @@ public class AuthoritativePricingService implements PricingCalculator {
             TenantTransactionExecutor tenantTxExecutor,
             Clock clock,
             ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        this(
+                tenantDirectory,
+                catalogReadFacade,
+                inventoryReadFacade,
+                customerReadFacade,
+                taxRuleRepository,
+                tenantTxExecutor,
+                clock,
+                meterRegistryProvider,
+                null,
+                false);
+    }
+
+    @Autowired
+    public AuthoritativePricingService(
+            TenantDirectory tenantDirectory,
+            CatalogReadFacade catalogReadFacade,
+            InventoryReadFacade inventoryReadFacade,
+            CustomerReadFacade customerReadFacade,
+            TaxRuleJdbcRepository taxRuleRepository,
+            TenantTransactionExecutor tenantTxExecutor,
+            Clock clock,
+            ObjectProvider<MeterRegistry> meterRegistryProvider,
+            EntitlementChecker entitlementChecker) {
+        this(
+                tenantDirectory,
+                catalogReadFacade,
+                inventoryReadFacade,
+                customerReadFacade,
+                taxRuleRepository,
+                tenantTxExecutor,
+                clock,
+                meterRegistryProvider,
+                Objects.requireNonNull(entitlementChecker, "entitlementChecker must not be null"),
+                true);
+    }
+
+    private AuthoritativePricingService(
+            TenantDirectory tenantDirectory,
+            CatalogReadFacade catalogReadFacade,
+            InventoryReadFacade inventoryReadFacade,
+            CustomerReadFacade customerReadFacade,
+            TaxRuleJdbcRepository taxRuleRepository,
+            TenantTransactionExecutor tenantTxExecutor,
+            Clock clock,
+            ObjectProvider<MeterRegistry> meterRegistryProvider,
+            EntitlementChecker entitlementChecker,
+            boolean entitlementEnforced) {
         this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.catalogReadFacade = Objects.requireNonNull(catalogReadFacade, "catalogReadFacade must not be null");
         this.inventoryReadFacade = Objects.requireNonNull(inventoryReadFacade, "inventoryReadFacade must not be null");
@@ -79,6 +130,7 @@ public class AuthoritativePricingService implements PricingCalculator {
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.meterRegistry = meterRegistryProvider == null ? null : meterRegistryProvider.getIfAvailable();
+        this.entitlementChecker = entitlementChecker;
     }
 
     @Override
@@ -178,12 +230,17 @@ public class AuthoritativePricingService implements PricingCalculator {
         PricingMoneyArithmetic.requireInr(command.discount().orderDiscountAmount(), "/discount/orderDiscountAmount");
     }
 
-    private static void assertTenantEligible(TenantRecord tenant, PricingCalculationMode mode) {
+    private void assertTenantEligible(TenantRecord tenant, PricingCalculationMode mode) {
         if (tenant.status() == TenantStatus.ARCHIVED || tenant.status() == TenantStatus.SUSPENDED) {
             throw CommerceOsException.forbidden("Pricing is unavailable for suspended or archived tenants.");
         }
-        if (mode == PricingCalculationMode.CHECKOUT && tenant.status() == TenantStatus.RESTRICTED) {
-            throw CommerceOsException.forbidden("New checkouts are blocked while tenant workspace is RESTRICTED.");
+        if (mode == PricingCalculationMode.CHECKOUT) {
+            if (tenant.status() == TenantStatus.RESTRICTED) {
+                throw CommerceOsException.forbidden("New checkouts are blocked while tenant workspace is RESTRICTED.");
+            }
+            if (entitlementChecker != null) {
+                entitlementChecker.requireActiveEntitlementAccess(tenant.id());
+            }
         }
     }
 
