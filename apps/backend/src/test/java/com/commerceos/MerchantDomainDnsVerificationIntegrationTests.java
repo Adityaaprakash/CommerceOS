@@ -372,8 +372,8 @@ class MerchantDomainDnsVerificationIntegrationTests extends AbstractAuthIntegrat
                         .header("If-Match", "\"1\"")
                         .cookie(owner.sessionCookie()))
                 .andExpect(status().isForbidden())
-                .andExpect(
-                        jsonPath("$.detail").value("Entitlement verification failed: feature access is not granted"));
+                .andExpect(jsonPath("$.detail")
+                        .value("Feature 'custom_domain_enabled' is not enabled on the active subscription plan."));
 
         mockMvc.perform(post(DOMAINS_PATH + "/" + domainId + "/verify")
                         .header("Origin", MERCHANT_ORIGIN)
@@ -382,8 +382,8 @@ class MerchantDomainDnsVerificationIntegrationTests extends AbstractAuthIntegrat
                         .header("If-Match", "\"1\"")
                         .cookie(owner.sessionCookie()))
                 .andExpect(status().isForbidden())
-                .andExpect(
-                        jsonPath("$.detail").value("Entitlement verification failed: feature access is not granted"));
+                .andExpect(jsonPath("$.detail")
+                        .value("Feature 'custom_domain_enabled' is not enabled on the active subscription plan."));
     }
 
     private long assertAttemptAndError(UUID domainId, int expectedAttempts, String expectedError) {
