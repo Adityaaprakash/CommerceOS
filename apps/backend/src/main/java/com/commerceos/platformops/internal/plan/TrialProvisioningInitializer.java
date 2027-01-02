@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
  * Initializes exactly one server-controlled {@code TRIALING} subscription inside the authoritative
  * tenant provisioning transaction without coupling {@code tenancy} to {@code platformops}.
  * Fails closed if the configured default plan is missing or inactive so provisioning rolls back
- * atomically. Does not grant runtime feature entitlements ({@code BLOCKED_BY_PENDING_PHASE_10E}).
+ * atomically. Initialized trial entitlements are enforced by {@code AuthoritativeEntitlementChecker}.
  */
 @Component
 public class TrialProvisioningInitializer {
@@ -84,7 +84,7 @@ public class TrialProvisioningInitializer {
             metadata.put("trialDays", trialProperties.durationDays());
             metadata.put("trialEnd", trialEnd.toString());
             metadata.put("provisionalCommercialPolicy", plan.pricingProvisional());
-            metadata.put("entitlementEnforcementGate", "BLOCKED_BY_PENDING_PHASE_10E");
+            metadata.put("entitlementEnforcementGate", "ENFORCED");
 
             auditRecorder.recordTenant(new TenantAuditEntry(
                     event.tenantId(),

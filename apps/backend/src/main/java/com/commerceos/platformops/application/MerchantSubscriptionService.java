@@ -16,6 +16,7 @@ import com.commerceos.platformops.internal.billing.SubscriptionBillingOperationJ
 import com.commerceos.platformops.internal.plan.SubscriptionJdbcRepository;
 import com.commerceos.platformops.internal.plan.SubscriptionJdbcRepository.SubscriptionDetailRecord;
 import com.commerceos.platformops.internal.plan.SubscriptionJdbcRepository.TermsHistoryRecord;
+import com.commerceos.shared.entitlement.EntitlementChecker;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.security.AuthenticatedActor;
@@ -34,13 +35,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * Tenant-scoped merchant SaaS subscription read facade requiring {@code OWNER}
- * ({@link WorkspacePermission#BILLING_MANAGE}). Preserves {@code FailClosedEntitlementChecker}
- * ({@code BLOCKED_BY_PENDING_PHASE_10E}) and never exposes provider secrets or commerce records.
+ * ({@link WorkspacePermission#BILLING_MANAGE}). Delegates runtime gate status to
+ * {@link EntitlementChecker} and never exposes provider secrets or commerce records.
  */
 @Service
 public class MerchantSubscriptionService {
 
-    private static final String ENTITLEMENT_GATE_10E = "BLOCKED_BY_PENDING_PHASE_10E";
     private static final int TERMS_HISTORY_LIMIT = 20;
 
     private final MerchantAuthorizationGuard authorizationGuard;
@@ -51,6 +51,7 @@ public class MerchantSubscriptionService {
     private final PlatformBillingReconciliationService reconciliationService;
     private final PlatformBillingProperties billingProperties;
     private final PlanCatalogService planCatalogService;
+    private final EntitlementChecker entitlementChecker;
     private final Clock clock;
 
     public MerchantSubscriptionService(
@@ -62,6 +63,7 @@ public class MerchantSubscriptionService {
             PlatformBillingReconciliationService reconciliationService,
             PlatformBillingProperties billingProperties,
             PlanCatalogService planCatalogService,
+            EntitlementChecker entitlementChecker,
             Clock clock) {
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
@@ -73,6 +75,7 @@ public class MerchantSubscriptionService {
                 Objects.requireNonNull(reconciliationService, "reconciliationService must not be null");
         this.billingProperties = Objects.requireNonNull(billingProperties, "billingProperties must not be null");
         this.planCatalogService = Objects.requireNonNull(planCatalogService, "planCatalogService must not be null");
+        this.entitlementChecker = Objects.requireNonNull(entitlementChecker, "entitlementChecker must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
@@ -97,13 +100,14 @@ public class MerchantSubscriptionService {
                         .findEffectiveOrLatestDetail(tenantId)
                         .map(s -> s.state().name())
                         .orElse("NONE"));
+        String gateStatus = entitlementChecker.resolveEnforcementGateStatus(tenantId);
         return new SubscriptionRecoveryResponse(
                 outcome.scanned(),
                 outcome.reconciled(),
                 outcome.escalated(),
                 outcome.unavailable(),
                 currentState,
-                ENTITLEMENT_GATE_10E);
+                gateStatus);
     }
 
     public MerchantSubscriptionResponse getSubscription(AuthenticatedActor actor, UUID tenantId) {
@@ -130,6 +134,7 @@ public class MerchantSubscriptionService {
     }
 
     private MerchantSubscriptionResponse buildResponse(UUID tenantId, List<PlanCatalogItemView> availablePlans) {
+        String gateStatus = entitlementChecker.resolveEnforcementGateStatus(tenantId);
         Optional<SubscriptionDetailRecord> optSub = subscriptionRepository.findEffectiveOrLatestDetail(tenantId);
         if (optSub.isEmpty()) {
             return new MerchantSubscriptionResponse(
@@ -162,7 +167,7 @@ public class MerchantSubscriptionService {
                     List.of("START_SUBSCRIPTION"),
                     availablePlans,
                     List.of(),
-                    ENTITLEMENT_GATE_10E);
+                    gateStatus);
         }
 
         SubscriptionDetailRecord sub = optSub.get();
@@ -185,7 +190,7 @@ public class MerchantSubscriptionService {
                 sub.trialEnd(),
                 sub.graceEnd(),
                 sub.pricingProvisional(),
-                ENTITLEMENT_GATE_10E);
+                gateStatus);
 
         List<SubscriptionTermsSnapshotView> history =
                 subscriptionRepository.findTermsHistory(tenantId, sub.id(), TERMS_HISTORY_LIMIT).stream()
@@ -234,7 +239,7 @@ public class MerchantSubscriptionService {
                 nextActions,
                 availablePlans,
                 history,
-                ENTITLEMENT_GATE_10E);
+                gateStatus);
     }
 
     private static SubscriptionOperationSummaryView toOpSummary(BillingOperationRecord op) {

@@ -113,7 +113,7 @@ class MerchantCustomDomainLifecycleIntegrationTests extends AbstractAuthIntegrat
         LoginResult catalog = enrollMfa(registerAndVerifyMerchant(catalogEmail, PASSWORD, "Domain Catalog"));
         addMembership(tenantA, catalogEmail, SystemRole.CATALOG);
 
-        // 10C1-07 & 10C1-10: List returns permanent subdomain, no challenge hash, honest 10E gate.
+        // 10E.1: List returns permanent subdomain, no challenge hash, and honest PLAN_UPGRADE_REQUIRED for STARTER.
         MvcResult listResult = mockMvc.perform(get(DOMAINS_PATH)
                         .header("Origin", MERCHANT_ORIGIN)
                         .header("X-Tenant-Id", tenantA.toString())
@@ -121,7 +121,7 @@ class MerchantCustomDomainLifecycleIntegrationTests extends AbstractAuthIntegrat
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.permanentSubdomain").value(resA.primaryHost()))
-                .andExpect(jsonPath("$.customDomainEntitlementStatus").value("BLOCKED_BY_PENDING_PHASE_10E"))
+                .andExpect(jsonPath("$.customDomainEntitlementStatus").value("PLAN_UPGRADE_REQUIRED"))
                 .andExpect(jsonPath("$.domains[0].domainType").value("SUBDOMAIN"))
                 .andExpect(jsonPath("$.domains[0].permanent").value(true))
                 .andExpect(jsonPath("$.domains[0].removable").value(false))
@@ -180,7 +180,7 @@ class MerchantCustomDomainLifecycleIntegrationTests extends AbstractAuthIntegrat
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MFA_STEP_UP_REQUIRED"));
 
-        // 10C1-11: Default runtime FailClosedEntitlementChecker rejects custom domain registration with 403.
+        // 10C1-11 & 10E.1: AuthoritativeEntitlementChecker rejects STARTER custom domain registration with 403.
         mockMvc.perform(post(DOMAINS_PATH)
                         .header("Origin", MERCHANT_ORIGIN)
                         .header("X-CSRF-Token", owner.csrfToken())
@@ -189,8 +189,7 @@ class MerchantCustomDomainLifecycleIntegrationTests extends AbstractAuthIntegrat
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"hostname\":\"gated-" + s + ".example\"}"))
                 .andExpect(status().isForbidden())
-                .andExpect(
-                        jsonPath("$.detail").value("Entitlement verification failed: feature access is not granted"));
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 
     @Test
@@ -539,6 +538,19 @@ class MerchantCustomDomainLifecycleIntegrationTests extends AbstractAuthIntegrat
 
             @Override
             public void requireWithinLimit(UUID tenantId, String entitlementKey, long requestedUnits) {}
+
+            @Override
+            public void requireActiveEntitlementAccess(UUID tenantId) {}
+
+            @Override
+            public boolean hasFeatureEnabled(UUID tenantId, String featureCode) {
+                return true;
+            }
+
+            @Override
+            public String resolveEnforcementGateStatus(UUID tenantId) {
+                return "ENFORCED";
+            }
         };
     }
 

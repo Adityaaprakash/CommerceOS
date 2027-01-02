@@ -78,5 +78,19 @@ public class TestCatalogEntitlementConfig {
                 throw CommerceOsException.forbidden("Test entitlement limit exceeded for " + entitlementKey + ".");
             }
         }
+
+        @Override
+        public void requireActiveEntitlementAccess(UUID tenantId) {}
+
+        @Override
+        public boolean hasFeatureEnabled(UUID tenantId, String featureCode) {
+            return "feature_addons_enabled".equals(featureCode)
+                    && customAddonsEnabled.getOrDefault(tenantId, Boolean.TRUE);
+        }
+
+        @Override
+        public String resolveEnforcementGateStatus(UUID tenantId) {
+            return "ENFORCED";
+        }
     }
 }

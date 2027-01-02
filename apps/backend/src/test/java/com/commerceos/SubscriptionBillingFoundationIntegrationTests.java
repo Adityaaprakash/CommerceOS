@@ -191,6 +191,8 @@ class SubscriptionBillingFoundationIntegrationTests extends AbstractAuthIntegrat
                         .single());
         assertThat(crossCount).isZero();
 
+        assertThat(entitlementChecker.resolveEnforcementGateStatus(tenantA)).isEqualTo("ENFORCED");
+        entitlementChecker.requireWithinLimit(tenantA, "max_products", 1L);
         assertThatThrownBy(() -> entitlementChecker.requireFeatureEnabled(tenantA, "custom_domain_enabled"))
                 .isInstanceOf(CommerceOsException.class)
                 .extracting("errorCode")
@@ -263,7 +265,7 @@ class SubscriptionBillingFoundationIntegrationTests extends AbstractAuthIntegrat
                 .andExpect(jsonPath("$.summary.planCode").value("STARTER"))
                 .andExpect(jsonPath("$.summary.state").value("TRIALING"))
                 .andExpect(jsonPath("$.summary.provisionalCommercialPolicy").value(true))
-                .andExpect(jsonPath("$.summary.entitlementEnforcementGate").value("BLOCKED_BY_PENDING_PHASE_10E"))
+                .andExpect(jsonPath("$.summary.entitlementEnforcementGate").value("ENFORCED"))
                 .andExpect(jsonPath("$.planVersion").value(1))
                 .andExpect(jsonPath("$.billingInterval").value("MONTHLY"))
                 .andExpect(jsonPath("$.currency").value("INR"))

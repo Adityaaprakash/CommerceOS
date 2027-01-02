@@ -22,6 +22,7 @@ public enum ApiErrorCode {
     ORIGIN_REJECTED(HttpStatus.FORBIDDEN, "Origin validation failed", "origin-rejected"),
     AUDIENCE_MISMATCH(HttpStatus.FORBIDDEN, "Authentication audience mismatch", "audience-mismatch"),
     TENANCY_NOT_RESOLVED(HttpStatus.FORBIDDEN, "Tenant context could not be verified", "tenancy-not-resolved"),
+    TENANT_RESTRICTED(HttpStatus.FORBIDDEN, "Workspace tenant is restricted", "tenant-restricted"),
     TENANT_SUSPENDED(HttpStatus.FORBIDDEN, "Workspace tenant is suspended", "tenant-suspended"),
     TENANT_SELECTION_REQUIRED(
             HttpStatus.BAD_REQUEST, "Tenant selection header is required", "tenant-selection-required"),
@@ -41,6 +42,7 @@ public enum ApiErrorCode {
     INVALID_TRANSITION(HttpStatus.CONFLICT, "Invalid state transition", "invalid-transition"),
     REFUND_LIMIT_EXCEEDED(
             HttpStatus.CONFLICT, "Cumulative refund amount exceeds captured payment balance", "refund-limit-exceeded"),
+    PLAN_LIMIT_REACHED(HttpStatus.CONFLICT, "Plan quota limit reached", "plan-limit-reached"),
     LAST_OWNER_CONFLICT(HttpStatus.CONFLICT, "Cannot remove or demote final active owner", "last-owner-conflict"),
     MFA_ALREADY_ENROLLED(HttpStatus.CONFLICT, "MFA is already enrolled", "mfa-already-enrolled"),
     PRECONDITION_FAILED(HttpStatus.PRECONDITION_FAILED, "Resource version conflict", "precondition-failed"),

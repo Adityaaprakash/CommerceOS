@@ -204,7 +204,7 @@ class MerchantDomainRoutingAndDisconnectIntegrationTests extends AbstractAuthInt
                         .cookie(owner.sessionCookie()))
                 .andExpect(status().isNotFound());
 
-        // Real HTTP disconnect succeeds even with default FailClosedEntitlementChecker active!
+        // Real HTTP disconnect succeeds even on STARTER plan (custom_domain_enabled = false)!
         mockMvc.perform(post(DOMAINS_PATH + "/" + custom.domainId() + "/disconnect")
                         .header("Origin", MERCHANT_ORIGIN)
                         .header("X-CSRF-Token", owner.csrfToken())

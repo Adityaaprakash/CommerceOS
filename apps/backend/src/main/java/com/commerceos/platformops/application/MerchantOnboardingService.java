@@ -74,8 +74,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class MerchantOnboardingService {
 
-    private static final String PUBLICATION_FEATURE_CODE = "feature_storefront_publish";
-    private static final String ENTITLEMENT_GATE_10E = "BLOCKED_BY_PENDING_PHASE_10E";
+    private static final String PUBLICATION_GATE_READY = "READY_TO_PUBLISH";
+    private static final String PUBLICATION_GATE_SUBSCRIPTION_REQUIRED = "SUBSCRIPTION_ENTITLEMENT_REQUIRED";
     private static final String REAL_RAZORPAY_GATE = "REAL_RAZORPAY_TEST_VERIFICATION_PENDING";
     private static final String REAL_SHIPROCKET_GATE = "REAL_SHIPROCKET_VERIFICATION_PENDING";
     private static final HexFormat HEX = HexFormat.of();
@@ -278,7 +278,7 @@ public class MerchantOnboardingService {
                         "Storefront publication prerequisites are incomplete: " + String.join(", ", blockers));
             }
 
-            entitlementChecker.requireFeatureEnabled(tenantId, PUBLICATION_FEATURE_CODE);
+            entitlementChecker.requireActiveEntitlementAccess(tenantId);
 
             Instant now = clock.instant();
             tenantDirectory.markStorefrontPublished(tenantId, now);
@@ -325,7 +325,7 @@ public class MerchantOnboardingService {
                             trialEnd == null ? null : trialEnd.toInstant(),
                             graceEnd == null ? null : graceEnd.toInstant(),
                             true,
-                            "BLOCKED_BY_PENDING_PHASE_10E");
+                            entitlementChecker.resolveEnforcementGateStatus(tenantId));
                 })
                 .optional()
                 .orElse(null);
@@ -406,10 +406,14 @@ public class MerchantOnboardingService {
             return new PublicationGateState(false, "PREREQUISITES_INCOMPLETE", prerequisiteBlockers);
         }
         try {
-            entitlementChecker.requireFeatureEnabled(tenantId, PUBLICATION_FEATURE_CODE);
-            return new PublicationGateState(true, "READY_TO_PUBLISH", List.of());
+            entitlementChecker.requireActiveEntitlementAccess(tenantId);
+            return new PublicationGateState(true, PUBLICATION_GATE_READY, List.of());
         } catch (CommerceOsException ex) {
-            return new PublicationGateState(false, ENTITLEMENT_GATE_10E, List.of(ENTITLEMENT_GATE_10E));
+            if (ex.errorCode() == ApiErrorCode.TENANT_RESTRICTED || ex.errorCode() == ApiErrorCode.TENANT_SUSPENDED) {
+                return new PublicationGateState(false, "TENANT_INELIGIBLE", List.of("TENANT_INELIGIBLE"));
+            }
+            return new PublicationGateState(
+                    false, PUBLICATION_GATE_SUBSCRIPTION_REQUIRED, List.of(PUBLICATION_GATE_SUBSCRIPTION_REQUIRED));
         }
     }
 
@@ -590,10 +594,10 @@ public class MerchantOnboardingService {
         } else if ("READY_TO_PUBLISH".equals(gateStatus)) {
             status = "CONFIGURED";
             detail = "All authoritative engineering checks and entitlement verification passed. Ready to publish.";
-        } else if (ENTITLEMENT_GATE_10E.equals(gateStatus)) {
+        } else if (PUBLICATION_GATE_SUBSCRIPTION_REQUIRED.equals(gateStatus)) {
             status = "BLOCKED";
-            detail = "Engineering checks passed, but publication entitlement enforcement awaits Phase 10E.";
-            externalGate = ENTITLEMENT_GATE_10E;
+            detail = "Active non-expired workspace subscription entitlement is required before publishing.";
+            externalGate = PUBLICATION_GATE_SUBSCRIPTION_REQUIRED;
         } else if ("TENANT_INELIGIBLE".equals(gateStatus)) {
             status = "BLOCKED";
             detail = "Only ACTIVE workspaces may publish their storefront.";

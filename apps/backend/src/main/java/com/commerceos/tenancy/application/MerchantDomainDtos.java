@@ -19,6 +19,8 @@ public final class MerchantDomainDtos {
     public static final String ENTITLEMENT_FEATURE_CUSTOM_DOMAIN = "custom_domain_enabled";
     public static final String ENTITLEMENT_STATUS_AVAILABLE = "AVAILABLE";
     public static final String ENTITLEMENT_STATUS_BLOCKED_10E = "BLOCKED_BY_PENDING_PHASE_10E";
+    public static final String ENTITLEMENT_STATUS_PLAN_UPGRADE_REQUIRED = "PLAN_UPGRADE_REQUIRED";
+    public static final String ENTITLEMENT_STATUS_SUBSCRIPTION_INACTIVE = "SUBSCRIPTION_INACTIVE";
 
     private MerchantDomainDtos() {}
 

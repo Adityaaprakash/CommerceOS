@@ -214,7 +214,7 @@ class SaasBillingInvoiceAndRecoveryIntegrationTests extends AbstractAuthIntegrat
         assertThat(pre2.preDebitQueued()).isZero();
         assertThat(readSub(kit.tenantId()).preDebitStatus()).isEqualTo("QUEUED");
 
-        // Commerce invoices untouched & 10E gate preserved.
+        // Commerce invoices untouched & GROWTH subscription now unlocks custom_domain_enabled.
         Integer commInv = tenantTxExecutor.executeInTenantReadOnlyTransaction(
                 kit.tenantId(),
                 () -> jdbcClient
@@ -223,10 +223,9 @@ class SaasBillingInvoiceAndRecoveryIntegrationTests extends AbstractAuthIntegrat
                         .query(Integer.class)
                         .single());
         assertThat(commInv).isZero();
-        assertThatThrownBy(() -> entitlementChecker.requireFeatureEnabled(kit.tenantId(), "custom_domain_enabled"))
-                .isInstanceOf(CommerceOsException.class)
-                .extracting("errorCode")
-                .isEqualTo(ApiErrorCode.FORBIDDEN);
+        assertThat(entitlementChecker.resolveEnforcementGateStatus(kit.tenantId()))
+                .isEqualTo("ENFORCED");
+        entitlementChecker.requireFeatureEnabled(kit.tenantId(), "custom_domain_enabled");
     }
 
     @Test
@@ -281,7 +280,8 @@ class SaasBillingInvoiceAndRecoveryIntegrationTests extends AbstractAuthIntegrat
                         .cookie(t.owner().sessionCookie()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.currentSubscriptionState").value("ACTIVE"))
-                .andExpect(jsonPath("$.entitlementEnforcementGate").value("BLOCKED_BY_PENDING_PHASE_10E"));
+                .andExpect(jsonPath("$.entitlementEnforcementGate").value("ENFORCED"));
+        entitlementChecker.requireFeatureEnabled(t.tenantId(), "custom_domain_enabled");
 
         // Enter PAST_DUE again and verify exact grace boundary expires via CLOCK_EXPIRY.
         long futureFailTs = Instant.now().plusSeconds(120).getEpochSecond();
@@ -299,6 +299,12 @@ class SaasBillingInvoiceAndRecoveryIntegrationTests extends AbstractAuthIntegrat
                 reconciliationService.processGraceAndPreDebitForTenant(t.tenantId(), "exp-w", 10, pastDue2.graceEnd());
         assertThat(atBoundary.graceExpired()).isEqualTo(1);
         assertThat(readSub(t.tenantId()).state()).isEqualTo(SubscriptionState.EXPIRED);
+        assertThat(entitlementChecker.resolveEnforcementGateStatus(t.tenantId()))
+                .isEqualTo("SUBSCRIPTION_EXPIRED");
+        assertThatThrownBy(() -> entitlementChecker.requireFeatureEnabled(t.tenantId(), "custom_domain_enabled"))
+                .isInstanceOf(CommerceOsException.class)
+                .extracting("errorCode")
+                .isEqualTo(ApiErrorCode.FORBIDDEN);
     }
 
     private void mutateInvoiceAmount(UUID tenantId, UUID invoiceId) throws SQLException {

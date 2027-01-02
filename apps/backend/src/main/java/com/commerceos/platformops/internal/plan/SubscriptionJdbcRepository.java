@@ -3,6 +3,7 @@ package com.commerceos.platformops.internal.plan;
 import com.commerceos.platformops.application.BillingInterval;
 import com.commerceos.platformops.application.PlanModels.PlanDefinition;
 import com.commerceos.platformops.application.SubscriptionState;
+import com.commerceos.platformops.internal.entitlement.EntitlementCacheService;
 import com.commerceos.shared.tenancy.TenantTransactionExecutor;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -13,8 +14,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Tenant-scoped JDBC repository for {@code public.subscriptions} and append-only
@@ -40,10 +44,16 @@ public class SubscriptionJdbcRepository {
 
     private final JdbcClient jdbcClient;
     private final TenantTransactionExecutor tenantTxExecutor;
+    private final ObjectProvider<EntitlementCacheService> entitlementCacheProvider;
 
-    public SubscriptionJdbcRepository(JdbcClient jdbcClient, TenantTransactionExecutor tenantTxExecutor) {
+    public SubscriptionJdbcRepository(
+            JdbcClient jdbcClient,
+            TenantTransactionExecutor tenantTxExecutor,
+            ObjectProvider<EntitlementCacheService> entitlementCacheProvider) {
         this.jdbcClient = Objects.requireNonNull(jdbcClient, "jdbcClient must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
+        this.entitlementCacheProvider =
+                Objects.requireNonNull(entitlementCacheProvider, "entitlementCacheProvider must not be null");
     }
 
     public record SubscriptionRecord(
@@ -214,7 +224,11 @@ public class SubscriptionJdbcRepository {
                 .param("trialEnd", OffsetDateTime.ofInstant(trialEnd, ZoneOffset.UTC))
                 .param("now", utcNow)
                 .update();
-        return rows == 1 ? Optional.of(newId) : Optional.empty();
+        if (rows == 1) {
+            invalidateTenantAfterCommit(tenantId);
+            return Optional.of(newId);
+        }
+        return Optional.empty();
     }
 
     public Optional<SubscriptionRecord> findEffectiveSubscription(UUID tenantId) {
@@ -398,7 +412,7 @@ public class SubscriptionJdbcRepository {
         Objects.requireNonNull(targetPlan, "targetPlan must not be null");
         tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
         OffsetDateTime utcNow = toUtc(now);
-        return jdbcClient
+        Optional<SubscriptionDetailRecord> updated = jdbcClient
                 .sql("""
                         UPDATE public.subscriptions
                         SET plan_id = :planId,
@@ -458,6 +472,10 @@ public class SubscriptionJdbcRepository {
                 .param("expectedVersion", expectedVersion)
                 .query(SubscriptionJdbcRepository::mapDetailRow)
                 .optional();
+        if (updated.isPresent()) {
+            invalidateTenantAfterCommit(tenantId);
+        }
+        return updated;
     }
 
     public int updateMandateStatusInTx(
@@ -585,7 +603,7 @@ public class SubscriptionJdbcRepository {
         Objects.requireNonNull(cmd, "cmd must not be null");
         tenantTxExecutor.bindCurrentTransactionToTenant(cmd.tenantId());
         OffsetDateTime utcNow = toUtc(cmd.now());
-        return jdbcClient
+        Optional<SubscriptionDetailRecord> result = jdbcClient
                 .sql("""
                         UPDATE public.subscriptions
                         SET state = :newState,
@@ -628,6 +646,10 @@ public class SubscriptionJdbcRepository {
                 .param("expectedVersion", cmd.expectedVersion())
                 .query(SubscriptionJdbcRepository::mapDetailRow)
                 .optional();
+        if (result.isPresent()) {
+            invalidateTenantAfterCommit(cmd.tenantId());
+        }
+        return result;
     }
 
     public void insertTermsHistoryInTx(
@@ -800,5 +822,22 @@ public class SubscriptionJdbcRepository {
         }
         String trimmed = raw.trim();
         return trimmed.length() <= max ? trimmed : trimmed.substring(0, max);
+    }
+
+    private void invalidateTenantAfterCommit(UUID tenantId) {
+        EntitlementCacheService cache = entitlementCacheProvider.getIfAvailable();
+        if (cache == null || tenantId == null) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    cache.invalidateTenant(tenantId);
+                }
+            });
+        } else {
+            cache.invalidateTenant(tenantId);
+        }
     }
 }

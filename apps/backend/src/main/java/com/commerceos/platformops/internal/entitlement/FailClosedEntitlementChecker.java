@@ -4,15 +4,12 @@ import com.commerceos.shared.entitlement.EntitlementChecker;
 import com.commerceos.shared.error.CommerceOsException;
 import java.util.Objects;
 import java.util.UUID;
-import org.springframework.stereotype.Service;
 
 /**
- * Phase 1C fail-closed entitlement checker stub.
- * Refuses feature and quota checks until initial plans/entitlements are seeded in Phase 2B,
- * SaaS billing is implemented in Phase 10D, and runtime {@code usage_counters} entitlement
- * enforcement is implemented in Phase 10E (Phase 4D covers customer/address/privacy infrastructure).
+ * Legacy pre-10E fail-closed entitlement checker strategy preserved for explicit fail-closed SPI
+ * tests after {@link AuthoritativeEntitlementChecker} replaced it as the primary runtime
+ * {@link EntitlementChecker} bean in Phase 10E.
  */
-@Service
 public class FailClosedEntitlementChecker implements EntitlementChecker {
 
     @Override
@@ -34,5 +31,26 @@ public class FailClosedEntitlementChecker implements EntitlementChecker {
             throw new IllegalArgumentException("requestedUnits must be >= 0");
         }
         throw CommerceOsException.forbidden("Entitlement verification failed: quota limit cannot be verified");
+    }
+
+    @Override
+    public void requireActiveEntitlementAccess(UUID tenantId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        throw CommerceOsException.forbidden("Entitlement verification failed: active subscription cannot be verified");
+    }
+
+    @Override
+    public boolean hasFeatureEnabled(UUID tenantId, String featureCode) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (featureCode == null || featureCode.isBlank()) {
+            throw new IllegalArgumentException("featureCode must not be blank");
+        }
+        return false;
+    }
+
+    @Override
+    public String resolveEnforcementGateStatus(UUID tenantId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        return "SUBSCRIPTION_INACTIVE";
     }
 }

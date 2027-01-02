@@ -157,7 +157,7 @@ class PlatformSubscriptionInitiationIntegrationTests extends AbstractAuthIntegra
                 .andExpect(jsonPath("$.externalSubscriptionId").value(extSubId))
                 .andExpect(jsonPath("$.unitPricePaise").value(149900))
                 .andExpect(jsonPath("$.idempotentReplay").value(false))
-                .andExpect(jsonPath("$.entitlementEnforcementGate").value("BLOCKED_BY_PENDING_PHASE_10E"));
+                .andExpect(jsonPath("$.entitlementEnforcementGate").value("ENFORCED"));
 
         assertThat(stubProvider.sawActiveTransaction.get()).isFalse();
         assertThat(stubProvider.createCalls.get()).isEqualTo(1);

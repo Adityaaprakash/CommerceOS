@@ -606,8 +606,8 @@ class TenancyEndToEndIntegrationTests {
 
         assertThatThrownBy(() -> entitlementChecker.requireFeatureEnabled(UUID.randomUUID(), "CUSTOM_DOMAIN"))
                 .isInstanceOf(CommerceOsException.class)
-                .satisfies(
-                        ex -> assertThat(((CommerceOsException) ex).errorCode()).isEqualTo(ApiErrorCode.FORBIDDEN));
+                .satisfies(ex -> assertThat(((CommerceOsException) ex).errorCode())
+                        .isEqualTo(ApiErrorCode.TENANCY_NOT_RESOLVED));
     }
 
     private ShopperLogin registerVerifyAndLoginShopper(

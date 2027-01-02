@@ -16,6 +16,7 @@ import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.AuditResult;
 import com.commerceos.shared.audit.TenantAuditEntry;
+import com.commerceos.shared.entitlement.EntitlementChecker;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.security.AuthenticatedActor;
@@ -47,12 +48,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * Orchestrates isolated platform SaaS subscription initiation using short lease transactions and
  * out-of-transaction provider I/O. Never activates a subscription from initiation alone, never
- * touches merchant commerce payments, and never bypasses {@code FailClosedEntitlementChecker}.
+ * touches merchant commerce payments, and resolves runtime gate status via {@link EntitlementChecker}.
  */
 @Service
 public class MerchantSubscriptionInitiationService {
 
-    private static final String ENTITLEMENT_GATE_10E = "BLOCKED_BY_PENDING_PHASE_10E";
     private static final HexFormat HEX = HexFormat.of();
 
     private final MerchantAuthorizationGuard authorizationGuard;
@@ -63,6 +63,7 @@ public class MerchantSubscriptionInitiationService {
     private final SubscriptionBillingOperationJdbcRepository operationRepository;
     private final PlatformSubscriptionProviderPort providerPort;
     private final PlatformBillingProperties billingProperties;
+    private final EntitlementChecker entitlementChecker;
     private final AuditRecorder auditRecorder;
     private final Clock clock;
 
@@ -75,6 +76,7 @@ public class MerchantSubscriptionInitiationService {
             SubscriptionBillingOperationJdbcRepository operationRepository,
             PlatformSubscriptionProviderPort providerPort,
             PlatformBillingProperties billingProperties,
+            EntitlementChecker entitlementChecker,
             AuditRecorder auditRecorder,
             Clock clock) {
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
@@ -86,6 +88,7 @@ public class MerchantSubscriptionInitiationService {
         this.operationRepository = Objects.requireNonNull(operationRepository, "operationRepository must not be null");
         this.providerPort = Objects.requireNonNull(providerPort, "providerPort must not be null");
         this.billingProperties = Objects.requireNonNull(billingProperties, "billingProperties must not be null");
+        this.entitlementChecker = Objects.requireNonNull(entitlementChecker, "entitlementChecker must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
@@ -160,7 +163,8 @@ public class MerchantSubscriptionInitiationService {
                         ApiErrorCode.IDEMPOTENCY_CONFLICT,
                         "Idempotency-Key was already used with a different subscription request.");
             }
-            return new PreparedInitiation(null, 0, toResponse(existing, true));
+            return new PreparedInitiation(
+                    null, 0, toResponse(existing, true, entitlementChecker.resolveEnforcementGateStatus(tenantId)));
         }
 
         Optional<BillingOperationRecord> activeOp = operationRepository.findActiveOperation(tenantId);
@@ -310,7 +314,7 @@ public class MerchantSubscriptionInitiationService {
                                 "externalSubscriptionId", snap.externalSubscriptionId()),
                         now,
                         traceId);
-                return toResponse(finalized, false);
+                return toResponse(finalized, false, entitlementChecker.resolveEnforcementGateStatus(tenantId));
             });
         } catch (DataIntegrityViolationException ex) {
             throw CommerceOsException.conflict("Provider subscription identifier collided with an existing record.");
@@ -347,7 +351,7 @@ public class MerchantSubscriptionInitiationService {
                     traceId);
             return updated;
         });
-        return toResponse(finalized, false);
+        return toResponse(finalized, false, entitlementChecker.resolveEnforcementGateStatus(tenantId));
     }
 
     private void finalizeAmbiguous(
@@ -439,7 +443,8 @@ public class MerchantSubscriptionInitiationService {
                 traceId));
     }
 
-    private static SubscriptionOperationResponse toResponse(BillingOperationRecord op, boolean idempotentReplay) {
+    private static SubscriptionOperationResponse toResponse(
+            BillingOperationRecord op, boolean idempotentReplay, String gateStatus) {
         return new SubscriptionOperationResponse(
                 op.id(),
                 op.subscriptionId(),
@@ -460,7 +465,7 @@ public class MerchantSubscriptionInitiationService {
                 op.failureDetail(),
                 op.expiresAt(),
                 idempotentReplay,
-                ENTITLEMENT_GATE_10E);
+                gateStatus);
     }
 
     private static String validateIdempotencyKey(String raw) {

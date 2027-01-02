@@ -14,8 +14,11 @@ import com.commerceos.isolation.IsolationTestSupport;
 import com.commerceos.isolation.TenantIsolationSuite;
 import com.commerceos.isolation.TenantIsolationSuite.MerchantSessionFixture;
 import com.commerceos.isolation.TenantIsolationSuite.StoreFixture;
-import com.commerceos.platformops.internal.entitlement.FailClosedEntitlementChecker;
+import com.commerceos.platformops.internal.entitlement.AuthoritativeEntitlementChecker;
 import com.commerceos.shared.entitlement.EntitlementChecker;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -35,7 +38,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Verifies production fail-closed behavior of catalog entitlement and publication readiness
  * boundaries when no test entitlement fixture is installed:
- * 1) {@link FailClosedEntitlementChecker} blocks product creation until Phase 10E billing/counters.
+ * 1) {@link AuthoritativeEntitlementChecker} allows STARTER trial product creation within quota,
+ *    and fails closed (403 FORBIDDEN) when the subscription is expired/missing/cancelled.
  * 2) {@code RealProductPublicationReadiness} blocks product publication when active SKUs or verified
  * safe images with alt text are missing.
  */
@@ -96,14 +100,28 @@ class CatalogFailClosedEntitlementIntegrationTest {
     }
 
     @Test
-    void productionDefaultsFailClosedOnProductCreationEntitlementAndPhase3bPublishReadiness() throws Exception {
-        assertThat(entitlementChecker).isInstanceOf(FailClosedEntitlementChecker.class);
+    void productionDefaultsFailClosedOnInactiveEntitlementAndPhase3bPublishReadiness() throws Exception {
+        assertThat(entitlementChecker).isInstanceOf(AuthoritativeEntitlementChecker.class);
 
         MerchantSessionFixture owner = suite.enrollMfa(
                 suite.registerAndVerifyMerchant("fc.owner@commerceos.test", "FailClosed!2026A", "FC Owner"));
         StoreFixture kitroom = suite.provisionPublishedStore("kitroom-fc", "Kitroom FC", owner.userId());
 
-        // 1. Product creation fails closed under FailClosedEntitlementChecker (403 FORBIDDEN).
+        // Expire tenant's initial trial -> AuthoritativeEntitlementChecker must fail closed with 403 FORBIDDEN.
+        try (Connection conn = DriverManager.getConnection(POSTGRES.getJdbcUrl(), "migration_owner", MIGRATION_PW)) {
+            conn.setAutoCommit(false);
+            try (PreparedStatement setT = conn.prepareStatement("SELECT set_config('app.tenant_id', ?, true)");
+                    PreparedStatement upd = conn.prepareStatement(
+                            "UPDATE public.subscriptions SET state = 'EXPIRED', expired_at = now(), version = version + 1 WHERE tenant_id = ?")) {
+                setT.setString(1, kitroom.tenantId().toString());
+                setT.execute();
+                upd.setObject(1, kitroom.tenantId());
+                assertThat(upd.executeUpdate()).isEqualTo(1);
+                conn.commit();
+            }
+        }
+
+        // 1. Product creation fails closed when subscription is expired/inactive (403 FORBIDDEN).
         suite.mockMvc()
                 .perform(post("/api/v1/merchant/products")
                         .header("Origin", TenantIsolationSuite.MERCHANT_ORIGIN)

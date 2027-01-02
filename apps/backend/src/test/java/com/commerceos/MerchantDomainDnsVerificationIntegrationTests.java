@@ -522,6 +522,19 @@ class MerchantDomainDnsVerificationIntegrationTests extends AbstractAuthIntegrat
 
             @Override
             public void requireWithinLimit(UUID tenantId, String entitlementKey, long requestedUnits) {}
+
+            @Override
+            public void requireActiveEntitlementAccess(UUID tenantId) {}
+
+            @Override
+            public boolean hasFeatureEnabled(UUID tenantId, String featureCode) {
+                return true;
+            }
+
+            @Override
+            public String resolveEnforcementGateStatus(UUID tenantId) {
+                return "ENFORCED";
+            }
         };
     }
 

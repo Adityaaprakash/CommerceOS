@@ -238,7 +238,7 @@ class PlatformBillingWebhookIntegrationTests extends AbstractAuthIntegrationTest
         assertThat(loomSub.state()).isEqualTo(SubscriptionState.TRIALING);
         assertThat(loomSub.planCodeSnapshot()).isEqualTo("STARTER");
 
-        // Verify GET /api/v1/merchant/subscription reflects confirmed ACTIVE state and keeps 10E gate active.
+        // Verify GET /api/v1/merchant/subscription reflects confirmed ACTIVE state and live GROWTH entitlements.
         mockMvc.perform(get(SUBSCRIPTION_PATH)
                         .header("Origin", MERCHANT_ORIGIN)
                         .cookie(kit.owner().sessionCookie())
@@ -246,8 +246,9 @@ class PlatformBillingWebhookIntegrationTests extends AbstractAuthIntegrationTest
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.summary.state").value("ACTIVE"))
                 .andExpect(jsonPath("$.summary.planCode").value("GROWTH"))
-                .andExpect(jsonPath("$.summary.entitlementEnforcementGate").value("BLOCKED_BY_PENDING_PHASE_10E"));
-        assertThatThrownBy(() -> entitlementChecker.requireFeatureEnabled(kit.tenantId(), "custom_domain_enabled"))
+                .andExpect(jsonPath("$.summary.entitlementEnforcementGate").value("ENFORCED"));
+        entitlementChecker.requireFeatureEnabled(kit.tenantId(), "custom_domain_enabled");
+        assertThatThrownBy(() -> entitlementChecker.requireFeatureEnabled(loom.tenantId(), "custom_domain_enabled"))
                 .isInstanceOf(CommerceOsException.class)
                 .extracting("errorCode")
                 .isEqualTo(ApiErrorCode.FORBIDDEN);

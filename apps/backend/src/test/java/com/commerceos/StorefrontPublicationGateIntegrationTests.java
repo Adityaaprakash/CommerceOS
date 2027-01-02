@@ -205,34 +205,38 @@ class StorefrontPublicationGateIntegrationTests extends AbstractAuthIntegrationT
                 testClock.instant(),
                 true);
 
-        // 10A5-19: Default FailClosedEntitlementChecker rejects even fully ready tenant A with 403
+        // 10E.1: Active STARTER TRIALING + ready prerequisites now unlocks READY_TO_PUBLISH.
         mockMvc.perform(get(READINESS_PATH)
                         .header("Origin", MERCHANT_ORIGIN)
                         .header("X-Tenant-Id", tenantA.toString())
                         .cookie(owner.sessionCookie()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.allEngineeringChecksReady").value(true))
-                .andExpect(jsonPath("$.canPublishStorefront").value(false))
-                .andExpect(jsonPath("$.publicationGateStatus").value("BLOCKED_BY_PENDING_PHASE_10E"));
+                .andExpect(jsonPath("$.canPublishStorefront").value(true))
+                .andExpect(jsonPath("$.publicationGateStatus").value("READY_TO_PUBLISH"));
 
-        mockMvc.perform(post(PUBLISH_PATH)
-                        .header("Origin", MERCHANT_ORIGIN)
-                        .header("X-CSRF-Token", owner.csrfToken())
-                        .header("X-Tenant-Id", tenantA.toString())
-                        .header("Idempotency-Key", "pub-fc-" + s)
-                        .cookie(owner.sessionCookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isForbidden());
+        assertExpiredSubscriptionBlocksPublishAndRestoreTrial(tenantA, owner, s);
 
-        // Isolated test-only allow-all entitlement stub (never in src/main or prod) verifies downstream publish
-        // behavior.
+        // Isolated test-only allow-all entitlement stub verifies downstream failure-rollback and race paths.
         EntitlementChecker testOnlyAllow = new EntitlementChecker() {
             @Override
             public void requireFeatureEnabled(UUID tenantId, String featureCode) {}
 
             @Override
             public void requireWithinLimit(UUID tenantId, String entitlementKey, long requestedUnits) {}
+
+            @Override
+            public void requireActiveEntitlementAccess(UUID tenantId) {}
+
+            @Override
+            public boolean hasFeatureEnabled(UUID tenantId, String featureCode) {
+                return true;
+            }
+
+            @Override
+            public String resolveEnforcementGateStatus(UUID tenantId) {
+                return "ENFORCED";
+            }
         };
         MerchantOnboardingService testPubService = new MerchantOnboardingService(
                 authorizationGuard,
@@ -696,6 +700,51 @@ class StorefrontPublicationGateIntegrationTests extends AbstractAuthIntegrationT
             }
         }
         return out.toByteArray();
+    }
+
+    private void assertExpiredSubscriptionBlocksPublishAndRestoreTrial(UUID tenantA, LoginResult owner, String s)
+            throws Exception {
+        updateSubscriptionStateRaw(tenantA, "EXPIRED", true);
+        mockMvc.perform(get(READINESS_PATH)
+                        .header("Origin", MERCHANT_ORIGIN)
+                        .header("X-Tenant-Id", tenantA.toString())
+                        .cookie(owner.sessionCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.allEngineeringChecksReady").value(true))
+                .andExpect(jsonPath("$.canPublishStorefront").value(false))
+                .andExpect(jsonPath("$.publicationGateStatus").value("SUBSCRIPTION_ENTITLEMENT_REQUIRED"));
+
+        mockMvc.perform(post(PUBLISH_PATH)
+                        .header("Origin", MERCHANT_ORIGIN)
+                        .header("X-CSRF-Token", owner.csrfToken())
+                        .header("X-Tenant-Id", tenantA.toString())
+                        .header("Idempotency-Key", "pub-fc-" + s)
+                        .cookie(owner.sessionCookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+
+        updateSubscriptionStateRaw(tenantA, "TRIALING", false);
+    }
+
+    private void updateSubscriptionStateRaw(UUID tenantId, String state, boolean setExpiredAt) throws Exception {
+        try (Connection conn = DriverManager.getConnection(POSTGRES.getJdbcUrl(), "migration_owner", MIGRATION_PW)) {
+            conn.setAutoCommit(false);
+            try (PreparedStatement setT = conn.prepareStatement("SELECT set_config('app.tenant_id', ?, true)");
+                    PreparedStatement upd = conn.prepareStatement("""
+                            UPDATE public.subscriptions
+                            SET state = ?, expired_at = CASE WHEN ? THEN now() ELSE NULL END
+                            WHERE tenant_id = ?
+                            """)) {
+                setT.setString(1, tenantId.toString());
+                setT.execute();
+                upd.setString(1, state);
+                upd.setBoolean(2, setExpiredAt);
+                upd.setObject(3, tenantId);
+                assertThat(upd.executeUpdate()).isEqualTo(1);
+                conn.commit();
+            }
+        }
     }
 
     private static String uniqueSuffix() {

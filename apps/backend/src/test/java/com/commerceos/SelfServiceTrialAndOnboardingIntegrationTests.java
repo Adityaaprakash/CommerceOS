@@ -288,7 +288,7 @@ class SelfServiceTrialAndOnboardingIntegrationTests extends AbstractAuthIntegrat
             assertThat(queryTenantInt(
                             mig,
                             tenantId,
-                            "SELECT count(*) FROM public.audit_logs WHERE tenant_id = ? AND action = 'TRIAL_SUBSCRIPTION_INITIALIZED' AND safe_diff::text LIKE '%BLOCKED_BY_PENDING_PHASE_10E%'",
+                            "SELECT count(*) FROM public.audit_logs WHERE tenant_id = ? AND action = 'TRIAL_SUBSCRIPTION_INITIALIZED' AND safe_diff::text LIKE '%ENFORCED%'",
                             tenantId))
                     .isEqualTo(1);
             assertThat(queryTenantInt(
@@ -317,15 +317,18 @@ class SelfServiceTrialAndOnboardingIntegrationTests extends AbstractAuthIntegrat
                 .extracting(ex -> ((CommerceOsException) ex).errorCode())
                 .isEqualTo(ApiErrorCode.TENANCY_NOT_RESOLVED);
 
-        // FailClosedEntitlementChecker remains strictly fail-closed despite valid TRIALING subscription.
-        assertThatThrownBy(() -> entitlementChecker.requireFeatureEnabled(tenantId, "feature_addons_enabled"))
+        // STARTER TRIALING enforces authoritative STARTER entitlements: add-ons & products permitted within cap;
+        // custom_domain_enabled & excessive quota fail closed.
+        entitlementChecker.requireFeatureEnabled(tenantId, "feature_addons_enabled");
+        entitlementChecker.requireWithinLimit(tenantId, "max_products", 1);
+        assertThatThrownBy(() -> entitlementChecker.requireFeatureEnabled(tenantId, "custom_domain_enabled"))
                 .isInstanceOf(CommerceOsException.class)
                 .extracting(ex -> ((CommerceOsException) ex).errorCode())
                 .isEqualTo(ApiErrorCode.FORBIDDEN);
-        assertThatThrownBy(() -> entitlementChecker.requireWithinLimit(tenantId, "max_products", 1))
+        assertThatThrownBy(() -> entitlementChecker.requireWithinLimit(tenantId, "max_products", 101))
                 .isInstanceOf(CommerceOsException.class)
                 .extracting(ex -> ((CommerceOsException) ex).errorCode())
-                .isEqualTo(ApiErrorCode.FORBIDDEN);
+                .isEqualTo(ApiErrorCode.PLAN_LIMIT_REACHED);
     }
 
     private void assertOnboardingReadinessHonest(LoginResult active, UUID tenantId) throws Exception {
@@ -350,7 +353,7 @@ class SelfServiceTrialAndOnboardingIntegrationTests extends AbstractAuthIntegrat
                 .andExpect(jsonPath("$.trialSubscription.provisionalCommercialPolicy")
                         .value(true))
                 .andExpect(jsonPath("$.trialSubscription.entitlementEnforcementGate")
-                        .value("BLOCKED_BY_PENDING_PHASE_10E"))
+                        .value("ENFORCED"))
                 .andReturn();
         JsonNode json = jsonMapper.readTree(res.getResponse().getContentAsString());
         assertThat(json.path("testCheckoutVerifiedAt").isNull()).isTrue();

@@ -736,7 +736,11 @@ public class MerchantDomainService {
             entitlementChecker.requireFeatureEnabled(tenantId, MerchantDomainDtos.ENTITLEMENT_FEATURE_CUSTOM_DOMAIN);
             return MerchantDomainDtos.ENTITLEMENT_STATUS_AVAILABLE;
         } catch (CommerceOsException ex) {
-            return MerchantDomainDtos.ENTITLEMENT_STATUS_BLOCKED_10E;
+            String gate = entitlementChecker.resolveEnforcementGateStatus(tenantId);
+            if ("ENFORCED".equals(gate)) {
+                return MerchantDomainDtos.ENTITLEMENT_STATUS_PLAN_UPGRADE_REQUIRED;
+            }
+            return MerchantDomainDtos.ENTITLEMENT_STATUS_SUBSCRIPTION_INACTIVE;
         }
     }
 
