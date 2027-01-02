@@ -11,6 +11,7 @@ import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.AuditResult;
 import com.commerceos.shared.audit.TenantAuditEntry;
+import com.commerceos.shared.entitlement.UsageQuotaPort;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.security.AuthenticatedActor;
@@ -71,6 +72,7 @@ public class StorefrontPreviewService {
     private final StorefrontJdbcRepository storefrontRepository;
     private final CatalogReadFacade catalogReadFacade;
     private final StorefrontPreviewTokenService tokenService;
+    private final UsageQuotaPort usageQuotaPort;
     private final AuditRecorder auditRecorder;
     private final Clock clock;
 
@@ -82,6 +84,7 @@ public class StorefrontPreviewService {
             StorefrontJdbcRepository storefrontRepository,
             CatalogReadFacade catalogReadFacade,
             StorefrontPreviewTokenService tokenService,
+            UsageQuotaPort usageQuotaPort,
             AuditRecorder auditRecorder,
             Clock clock) {
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
@@ -93,6 +96,7 @@ public class StorefrontPreviewService {
                 Objects.requireNonNull(storefrontRepository, "storefrontRepository must not be null");
         this.catalogReadFacade = Objects.requireNonNull(catalogReadFacade, "catalogReadFacade must not be null");
         this.tokenService = Objects.requireNonNull(tokenService, "tokenService must not be null");
+        this.usageQuotaPort = Objects.requireNonNull(usageQuotaPort, "usageQuotaPort must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
@@ -273,6 +277,7 @@ public class StorefrontPreviewService {
         List<String> publishedPageSlugs = storefrontRepository.listPublishedPageSlugsExcluding(tenantId, "home");
         List<PublicCategoryRef> categories = catalogReadFacade.listVisibleCategories(tenantId);
         List<PublicFilterableAttribute> filters = catalogReadFacade.listFilterableAttributes(tenantId);
+        boolean showPlatformBadge = !usageQuotaPort.canRemovePlatformBadge(tenantId);
         return new StorefrontConfigResponse(
                 new StorefrontMerchantInfo(
                         profile.slug(),
@@ -286,7 +291,8 @@ public class StorefrontPreviewService {
                         theme.id(), theme.presetCode(), theme.revision(), theme.settings(), theme.publishedAt()),
                 publishedPageSlugs,
                 categories,
-                filters);
+                filters,
+                showPlatformBadge);
     }
 
     private static String resolveRequestedSlug(IssuePreviewTokenRequest request, PreviewTarget target) {

@@ -4122,6 +4122,10 @@ export type StorefrontConfigResponse = {
   filterableAttributes?: Array<PublicFilterableAttribute>;
   merchant?: StorefrontMerchantInfo;
   publishedPageSlugs?: Array<string>;
+  /**
+   * Whether the storefront footer displays the Powered by CommerceOS platform badge.
+   */
+  showPlatformBadge?: boolean;
   theme?: StorefrontThemeResponse;
 };
 

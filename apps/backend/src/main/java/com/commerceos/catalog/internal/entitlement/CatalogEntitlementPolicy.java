@@ -1,17 +1,18 @@
 package com.commerceos.catalog.internal.entitlement;
 
 import com.commerceos.shared.entitlement.EntitlementChecker;
+import com.commerceos.shared.entitlement.QuotaResource;
+import com.commerceos.shared.entitlement.UsageQuotaPort;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.tenancy.application.TenantModels.TenantStatus;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.LongSupplier;
 import org.springframework.stereotype.Component;
 
 /**
- * Catalog entitlement boundary integrating BR-SAAS-02 and BR-SAAS-03 with {@link EntitlementChecker}.
- *
- * <p>Delegates quota verification to {@link EntitlementChecker#requireWithinLimit(UUID, String, long)}
- * using the canonical {@code max_products} entitlement key from {@code V006__plans_entitlements_seed.sql}.
+ * Enforces catalog operational, plan-feature, and atomic usage-quota policies across products, SKUs,
+ * add-ons, and product media storage.
  */
 @Component
 public class CatalogEntitlementPolicy {
@@ -24,24 +25,123 @@ public class CatalogEntitlementPolicy {
     private static final long BYTES_PER_MIB = 1_048_576L;
 
     private final EntitlementChecker entitlementChecker;
+    private final UsageQuotaPort usageQuotaPort;
 
-    public CatalogEntitlementPolicy(EntitlementChecker entitlementChecker) {
+    public CatalogEntitlementPolicy(EntitlementChecker entitlementChecker, UsageQuotaPort usageQuotaPort) {
         this.entitlementChecker = Objects.requireNonNull(entitlementChecker, "entitlementChecker must not be null");
+        this.usageQuotaPort = Objects.requireNonNull(usageQuotaPort, "usageQuotaPort must not be null");
     }
 
     public void checkProductCreationAllowed(UUID tenantId, TenantStatus tenantStatus) {
         requireActiveTenant(tenantId, tenantStatus, "New product creation");
-        entitlementChecker.requireWithinLimit(tenantId, ENTITLEMENT_MAX_PRODUCTS, 1L);
+        usageQuotaPort.reserveUnits(tenantId, QuotaResource.PRODUCTS, 1L);
     }
 
-    public void checkAddonCreationAllowed(UUID tenantId, TenantStatus tenantStatus) {
+    public void prepareProductArchiveQuotaLocks(
+            UUID tenantId, boolean wasNonArchived, LongSupplier archiveAndCountDeactivatedSkusSupplier) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(
+                archiveAndCountDeactivatedSkusSupplier, "archiveAndCountDeactivatedSkusSupplier must not be null");
+        // Acquire usage_counters in canonical ASC order ('max_products' then 'max_skus') BEFORE locking products.
+        long deactivatedSkus = usageQuotaPort.releaseUnits(tenantId, QuotaResource.PRODUCTS, wasNonArchived ? 1L : 0L);
+        // Delegate inside SKU lock using sync/release pattern: lock SKUs counter first, then archive product+variants.
+        long deactivatedCount = archiveAndCountDeactivatedSkusSupplier.getAsLong();
+        if (deactivatedCount > 0L) {
+            usageQuotaPort.releaseUnits(tenantId, QuotaResource.SKUS, deactivatedCount);
+        }
+    }
+
+    public void reserveProductAndSkuReleaseForArchive(UUID tenantId, int activeSkuCountToDeactivate) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        // Canonical ASC order: max_products < max_skus.
+        usageQuotaPort.releaseUnits(tenantId, QuotaResource.PRODUCTS, 1L);
+        if (activeSkuCountToDeactivate > 0) {
+            usageQuotaPort.releaseUnits(tenantId, QuotaResource.SKUS, activeSkuCountToDeactivate);
+        }
+    }
+
+    public void lockArchiveCountersBeforeDomain(UUID tenantId) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        // Acquires usage_counters('max_products') then usage_counters('max_skus') via 0-unit release lock.
+        usageQuotaPort.releaseUnits(tenantId, QuotaResource.PRODUCTS, 0L);
+        usageQuotaPort.releaseUnits(tenantId, QuotaResource.SKUS, 0L);
+    }
+
+    public void checkAddonCreationAllowed(UUID tenantId, TenantStatus tenantStatus, boolean initialActive) {
         requireActiveTenant(tenantId, tenantStatus, "Add-on definition creation");
-        entitlementChecker.requireFeatureEnabled(tenantId, ENTITLEMENT_FEATURE_ADDONS_ENABLED);
+        if (initialActive) {
+            usageQuotaPort.reserveUnits(tenantId, QuotaResource.ADDONS, 1L);
+        } else {
+            entitlementChecker.requireActiveEntitlementAccess(tenantId);
+            if (!entitlementChecker.hasFeatureEnabled(tenantId, ENTITLEMENT_FEATURE_ADDONS_ENABLED)) {
+                entitlementChecker.requireFeatureEnabled(tenantId, ENTITLEMENT_FEATURE_ADDONS_ENABLED);
+            }
+        }
     }
 
-    public void checkSkuCreationAllowed(UUID tenantId, TenantStatus tenantStatus) {
+    public void lockAddonCounterBeforeDomain(UUID tenantId) {
+        usageQuotaPort.releaseUnits(tenantId, QuotaResource.ADDONS, 0L);
+    }
+
+    public void handleAddonActivationTransition(
+            UUID tenantId, TenantStatus tenantStatus, boolean wasActive, boolean nextActive) {
+        if (!wasActive && nextActive) {
+            requireActiveTenant(tenantId, tenantStatus, "Add-on activation");
+            usageQuotaPort.reserveUnits(tenantId, QuotaResource.ADDONS, 1L);
+        } else if (wasActive && !nextActive) {
+            usageQuotaPort.releaseUnits(tenantId, QuotaResource.ADDONS, 1L);
+        }
+    }
+
+    public void checkSkuCreationAllowed(UUID tenantId, TenantStatus tenantStatus, boolean initialActive) {
         requireActiveTenant(tenantId, tenantStatus, "New SKU variant creation");
-        entitlementChecker.requireWithinLimit(tenantId, ENTITLEMENT_MAX_SKUS, 1L);
+        if (initialActive) {
+            usageQuotaPort.reserveUnits(tenantId, QuotaResource.SKUS, 1L);
+        } else {
+            entitlementChecker.requireActiveEntitlementAccess(tenantId);
+        }
+    }
+
+    public void lockSkuCounterBeforeDomain(UUID tenantId) {
+        usageQuotaPort.releaseUnits(tenantId, QuotaResource.SKUS, 0L);
+    }
+
+    public void handleSkuActivationTransition(
+            UUID tenantId,
+            TenantStatus tenantStatus,
+            boolean productNonArchived,
+            boolean wasActive,
+            boolean nextActive) {
+        if (!productNonArchived) {
+            return;
+        }
+        if (!wasActive && nextActive) {
+            requireActiveTenant(tenantId, tenantStatus, "SKU variant activation");
+            usageQuotaPort.reserveUnits(tenantId, QuotaResource.SKUS, 1L);
+        } else if (wasActive && !nextActive) {
+            usageQuotaPort.releaseUnits(tenantId, QuotaResource.SKUS, 1L);
+        }
+    }
+
+    public void reserveMediaUploadBytes(
+            UUID tenantId,
+            TenantStatus tenantStatus,
+            long expectedSizeBytes,
+            LongSupplier expireAndSumActiveBytesSupplier) {
+        requireActiveTenant(tenantId, tenantStatus, "Media upload initiation");
+        usageQuotaPort.reserveStorageBytes(tenantId, expectedSizeBytes, expireAndSumActiveBytesSupplier);
+    }
+
+    public void lockStorageCounterBeforeDomain(UUID tenantId) {
+        usageQuotaPort.reconcileStorageBytes(tenantId, 0L, false);
+    }
+
+    public void reconcileMediaStorageBytes(UUID tenantId, long signedDeltaBytes, boolean enforceLimitIfPositive) {
+        usageQuotaPort.reconcileStorageBytes(tenantId, signedDeltaBytes, enforceLimitIfPositive);
+    }
+
+    public long reapExpiredMediaStorage(UUID tenantId, LongSupplier expireAndSumActiveBytesSupplier) {
+        return usageQuotaPort.reapStorageBytes(tenantId, expireAndSumActiveBytesSupplier);
     }
 
     public void checkMediaUploadAllowed(UUID tenantId, TenantStatus tenantStatus, long expectedSizeBytes) {

@@ -42,7 +42,12 @@ public final class StorefrontDtos {
             StorefrontThemeResponse theme,
             List<String> publishedPageSlugs,
             List<PublicCategoryRef> categories,
-            List<PublicFilterableAttribute> filterableAttributes) {}
+            List<PublicFilterableAttribute> filterableAttributes,
+
+            @io.swagger.v3.oas.annotations.media.Schema(
+                    description = "Whether the storefront footer displays the Powered by CommerceOS platform badge.",
+                    requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.NOT_REQUIRED)
+            Boolean showPlatformBadge) {}
 
     public record StorefrontSectionResponse(
             UUID id, PageSectionType type, int position, Map<String, Object> props, int schemaVersion) {}

@@ -6,8 +6,8 @@
 - **Persistent DB State:** `070|70|0` (`postgres:16.15-alpine`, `84 FORCE RLS` tables, `kitroom` + `loomcraft` seeded)
 
 ## Checkpoints
-- [x] `10E.1` — Entitlement Foundation & Authoritative Plan Resolution (LOCALLY VERIFIED; committing & awaiting CI)
-- [ ] `10E.2` — Atomic Usage Counters & Resource Enforcement (`V071`)
+- [x] `10E.1` — Entitlement Foundation & Authoritative Plan Resolution (CI `53256047467` `5/5`)
+- [x] `10E.2` — Atomic Usage Counters & Resource Enforcement (`V071`, LOCALLY VERIFIED; committing & awaiting CI)
 - [ ] `10E.3` — Subscription Restrictions, Grace Expiry & Restricted Mode + `/billing` UI
 - [ ] `10E.4` — Integrated Regression, Controlled Persistent `V070 -> V071` Upgrade & Closure
 

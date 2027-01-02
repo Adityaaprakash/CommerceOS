@@ -135,7 +135,8 @@ public class VariantService {
         return txTemplate.execute(status -> {
             TenantRecord tenant = authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
                     tenantId, workspace.merchantUserId(), WorkspacePermission.CATALOG_WRITE);
-            entitlementPolicy.checkSkuCreationAllowed(tenantId, tenant.status());
+            boolean initialActive = request.active() == null || request.active();
+            entitlementPolicy.checkSkuCreationAllowed(tenantId, tenant.status(), initialActive);
 
             Product product = productRepository
                     .lockById(tenantId, productId)
@@ -204,8 +205,9 @@ public class VariantService {
         Instant now = clock.instant();
 
         return txTemplate.execute(status -> {
-            authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
+            TenantRecord tenant = authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
                     tenantId, workspace.merchantUserId(), WorkspacePermission.CATALOG_WRITE);
+            entitlementPolicy.lockSkuCounterBeforeDomain(tenantId);
 
             Product product = productRepository
                     .lockById(tenantId, productId)
@@ -254,6 +256,12 @@ public class VariantService {
                     throw CommerceOsException.of(
                             ApiErrorCode.PRECONDITION_FAILED, "Concurrent variant modification detected.");
                 }
+                entitlementPolicy.handleSkuActivationTransition(
+                        tenantId,
+                        tenant.status(),
+                        product.status() != ProductStatus.ARCHIVED,
+                        existing.active(),
+                        candidate.active());
                 if (updatedPairs != null) {
                     variantRepository.replaceVariantOptionSelections(tenantId, variantId, updatedPairs, now);
                 }

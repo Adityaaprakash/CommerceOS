@@ -21,6 +21,7 @@ import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.AuditResult;
 import com.commerceos.shared.audit.TenantAuditEntry;
+import com.commerceos.shared.entitlement.UsageQuotaPort;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
@@ -82,6 +83,7 @@ public class MerchantExportService {
     private final AuditRecorder auditRecorder;
     private final JsonMapper jsonMapper;
     private final KeysetCursorCodec cursorCodec;
+    private final UsageQuotaPort usageQuotaPort;
     private final Clock clock;
 
     public MerchantExportService(
@@ -96,6 +98,7 @@ public class MerchantExportService {
             AuditRecorder auditRecorder,
             JsonMapper jsonMapper,
             Environment environment,
+            UsageQuotaPort usageQuotaPort,
             Clock clock) {
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
@@ -107,6 +110,7 @@ public class MerchantExportService {
         this.exportMetrics = Objects.requireNonNull(exportMetrics, "exportMetrics must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
         this.jsonMapper = Objects.requireNonNull(jsonMapper, "jsonMapper must not be null");
+        this.usageQuotaPort = Objects.requireNonNull(usageQuotaPort, "usageQuotaPort must not be null");
         Objects.requireNonNull(environment, "environment must not be null");
         boolean prodActive = Arrays.asList(environment.getActiveProfiles()).contains("prod");
         this.cursorCodec = KeysetCursorCodec.fromConfiguredOrEphemeral(
@@ -129,6 +133,7 @@ public class MerchantExportService {
         CreateOutcome outcome = tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
             authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
                     tenantId, workspace.merchantUserId(), WorkspacePermission.FINANCE_EXPORT);
+            usageQuotaPort.enforceCsvExportAllowed(tenantId);
             exportJobRepository.acquireIdempotencyLock(tenantId, idempotencyKeyHash);
 
             Optional<ExportJobRecord> existing =

@@ -15,6 +15,7 @@ import com.commerceos.platformops.application.SupportGrantModels.CreateSupportGr
 import com.commerceos.platformops.application.SupportGrantModels.SupportGrantSummary;
 import com.commerceos.platformops.application.SupportGrantService;
 import com.commerceos.platformops.application.SupportScope;
+import com.commerceos.platformops.internal.entitlement.EntitlementCacheService;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.security.AuthAudience;
 import com.commerceos.shared.security.AuthSessionState;
@@ -214,6 +215,31 @@ public final class TenantIsolationSuite {
                 "https://" + provisioned.primaryHost());
     }
 
+    private void assignProPlanToIsolationStore(UUID tenantId) {
+        JdbcClient jdbcClient = webContext.getBean(JdbcClient.class);
+        UUID proPlanId = UUID.fromString("a1000000-0000-0000-0000-000000000003");
+        tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+            jdbcClient
+                    .sql("""
+                            UPDATE public.subscriptions
+                            SET plan_id = :proPlanId,
+                                plan_code_snapshot = 'PRO',
+                                unit_price_paise = 299900,
+                                version = version + 1,
+                                updated_at = :now
+                            WHERE tenant_id = :tenantId
+                            """)
+                    .param("proPlanId", proPlanId)
+                    .param("tenantId", tenantId)
+                    .param("now", java.time.OffsetDateTime.ofInstant(clock.instant(), java.time.ZoneOffset.UTC))
+                    .update();
+            return null;
+        });
+        webContext
+                .getBeanProvider(EntitlementCacheService.class)
+                .ifAvailable(cache -> cache.invalidateTenant(tenantId));
+    }
+
     public DualTenantScenario provisionDualTenantScenario(String sharedShopperEmail) throws Exception {
         MerchantSessionFixture kitroomOwner = enrollMfa(
                 registerAndVerifyMerchant("kitroom.owner@commerceos.test", "KitOwner!2026A", "Kitroom Owner"));
@@ -226,6 +252,10 @@ public final class TenantIsolationSuite {
 
         StoreFixture kitroom = provisionPublishedStore("kitroom", "Kitroom", kitroomOwner.userId());
         StoreFixture loomcraft = provisionPublishedStore("loomcraft", "Loomcraft", loomcraftOwner.userId());
+        // Dual-tenant suites add 3+ staff seats, coupons, and extended analytics fixtures across stores,
+        // so promote these multi-actor harness stores from STARTER trial (2 seats) to PRO baseline.
+        assignProPlanToIsolationStore(kitroom.tenantId());
+        assignProPlanToIsolationStore(loomcraft.tenantId());
 
         UUID kitSharedMembershipId = inviteAndAccept(
                 kitroomOwner, kitroom.tenantId(), sharedMerchant.email(), SystemRole.OWNER, List.of(), sharedMerchant);

@@ -179,7 +179,8 @@ public class AddonService {
         return txTemplate.execute(status -> {
             TenantRecord tenant = authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
                     tenantId, workspace.merchantUserId(), WorkspacePermission.CATALOG_WRITE);
-            entitlementPolicy.checkAddonCreationAllowed(tenantId, tenant.status());
+            boolean initialActive = request.active() == null || request.active();
+            entitlementPolicy.checkAddonCreationAllowed(tenantId, tenant.status(), initialActive);
 
             String componentSku = null;
             if (request.type() == AddonType.OPTION_COMPONENT) {
@@ -232,8 +233,9 @@ public class AddonService {
         Instant now = clock.instant();
 
         return txTemplate.execute(status -> {
-            authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
+            TenantRecord tenant = authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
                     tenantId, workspace.merchantUserId(), WorkspacePermission.CATALOG_WRITE);
+            entitlementPolicy.lockAddonCounterBeforeDomain(tenantId);
 
             AddonDefinition existing = addonRepository
                     .lockById(tenantId, addonId)
@@ -266,6 +268,8 @@ public class AddonService {
                 throw CommerceOsException.of(
                         ApiErrorCode.PRECONDITION_FAILED, "Concurrent add-on modification detected.");
             }
+            entitlementPolicy.handleAddonActivationTransition(
+                    tenantId, tenant.status(), existing.active(), candidate.active());
 
             recordUpdateAudit(tenantId, workspace.merchantUserId(), existing, candidate, now);
             return CatalogAddonMapper.toResponse(candidate, componentSku);

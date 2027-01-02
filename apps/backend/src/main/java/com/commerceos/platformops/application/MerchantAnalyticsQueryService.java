@@ -11,6 +11,7 @@ import com.commerceos.platformops.internal.analytics.DailyMetricAggregationPolic
 import com.commerceos.platformops.internal.analytics.DailyMetricRecord;
 import com.commerceos.platformops.internal.analytics.DailyMetricsJdbcRepository;
 import com.commerceos.platformops.internal.analytics.DailyMetricsJdbcRepository.BucketFreshness;
+import com.commerceos.shared.entitlement.UsageQuotaPort;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
 import com.commerceos.shared.security.AuthenticatedActor;
@@ -39,6 +40,7 @@ public class MerchantAnalyticsQueryService {
     private final TenantTransactionExecutor tenantTxExecutor;
     private final DailyMetricsJdbcRepository dailyMetricsRepository;
     private final AnalyticsProperties analyticsProperties;
+    private final UsageQuotaPort usageQuotaPort;
     private final Clock clock;
 
     public MerchantAnalyticsQueryService(
@@ -46,12 +48,14 @@ public class MerchantAnalyticsQueryService {
             TenantTransactionExecutor tenantTxExecutor,
             DailyMetricsJdbcRepository dailyMetricsRepository,
             AnalyticsProperties analyticsProperties,
+            UsageQuotaPort usageQuotaPort,
             Clock clock) {
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.dailyMetricsRepository =
                 Objects.requireNonNull(dailyMetricsRepository, "dailyMetricsRepository must not be null");
         this.analyticsProperties = Objects.requireNonNull(analyticsProperties, "analyticsProperties must not be null");
+        this.usageQuotaPort = Objects.requireNonNull(usageQuotaPort, "usageQuotaPort must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
@@ -70,6 +74,7 @@ public class MerchantAnalyticsQueryService {
         String currency = validateCurrency(currencyParam);
         AnalyticsMetricFocus metricFocus = validateMetricFocus(metricParam);
         DateWindow window = validateDateWindow(startDate, endDate, timezone);
+        usageQuotaPort.enforceAnalyticsRetentionWindow(tenantId, window.startDate(), window.endDate());
         int definitionVersion = analyticsProperties.defaultDefinitionVersion();
 
         return tenantTxExecutor.executeInTenantReadOnlyTransaction(tenantId, () -> {

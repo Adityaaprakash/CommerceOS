@@ -152,7 +152,11 @@ public class MediaService {
         return txTemplate.execute(status -> {
             TenantRecord tenant = authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
                     tenantId, workspace.merchantUserId(), WorkspacePermission.CATALOG_WRITE);
-            entitlementPolicy.checkMediaUploadAllowed(tenantId, tenant.status(), input.sizeBytes());
+            entitlementPolicy.reserveMediaUploadBytes(
+                    tenantId,
+                    tenant.status(),
+                    input.sizeBytes(),
+                    () -> imageRepository.expireStaleUploadingAndSumOccupiedBytes(tenantId, now));
 
             Product product = productRepository
                     .lockById(tenantId, input.productId())
@@ -292,6 +296,13 @@ public class MediaService {
         return toImageResponse(image);
     }
 
+    public long reapExpiredUploadingMedia(UUID tenantId, Instant now) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Instant effectiveNow = now != null ? now : clock.instant();
+        return entitlementPolicy.reapExpiredMediaStorage(
+                tenantId, () -> imageRepository.expireStaleUploadingAndSumOccupiedBytes(tenantId, effectiveNow));
+    }
+
     public ProductImageListResponse listProductImages(AuthenticatedActor actor, UUID tenantId, UUID productId) {
         Objects.requireNonNull(productId, "productId must not be null");
         authorizationGuard.requirePermission(actor, tenantId, WorkspacePermission.CATALOG_READ);
@@ -320,8 +331,9 @@ public class MediaService {
         Instant now = clock.instant();
 
         ProductImage updated = txTemplate.execute(status -> {
-            authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
+            TenantRecord tenant = authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
                     tenantId, workspace.merchantUserId(), WorkspacePermission.CATALOG_WRITE);
+            entitlementPolicy.lockStorageCounterBeforeDomain(tenantId);
 
             Product product = productRepository
                     .lockById(tenantId, productId)
@@ -366,6 +378,13 @@ public class MediaService {
             if (rows != 1) {
                 throw CommerceOsException.of(
                         ApiErrorCode.PRECONDITION_FAILED, "Concurrent product image modification detected.");
+            }
+            if (existing.status() != ProductImageStatus.REJECTED && existing.active() != candidate.active()) {
+                long occupiedBytes = existing.verifiedSizeBytes() != null
+                        ? existing.verifiedSizeBytes()
+                        : existing.expectedSizeBytes();
+                long signedDelta = candidate.active() ? occupiedBytes : -occupiedBytes;
+                entitlementPolicy.reconcileMediaStorageBytes(tenantId, signedDelta, signedDelta > 0L);
             }
 
             recordMerchantAudit(
@@ -426,7 +445,7 @@ public class MediaService {
                     existing.uploadExpiresAt(),
                     existing.uploadCompletedAt(),
                     null,
-                    null,
+                    existing.verifiedSizeBytes(),
                     null,
                     existing.sourceChecksum(),
                     null,
@@ -475,7 +494,7 @@ public class MediaService {
                     existing.uploadExpiresAt(),
                     existing.uploadCompletedAt(),
                     null,
-                    null,
+                    existing.verifiedSizeBytes(),
                     null,
                     existing.sourceChecksum(),
                     null,
@@ -495,6 +514,7 @@ public class MediaService {
         Instant now = clock.instant();
         String safeReason = truncateRejectionReason(reasonCode, safeMessage);
         return Boolean.TRUE.equals(tenantTxExecutor.executeInNewTenantTransaction(tenantId, () -> {
+            entitlementPolicy.lockStorageCounterBeforeDomain(tenantId);
             Optional<ProductImage> found = imageRepository.lockById(tenantId, mediaId);
             if (found.isEmpty()) {
                 return false;
@@ -537,6 +557,12 @@ public class MediaService {
             if (rows != 1) {
                 return false;
             }
+            if (existing.active()) {
+                long occupiedBytes = existing.verifiedSizeBytes() != null
+                        ? existing.verifiedSizeBytes()
+                        : existing.expectedSizeBytes();
+                entitlementPolicy.reconcileMediaStorageBytes(tenantId, -occupiedBytes, false);
+            }
             recordSystemAudit(
                     tenantId,
                     "MEDIA_REJECTED",
@@ -556,6 +582,7 @@ public class MediaService {
             UUID tenantId, UUID mediaId, UUID attemptId, String objectKey, SanitizedDerivative derivative) {
         Instant now = clock.instant();
         return Boolean.TRUE.equals(tenantTxExecutor.executeInNewTenantTransaction(tenantId, () -> {
+            entitlementPolicy.lockStorageCounterBeforeDomain(tenantId);
             Optional<ProductImage> found = imageRepository.lockById(tenantId, mediaId);
             if (found.isEmpty()) {
                 return false;
@@ -598,6 +625,16 @@ public class MediaService {
             if (rows != 1) {
                 return false;
             }
+            if (existing.active()) {
+                long previousBytes = existing.verifiedSizeBytes() != null
+                        ? existing.verifiedSizeBytes()
+                        : existing.expectedSizeBytes();
+                long derivativeBytes = derivative.bytes().length;
+                long deltaBytes = derivativeBytes - previousBytes;
+                if (deltaBytes != 0L) {
+                    entitlementPolicy.reconcileMediaStorageBytes(tenantId, deltaBytes, deltaBytes > 0L);
+                }
+            }
             recordSystemAudit(
                     tenantId,
                     "MEDIA_PUBLISHED",
@@ -624,6 +661,7 @@ public class MediaService {
             Instant now) {
         authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
                 tenantId, workspace.merchantUserId(), WorkspacePermission.CATALOG_WRITE);
+        entitlementPolicy.lockStorageCounterBeforeDomain(tenantId);
 
         ProductImage locked = imageRepository
                 .lockById(tenantId, mediaId)
@@ -655,7 +693,7 @@ public class MediaService {
                 locked.uploadExpiresAt(),
                 now,
                 null,
-                null,
+                snapshot.sizeBytes(),
                 null,
                 snapshot.sha256Hex(),
                 null,
@@ -669,6 +707,14 @@ public class MediaService {
         int rows = imageRepository.updateWithVersion(queued, expectedVersion);
         if (rows != 1) {
             throw CommerceOsException.of(ApiErrorCode.PRECONDITION_FAILED, "Concurrent media modification detected.");
+        }
+        if (locked.active()) {
+            long previousBytes =
+                    locked.verifiedSizeBytes() != null ? locked.verifiedSizeBytes() : locked.expectedSizeBytes();
+            long deltaBytes = snapshot.sizeBytes() - previousBytes;
+            if (deltaBytes != 0L) {
+                entitlementPolicy.reconcileMediaStorageBytes(tenantId, deltaBytes, deltaBytes > 0L);
+            }
         }
 
         outboxPublisher.enqueueTenant(new TenantOutboxEvent(

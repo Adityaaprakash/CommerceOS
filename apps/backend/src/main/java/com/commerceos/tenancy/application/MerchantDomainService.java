@@ -5,6 +5,8 @@ import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.AuditResult;
 import com.commerceos.shared.audit.TenantAuditEntry;
 import com.commerceos.shared.entitlement.EntitlementChecker;
+import com.commerceos.shared.entitlement.QuotaResource;
+import com.commerceos.shared.entitlement.UsageQuotaPort;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
@@ -47,6 +49,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
@@ -85,6 +88,7 @@ public class MerchantDomainService {
     private final TenancyProperties properties;
     private final Environment environment;
     private final Clock clock;
+    private final UsageQuotaPort usageQuotaPort;
 
     public MerchantDomainService(
             MerchantAuthorizationGuard authorizationGuard,
@@ -99,6 +103,37 @@ public class MerchantDomainService {
             TenancyProperties properties,
             Environment environment,
             Clock clock) {
+        this(
+                authorizationGuard,
+                tenancyRepository,
+                tenantTxExecutor,
+                entitlementChecker,
+                dnsTxtResolver,
+                publicRateLimiter,
+                outboxPublisher,
+                routingCacheService,
+                auditRecorder,
+                properties,
+                environment,
+                clock,
+                null);
+    }
+
+    @Autowired
+    public MerchantDomainService(
+            MerchantAuthorizationGuard authorizationGuard,
+            TenancyJdbcRepository tenancyRepository,
+            TenantTransactionExecutor tenantTxExecutor,
+            EntitlementChecker entitlementChecker,
+            DnsTxtResolverPort dnsTxtResolver,
+            PublicRateLimiter publicRateLimiter,
+            OutboxPublisher outboxPublisher,
+            DomainRoutingCacheService routingCacheService,
+            AuditRecorder auditRecorder,
+            TenancyProperties properties,
+            Environment environment,
+            Clock clock,
+            UsageQuotaPort usageQuotaPort) {
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
         this.tenancyRepository = Objects.requireNonNull(tenancyRepository, "tenancyRepository must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
@@ -111,6 +146,7 @@ public class MerchantDomainService {
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.environment = Objects.requireNonNull(environment, "environment must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.usageQuotaPort = usageQuotaPort;
     }
 
     public TenantDomainListResponse listDomains(AuthenticatedActor actor, UUID tenantId) {
@@ -155,15 +191,26 @@ public class MerchantDomainService {
         String challengeHash = computeChallengeDigest(tenantId, domainId, normalizedHost, generation, challengeToken);
 
         TenantDomainRecord created = tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+            // Acquire FOR UPDATE on tenants before requireAuthorized... (FOR KEY SHARE) to avoid PostgreSQL
+            // lock-upgrade deadlocks under concurrent custom domain registration.
+            tenancyRepository.lockTenantById(tenantId);
             TenantRecord tenant = authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
                     tenantId, workspace.merchantUserId(), WorkspacePermission.STORE_SETTINGS_MANAGE);
             requireActiveOrRestricted(tenant);
-            tenancyRepository.lockTenantById(tenantId);
 
-            entitlementChecker.requireFeatureEnabled(tenantId, MerchantDomainDtos.ENTITLEMENT_FEATURE_CUSTOM_DOMAIN);
-            long existingCount = tenancyRepository.countNonDisconnectedCustomDomains(tenantId);
-            entitlementChecker.requireWithinLimit(
-                    tenantId, MerchantDomainDtos.ENTITLEMENT_FEATURE_CUSTOM_DOMAIN, existingCount + 1L);
+            if (usageQuotaPort != null) {
+                usageQuotaPort.syncAndReserveUnits(
+                        tenantId,
+                        QuotaResource.CUSTOM_DOMAINS,
+                        () -> tenancyRepository.countNonDisconnectedCustomDomains(tenantId),
+                        1L);
+            } else {
+                entitlementChecker.requireFeatureEnabled(
+                        tenantId, MerchantDomainDtos.ENTITLEMENT_FEATURE_CUSTOM_DOMAIN);
+                long existingCount = tenancyRepository.countNonDisconnectedCustomDomains(tenantId);
+                entitlementChecker.requireWithinLimit(
+                        tenantId, MerchantDomainDtos.ENTITLEMENT_FEATURE_CUSTOM_DOMAIN, existingCount + 1L);
+            }
 
             try {
                 tenancyRepository.insertTenantDomain(
@@ -319,10 +366,15 @@ public class MerchantDomainService {
         Instant now = clock.instant();
 
         return tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
+            // Acquire FOR UPDATE on tenants before requireAuthorized... (FOR KEY SHARE) to avoid PostgreSQL
+            // lock-upgrade deadlocks under concurrent custom domain operations.
+            tenancyRepository.lockTenantById(tenantId);
             TenantRecord tenant = authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
                     tenantId, workspace.merchantUserId(), WorkspacePermission.STORE_SETTINGS_MANAGE);
             requireActiveOrRestricted(tenant);
-            tenancyRepository.lockTenantById(tenantId);
+            if (usageQuotaPort != null) {
+                usageQuotaPort.releaseUnits(tenantId, QuotaResource.CUSTOM_DOMAINS, 0L);
+            }
 
             TenantDomainRecord current = tenancyRepository
                     .lockDomainByIdForTenant(tenantId, domainId)
@@ -340,6 +392,12 @@ public class MerchantDomainService {
             if (updated != 1) {
                 throw CommerceOsException.of(
                         ApiErrorCode.PRECONDITION_FAILED, "Domain state changed concurrently; reload and retry.");
+            }
+            if (usageQuotaPort != null) {
+                usageQuotaPort.syncUsageBaseline(
+                        tenantId,
+                        QuotaResource.CUSTOM_DOMAINS,
+                        tenancyRepository.countNonDisconnectedCustomDomains(tenantId));
             }
 
             String restoredSubdomain = restorePrimarySubdomainIfNeeded(tenantId, current, workspace, now);

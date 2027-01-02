@@ -15,6 +15,7 @@ import com.commerceos.catalog.application.PublicCatalogModels.PublicSearchSugges
 import com.commerceos.catalog.application.PublicCatalogModels.PublicVariantDetail;
 import com.commerceos.inventory.application.InventoryReadFacade;
 import com.commerceos.inventory.application.InventoryReadFacade.InventorySnapshot;
+import com.commerceos.shared.entitlement.UsageQuotaPort;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
@@ -65,6 +66,7 @@ public class StorefrontReadService {
     private final PublicRateLimiter publicRateLimiter;
     private final StorefrontProperties properties;
     private final StorefrontCacheService cacheService;
+    private final UsageQuotaPort usageQuotaPort;
 
     public StorefrontReadService(
             TenantDirectory tenantDirectory,
@@ -74,7 +76,8 @@ public class StorefrontReadService {
             TenantTransactionExecutor tenantTxExecutor,
             PublicRateLimiter publicRateLimiter,
             StorefrontProperties properties,
-            StorefrontCacheService cacheService) {
+            StorefrontCacheService cacheService,
+            UsageQuotaPort usageQuotaPort) {
         this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.storefrontRepository =
                 Objects.requireNonNull(storefrontRepository, "storefrontRepository must not be null");
@@ -84,6 +87,7 @@ public class StorefrontReadService {
         this.publicRateLimiter = Objects.requireNonNull(publicRateLimiter, "publicRateLimiter must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.cacheService = Objects.requireNonNull(cacheService, "cacheService must not be null");
+        this.usageQuotaPort = Objects.requireNonNull(usageQuotaPort, "usageQuotaPort must not be null");
     }
 
     public StorefrontConfigResponse getConfig() {
@@ -130,8 +134,9 @@ public class StorefrontReadService {
                 profile.supportPhone(),
                 profile.grievanceOfficerName(),
                 profile.grievanceOfficerContact());
+        boolean showPlatformBadge = !usageQuotaPort.canRemovePlatformBadge(tenantId);
         return new StorefrontConfigResponse(
-                merchant, themeResponse, publishedPageSlugs, categories, filterableAttributes);
+                merchant, themeResponse, publishedPageSlugs, categories, filterableAttributes, showPlatformBadge);
     }
 
     public StorefrontPageResponse getPage(String rawSlug) {

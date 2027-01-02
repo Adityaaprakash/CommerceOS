@@ -20,6 +20,7 @@ import com.commerceos.catalog.internal.persistence.CatalogCursorCodec;
 import com.commerceos.catalog.internal.persistence.CatalogCursorCodec.DecodedCursor;
 import com.commerceos.catalog.internal.persistence.ProductJdbcRepository;
 import com.commerceos.catalog.internal.persistence.ProductSearchRepository;
+import com.commerceos.catalog.internal.persistence.ProductVariantJdbcRepository;
 import com.commerceos.catalog.internal.persistence.SizeGuideJdbcRepository;
 import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
@@ -65,6 +66,7 @@ public class ProductService {
     private final MerchantAuthorizationGuard authorizationGuard;
     private final TenantDirectory tenantDirectory;
     private final ProductJdbcRepository productRepository;
+    private final ProductVariantJdbcRepository variantRepository;
     private final SizeGuideJdbcRepository sizeGuideRepository;
     private final AddonJdbcRepository addonRepository;
     private final ProductSearchRepository searchRepository;
@@ -80,6 +82,7 @@ public class ProductService {
             MerchantAuthorizationGuard authorizationGuard,
             TenantDirectory tenantDirectory,
             ProductJdbcRepository productRepository,
+            ProductVariantJdbcRepository variantRepository,
             SizeGuideJdbcRepository sizeGuideRepository,
             AddonJdbcRepository addonRepository,
             ProductSearchRepository searchRepository,
@@ -93,6 +96,7 @@ public class ProductService {
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
         this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.productRepository = Objects.requireNonNull(productRepository, "productRepository must not be null");
+        this.variantRepository = Objects.requireNonNull(variantRepository, "variantRepository must not be null");
         this.sizeGuideRepository = Objects.requireNonNull(sizeGuideRepository, "sizeGuideRepository must not be null");
         this.addonRepository = Objects.requireNonNull(addonRepository, "addonRepository must not be null");
         this.searchRepository = Objects.requireNonNull(searchRepository, "searchRepository must not be null");
@@ -344,6 +348,7 @@ public class ProductService {
         return txTemplate.execute(status -> {
             authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
                     tenantId, workspace.merchantUserId(), WorkspacePermission.CATALOG_WRITE);
+            entitlementPolicy.lockArchiveCountersBeforeDomain(tenantId);
 
             Product existing = productRepository
                     .lockById(tenantId, productId)
@@ -383,6 +388,8 @@ public class ProductService {
             if (rows != 1) {
                 throw CommerceOsException.of(ApiErrorCode.PRECONDITION_FAILED, "Concurrent modification detected.");
             }
+            int activeSkuCount = variantRepository.countActiveVariantsByProductId(tenantId, productId);
+            entitlementPolicy.reserveProductAndSkuReleaseForArchive(tenantId, activeSkuCount);
             searchRepository.refreshProductSearchVector(tenantId, productId);
 
             SizeGuide template = existing.sizeGuideId() == null

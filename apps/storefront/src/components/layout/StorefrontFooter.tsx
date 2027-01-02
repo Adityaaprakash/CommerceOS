@@ -129,7 +129,7 @@ export function StorefrontFooter({ data }: StorefrontFooterProps) {
           <p className="break-words">
             &copy; {new Date().getUTCFullYear()} {data.copyrightHolder}
           </p>
-          <p>Powered by CommerceOS</p>
+          {data.showPlatformBadge ? <p>Powered by CommerceOS</p> : null}
         </div>
       </Container>
     </footer>

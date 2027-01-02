@@ -10799,6 +10799,10 @@
             },
             "type": "array"
           },
+          "showPlatformBadge": {
+            "description": "Whether the storefront footer displays the Powered by CommerceOS platform badge.",
+            "type": "boolean"
+          },
           "theme": {
             "$ref": "#/components/schemas/StorefrontThemeResponse"
           }

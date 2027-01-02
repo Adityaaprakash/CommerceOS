@@ -21,6 +21,8 @@ import com.commerceos.shared.audit.ActorType;
 import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.AuditResult;
 import com.commerceos.shared.audit.TenantAuditEntry;
+import com.commerceos.shared.entitlement.QuotaResource;
+import com.commerceos.shared.entitlement.UsageQuotaPort;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
@@ -66,6 +68,7 @@ public class CouponService {
     private final CheckoutCursorCodec cursorCodec;
     private final TenantTransactionExecutor tenantTxExecutor;
     private final AuditRecorder auditRecorder;
+    private final UsageQuotaPort usageQuotaPort;
     private final Clock clock;
     private final MeterRegistry meterRegistry;
 
@@ -77,6 +80,7 @@ public class CouponService {
             CheckoutCursorCodec cursorCodec,
             TenantTransactionExecutor tenantTxExecutor,
             AuditRecorder auditRecorder,
+            UsageQuotaPort usageQuotaPort,
             Clock clock,
             ObjectProvider<MeterRegistry> meterRegistryProvider) {
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
@@ -86,6 +90,7 @@ public class CouponService {
         this.cursorCodec = Objects.requireNonNull(cursorCodec, "cursorCodec must not be null");
         this.tenantTxExecutor = Objects.requireNonNull(tenantTxExecutor, "tenantTxExecutor must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
+        this.usageQuotaPort = Objects.requireNonNull(usageQuotaPort, "usageQuotaPort must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.meterRegistry = meterRegistryProvider == null ? null : meterRegistryProvider.getIfAvailable();
     }
@@ -212,6 +217,9 @@ public class CouponService {
         return tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
             authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
                     tenantId, workspace.merchantUserId(), WorkspacePermission.COUPON_MANAGE);
+            if (candidate.status() == CouponStatus.ACTIVE) {
+                usageQuotaPort.reserveUnits(tenantId, QuotaResource.COUPONS, 1L);
+            }
             validateCatalogRuleReferencesExist(tenantId, rules);
             insertCouponOrConflict(candidate);
             couponRepository.replaceRules(tenantId, candidate.id(), rules, now);
@@ -242,6 +250,7 @@ public class CouponService {
         return tenantTxExecutor.executeInTenantTransaction(tenantId, () -> {
             authorizationGuard.requireAuthorizedActiveOrRestrictedInTransaction(
                     tenantId, workspace.merchantUserId(), WorkspacePermission.COUPON_MANAGE);
+            usageQuotaPort.releaseUnits(tenantId, QuotaResource.COUPONS, 0L);
 
             Coupon current = couponRepository
                     .lockById(tenantId, couponId)
@@ -300,6 +309,11 @@ public class CouponService {
                     current.createdAt(),
                     now);
             updateCouponOrConflict(toSave, expectedVersion);
+            if (current.status() != CouponStatus.ACTIVE && toSave.status() == CouponStatus.ACTIVE) {
+                usageQuotaPort.reserveUnits(tenantId, QuotaResource.COUPONS, 1L);
+            } else if (current.status() == CouponStatus.ACTIVE && toSave.status() != CouponStatus.ACTIVE) {
+                usageQuotaPort.releaseUnits(tenantId, QuotaResource.COUPONS, 1L);
+            }
             if (request.rules() != null) {
                 couponRepository.replaceRules(tenantId, couponId, nextRules, now);
             }

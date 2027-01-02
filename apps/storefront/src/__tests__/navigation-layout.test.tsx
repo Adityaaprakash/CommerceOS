@@ -172,4 +172,33 @@ describe("Responsive storefront header, mobile drawer, and footer (8A.5)", () =>
       "/logo.svg",
     );
   });
+
+  it("renders Powered by CommerceOS badge unless showPlatformBadge is explicitly false (10E.2)", () => {
+    const { rerender } = render(
+      <StorefrontLayout
+        config={{ ...KITROOM_CONFIG, showPlatformBadge: true }}
+        session={{ status: "ANONYMOUS" }}
+      >
+        <div>Starter</div>
+      </StorefrontLayout>,
+    );
+    expect(screen.getByText("Powered by CommerceOS")).toBeInTheDocument();
+
+    rerender(
+      <StorefrontLayout
+        config={{ ...KITROOM_CONFIG, showPlatformBadge: false }}
+        session={{ status: "ANONYMOUS" }}
+      >
+        <div>Growth</div>
+      </StorefrontLayout>,
+    );
+    expect(screen.queryByText("Powered by CommerceOS")).not.toBeInTheDocument();
+
+    rerender(
+      <StorefrontLayout config={KITROOM_CONFIG} session={{ status: "ANONYMOUS" }}>
+        <div>Fallback</div>
+      </StorefrontLayout>,
+    );
+    expect(screen.getByText("Powered by CommerceOS")).toBeInTheDocument();
+  });
 });

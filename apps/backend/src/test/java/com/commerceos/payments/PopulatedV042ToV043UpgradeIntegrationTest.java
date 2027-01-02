@@ -276,7 +276,7 @@ class PopulatedV042ToV043UpgradeIntegrationTest {
         try (Connection mig =
                 DriverManager.getConnection(POSTGRES.getJdbcUrl(), IsolationTestSupport.MIGRATION_USER, MIGRATION_PW)) {
             assertThat(countSql(mig, "SELECT count(*) FROM public.flyway_schema_history WHERE success"))
-                    .isEqualTo(70);
+                    .isEqualTo(71);
             Map<String, Integer> afterChecksums = readChecksums(mig);
             PRE_UPGRADE_CHECKSUMS.forEach(
                     (version, sum) -> assertThat(afterChecksums.get(version)).isEqualTo(sum));
@@ -284,7 +284,7 @@ class PopulatedV042ToV043UpgradeIntegrationTest {
                     .containsKeys(
                             "043", "044", "045", "046", "047", "048", "049", "050", "051", "052", "053", "054", "055",
                             "056", "057", "058", "059", "060", "061", "062", "063", "064", "065", "066", "067", "068",
-                            "069", "070");
+                            "069", "070", "071");
 
             int forceRlsCount = countSql(mig, """
                     SELECT count(*) FROM pg_class c
@@ -292,7 +292,7 @@ class PopulatedV042ToV043UpgradeIntegrationTest {
                     JOIN pg_tables t ON t.schemaname = n.nspname AND t.tablename = c.relname
                     WHERE n.nspname = 'public' AND c.relrowsecurity AND c.relforcerowsecurity
                     """);
-            assertThat(forceRlsCount).isEqualTo(84);
+            assertThat(forceRlsCount).isEqualTo(85);
             assertThat(countSql(mig, """
                     SELECT count(*) FROM pg_roles
                     WHERE rolname = 'app_runtime' AND NOT rolsuper AND NOT rolbypassrls
@@ -321,6 +321,13 @@ class PopulatedV042ToV043UpgradeIntegrationTest {
             assertThat(countTenant("public.inventory_items", ALPHA_ID)).isEqualTo(1);
             assertThat(countTenant("public.stock_movements", ALPHA_ID)).isEqualTo(1);
             assertThat(countTenant("public.coupons", ALPHA_ID)).isEqualTo(1);
+            assertThat(jdbcClient
+                            .sql(
+                                    "SELECT used_value FROM public.usage_counters WHERE tenant_id = :tid AND entitlement_key = 'feature_coupons_enabled' AND period = 'LIFETIME'")
+                            .param("tid", ALPHA_ID)
+                            .query(Long.class)
+                            .single())
+                    .isEqualTo(1L);
             return null;
         });
         suite.executeInTrustedTenantTx(BETA_ID, () -> {
@@ -349,6 +356,23 @@ class PopulatedV042ToV043UpgradeIntegrationTest {
                     .param("id", UUID.randomUUID())
                     .param("tid", tenantId)
                     .param("uid", merchant.userId())
+                    .update();
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.subscriptions (
+                                id, tenant_id, plan_id, state, period_start, period_end,
+                                plan_code_snapshot, plan_version_snapshot, billing_interval, currency,
+                                unit_price_paise, pricing_provisional, version, created_at, updated_at
+                            )
+                            SELECT :id, :tid, CAST('a1000000-0000-0000-0000-000000000001' AS uuid), 'ACTIVE',
+                                   now() - interval '1 day', now() + interval '30 days',
+                                   'STARTER', 1, 'MONTHLY', 'INR', 79900, true, 1, now(), now()
+                            WHERE NOT EXISTS (
+                                SELECT 1 FROM public.subscriptions WHERE tenant_id = :tid
+                            )
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", tenantId)
                     .update();
             return null;
         });

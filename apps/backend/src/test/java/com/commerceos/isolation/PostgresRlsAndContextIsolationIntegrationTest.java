@@ -190,7 +190,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         SUBSCRIPTIONS("subscriptions", true, false),
         SUBSCRIPTION_TERMS_HISTORY("subscription_terms_history", false, false),
         SUBSCRIPTION_BILLING_OPERATIONS("subscription_billing_operations", true, false),
-        BILLING_INVOICES("billing_invoices", false, false);
+        BILLING_INVOICES("billing_invoices", false, false),
+        USAGE_COUNTERS("usage_counters", true, false);
 
         final String tableName;
         final boolean runtimeUpdateAllowed;
@@ -296,6 +297,7 @@ class PostgresRlsAndContextIsolationIntegrationTest {
             "tax_rules",
             "tenant_settings",
             "themes",
+            "usage_counters",
             "variant_attribute_values",
             "webhook_events");
 
@@ -541,6 +543,26 @@ class PostgresRlsAndContextIsolationIntegrationTest {
         seedPhase10D2BillingOpRow(s.loomcraft().tenantId(), s.loomcraftOwner().userId(), "loom");
         seedPhase10D4BillingInvoiceRow(s.kitroom().tenantId(), "kit");
         seedPhase10D4BillingInvoiceRow(s.loomcraft().tenantId(), "loom");
+        seedPhase10E2UsageCounterRow(s.kitroom().tenantId());
+        seedPhase10E2UsageCounterRow(s.loomcraft().tenantId());
+    }
+
+    private void seedPhase10E2UsageCounterRow(UUID tenantId) {
+        suite.executeInTrustedTenantTx(tenantId, () -> {
+            jdbcClient
+                    .sql("""
+                            INSERT INTO public.usage_counters (
+                                id, tenant_id, entitlement_key, period, used_value, updated_at
+                            ) VALUES (
+                                :id, :tid, 'max_products', 'LIFETIME', 1, now()
+                            )
+                            ON CONFLICT (tenant_id, entitlement_key, period) DO NOTHING
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("tid", tenantId)
+                    .update();
+            return null;
+        });
     }
 
     private void seedPhase10D4BillingInvoiceRow(UUID tenantId, String prefix) {
@@ -2041,7 +2063,8 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                     SUBSCRIPTIONS,
                     SUBSCRIPTION_TERMS_HISTORY,
                     SUBSCRIPTION_BILLING_OPERATIONS,
-                    BILLING_INVOICES ->
+                    BILLING_INVOICES,
+                    USAGE_COUNTERS ->
                 buildShippingSyntheticSql(table, s.loomcraft().tenantId(), targetTenantId, rowId);
             case RETURN_REQUESTS,
                     RETURN_ITEMS,
@@ -2406,6 +2429,10 @@ class PostgresRlsAndContextIsolationIntegrationTest {
                         + "'RAZORPAY', 'STARTER', 1, 'MONTHLY', now() - interval '60 days', now() - interval '30 days', "
                         + "'INR', 79900, 0, 0, 0, 0, 0, 79900, 'UNCONFIGURED_PROVISIONAL', 'RLS Probe', true, 'PAID', "
                         + "'{}'::jsonb, now(), now(), now())";
+            case USAGE_COUNTERS ->
+                "INSERT INTO public.usage_counters (id, tenant_id, entitlement_key, period, used_value, updated_at) "
+                        + "VALUES ('" + rowId + "', '" + targetTenantId
+                        + "', 'max_monthly_orders', '2099-12', 1, now())";
             default -> throw new IllegalStateException("Unexpected subscription table: " + table);
         };
     }

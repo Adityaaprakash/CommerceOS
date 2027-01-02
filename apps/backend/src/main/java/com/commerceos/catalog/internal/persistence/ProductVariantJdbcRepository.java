@@ -447,6 +447,23 @@ public class ProductVariantJdbcRepository {
                 rs.getObject("updated_at", OffsetDateTime.class).toInstant());
     }
 
+    public int countActiveVariantsByProductId(UUID tenantId, UUID productId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Integer count = jdbcClient
+                .sql("""
+                        SELECT COUNT(*)
+                        FROM public.product_variants
+                        WHERE tenant_id = :tenantId
+                          AND product_id = :productId
+                          AND active = true
+                        """)
+                .param("tenantId", tenantId)
+                .param("productId", productId)
+                .query(Integer.class)
+                .single();
+        return count == null ? 0 : count;
+    }
+
     private static OffsetDateTime toUtcOffset(Instant instant) {
         return instant == null ? null : OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
     }

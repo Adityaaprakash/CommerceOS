@@ -320,6 +320,50 @@ public class ProductImageJdbcRepository {
                 rs.getObject("updated_at", OffsetDateTime.class).toInstant());
     }
 
+    public int expireStaleUploadingRows(UUID tenantId, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.product_images
+                        SET status = 'REJECTED',
+                            active = false,
+                            rejection_reason = 'UPLOAD_EXPIRED',
+                            version = version + 1,
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND status = 'UPLOADING'
+                          AND upload_expires_at <= :now
+                        """)
+                .param("tenantId", tenantId)
+                .param("now", toUtcOffset(now))
+                .update();
+    }
+
+    public long sumOccupiedStorageBytes(UUID tenantId, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Long total = jdbcClient
+                .sql("""
+                        SELECT COALESCE(SUM(COALESCE(verified_size_bytes, expected_size_bytes)), 0)
+                        FROM public.product_images
+                        WHERE tenant_id = :tenantId
+                          AND active = true
+                          AND (
+                              status IN ('QUARANTINED', 'SCANNING', 'PUBLISHED')
+                              OR (status = 'UPLOADING' AND upload_expires_at > :now)
+                          )
+                        """)
+                .param("tenantId", tenantId)
+                .param("now", toUtcOffset(now))
+                .query(Long.class)
+                .single();
+        return total == null ? 0L : total;
+    }
+
+    public long expireStaleUploadingAndSumOccupiedBytes(UUID tenantId, Instant now) {
+        expireStaleUploadingRows(tenantId, now);
+        return sumOccupiedStorageBytes(tenantId, now);
+    }
+
     private static OffsetDateTime toUtcOffset(Instant instant) {
         return instant == null ? null : OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
     }

@@ -151,14 +151,14 @@ class PostgresRolesAndFlywayIntegrationTest {
                 .load();
 
         MigrateResult upgradeRun = fullMigrate.migrate();
-        assertThat(upgradeRun.migrationsExecuted).isEqualTo(68);
-        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("070");
+        assertThat(upgradeRun.migrationsExecuted).isEqualTo(69);
+        assertThat(upgradeRun.targetSchemaVersion).isEqualTo("071");
 
         fullMigrate.validate();
 
         MigrateResult repeatRun = fullMigrate.migrate();
         assertThat(repeatRun.migrationsExecuted).isZero();
-        assertThat(fullMigrate.info().applied()).hasSize(70);
+        assertThat(fullMigrate.info().applied()).hasSize(71);
         assertThat(fullMigrate.info().applied()[0].getScript()).isEqualTo("V001__foundation.sql");
         assertThat(fullMigrate.info().applied()[1].getScript()).isEqualTo("V002__shared_audit_outbox.sql");
         assertThat(fullMigrate.info().applied()[2].getScript()).isEqualTo("V003__identity_auth.sql");
@@ -248,6 +248,7 @@ class PostgresRolesAndFlywayIntegrationTest {
         assertThat(fullMigrate.info().applied()[68].getScript()).isEqualTo("V069__platform_webhook_events.sql");
         assertThat(fullMigrate.info().applied()[69].getScript())
                 .isEqualTo("V070__saas_billing_invoices_mandates_and_recovery.sql");
+        assertThat(fullMigrate.info().applied()[70].getScript()).isEqualTo("V071__usage_counters.sql");
         assertV069PlatformWebhookGrantsAndHistoryAcls();
     }
 
@@ -523,7 +524,8 @@ class PostgresRolesAndFlywayIntegrationTest {
             "subscriptions",
             "subscription_terms_history",
             "subscription_billing_operations",
-            "billing_invoices"
+            "billing_invoices",
+            "usage_counters"
         };
         String[] allV005ToV009Tables = {
             "public.tenants",
@@ -539,6 +541,7 @@ class PostgresRolesAndFlywayIntegrationTest {
             "public.subscription_terms_history",
             "public.subscription_billing_operations",
             "public.billing_invoices",
+            "public.usage_counters",
             "public.memberships",
             "public.staff_invitations",
             "public.support_grants"

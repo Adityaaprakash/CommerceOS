@@ -16,6 +16,7 @@ export interface StorefrontFooterData {
   readonly navigationLinks: readonly StorefrontNavLink[];
   readonly publishedPages: readonly StorefrontNavLink[];
   readonly copyrightHolder: string;
+  readonly showPlatformBadge: boolean;
 }
 
 const MAX_NAV_ITEMS = 8;
@@ -238,5 +239,6 @@ export function buildStorefrontFooterData(config: StorefrontConfigResponse): Sto
     navigationLinks,
     publishedPages,
     copyrightHolder: legalName ?? brandName,
+    showPlatformBadge: config.showPlatformBadge !== false,
   };
 }

@@ -56,6 +56,8 @@ import com.commerceos.payments.application.CodCollectionPort.CodCollectionView;
 import com.commerceos.payments.application.CodCollectionPort.CreateDueCodCollectionCommand;
 import com.commerceos.payments.domain.CodCollectionStatus;
 import com.commerceos.shared.audit.ActorType;
+import com.commerceos.shared.entitlement.QuotaResource;
+import com.commerceos.shared.entitlement.UsageQuotaPort;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
@@ -117,6 +119,7 @@ public class CheckoutOrderService {
     private final PublicRateLimiter publicRateLimiter;
     private final GuestCartCookieHelper guestCartCookieHelper;
     private final GuestOrderCookieHelper guestOrderCookieHelper;
+    private final UsageQuotaPort usageQuotaPort;
 
     public CheckoutOrderService(
             TenantTransactionExecutor transactions,
@@ -136,7 +139,8 @@ public class CheckoutOrderService {
             ObjectMapper objectMapper,
             PublicRateLimiter publicRateLimiter,
             GuestCartCookieHelper guestCartCookieHelper,
-            GuestOrderCookieHelper guestOrderCookieHelper) {
+            GuestOrderCookieHelper guestOrderCookieHelper,
+            UsageQuotaPort usageQuotaPort) {
         this.transactions = Objects.requireNonNull(transactions, "transactions must not be null");
         this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.customerReadFacade = Objects.requireNonNull(customerReadFacade, "customerReadFacade must not be null");
@@ -163,6 +167,7 @@ public class CheckoutOrderService {
                 Objects.requireNonNull(guestCartCookieHelper, "guestCartCookieHelper must not be null");
         this.guestOrderCookieHelper =
                 Objects.requireNonNull(guestOrderCookieHelper, "guestOrderCookieHelper must not be null");
+        this.usageQuotaPort = Objects.requireNonNull(usageQuotaPort, "usageQuotaPort must not be null");
     }
 
     public OrderPlacementResponse placeOrderHttp(
@@ -361,6 +366,9 @@ public class CheckoutOrderService {
             String actorScope,
             Instant dbNow,
             UUID idempotencyRecordId) {
+        // Reserve monthly commercial order quota (Level 3) prior to locking checkout quotes / carts / orders (Level 4).
+        // Rolled back atomically if validation or placement fails; never billed on idempotency replays or test orders.
+        usageQuotaPort.reserveUnits(tenantId, QuotaResource.MONTHLY_ORDERS, 1L);
         ValidatedCheckoutQuote validated = quoteValidationService.validateWithinActiveTransactionForOrder(
                 new ValidateCheckoutQuoteCommand(tenantId, quoteId, shopperId, rawGuestCartToken));
         if (orderReadService.findByQuoteId(tenantId, quoteId).isPresent()) {

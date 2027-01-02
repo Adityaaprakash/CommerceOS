@@ -1,5 +1,6 @@
 package com.commerceos.platformops.internal.retention;
 
+import com.commerceos.catalog.application.MediaService;
 import com.commerceos.fulfilment.application.ShippingWebhookRetentionService;
 import com.commerceos.identity.application.IdentitySessionRetentionService;
 import com.commerceos.identity.application.IdentitySessionRetentionService.GlobalSessionCleanupOutcome;
@@ -19,6 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
 
@@ -43,6 +45,7 @@ public class RetentionCoordinator {
     private final ShippingWebhookRetentionService shippingWebhookRetentionService;
     private final NotificationAndOutboxRetentionService notificationAndOutboxRetentionService;
     private final ExportArtifactRetentionService exportArtifactRetentionService;
+    private final MediaService mediaService;
     private final RetentionMetrics metrics;
     private final Clock clock;
     private final AtomicReference<UUID> lastTenantCursor = new AtomicReference<>();
@@ -60,6 +63,35 @@ public class RetentionCoordinator {
             ExportArtifactRetentionService exportArtifactRetentionService,
             RetentionMetrics metrics,
             Clock clock) {
+        this(
+                properties,
+                tenantDirectory,
+                sessionRetentionService,
+                idempotencyRetentionService,
+                platformIdempotencyRetentionService,
+                paymentWebhookRetentionService,
+                shippingWebhookRetentionService,
+                notificationAndOutboxRetentionService,
+                exportArtifactRetentionService,
+                metrics,
+                clock,
+                null);
+    }
+
+    @Autowired
+    public RetentionCoordinator(
+            RetentionProperties properties,
+            TenantDirectory tenantDirectory,
+            IdentitySessionRetentionService sessionRetentionService,
+            IdempotencyRetentionService idempotencyRetentionService,
+            PlatformIdempotencyRetentionService platformIdempotencyRetentionService,
+            PaymentWebhookRetentionService paymentWebhookRetentionService,
+            ShippingWebhookRetentionService shippingWebhookRetentionService,
+            NotificationAndOutboxRetentionService notificationAndOutboxRetentionService,
+            ExportArtifactRetentionService exportArtifactRetentionService,
+            RetentionMetrics metrics,
+            Clock clock,
+            MediaService mediaService) {
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.tenantDirectory = Objects.requireNonNull(tenantDirectory, "tenantDirectory must not be null");
         this.sessionRetentionService =
@@ -78,6 +110,7 @@ public class RetentionCoordinator {
                 exportArtifactRetentionService, "exportArtifactRetentionService must not be null");
         this.metrics = Objects.requireNonNull(metrics, "metrics must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.mediaService = mediaService;
     }
 
     public record RetentionCycleOutcome(
@@ -241,6 +274,9 @@ public class RetentionCoordinator {
         int outboxEvents = notificationAndOutboxRetentionService.redactExpiredOutboxEvents(
                 tenantId, now, properties.outboxPiiRetention(), batchSize);
         int exportArtifacts = exportArtifactRetentionService.cleanupExpiredArtifactsForTenant(tenantId, now, batchSize);
+        if (mediaService != null) {
+            mediaService.reapExpiredUploadingMedia(tenantId, now);
+        }
 
         metrics.recordSessionsPurged("shopper", shopper.shopperSessionsPurged());
         metrics.recordTokensPurged("shopper", shopper.shopperTokensPurged());

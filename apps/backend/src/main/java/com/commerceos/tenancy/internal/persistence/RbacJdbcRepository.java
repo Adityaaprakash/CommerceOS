@@ -416,6 +416,54 @@ public class RbacJdbcRepository {
                 .update();
     }
 
+    public int expireStalePendingInvitationsForTenant(UUID tenantId, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        return jdbcClient
+                .sql("""
+                        UPDATE public.staff_invitations
+                        SET status = 'EXPIRED',
+                            updated_at = :now
+                        WHERE tenant_id = :tenantId
+                          AND status = 'PENDING'
+                          AND expires_at <= :now
+                        """)
+                .param("tenantId", tenantId)
+                .param("now", toUtcOffset(now))
+                .update();
+    }
+
+    public int countActiveMemberships(UUID tenantId) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Integer count = jdbcClient
+                .sql("""
+                        SELECT COUNT(*)
+                        FROM public.memberships
+                        WHERE tenant_id = :tenantId
+                          AND status = 'ACTIVE'
+                        """)
+                .param("tenantId", tenantId)
+                .query(Integer.class)
+                .single();
+        return count == null ? 0 : count;
+    }
+
+    public int countUnexpiredPendingInvitations(UUID tenantId, Instant now) {
+        tenantTxExecutor.bindCurrentTransactionToTenant(tenantId);
+        Integer count = jdbcClient
+                .sql("""
+                        SELECT COUNT(*)
+                        FROM public.staff_invitations
+                        WHERE tenant_id = :tenantId
+                          AND status = 'PENDING'
+                          AND expires_at > :now
+                        """)
+                .param("tenantId", tenantId)
+                .param("now", toUtcOffset(now))
+                .query(Integer.class)
+                .single();
+        return count == null ? 0 : count;
+    }
+
     private static MerchantWorkspaceLookupRow mapLookupRow(ResultSet rs, int rowNum) throws SQLException {
         SystemRole role = SystemRole.valueOf(rs.getString("system_role"));
         List<String> extraNames = readTextArray(rs, "extra_permissions");

@@ -7,6 +7,8 @@ import com.commerceos.shared.audit.AuditRecorder;
 import com.commerceos.shared.audit.AuditResult;
 import com.commerceos.shared.audit.PlatformAuditEntry;
 import com.commerceos.shared.audit.TenantAuditEntry;
+import com.commerceos.shared.entitlement.QuotaResource;
+import com.commerceos.shared.entitlement.UsageQuotaPort;
 import com.commerceos.shared.error.ApiErrorCode;
 import com.commerceos.shared.error.CommerceOsException;
 import com.commerceos.shared.error.FieldViolation;
@@ -49,6 +51,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import org.slf4j.MDC;
 import org.springframework.dao.DuplicateKeyException;
@@ -75,6 +78,7 @@ public class StaffAdministrationService {
     private final StaffInvitationEmailPort invitationEmailPort;
     private final AuditRecorder auditRecorder;
     private final TenancyProperties properties;
+    private final UsageQuotaPort usageQuotaPort;
     private final Clock clock;
     private final TransactionTemplate txTemplate;
 
@@ -87,6 +91,7 @@ public class StaffAdministrationService {
             StaffInvitationEmailPort invitationEmailPort,
             AuditRecorder auditRecorder,
             TenancyProperties properties,
+            UsageQuotaPort usageQuotaPort,
             Clock clock,
             PlatformTransactionManager transactionManager) {
         this.authorizationGuard = Objects.requireNonNull(authorizationGuard, "authorizationGuard must not be null");
@@ -98,6 +103,7 @@ public class StaffAdministrationService {
         this.invitationEmailPort = Objects.requireNonNull(invitationEmailPort, "invitationEmailPort must not be null");
         this.auditRecorder = Objects.requireNonNull(auditRecorder, "auditRecorder must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
+        this.usageQuotaPort = Objects.requireNonNull(usageQuotaPort, "usageQuotaPort must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.txTemplate = new TransactionTemplate(
                 Objects.requireNonNull(transactionManager, "transactionManager must not be null"));
@@ -185,6 +191,7 @@ public class StaffAdministrationService {
         MembershipRecord revoked = executeWithDeferredRejection(() -> txTemplate.execute(status -> {
             TenantRecord tenant = lockActiveOrRestrictedTenant(tenantId);
             requireStaffAdminInsideLock(tenant.id(), callerWorkspace.merchantUserId());
+            usageQuotaPort.releaseUnits(tenant.id(), QuotaResource.STAFF_SEATS, 0L);
 
             MembershipRecord target = rbacRepository
                     .lockMembershipById(tenant.id(), membershipId)
@@ -206,6 +213,12 @@ public class StaffAdministrationService {
             if (rows != 1) {
                 throw CommerceOsException.of(ApiErrorCode.PRECONDITION_FAILED, "Concurrent modification detected.");
             }
+            rbacRepository.expireStalePendingInvitationsForTenant(tenant.id(), now);
+            usageQuotaPort.syncUsageBaseline(
+                    tenant.id(),
+                    QuotaResource.STAFF_SEATS,
+                    (long) rbacRepository.countActiveMemberships(tenant.id())
+                            + rbacRepository.countUnexpiredPendingInvitations(tenant.id(), now));
 
             recordDualMerchantAudit(
                     tenant.id(),
@@ -261,6 +274,8 @@ public class StaffAdministrationService {
         TenantRecord tenant = txTemplate.execute(status -> {
             TenantRecord lockedTenant = lockActiveOrRestrictedTenant(tenantId);
             requireStaffAdminInsideLock(lockedTenant.id(), callerWorkspace.merchantUserId());
+            usageQuotaPort.releaseUnits(lockedTenant.id(), QuotaResource.STAFF_SEATS, 0L);
+            rbacRepository.expireStalePendingInvitationsForTenant(lockedTenant.id(), now);
 
             Optional<MerchantIdentitySummary> existingMerchant = merchantIdentityLookup.findByEmail(normalizedEmail);
             if (existingMerchant.isPresent()) {
@@ -286,6 +301,16 @@ public class StaffAdministrationService {
                 rbacRepository.markInvitationExpired(
                         lockedTenant.id(), existingInvite.get().id(), now);
             }
+
+            usageQuotaPort.syncAndReserveUnits(
+                    lockedTenant.id(),
+                    QuotaResource.STAFF_SEATS,
+                    () -> {
+                        rbacRepository.expireStalePendingInvitationsForTenant(lockedTenant.id(), now);
+                        return (long) rbacRepository.countActiveMemberships(lockedTenant.id())
+                                + rbacRepository.countUnexpiredPendingInvitations(lockedTenant.id(), now);
+                    },
+                    1L);
 
             try {
                 rbacRepository.insertInvitation(
@@ -350,6 +375,7 @@ public class StaffAdministrationService {
         StaffInvitationRecord updated = txTemplate.execute(status -> {
             TenantRecord tenant = lockActiveOrRestrictedTenant(tenantId);
             requireStaffAdminInsideLock(tenant.id(), callerWorkspace.merchantUserId());
+            usageQuotaPort.releaseUnits(tenant.id(), QuotaResource.STAFF_SEATS, 0L);
 
             StaffInvitationRecord invitation = rbacRepository
                     .lockInvitationById(tenant.id(), invitationId)
@@ -361,6 +387,12 @@ public class StaffAdministrationService {
             if (rows != 1) {
                 throw CommerceOsException.conflict("Staff invitation is no longer pending.");
             }
+            rbacRepository.expireStalePendingInvitationsForTenant(tenant.id(), now);
+            usageQuotaPort.syncUsageBaseline(
+                    tenant.id(),
+                    QuotaResource.STAFF_SEATS,
+                    (long) rbacRepository.countActiveMemberships(tenant.id())
+                            + rbacRepository.countUnexpiredPendingInvitations(tenant.id(), now));
             recordDualMerchantAudit(
                     tenant.id(),
                     callerWorkspace.merchantUserId(),
@@ -396,6 +428,7 @@ public class StaffAdministrationService {
 
         return executeWithDeferredRejection(() -> txTemplate.execute(status -> {
             TenantRecord tenant = lockActiveOrRestrictedTenant(lookup.tenantId());
+            usageQuotaPort.releaseUnits(tenant.id(), QuotaResource.STAFF_SEATS, 0L);
             StaffInvitationRecord invitation = rbacRepository
                     .lockInvitationById(tenant.id(), lookup.invitationId())
                     .orElseThrow(() -> CommerceOsException.conflict("Staff invitation is no longer available."));
@@ -414,11 +447,22 @@ public class StaffAdministrationService {
                         () -> recordDeniedEmailMismatchOutOfBand(tenant.id(), invitation.id(), merchant.userId()));
             }
 
-            UUID membershipId = upsertAcceptedMembership(tenant.id(), merchant.userId(), invitation, now);
-            int rows = rbacRepository.markInvitationAccepted(tenant.id(), invitation.id(), membershipId, now);
-            if (rows != 1) {
-                throw CommerceOsException.conflict("Staff invitation was already consumed concurrently.");
-            }
+            int activeBeforeAccept = rbacRepository.countActiveMemberships(tenant.id());
+            int pendingBeforeAccept = rbacRepository.countUnexpiredPendingInvitations(tenant.id(), now);
+            AtomicReference<UUID> membershipIdRef = new AtomicReference<>();
+            usageQuotaPort.ensureDowngradeSafeAcceptSeat(tenant.id(), activeBeforeAccept, pendingBeforeAccept, () -> {
+                UUID createdMembershipId = upsertAcceptedMembership(tenant.id(), merchant.userId(), invitation, now);
+                membershipIdRef.set(createdMembershipId);
+                int rows =
+                        rbacRepository.markInvitationAccepted(tenant.id(), invitation.id(), createdMembershipId, now);
+                if (rows != 1) {
+                    throw CommerceOsException.conflict("Staff invitation was already consumed concurrently.");
+                }
+                rbacRepository.expireStalePendingInvitationsForTenant(tenant.id(), now);
+                return (long) rbacRepository.countActiveMemberships(tenant.id())
+                        + rbacRepository.countUnexpiredPendingInvitations(tenant.id(), now);
+            });
+            UUID membershipId = membershipIdRef.get();
 
             recordDualMerchantAudit(
                     tenant.id(),
